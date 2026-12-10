@@ -31,16 +31,38 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         dispatched = time.time_ns() // 1_000_000
         fresh = {
             "source": "windows_accessibility",
+            "action_id": "windows_action_0001",
+            "action_kind": "open_app",
+            "target_application": "windows.desktop",
             "observed_at_epoch_ms": dispatched + 2,
             "target_window": "Notepad",
             "kind": "APP_LAUNCH_CONFIRMED",
         }
         verified = windows_accessibility_command_response(
-            "windows_action_0001", True, fresh, dispatched, dispatched + 3
+            "windows_action_0001", True, fresh, dispatched, dispatched + 3, "open_app"
         )
         self.assertEqual(verified["outcome"], "VERIFIED")
         self.assertEqual(verified["evidence"][0]["packageOrOrigin"], "Notepad")
         self.assertTrue(verified["evidence"][0]["matched"])
+
+        wrong_action = windows_accessibility_command_response(
+            "windows_action_0001", True,
+            fresh | {"action_kind": "click_text", "kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT"},
+            dispatched, dispatched + 3, "open_app"
+        )
+        self.assertEqual(wrong_action["outcome"], "EXECUTED_UNVERIFIED")
+
+        wrong_target = windows_accessibility_command_response(
+            "windows_action_0001", True,
+            fresh | {"target_application": "windows.browser"},
+            dispatched, dispatched + 3, "open_app"
+        )
+        self.assertEqual(wrong_target["outcome"], "EXECUTED_UNVERIFIED")
+
+        wrong_command = windows_accessibility_command_response(
+            "windows_action_0002", True, fresh, dispatched, dispatched + 3, "open_app"
+        )
+        self.assertEqual(wrong_command["outcome"], "EXECUTED_UNVERIFIED")
 
         missing = windows_accessibility_command_response(
             "windows_action_0002", True, None, dispatched, dispatched + 3
@@ -50,12 +72,12 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
         stale = dict(fresh, observed_at_epoch_ms=dispatched - 1)
         rejected_evidence = windows_accessibility_command_response(
-            "windows_action_0003", True, stale, dispatched, dispatched + 3
+            "windows_action_0003", True, stale | {"action_id": "windows_action_0003"}, dispatched, dispatched + 3, "open_app"
         )
         self.assertEqual(rejected_evidence["outcome"], "EXECUTED_UNVERIFIED")
 
         failed = windows_accessibility_command_response(
-            "windows_action_0004", False, fresh, dispatched, dispatched + 3
+            "windows_action_0004", False, fresh | {"action_id": "windows_action_0004"}, dispatched, dispatched + 3, "open_app"
         )
         self.assertEqual(failed["outcome"], "REJECTED")
 
