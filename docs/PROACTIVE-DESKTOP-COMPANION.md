@@ -48,7 +48,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Neutral return reminders use the optional `winotify` Windows toast, falling back safely to an attached console; the full Windows executable bundles the optional toast dependency.
 - Android chat handoff is not yet implemented.
 - Encrypted `presence_activity` messages carry only an activity timestamp between mutually verified paired devices. The receiver rejects stale/future timestamps.
-- Android app resume/user interaction and the Windows companion's local activity send the coarse heartbeat.
+- Android app resume/user interaction broadcasts coarse activity timestamps to mutually verified Android peers. The Windows companion does not yet participate in this encrypted heartbeat protocol.
 - Android Operator Tools now exposes a local consent settings dialog for the SIM check-in: primary/alternate numbers, 24–720 hour threshold, explicit opt-in, selected caller phone and a disable control. The system notification opens the dialer only; the user chooses the SIM and confirms the call. No unattended carrier call is made.
 
 ## Remaining acceptance work
