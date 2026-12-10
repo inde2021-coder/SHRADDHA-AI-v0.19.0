@@ -16,6 +16,8 @@ import `in`.shraddha.ai.future.Risk
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 import `in`.shraddha.ai.future.WorkflowStatus
+import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
@@ -56,6 +58,89 @@ class OperatorActivity : Activity() {
     private fun clearActiveEngine(engine: OperatorEngine) {
         if (activeUniversalEngine === engine) activeUniversalEngine = null
     }
+
+    private fun openWellbeingCheckInSettings() {
+        val store = WellbeingCheckInStore(applicationContext)
+        val current = store.settings()
+        val deviceId = DeviceLinkManager.deviceId.orEmpty()
+        val enabled = Switch(this).apply {
+            text = "मैं 48 घंटे की निष्क्रियता के बाद check-in reminder की अनुमति देता/देती हूँ"
+            isChecked = current.enabled
+            setTextColor(Color.WHITE)
+            textSize = 14f
+        }
+        fun input(hint: String, value: String): EditText = EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8DB5C8.toInt())
+        }
+        val primary = input("प्राथमिक फोन नंबर (+91…)", current.primaryNumber)
+        val alternate = input("वैकल्पिक नंबर (वैकल्पिक)", current.alternateNumber)
+        val threshold = input("निष्क्रियता घंटे (24–720)", current.thresholdHours.toString()).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val device = input("इस फोन की caller device ID", current.callerDeviceId.ifBlank { deviceId }).apply {
+            isFocusable = false
+            isClickable = false
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(enabled)
+            addView(primary)
+            addView(alternate)
+            addView(threshold)
+            addView(TextView(this@OperatorActivity).apply {
+                text = "SIM कॉल केवल इस चुने हुए फोन पर notification से खुलेगी। कॉल अपने-आप नहीं लगेगी; notification दबाकर dialer में स्वयं पुष्टि करनी होगी। कोई call log, contact या microphone data नहीं पढ़ा जाता।"
+                setTextColor(0xFFB7D0DC.toInt())
+                textSize = 12f
+                setPadding(0, dp(8), 0, dp(8))
+            })
+            addView(device)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("श्रद्धा AI • Wellbeing Check-in")
+            .setView(content)
+            .setNegativeButton("रद्द करें", null)
+            .setNeutralButton(if (current.enabled) "बंद करें" else null) { _, _ ->
+                store.configure(false, current.primaryNumber, current.alternateNumber, "", current.thresholdHours,
+                    current.quietStartMinutes, current.quietEndMinutes)
+                Toast.makeText(this, "Wellbeing reminders बंद कर दिए गए।", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("सहमति के साथ Save", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val hours = threshold.text.toString().toIntOrNull() ?: -1
+                        val callerId = if (enabled.isChecked) deviceId else ""
+                        if (enabled.isChecked && deviceId.isBlank()) {
+                            threshold.error = "पहले इस फोन को paired device बनाइए"
+                            return@setOnClickListener
+                        }
+                        val ok = store.configure(
+                            enabled = enabled.isChecked,
+                            primaryNumber = primary.text.toString(),
+                            alternateNumber = alternate.text.toString(),
+                            callerDeviceId = callerId,
+                            thresholdHours = hours,
+                            quietStartMinutes = current.quietStartMinutes,
+                            quietEndMinutes = current.quietEndMinutes
+                        )
+                        if (!ok) {
+                            threshold.error = "24–720 घंटे और सही फोन नंबर दर्ज करें"
+                            return@setOnClickListener
+                        }
+                        Toast.makeText(this, if (enabled.isChecked) "सहमति सुरक्षित; केवल इसी फोन पर reminder आएगा।" else "Settings सुरक्षित।", Toast.LENGTH_LONG).show()
+                        dialog.dismiss()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -225,6 +310,9 @@ class OperatorActivity : Activity() {
         row(toolsCard,
             "AI Form Autofill" to { startActivity(android.content.Intent(this, FormAutofillActivity::class.java)) },
             "File Access" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.files.FileAccessActivity::class.java)) })
+        toolsCard.addView(chip("💚 48-hour Wellbeing Check-in • Consent settings", false) {
+            openWellbeingCheckInSettings()
+        }, LinearLayout.LayoutParams(-1, dp(48)))
         toolsCard.addView(chip("🔐 Password / OTP • One-time approved entry", false) {
             startActivity(android.content.Intent(this, SecureFieldEntryActivity::class.java))
         }, LinearLayout.LayoutParams(-1, dp(48)))
