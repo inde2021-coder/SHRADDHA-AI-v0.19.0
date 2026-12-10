@@ -57,7 +57,9 @@ object UniversalVisibleTaskPlanner {
 
         val preferredPlatform = preferredPlatformForCommand(userCommand)
 
-        val serviceRequirement = explicitServiceRequirement(userCommand)
+        val serviceRequirement = if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION) {
+            null
+        } else explicitServiceRequirement(userCommand)
         if (serviceRequirement != null) {
             val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
                 array.optJSONObject(index)?.takeIf { it.optString("action") == "OPEN_APP" }
@@ -93,6 +95,10 @@ object UniversalVisibleTaskPlanner {
                         element.hintText.contains(expected, true)
                 }) return Result(error = "Step $index का expected result पहले से स्क्रीन पर है; verification अनुमानित नहीं होगा।")
 
+            if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
+                action != OperatorActionType.OPEN_APP) {
+                return Result(error = "Windows PC पर अभी केवल independently verified app launch उपलब्ध है; बाकी desktop actions के लिए target-side verifier तैयार होने तक action नहीं चलेगा।")
+            }
             var explicitlyAuthorized = false
             var deferredTarget = false
             var requiredContext = ""

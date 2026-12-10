@@ -473,10 +473,23 @@ class MainBrain(
         if (userCommand.isBlank() || userCommand.length > 3000) {
             return MainBrainExecutionResult.Failed(workflowId, "Natural command is empty or too long.", scheduler.snapshot())
         }
-        val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
-            ?: return MainBrainExecutionResult.Failed(
-                workflowId, "Live Accessibility screen is unavailable; no action was planned.", scheduler.snapshot()
+        val requestedPlatform = `in`.shraddha.ai.operator.UniversalVisibleTaskPlanner
+            .preferredPlatformForCommand(userCommand)
+        val snapshot = if (requestedPlatform == `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) {
+            // A Windows-only plan is validated against its explicit command, not the unrelated
+            // phone screen. The paired-PC adapter independently verifies the app launch.
+            `in`.shraddha.ai.operator.ScreenSnapshot(
+                packageName = "windows.desktop",
+                activityName = "WindowsCompanion",
+                capturedAt = System.currentTimeMillis(),
+                elements = emptyList()
             )
+        } else {
+            `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
+                ?: return MainBrainExecutionResult.Failed(
+                    workflowId, "Live Accessibility screen is unavailable; no action was planned.", scheduler.snapshot()
+                )
+        }
         val parsed = `in`.shraddha.ai.operator.UniversalVisibleTaskPlanner.parseAndValidate(
             plannerJson, userCommand, snapshot
         )

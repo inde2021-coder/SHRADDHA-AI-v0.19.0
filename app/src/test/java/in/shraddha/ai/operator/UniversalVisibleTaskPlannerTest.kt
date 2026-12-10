@@ -73,6 +73,28 @@ class UniversalVisibleTaskPlannerTest {
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
+    @Test fun windowsPlansUseExplicitAppLaunchOnlyAndDoNotDependOnPhoneScreen() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val open = """{"steps":[{"action":"OPEN_APP","target":"Notepad"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            open, "Open Notepad on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+
+        val click = """{"steps":[{"action":"CLICK_TEXT","target":"Save","expectedVisibleText":"Saved"}]}"""
+        val rejected = UniversalVisibleTaskPlanner.parseAndValidate(
+            click, "Click Save on my Windows PC", windowsScreen
+        )
+        assertNotNull(rejected.error)
+        assertTrue(rejected.error.orEmpty().contains("independently verified app launch"))
+    }
+
     @Test fun explicitPcLanguageSelectsWindowsWhileOtherCommandsStayOnAndroid() {
         assertEquals(
             UniversalCommandPlatform.WINDOWS_COMPANION,
