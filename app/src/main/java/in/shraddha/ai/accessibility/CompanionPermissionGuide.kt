@@ -13,8 +13,7 @@ object CompanionPermissionGuide {
     fun isServiceEnabled(enabledServices: String?, componentName: String): Boolean {
         if (componentName.isBlank()) return false
         return enabledServices.orEmpty().split(':').any { entry ->
-            entry.trim().equals(componentName, ignoreCase = true) ||
-                false
+            entry.trim().equals(componentName, ignoreCase = true)
         }
     }
 
