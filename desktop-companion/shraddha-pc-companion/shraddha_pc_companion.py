@@ -2824,7 +2824,7 @@ async def proactive_presence_monitor(args) -> None:
                 message = "Welcome back. It has been a while—take a moment to settle in."
             else:
                 message = "Welcome back. Your PC is active again."
-            print(f"\\n[SHRADDHA • PRESENCE] {message}", flush=True)
+            print(f"\n[SHRADDHA • PRESENCE] {message}", flush=True)
         await asyncio.sleep(args.presence_poll_seconds)
 
 
