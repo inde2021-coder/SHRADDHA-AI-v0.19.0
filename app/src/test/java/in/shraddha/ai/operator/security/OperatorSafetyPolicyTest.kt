@@ -121,6 +121,21 @@ class OperatorSafetyPolicyTest {
             ).risk)
     }
 
+    @Test fun clearlyAuthorizedOneToOneSendButtonVariantsDoNotAskForRedundantApproval() {
+        listOf("Send message now", "Send now", "अभी भेजें").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.LOW,
+                OperatorSafetyPolicy.assess(
+                    "CLICK_TEXT", label, "", "Hello Rahul",
+                    explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+                ).risk)
+        }
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send message now to all", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+    }
+
     @Test fun requiresApprovalForPublicShareFollowAndCommentActions() {
         listOf("share", "follow", "comment").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
