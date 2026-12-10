@@ -219,6 +219,15 @@ class ActionTests(unittest.TestCase):
                 from pc_companion.actions import click_unique_text
                 click_unique_text("Show password")
 
+    def test_scroll_is_executed_as_a_bounded_gesture(self):
+        ok, message = execute_action(
+            {"kind": "scroll", "amount": -3}, self.gui, self.clipboard,
+            lambda _name: False
+        )
+        self.assertTrue(ok)
+        self.assertIn("Scroll completed", message)
+        self.assertIn(("scroll", -3), self.gui.calls)
+
     def test_text_click_uses_the_exact_text_targeter(self):
         calls = []
         ok, message = execute_action(
