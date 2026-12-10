@@ -73,12 +73,15 @@ class UniversalVisibleTaskPlannerTest {
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
-    @Test fun windowsPlansUseExplicitAppLaunchOnlyAndDoNotDependOnPhoneScreen() {
+    @Test fun windowsPlansUseOnlyVerifiedAppLaunchClickAndExactFieldEntry() {
         val windowsScreen = ScreenSnapshot(
             packageName = "windows.desktop",
             activityName = "WindowsCompanion",
             capturedAt = 2L,
-            elements = emptyList()
+            elements = listOf(
+                ScreenElement("save", "Save", "", "Button", Rect(0, 0, 100, 40), true, false, false, false, packageName = "windows.desktop"),
+                ScreenElement("search", "Search", "", "Edit", Rect(0, 50, 100, 90), false, true, false, false, packageName = "windows.desktop")
+            )
         )
         val open = """{"steps":[{"action":"OPEN_APP","target":"Notepad"}]}"""
         val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
@@ -88,11 +91,20 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
 
         val click = """{"steps":[{"action":"CLICK_TEXT","target":"Save","expectedVisibleText":"Saved"}]}"""
-        val rejected = UniversalVisibleTaskPlanner.parseAndValidate(
+        val clicked = UniversalVisibleTaskPlanner.parseAndValidate(
             click, "Click Save on my Windows PC", windowsScreen
         )
-        assertNotNull(rejected.error)
-        assertTrue(rejected.error.orEmpty().contains("independently verified app launch"))
+        assertNull(clicked.error)
+        assertEquals(OperatorActionType.CLICK_TEXT, clicked.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, clicked.steps.single().preferredPlatform)
+
+        val type = """{"steps":[{"action":"TYPE_TEXT","target":"Search","value":"weather"}]}"""
+        val typed = UniversalVisibleTaskPlanner.parseAndValidate(
+            type, "Type weather in Search on my Windows PC", windowsScreen
+        )
+        assertNull(typed.error)
+        assertEquals(OperatorActionType.TYPE_TEXT, typed.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, typed.steps.single().preferredPlatform)
     }
 
     @Test fun explicitPcLanguageSelectsWindowsWhileOtherCommandsStayOnAndroid() {
