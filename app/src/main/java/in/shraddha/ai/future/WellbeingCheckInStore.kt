@@ -93,11 +93,10 @@ class WellbeingCheckInStore(context: Context) {
 
     /** Latest activity on this phone or any paired phone that has reported recently. */
     fun lastActivityAt(): Long {
-        var latest = localActivityAt()
-        prefs.all.forEach { (key, value) ->
-            if (key.startsWith("peer_activity_") && value is Long && value > latest) latest = value
+        val peerTimestamps = prefs.all.mapNotNull { (key, value) ->
+            if (key.startsWith("peer_activity_") && value is Long) value else null
         }
-        return latest
+        return WellbeingCheckInPolicy.latestActivityAt(localActivityAt(), peerTimestamps)
     }
 
     fun shouldPrompt(now: Long = System.currentTimeMillis()): Boolean {
