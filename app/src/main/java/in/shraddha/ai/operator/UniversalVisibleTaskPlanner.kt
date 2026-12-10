@@ -166,7 +166,9 @@ object UniversalVisibleTaskPlanner {
                         }
                         explicitlyAuthorized = true
                     }
-                    if (isHighImpactTarget(target)) {
+                    // Like has its own explicit-intent, unique-post-context and Unlike-state verifier above.
+                    // Do not route it through the generic destructive-action branch a second time.
+                    if (isHighImpactTarget(target) && !isLikeTarget(target)) {
                         val isSendButton = isSendTarget(target)
                         if (isSendButton) {
                             requiredContext = explicitSendRecipient(userCommand, steps, expected).orEmpty()
