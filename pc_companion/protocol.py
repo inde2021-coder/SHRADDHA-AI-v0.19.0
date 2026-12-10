@@ -119,7 +119,7 @@ def validate_remote_action(action):
         "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
         "home": {"kind"},
-        "back": {"kind"},
+        "back": {"kind", "expectedVisibleText"},
         "scroll": {"kind", "amount", "expectedVisibleText"},
         "key_press": {"kind", "chord"},
         "hardware_status": {"kind"},
@@ -410,6 +410,12 @@ def validate_remote_action(action):
         if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
             return None
         clean["amount"] = amount
+        if expected.strip():
+            clean["expectedVisibleText"] = expected.strip()
+    elif kind == "back":
+        expected = action.get("expectedVisibleText", "")
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
+            return None
         if expected.strip():
             clean["expectedVisibleText"] = expected.strip()
     return clean
