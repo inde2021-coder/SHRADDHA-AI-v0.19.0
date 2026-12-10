@@ -58,7 +58,7 @@ object CommandFollowUpPlanBinder {
         val tokener = JSONTokener(plannerJson)
         val root = runCatching { tokener.nextValue() as? org.json.JSONObject }.getOrNull()
             ?: return Result(command, plannerJson, "Follow-up plan का JSON अमान्य है।")
-        if (runCatching { tokener.nextClean() != '\\u0000' }.getOrDefault(true)) {
+        if (runCatching { tokener.nextClean() != '\u0000' }.getOrDefault(true)) {
             return Result(command, plannerJson, "Follow-up plan में JSON के बाद अतिरिक्त सामग्री मिली।")
         }
         val steps = root.optJSONArray("steps")
