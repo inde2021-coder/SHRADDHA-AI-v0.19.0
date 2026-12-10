@@ -229,6 +229,10 @@ object UniversalCommandProtocol {
                 if (rawEvidence.size > MAX_EVIDENCE_ITEMS) return null
                 val evidence = rawEvidence.map { raw ->
                     val item = raw as? Map<*, *> ?: return null
+                    // Evidence is part of the trust boundary: reject unknown nested fields too.
+                    if (item.keys.any { it !in setOf(
+                            "source", "observedAtEpochMs", "packageOrOrigin", "postcondition", "matched"
+                        ) }) return null
                     Evidence(
                         source = item["source"] as? String ?: return null,
                         observedAtEpochMs = item["observedAtEpochMs"] as? Long
