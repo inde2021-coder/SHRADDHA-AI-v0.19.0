@@ -38,7 +38,12 @@ object UniversalServiceRoutes {
         UniversalServiceRoute(UniversalService.FACEBOOK,
             setOf("com.facebook.katana"), commonUi),
         UniversalServiceRoute(UniversalService.EMAIL,
-            setOf("com.google.android.gm", "com.microsoft.office.outlook"), commonUi),
+            setOf(
+                "com.google.android.gm",
+                "com.microsoft.office.outlook",
+                "com.samsung.android.email.provider",
+                "com.android.email"
+            ), commonUi),
         UniversalServiceRoute(UniversalService.BROWSER,
             setOf("com.android.chrome", "com.microsoft.emmx", "org.mozilla.firefox"), commonUi)
     )
