@@ -49,7 +49,7 @@ def is_quiet_hours(
 ) -> bool:
     """Check local quiet hours, including windows that cross midnight."""
     def minutes(value: str) -> int:
-        if not isinstance(value, str) or not __import__("re").fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", value):
+        if not isinstance(value, str) or not __import__("re").fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
             raise ValueError("Quiet-hour values must use 24-hour HH:MM format.")
         hour, minute = (int(part) for part in value.split(":"))
         return hour * 60 + minute
