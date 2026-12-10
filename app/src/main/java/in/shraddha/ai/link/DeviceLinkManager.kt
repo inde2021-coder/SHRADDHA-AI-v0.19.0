@@ -349,6 +349,7 @@ object DeviceLinkManager {
                                     val createdAt = payload.optLong("createdAt", 0L)
                                     val proposal = WellbeingSettingsProposalHandoff.Proposal(
                                         sourceDeviceId = peerId,
+                                        proposalId = requestId,
                                         primaryNumber = payload.optString("primaryNumber"),
                                         alternateNumber = payload.optString("alternateNumber"),
                                         thresholdHours = payload.optInt("thresholdHours", -1),
