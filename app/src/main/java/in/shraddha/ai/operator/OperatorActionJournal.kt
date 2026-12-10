@@ -121,7 +121,8 @@ class OperatorActionJournal(context: Context) {
     /** User-confirmed recovery when they inspected the target and the side effect did not occur. */
     fun markManuallyNotExecuted(workflowId: String): Boolean {
         val entry = getResult(workflowId).getOrNull() ?: return false
-        if (entry.state !in setOf("EXECUTING", "FAILED")) return false
+        if (entry.state !in setOf("EXECUTING", "FAILED", "MANUALLY_NOT_EXECUTED")) return false
+        if (entry.state == "MANUALLY_NOT_EXECUTED") return true
         return save(entry.copy(
             state = "MANUALLY_NOT_EXECUTED",
             updatedAt = System.currentTimeMillis()
