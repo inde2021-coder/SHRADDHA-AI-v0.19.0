@@ -81,6 +81,30 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         )
         self.assertEqual(failed["outcome"], "REJECTED")
 
+    def test_back_action_requires_fresh_action_bound_postcondition(self):
+        dispatched = time.time_ns() // 1_000_000
+        fresh = {
+            "source": "windows_accessibility",
+            "action_id": "windows_back_0001",
+            "action_kind": "back",
+            "target_application": "windows.desktop",
+            "observed_at_epoch_ms": dispatched + 2,
+            "target_window": "Chrome",
+            "kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK",
+        }
+        verified = windows_accessibility_command_response(
+            "windows_back_0001", True, fresh, dispatched, dispatched + 3, "back"
+        )
+        self.assertEqual(verified["outcome"], "VERIFIED")
+        self.assertEqual(verified["evidence"][0]["postcondition"], "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK")
+
+        wrong_kind = windows_accessibility_command_response(
+            "windows_back_0001", True,
+            fresh | {"kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SCROLL"},
+            dispatched, dispatched + 3, "back"
+        )
+        self.assertEqual(wrong_kind["outcome"], "EXECUTED_UNVERIFIED")
+
     def test_common_wire_contract_requires_fresh_verification(self):
         calls = []
         response = self.endpoint.handle(
