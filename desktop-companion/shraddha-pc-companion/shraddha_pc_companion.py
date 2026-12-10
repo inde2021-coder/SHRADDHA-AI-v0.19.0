@@ -2487,8 +2487,18 @@ async def run_once(args) -> None:
                             ))
                             return not failed
                         async def verify_shared(_request):
-                            title = await asyncio.to_thread(capture_active_window_title)
-                            return verify_windows_command_postcondition(_request, title)
+                            # App launch is asynchronous. Re-observe the foreground window
+                            # for a bounded period instead of checking only the instant that
+                            # CreateProcess returned; never infer success from the launch request.
+                            deadline = asyncio.get_running_loop().time() + 10.0
+                            while True:
+                                title = await asyncio.to_thread(capture_active_window_title)
+                                evidence = verify_windows_command_postcondition(_request, title)
+                                if evidence:
+                                    return evidence
+                                if asyncio.get_running_loop().time() >= deadline:
+                                    return ()
+                                await asyncio.sleep(0.25)
                         protocol_response = await command_endpoint.handle_async(
                             shared_request, dispatch_shared, verify_shared,
                             user_confirmed=bool(locally_confirmed)
