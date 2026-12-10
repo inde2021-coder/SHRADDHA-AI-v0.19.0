@@ -26,7 +26,8 @@ object UniversalServiceRoutes {
         OperatorActionType.BACK,
         OperatorActionType.SCROLL_FORWARD,
         OperatorActionType.SCROLL_BACKWARD,
-        OperatorActionType.OPEN_APP
+        OperatorActionType.OPEN_APP,
+        OperatorActionType.SELECT_FILE
     )
 
     val all: List<UniversalServiceRoute> = listOf(
