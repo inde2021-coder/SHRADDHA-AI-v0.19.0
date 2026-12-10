@@ -73,7 +73,7 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['server.js'], {
     cwd: new URL('..', import.meta.url),
-    env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '' },
+    env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '', TURN_SHARED_SECRET: 't'.repeat(40), TURN_URLS: 'turn:turn.example.com:3478?transport=udp', TURN_CREDENTIAL_TTL_SECONDS: '600' },
     stdio: 'ignore'
   });
   const deadline = Date.now() + 10_000;
@@ -262,6 +262,38 @@ test('device session creates scoped random credentials and a six-digit pairing c
   assert.match(body.deviceToken, /^[A-Za-z0-9_-]{40,}$/);
   assert.match(body.pairingCode, /^\d{6}$/);
   assert.equal(body.expiresInSeconds, 300);
+});
+
+test('paired device ICE endpoint authenticates devices and returns short-lived TURN credentials', async () => {
+  const created = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceName: 'ICE Owner' })
+  });
+  const device = await created.json();
+  assert.equal(created.status, 201);
+
+  const endpoint = `${baseUrl}/api/device/ice-servers?sessionId=${encodeURIComponent(device.sessionId)}&deviceId=${encodeURIComponent(device.deviceId)}`;
+  const denied = await fetch(endpoint);
+  assert.equal(denied.status, 401);
+  const wrongToken = await fetch(endpoint, { headers: { authorization: 'Bearer incorrect-token' } });
+  assert.equal(wrongToken.status, 401);
+
+  const response = await fetch(endpoint, { headers: { authorization: `Bearer ${device.deviceToken}` } });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.relayAvailable, true);
+  assert.equal(body.iceServers.length, 2);
+  assert.deepEqual(body.iceServers[0].urls, ['stun:stun.l.google.com:19302']);
+  assert.deepEqual(body.iceServers[1].urls, ['turn:turn.example.com:3478?transport=udp']);
+  assert.match(body.iceServers[1].username, /^\\d{10}:[a-f0-9]{24}$/);
+  assert.ok(body.expiresAt > Math.floor(Date.now() / 1000));
+  assert.equal(JSON.stringify(body).includes('t'.repeat(40)), false);
+
+  const invalidId = await fetch(`${baseUrl}/api/device/ice-servers?sessionId=invalid&deviceId=${device.deviceId}`, {
+    headers: { authorization: `Bearer ${device.deviceToken}` }
+  });
+  assert.equal(invalidId.status, 400);
 });
 
 test('end-to-end key offers and fingerprint confirmations are forwarded only to the addressed peer', async () => {
