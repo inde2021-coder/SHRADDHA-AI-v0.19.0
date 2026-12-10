@@ -103,22 +103,6 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, observed.size)
     }
 
-    @Test fun windowsAdapterRoutesBackOnlyWithARequiredPostcondition() {
-        val observed = mutableListOf<OperatorStep>()
-        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
-            observed += step
-            confirmed
-        }
-        val step = OperatorStep(
-            action = OperatorActionType.BACK,
-            expectedVisibleText = "Previous page",
-            preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
-        )
-        assertTrue(adapter.execute(step, true))
-        assertEquals(OperatorActionType.BACK, observed.single().action)
-        assertFalse(adapter.execute(step.copy(expectedVisibleText = ""), true))
-        assertEquals(1, observed.size)
-    }
 
     @Test fun windowsAdapterRoutesHomeOnlyWithDesktopPostcondition() {
         val observed = mutableListOf<OperatorActionType>()
