@@ -333,6 +333,14 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(parsed_action, action)
         self.assertFalse(parsed_request.requiresUserConfirmation)
 
+    def test_shared_home_envelope_preserves_the_exact_postcondition(self):
+        action_id = "0123456789abcdef01234569"
+        action = {"kind": "home", "expectedVisibleText": "Recycle Bin"}
+        request = legacy_pc_action_to_request(action_id, action)
+        parsed_request, parsed_action = parse_shared_pc_action(request, action_id, "home")
+        self.assertEqual(parsed_request.action, "HOME")
+        self.assertEqual(parsed_action, action)
+
     def test_shared_back_envelope_preserves_the_exact_postcondition(self):
         action_id = "0123456789abcdef01234568"
         action = {"kind": "back", "expectedVisibleText": "Previous page"}
