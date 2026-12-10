@@ -2014,7 +2014,7 @@ class PcCompanionApp:
             else:
                 action_kind = action.get("kind")
                 before_window = capture_active_window_state() if action_kind == "open_app" else None
-                before_ui = capture_active_window_accessibility_state() if action_kind in {"click_text", "scroll", "back"} and action.get("expectedVisibleText") else None
+                before_ui = capture_active_window_accessibility_state() if action_kind in {"click_text", "scroll", "back", "swipe"} and action.get("expectedVisibleText") else None
                 dispatched_at_ms = int(time.time() * 1000)
                 type_value_matched_before = (
                     focused_control_value_snapshot_matches(action.get("target", ""), action.get("text", ""))
@@ -2029,7 +2029,7 @@ class PcCompanionApp:
                     ok, message = False, "Scroll blocked: exactly one visible vertical UIA scroll area is required."
                 else:
                     ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
-                if ok and action_kind in {"click_text", "scroll", "back"} and before_ui is not None:
+                if ok and action_kind in {"click_text", "scroll", "back", "swipe"} and before_ui is not None:
                     expected = " ".join(str(action.get("expectedVisibleText", "")).casefold().split())
                     before_labels = " ".join(before_ui.get("labels", ())).casefold()
                     if expected and expected not in before_labels:
