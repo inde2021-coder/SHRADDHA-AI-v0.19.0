@@ -24,9 +24,39 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         active = this
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* Screen content is not uploaded or logged. */ }
+    @Volatile private var pendingSensitiveEntry: PendingSensitiveEntry? = null
+
+    private data class PendingSensitiveEntry(
+        val packageName: String,
+        val targetLabel: String,
+        val secret: CharArray,
+        val expiresAt: Long
+    )
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Only an explicitly armed, short-lived, one-time secret can be entered.
+        // No event text is read, copied, logged, or sent anywhere.
+        val pending = pendingSensitiveEntry ?: return
+        if (System.currentTimeMillis() > pending.expiresAt) {
+            clearPendingSensitiveEntry()
+            return
+        }
+        val packageName = event?.packageName?.toString().orEmpty()
+        val rootPackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (!SensitiveFieldEntryPolicy.shouldAttempt(
+                packageName, rootPackage, pending.packageName, pending.expiresAt, System.currentTimeMillis()
+            )) return
+        val completed = fillSensitiveFieldOnce(pending.targetLabel, pending.secret.copyOf(), pending.packageName)
+        if (completed) clearPendingSensitiveEntry()
+    }
+
+    private fun clearPendingSensitiveEntry() {
+        val pending = pendingSensitiveEntry
+        pendingSensitiveEntry = null
+        pending?.secret?.fill(0.toChar())
+    }
     override fun onInterrupt() { }
-    override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
+    override fun onDestroy() { clearPendingSensitiveEntry(); if (active === this) active = null; super.onDestroy() }
 
     private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
         if (node.isPassword) return true
@@ -174,33 +204,15 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return foregroundPackage == expectedPackage
     }
 
-    /** Waits for the exact resolved package; timeout is strictly bounded to 10 seconds. */
-    private fun awaitPackageForeground(packageName: String, timeoutMillis: Long): Boolean {
-        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
-        val timeout = timeoutMillis.coerceIn(1L, 10_000L)
-        val deadline = android.os.SystemClock.elapsedRealtime() + timeout
-        while (android.os.SystemClock.elapsedRealtime() < deadline) {
-            if (rootInActiveWindow?.packageName?.toString() == packageName) return true
-            try {
-                Thread.sleep(100L)
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return false
-            }
-        }
-        return rootInActiveWindow?.packageName?.toString() == packageName
-    }
-
-    private fun performVisibleTextAction(
+    private fun clickVisibleText(
         label: String,
-        action: Int,
         expectedId: String? = null,
         expectedClassName: String? = null,
         expectedBounds: Rect? = null,
         expectedPackage: String? = null
     ): Boolean {
         val wanted = label.trim()
-        if (wanted.isBlank() || wanted.length > 120 || wanted.any { it.isISOControl() }) return false
+        if (wanted.isBlank()) return false
         val root = rootInActiveWindow ?: return false
         if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val matches = root.findAccessibilityNodeInfosByText(wanted)
@@ -211,11 +223,14 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         }
         val candidates = (if (exact.isNotEmpty()) exact else matches).mapNotNull { candidate ->
             var node: AccessibilityNodeInfo? = candidate
-            while (node != null && !isActionableNode(node, action) && !isSensitiveNode(node)) {
-                node = node.parent
-            }
-            if (node == null || !isActionableNode(node, action) || isSensitiveNode(node)) null else node
+            while (node != null && !node.isClickable && !isSensitiveNode(node)) node = node.parent
+            // A safe-looking text child must never authorize clicking a sensitive ancestor.
+            if (node == null || !node.isClickable || isSensitiveNode(node)) null else node
         }.distinct()
+        // AccessibilityNodeInfo equality removes repeated wrappers for the same source node,
+        // while preserving distinct controls even when their labels/bounds are identical.
+        // Never collapse distinct Accessibility nodes by matching labels or geometry.
+        // Identical-looking controls remain ambiguous and must stop rather than guess.
         if (candidates.size != 1) return false
         val selected = candidates.single()
         if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
@@ -226,34 +241,8 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 return false
             }
         }
-        return selected.performAction(action)
+        return selected.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
-
-    private fun isActionableNode(node: AccessibilityNodeInfo, action: Int): Boolean {
-        if (!node.isVisibleToUser || !node.isEnabled) return false
-        return if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) node.isLongClickable
-        else node.isClickable
-    }
-
-    private fun clickVisibleText(
-        label: String,
-        expectedId: String? = null,
-        expectedClassName: String? = null,
-        expectedBounds: Rect? = null,
-        expectedPackage: String? = null
-    ): Boolean = performVisibleTextAction(
-        label, AccessibilityNodeInfo.ACTION_CLICK, expectedId, expectedClassName, expectedBounds, expectedPackage
-    )
-
-    private fun longClickVisibleText(
-        label: String,
-        expectedId: String? = null,
-        expectedClassName: String? = null,
-        expectedBounds: Rect? = null,
-        expectedPackage: String? = null
-    ): Boolean = performVisibleTextAction(
-        label, AccessibilityNodeInfo.ACTION_LONG_CLICK, expectedId, expectedClassName, expectedBounds, expectedPackage
-    )
 
     private fun performObservedScroll(
         forward: Boolean,
@@ -468,6 +457,71 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         })
     }
 
+
+    /**
+     * One-time local entry for a user-approved password/OTP field.
+     * The secret is never read back, logged, placed in a workflow, or sent to a model.
+     */
+    private fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
+        val wanted = target.trim()
+        if (wanted.isBlank() || wanted.length > 128 || secret.isEmpty() || secret.size > 512 ||
+            expectedPackage.isBlank()) {
+            secret.fill(0.toChar())
+            return false
+        }
+        return try {
+            val root = rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != expectedPackage) return false
+            val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+            val candidates = mutableListOf<AccessibilityNodeInfo>()
+            queue.add(root)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 500) {
+                val node = queue.removeFirst()
+                visited++
+                if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                    (node.isPassword || isSensitiveNode(node))) {
+                    val labels = mutableListOf<String>()
+                    var ancestor: AccessibilityNodeInfo? = node
+                    repeat(4) {
+                        val parent = ancestor ?: return@repeat
+                        labels += listOfNotNull(
+                            parent.hintText?.toString(),
+                            parent.contentDescription?.toString(),
+                            parent.viewIdResourceName
+                        )
+                        for (index in 0 until parent.childCount) {
+                            val sibling = parent.getChild(index) ?: continue
+                            labels += listOfNotNull(
+                                sibling.text?.toString(),
+                                sibling.contentDescription?.toString(),
+                                sibling.hintText?.toString(),
+                                sibling.viewIdResourceName
+                            )
+                        }
+                        ancestor = parent.parent
+                    }
+                    if (labels.any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }) {
+                        candidates += node
+                    }
+                }
+                for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+            }
+            if (queue.isNotEmpty() || candidates.size != 1) return false
+            val value = String(secret)
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            try {
+                candidates.single().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally {
+                args.clear()
+            }
+        } finally {
+            secret.fill(0.toChar())
+        }
+    }
+
     companion object {
         @Volatile private var active: ShraddhaAccessibilityService? = null
         suspend fun captureOcrTargets(): List<ScreenOcrEngine.OcrLine>? = suspendCancellableCoroutine { continuation ->
@@ -483,15 +537,32 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         suspend fun captureOcrText(): String? =
             captureOcrTargets()?.filterNot { it.sensitive }?.joinToString("\n") { it.text }
                 fun fillFocusedField(text: String): Boolean = active?.setFocusedText(text) ?: false
+        fun armSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
+            val service = active
+            val wanted = target.trim()
+            if (service == null || !SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
+                !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
+                !SensitiveFieldEntryPolicy.isValidSecretLength(secret.size)) {
+                secret.fill(0.toChar())
+                return false
+            }
+            service.clearPendingSensitiveEntry()
+            val expiresAt = System.currentTimeMillis() + 120_000L
+            service.pendingSensitiveEntry = PendingSensitiveEntry(
+                expectedPackage, wanted, secret.copyOf(), expiresAt
+            )
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (service.pendingSensitiveEntry?.expiresAt == expiresAt) {
+                    service.clearPendingSensitiveEntry()
+                }
+            }, 120_000L)
+            secret.fill(0.toChar())
+            return true
+        }
+
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
         fun isRequestedAppForeground(name: String): Boolean = active?.isRequestedAppForeground(name) ?: false
-        fun resolveLauncherAppPackage(name: String): String? =
-            active?.resolveInstalledAppPackage(name)
-        fun awaitPackageForeground(packageName: String, timeoutMillis: Long): Boolean =
-            active?.awaitPackageForeground(packageName, timeoutMillis) ?: false
         fun goHome(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
-        /** Opens Android's system-owned power menu; the user chooses Power off or Restart. */
-        fun showPowerDialog(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) ?: false
         fun captureVisibleScreen(): ScreenSnapshot? {
             val service = active ?: return null
             val root = service.rootInActiveWindow ?: return null
@@ -511,7 +582,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                         description = if (sensitive) "संवेदनशील फ़ील्ड छिपाया गया" else node.contentDescription?.toString()?.take(300).orEmpty(),
                         className = node.className?.toString().orEmpty(), bounds = Rect(rect),
                         clickable = node.isClickable, editable = node.isEditable,
-                        scrollable = node.isScrollable, password = sensitive, packageName = node.packageName?.toString().orEmpty(), longClickable = node.isLongClickable,
+                        scrollable = node.isScrollable, password = sensitive, packageName = node.packageName?.toString().orEmpty(),
                         hintText = if (sensitive) "" else node.hintText?.toString().orEmpty()
                     ))
                 }
@@ -534,13 +605,6 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             expectedPackage: String? = null
         ): Boolean = active?.clickVisibleText(label, expectedId, expectedClassName, expectedBounds, expectedPackage) ?: false
         fun clickByResourceId(resourceId: String): Boolean = active?.clickByResourceId(resourceId) ?: false
-        fun longClickVisibleText(
-            label: String,
-            expectedId: String? = null,
-            expectedClassName: String? = null,
-            expectedBounds: Rect? = null,
-            expectedPackage: String? = null
-        ): Boolean = active?.longClickVisibleText(label, expectedId, expectedClassName, expectedBounds, expectedPackage) ?: false
         fun fillEditableField(
             target: String,
             value: String,
