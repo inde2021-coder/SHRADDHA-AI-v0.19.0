@@ -115,7 +115,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
     def test_legacy_action_normalization_keeps_exact_semantic_mapping(self):
         expected = {
-            "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
+            "open_app": "OPEN", "open_folder": "OPEN", "click_text": "CLICK", "tap": "CLICK",
             "type": "TYPE", "scroll": "SCROLL", "back": "BACK",
             "home": "HOME", "swipe": "SWIPE", "key_press": "KEY_PRESS",
             "browser_workspace": "OPEN", "browser_open": "OPEN",

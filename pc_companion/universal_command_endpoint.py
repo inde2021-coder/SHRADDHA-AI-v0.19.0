@@ -125,7 +125,7 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
     # those need dedicated protocol actions and platform-specific postconditions.
     mapping = {
         "open_app": "OPEN", "browser_workspace": "OPEN", "browser_open": "OPEN",
-        "open_file": "OPEN", "file_open": "OPEN", "akkps_open": "OPEN",
+        "open_file": "OPEN", "file_open": "OPEN", "open_folder": "OPEN", "akkps_open": "OPEN",
         "akkps_runner": "OPEN", "akkps_module": "OPEN", "click_text": "CLICK",
         "tap": "CLICK", "double_click": "CLICK", "right_click": "CLICK",
         "ocr_click": "CLICK", "ocr_double_click": "CLICK", "ocr_right_click": "CLICK",
@@ -144,7 +144,7 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
         "set_volume": "DESKTOP_ACTION", "set_brightness": "DESKTOP_ACTION",
         "power": "DESKTOP_ACTION", "offline_chat": "DESKTOP_ACTION",
         "code_assistant": "DESKTOP_ACTION", "clipboard_transform": "DESKTOP_ACTION",
-        "web_search": "READ", "browser_choice": "DESKTOP_ACTION",
+        "browser_choice": "DESKTOP_ACTION",
     }
     protocol_action = mapping.get(kind)
     if protocol_action is None:
