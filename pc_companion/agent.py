@@ -1147,6 +1147,10 @@ class PcCompanionApp:
         except Exception as exc:
             self.status_var.set(f"Rejected Android workflow control: {str(exc)[:120]}")
             return
+        if not self.remote_var.get() or not control_grant_is_valid(
+                peer_id, self.control_grant_peer, self.control_grant_until, time.time()):
+            self.status_var.set("Blocked workflow control: Windows user approval is not active for this Android device.")
+            return
         replay_key = (peer_id, request_id)
         with self.e2e_lock:
             if replay_key in self.seen_remote_workflow_controls:
