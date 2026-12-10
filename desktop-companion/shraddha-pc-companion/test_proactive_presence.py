@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proactive_presence import PresenceStore, windows_idle_seconds
+from proactive_presence import PresenceStore, is_quiet_hours, windows_idle_seconds
 
 
 class FakeClock:
@@ -84,6 +84,26 @@ class PresenceStoreTests(unittest.TestCase):
         self.store.configure(True)
         self.store.clear()
         self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "opt_in_disabled")
+
+    def test_quiet_hours_support_cross_midnight_and_daytime_ranges(self):
+        from time import struct_time
+        def at(hour, minute=0):
+            return struct_time((2026, 12, 10, hour, minute, 0, 0, 0, -1))
+
+        self.assertTrue(is_quiet_hours(now=at(23, 30)))
+        self.assertTrue(is_quiet_hours(now=at(7, 59)))
+        self.assertFalse(is_quiet_hours(now=at(8, 0)))
+        self.assertFalse(is_quiet_hours(now=at(12, 0)))
+        self.assertTrue(is_quiet_hours(start="09:00", end="17:00", now=at(12)))
+        self.assertFalse(is_quiet_hours(start="09:00", end="17:00", now=at(18)))
+
+    def test_quiet_hours_reject_invalid_configuration(self):
+        from time import struct_time
+        now = struct_time((2026, 12, 10, 12, 0, 0, 0, 0, -1))
+        for value in ("24:00", "9:00", "aa:bb", ""):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    is_quiet_hours(start=value, now=now)
 
     def test_windows_idle_adapter_is_safe_off_windows(self):
         result = windows_idle_seconds()
