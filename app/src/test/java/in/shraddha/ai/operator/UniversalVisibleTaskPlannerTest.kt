@@ -571,6 +571,63 @@ class UniversalVisibleTaskPlannerTest {
         )
     }
 
+    @Test fun likesExactlyTheRequestedReelsAndBindsAUniqueContextForEachOne() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
+                ScreenElement("reel_one", "Reel one by Rahul", "", "TextView", Rect(0, 10, 300, 60), false, false, false, false),
+                ScreenElement("feed", "Feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false)
+            )
+        )
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel one by Rahul"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Reel two by Sita"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel two by Sita"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Reel three by Aman"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel three by Aman"}
+        ]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Like the first 3 Reels on Instagram", feed
+        )
+        assertNull(accepted.error)
+        val likes = accepted.steps.filter { it.action == OperatorActionType.CLICK_TEXT }
+        assertEquals(3, likes.size)
+        assertTrue(likes.all { it.explicitlyAuthorizedByUser && it.requiredContextText.isNotBlank() })
+        assertEquals(
+            listOf("Reel one by Rahul", "Reel two by Sita", "Reel three by Aman"),
+            likes.map { it.requiredContextText }
+        )
+    }
+
+    @Test fun rejectsLikeBatchWithWrongCountMissingContextOrNoFeedAdvance() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
+                ScreenElement("reel_one", "Reel one by Rahul", "", "TextView", Rect(0, 10, 300, 60), false, false, false, false),
+                ScreenElement("feed", "Feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false)
+            )
+        )
+        val underCount = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel one by Rahul"}
+        ]}"""
+        assertTrue(UniversalVisibleTaskPlanner.parseAndValidate(
+            underCount, "Like the first 3 Reels on Instagram", feed
+        ).error.orEmpty().contains("plan में 1 Like actions"))
+        val missingContext = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingContext, "Like the first Reel on Instagram", feed
+        ).error)
+        val noAdvance = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel one by Rahul"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel two by Sita"}
+        ]}"""
+        assertTrue(UniversalVisibleTaskPlanner.parseAndValidate(
+            noAdvance, "Like the first 2 Reels on Instagram", feed
+        ).error.orEmpty().contains("feed को आगे बढ़ाना"))
+    }
+
     @Test fun rejectsNegatedSendAndLikeEvenWhenThePlanOtherwiseLooksValid() {
         val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
