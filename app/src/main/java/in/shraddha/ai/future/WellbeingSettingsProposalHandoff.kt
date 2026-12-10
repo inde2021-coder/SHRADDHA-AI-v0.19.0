@@ -22,7 +22,7 @@ object WellbeingSettingsProposalHandoff {
 
     fun offer(proposal: Proposal): Boolean {
         val age = System.currentTimeMillis() - proposal.createdAt
-        if (proposal.sourceDeviceId.isBlank() ||
+        if (!WellbeingCheckInPolicy.isValidDeviceId(proposal.sourceDeviceId) ||
             age !in 0L..120_000L ||
             !WellbeingCheckInPolicy.validPhoneNumber(proposal.primaryNumber) ||
             (proposal.alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(proposal.alternateNumber)) ||
