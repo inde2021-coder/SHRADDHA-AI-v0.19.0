@@ -144,6 +144,50 @@ class ActionTests(unittest.TestCase):
         self.assertFalse(focused_control_is_sensitive(factory_for(FakeControl(True, name="Message"))))
         self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(False, name="Message"))))
 
+    def test_windows_type_target_requires_exact_focused_edit_and_value_match(self):
+        from types import SimpleNamespace
+        from pc_companion.actions import focused_control_matches_target, focused_control_value_matches
+
+        class FakeControl:
+            def __init__(self, name, focused=True, value="weather"):
+                self._focused = focused
+                self._value = value
+                self.element_info = SimpleNamespace(
+                    name=name, automation_id="", class_name="Edit", control_type="Edit",
+                    element=SimpleNamespace(CurrentIsPassword=False)
+                )
+            def has_keyboard_focus(self):
+                return self._focused
+            def parent(self):
+                return None
+            def children(self):
+                return []
+            def get_value(self):
+                return self._value
+
+        class FakeRoot(FakeControl):
+            def __init__(self, child):
+                super().__init__("", False)
+                self.child = child
+            def descendants(self):
+                return [self.child]
+
+        def factory(child):
+            class FakeDesktop:
+                def __init__(self, **_kwargs):
+                    pass
+                def get_active(self):
+                    return FakeRoot(child)
+            return FakeDesktop
+
+        control = FakeControl("Search")
+        desktop = factory(control)
+        self.assertTrue(focused_control_matches_target("Search", desktop))
+        self.assertTrue(focused_control_value_matches("Search", "weather", desktop))
+        self.assertFalse(focused_control_matches_target("Message", desktop))
+        self.assertFalse(focused_control_value_matches("Search", "different", desktop))
+        self.assertFalse(focused_control_matches_target("Password", factory(FakeControl("Password"))))
+
     def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
         with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
             ok, message = execute_action(
