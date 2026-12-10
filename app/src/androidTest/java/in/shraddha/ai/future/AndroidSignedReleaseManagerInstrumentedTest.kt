@@ -43,7 +43,7 @@ class AndroidSignedReleaseManagerInstrumentedTest {
         publicKey: ByteArray
     ): ReleaseKeyPinStore.RotationEnvelope {
         val encoded = Base64.encodeToString(publicKey, Base64.NO_WRAP)
-        val canonical = listOf(keyId, encoded, "root-1").joinToString("\n")
+        val canonical = "SHRADDHA-RELEASE-KEY-ROTATION\n$keyId\n$encoded"
             .toByteArray(Charsets.UTF_8)
         val signer = Signature.getInstance("SHA256withRSA")
         signer.initSign(rootPrivate)
