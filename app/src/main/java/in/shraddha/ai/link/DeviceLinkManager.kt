@@ -673,21 +673,25 @@ object DeviceLinkManager {
                 else onScreenFrame?.invoke(envelope.sourceDeviceId, jpeg)
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (socket === webSocket) {
+                val wasCurrentConnection = socket === webSocket
+                if (wasCurrentConnection) {
                     socket = null
                     clearAllPeerE2EState()
+                    onStatus?.invoke("Relay error: ${t.message ?: "connection failed"}")
+                    scheduleReconnect(baseUrl, pair)
                 }
-                onStatus?.invoke("Relay error: ${t.message ?: "connection failed"}")
                 if (completionDelivered.compareAndSet(false, true)) done(Result.failure(t))
-                scheduleReconnect(baseUrl, pair)
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (socket === webSocket) {
+                val wasCurrentConnection = socket === webSocket
+                if (wasCurrentConnection) {
                     socket = null
                     clearAllPeerE2EState()
+                    onStatus?.invoke("Disconnected: $reason")
+                    // A normal close can still be an unexpected relay/network disconnect.
+                    // Explicit user disconnect clears sessionId first, so this guard is safe.
+                    if (sessionId == pair.sessionId) scheduleReconnect(baseUrl, pair)
                 }
-                onStatus?.invoke("Disconnected: $reason")
-                if (code != 1000) scheduleReconnect(baseUrl, pair)
             }
         })
     }
