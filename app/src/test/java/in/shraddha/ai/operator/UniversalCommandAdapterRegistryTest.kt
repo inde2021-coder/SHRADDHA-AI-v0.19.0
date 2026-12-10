@@ -120,6 +120,20 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, observed.size)
     }
 
+    @Test fun windowsAdapterRoutesHomeOnlyWithDesktopPostcondition() {
+        val observed = mutableListOf<OperatorActionType>()
+        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
+            observed += step.action
+            confirmed
+        }
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.HOME, expectedVisibleText = "Recycle Bin"), true
+        ))
+        assertEquals(listOf(OperatorActionType.HOME), observed)
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.HOME), true))
+        assertEquals(1, observed.size)
+    }
+
     @Test fun windowsAdapterRoutesFourSwipeDirectionsOnlyWithPostconditions() {
         val observed = mutableListOf<OperatorActionType>()
         val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
