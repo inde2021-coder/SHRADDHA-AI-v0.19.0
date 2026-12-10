@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from pc_companion.universal_command_endpoint import (
-    UniversalCommandEndpoint, legacy_pc_action_to_request,
+    UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action,
 )
 from pc_companion.universal_command_protocol import CommandEvidence
 
