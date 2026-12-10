@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 import asyncio
+import time
 from pathlib import Path
 
 from pc_companion.universal_command_endpoint import (
@@ -29,7 +30,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         calls = []
         response = self.endpoint.handle(
             self.request(), lambda req: calls.append("dispatch") or True,
-            lambda req: CommandEvidence("windows_ui_snapshot", 1764650000000,
+            lambda req: CommandEvidence("windows_ui_snapshot", time.time_ns() // 1_000_000,
                                        "windows.desktop", "target state changed", True),
             user_confirmed=True,
         )
@@ -98,7 +99,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 return True
             async def verify(request):
                 order.append("verify")
-                return CommandEvidence("windows_accessibility", 1764650000000,
+                return CommandEvidence("windows_accessibility", time.time_ns() // 1_000_000,
                                        "windows.desktop", "new state observed", True)
             response = await self.endpoint.handle_async(
                 self.request(), dispatch, verify, user_confirmed=True
@@ -125,16 +126,43 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 "action": "OPEN", "requiresUserConfirmation": False,
             }
             calls = []
-            evidence = CommandEvidence(
-                "windows_ui_snapshot", 1764650000000,
-                "windows.desktop", "requested application became active", True,
-            )
             response = await self.endpoint.handle_async(
                 request, lambda req: calls.append("dispatch") or True,
-                lambda req: evidence, user_confirmed=False
+                lambda req: CommandEvidence(
+                    "windows_ui_snapshot", time.time_ns() // 1_000_000,
+                    "windows.desktop", "requested application became active", True,
+                ), user_confirmed=False
             )
             self.assertEqual(response["outcome"], "VERIFIED")
             self.assertEqual(calls, ["dispatch"])
+        asyncio.run(scenario())
+
+    def test_sync_endpoint_rejects_evidence_captured_before_dispatch(self):
+        stale = CommandEvidence(
+            "windows_ui_snapshot", time.time_ns() // 1_000_000,
+            "windows.desktop", "target state changed", True,
+        )
+        response = self.endpoint.handle(
+            self.request(),
+            lambda req: time.sleep(0.02) or True,
+            lambda req: stale,
+            user_confirmed=True,
+        )
+        self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+
+    def test_async_endpoint_rejects_evidence_captured_before_dispatch(self):
+        async def scenario():
+            stale = CommandEvidence(
+                "windows_ui_snapshot", time.time_ns() // 1_000_000,
+                "windows.desktop", "target state changed", True,
+            )
+            async def dispatch(request):
+                await asyncio.sleep(0.02)
+                return True
+            response = await self.endpoint.handle_async(
+                self.request(), dispatch, lambda req: stale, user_confirmed=True,
+            )
+            self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
         asyncio.run(scenario())
 
     def test_async_endpoint_does_not_report_success_on_transport_ack(self):
