@@ -18,6 +18,7 @@ import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 import `in`.shraddha.ai.future.WorkflowStatus
 import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.DeviceCredentialStore
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
@@ -60,10 +61,11 @@ class OperatorActivity : Activity() {
     }
 
     private fun openWellbeingCheckInSettings() {
-        runCatching { DeviceLinkManager.initialize(applicationContext) }
         val store = WellbeingCheckInStore(applicationContext)
         val current = store.settings()
-        val deviceId = DeviceLinkManager.deviceId.orEmpty()
+        val deviceId = runCatching {
+            DeviceCredentialStore(applicationContext).loadResult().getOrNull()?.deviceId.orEmpty()
+        }.getOrDefault("")
         val enabled = Switch(this).apply {
             text = "मैं 48 घंटे की निष्क्रियता के बाद check-in reminder की अनुमति देता/देती हूँ"
             isChecked = current.enabled
