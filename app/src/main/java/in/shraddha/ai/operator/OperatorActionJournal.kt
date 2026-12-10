@@ -77,7 +77,7 @@ class OperatorActionJournal(context: Context) {
             updatedAt = json.optLong("updatedAt")
         )
         require(entry.workflowId == workflowId && entry.stepId.isNotBlank()) { "Operator action journal identity mismatch." }
-        require(entry.state in setOf("EXECUTING", "VERIFIED", "FAILED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED")) {
+        require(entry.state in setOf("EXECUTING", "VERIFIED", "FAILED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED")) {
             "Operator action journal state is invalid."
         }
         entry
@@ -116,6 +116,16 @@ class OperatorActionJournal(context: Context) {
         val entry = getResult(workflowId).getOrNull() ?: return false
         if (entry.state !in setOf("EXECUTING", "FAILED")) return false
         return save(entry.copy(state = "MANUALLY_VERIFIED", updatedAt = System.currentTimeMillis()))
+    }
+
+    /** User-confirmed recovery when they inspected the target and the side effect did not occur. */
+    fun markManuallyNotExecuted(workflowId: String): Boolean {
+        val entry = getResult(workflowId).getOrNull() ?: return false
+        if (entry.state !in setOf("EXECUTING", "FAILED")) return false
+        return save(entry.copy(
+            state = "MANUALLY_NOT_EXECUTED",
+            updatedAt = System.currentTimeMillis()
+        ))
     }
 
     fun clear(workflowId: String): Boolean = encrypted.remove(key(workflowId))
