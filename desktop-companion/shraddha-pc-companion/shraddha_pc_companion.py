@@ -2792,7 +2792,7 @@ async def run(args) -> None:
 
 async def proactive_presence_monitor(args) -> None:
     """Run local, opt-in presence checks without inspecting private user content."""
-    from proactive_presence import PresenceStore, default_state_path, is_quiet_hours, windows_idle_seconds
+    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours,\n                                    windows_fullscreen_focus, windows_idle_seconds)
 
     store = PresenceStore(default_state_path())
     store.configure(True)
@@ -2813,6 +2813,10 @@ async def proactive_presence_monitor(args) -> None:
             cooldown_seconds=args.presence_cooldown_seconds,
             daily_limit=args.presence_daily_limit,
             quiet_hours=quiet,
+            focus_suppressed=(
+                args.presence_focus_suppressed
+                or await asyncio.to_thread(windows_fullscreen_focus)
+            ),
         )
         if decision.should_notify:
             if decision.reason == "long_absence_return":
@@ -2865,6 +2869,7 @@ def main() -> int:
     parser.add_argument("--presence-daily-limit", type=int, default=3, help="Maximum proactive reminders per local day")
     parser.add_argument("--presence-quiet-start", default="22:00", help="Local quiet-hours start in 24-hour HH:MM format")
     parser.add_argument("--presence-quiet-end", default="08:00", help="Local quiet-hours end in 24-hour HH:MM format")
+    parser.add_argument("--presence-focus-suppressed", action="store_true", help="Suppress all proactive reminders for this run (manual focus mode)")
     args = parser.parse_args()
     if args.disable_proactive_presence or args.clear_presence_data:
         from proactive_presence import PresenceStore, default_state_path
