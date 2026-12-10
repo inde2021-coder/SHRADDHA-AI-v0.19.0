@@ -107,7 +107,17 @@ object CommandFollowUpPlanBinder {
         }
         val validationCommand = buildString {
             append(command)
-            resolved.forEach { append(" ").append(it.displayLabel) }
+            resolved.forEach { reference ->
+                append(" ").append(reference.displayLabel)
+                if (reference.type == CommandReferenceType.CONTACT) {
+                    // Only allow-listed navigation labels from the validated plan
+                    // are added so the downstream planner can verify each UI step.
+                    val navigationLabels = steps.mapNotNull { step ->
+                        step.optString("target").takeIf(::isContactNavigationTarget)
+                    }.distinct()
+                    navigationLabels.forEach { append(" ").append(it) }
+                }
+            }
         }
         return Result(validationCommand, root.toString())
     }
