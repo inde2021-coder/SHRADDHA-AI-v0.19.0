@@ -69,6 +69,10 @@ class ShraddhaWebRtcVoiceCallEngine(
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private var inviteTimeout: Runnable? = null
     private val pendingIceCandidates = mutableListOf<IceCandidate>()
+    private var iceRestartAttempts = 0
+    private var iceRestartRunnable: Runnable? = null
+    private var iceRestartTimeout: Runnable? = null
+    private val maxIceRestartAttempts = 2
 
     @Synchronized
     fun startOutgoing(peerId: String): String? {
@@ -131,9 +135,11 @@ class ShraddhaWebRtcVoiceCallEngine(
         if (kind == "voice_call_invite") {
             if (expectedId != null || !DeviceLinkManager.isE2ETrusted(peerId)) return
             val createdAt = payload.optLong("createdAt", 0L)
-            if (createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..45_000L) return
+            val incomingCallId = payload.optString("callId", callId)
+            if (createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..45_000L ||
+                !incomingCallId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) return
             activePeerId = peerId
-            activeCallId = payload.optString("callId", callId)
+            activeCallId = incomingCallId
             isCaller = false
             onState("INCOMING_CALL")
             return
@@ -302,16 +308,30 @@ class ShraddhaWebRtcVoiceCallEngine(
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
             when (state) {
-                PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> onState("CONNECTED")
-                PeerConnection.IceConnectionState.FAILED -> onState("ICE_FAILED")
-                PeerConnection.IceConnectionState.DISCONNECTED -> onState("RECONNECTING")
+                PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> {
+                    iceRestartAttempts = 0
+                    cancelIceRestartTimers()
+                    onState("CONNECTED")
+                }
+                PeerConnection.IceConnectionState.FAILED -> {
+                    onState("RECONNECTING")
+                    if (isCaller) scheduleIceRestart(0L)
+                }
+                PeerConnection.IceConnectionState.DISCONNECTED -> {
+                    onState("RECONNECTING")
+                    if (isCaller) scheduleIceRestart(1_500L)
+                }
                 else -> Unit
             }
         }
         override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
-            if (state == PeerConnection.PeerConnectionState.FAILED) onState("CONNECTION_FAILED")
-            if (state == PeerConnection.PeerConnectionState.CONNECTED) onState("CONNECTED")
+            if (state == PeerConnection.PeerConnectionState.FAILED && isCaller) scheduleIceRestart(0L)
+            if (state == PeerConnection.PeerConnectionState.CONNECTED) {
+                iceRestartAttempts = 0
+                cancelIceRestartTimers()
+                onState("CONNECTED")
+            }
         }
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
@@ -342,8 +362,47 @@ class ShraddhaWebRtcVoiceCallEngine(
         pendingIceCandidates.clear()
     }
 
-    private fun createOffer(callId: String) {
+    private fun scheduleIceRestart(delayMs: Long) {
+        if (!isCaller || activeCallId == null || closed.get() || iceRestartRunnable != null || iceRestartTimeout != null) return
+        val callId = activeCallId ?: return
+        val retry = Runnable {
+            iceRestartRunnable = null
+            if (activeCallId != callId || !isCaller || closed.get()) return@Runnable
+            if (iceRestartAttempts >= maxIceRestartAttempts) {
+                finishLocal("नेटवर्क वापस नहीं आया — कॉल सुरक्षित रूप से समाप्त")
+                return@Runnable
+            }
+            iceRestartAttempts += 1
+            createOffer(callId, iceRestart = true)
+            val timeout = Runnable {
+                iceRestartTimeout = null
+                if (activeCallId == callId && isCaller &&
+                    peerConnection?.iceConnectionState() !in setOf(
+                        PeerConnection.IceConnectionState.CONNECTED,
+                        PeerConnection.IceConnectionState.COMPLETED
+                    )) {
+                    scheduleIceRestart(0L)
+                }
+            }
+            iceRestartTimeout = timeout
+            timeoutHandler.postDelayed(timeout, 12_000L)
+        }
+        iceRestartRunnable = retry
+        timeoutHandler.postDelayed(retry, delayMs)
+    }
+
+    private fun cancelIceRestartTimers() {
+        iceRestartRunnable?.let(timeoutHandler::removeCallbacks)
+        iceRestartTimeout?.let(timeoutHandler::removeCallbacks)
+        iceRestartRunnable = null
+        iceRestartTimeout = null
+    }
+
+    private fun createOffer(callId: String, iceRestart: Boolean = false) {
         val pc = peerConnection ?: return
+        val constraints = MediaConstraints().apply {
+            if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+        }
         pc.createOffer(object : SdpObserverAdapter() {
             override fun onCreateSuccess(description: SessionDescription) {
                 pc.setLocalDescription(object : SdpObserverAdapter() {
@@ -359,7 +418,7 @@ class ShraddhaWebRtcVoiceCallEngine(
                 }, description)
             }
             override fun onCreateFailure(error: String) { finishLocal("कॉल प्रस्ताव नहीं बन सका") }
-        }, MediaConstraints())
+        }, constraints)
     }
 
     private fun createAnswer(callId: String) {
@@ -393,6 +452,8 @@ class ShraddhaWebRtcVoiceCallEngine(
     }
 
     private fun resetSession() {
+        cancelIceRestartTimers()
+        iceRestartAttempts = 0
         inviteTimeout?.let(timeoutHandler::removeCallbacks)
         inviteTimeout = null
         pendingIceCandidates.clear()
