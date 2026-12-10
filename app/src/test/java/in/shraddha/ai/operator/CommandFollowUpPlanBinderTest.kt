@@ -92,6 +92,16 @@ class CommandFollowUpPlanBinderTest {
         assertNotNull(result.error)
     }
 
+    @Test fun trailingPlannerContentIsRejectedBeforeReferenceBinding() {
+        val context = CommandFollowUpContext(nowMillis = { 10_000L })
+        context.rememberExplicitSelection(CommandReferenceType.APP, "com.android.chrome", "Chrome")
+        val result = CommandFollowUpPlanBinder.bind("open same app", plan("OPEN_APP") + " trailing") { command, type ->
+            context.resolve(command, type)
+        }
+        assertNotNull(result.error)
+        assertTrue(result.error!!.contains("अतिरिक्त सामग्री"))
+    }
+
     @Test fun genericItDoesNotAccidentallyReuseAnUnrelatedAppReference() {
         val context = CommandFollowUpContext(nowMillis = { 10_000L })
         context.rememberExplicitSelection(CommandReferenceType.APP, "com.android.chrome", "Chrome")

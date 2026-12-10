@@ -55,8 +55,12 @@ object CommandFollowUpPlanBinder {
             }
         }
         if (resolved.isEmpty()) return Result(command, plannerJson)
-        val root = runCatching { JSONTokener(plannerJson).nextValue() as? org.json.JSONObject }.getOrNull()
+        val tokener = JSONTokener(plannerJson)
+        val root = runCatching { tokener.nextValue() as? org.json.JSONObject }.getOrNull()
             ?: return Result(command, plannerJson, "Follow-up plan का JSON अमान्य है।")
+        if (runCatching { tokener.nextClean() != '\\u0000' }.getOrDefault(true)) {
+            return Result(command, plannerJson, "Follow-up plan में JSON के बाद अतिरिक्त सामग्री मिली।")
+        }
         val steps = root.optJSONArray("steps")
             ?: return Result(command, plannerJson, "Follow-up plan में steps नहीं मिले।")
         for (reference in resolved) {
