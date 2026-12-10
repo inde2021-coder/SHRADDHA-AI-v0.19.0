@@ -206,6 +206,7 @@ class ActionTests(unittest.TestCase):
 
         class FakeRoot:
             def __init__(self, control): self.control = control
+            def has_keyboard_focus(self): return False
             def descendants(self): return [self.control]
 
         def factory(value):
