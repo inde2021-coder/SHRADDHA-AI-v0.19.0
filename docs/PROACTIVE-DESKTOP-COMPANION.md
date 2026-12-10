@@ -1,7 +1,7 @@
 # Proactive Desktop Companion — implementation specification
 
 ## Status
-Implementation in progress. Local Windows idle/return detection, persistent policy state, encrypted timestamp-only paired-device heartbeats, a CLI opt-in, a Windows toast and an encrypted handoff to the paired Android Shraddha chat are implemented. The full settings UI, context-card generation, meeting/focus integration, pause/snooze/clear controls and physical-device validation are not yet complete.
+Implementation in progress. Local Windows idle/return detection, persistent timestamp-only policy state, explicit CLI opt-in, configurable quiet hours/cooldown/daily limits, and disable/clear controls are integrated into the desktop companion runtime. Notifications currently appear in the companion console; a Windows toast, Android chat handoff, settings UI, context-card generation, meeting/focus integration, pause/snooze controls and physical-device validation are not yet complete.
 
 ## Goal
 Make the Windows Shraddha companion notice a user's return after a meaningful absence and optionally start a short, context-aware conversation without requiring the user to initiate it.
@@ -41,17 +41,20 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 
 ## Implemented in the current feature branch
 - Windows `GetLastInputInfo` adapter and SQLite state for explicit opt-in, away/return transitions, cooldowns and daily notification caps.
-- CLI opt-in via `--enable-proactive-companion`; disabled unless this flag is supplied.
-- Configurable away/long-absence thresholds and local quiet-hours command-line values.
-- Neutral Hindi return toast (or console fallback when the optional Windows toast dependency is unavailable).
+- CLI opt-in via `--proactive-presence`; disabled unless this flag is supplied and the user confirms the privacy prompt.
+- Configurable away/long-absence thresholds, polling interval, cooldown, daily cap and local quiet-hours command-line values.
+- The local monitor runs alongside the authenticated relay loop and survives relay reconnects; it does not require or upload presence data to the relay.
+- `--disable-proactive-presence` pauses and disables the stored opt-in; `--clear-presence-data` erases local presence state and opts out.
+- Neutral return reminders are printed in the companion console. No Windows toast or Android chat handoff is claimed yet.
 - Encrypted `presence_activity` messages carry only an activity timestamp between mutually verified paired devices. The receiver rejects stale/future timestamps.
 - Android app resume/user interaction and the Windows companion's local activity send the coarse heartbeat.
 - On Android, paired devices can send an encrypted wellbeing-settings proposal to another mutually verified online Android peer. The receiving phone shows a local approval prompt; approval updates destination/timing only and preserves that phone’s own caller identity and enabled/disabled consent. Proposals are in-memory and expire after two minutes; the receiving app must be running to receive and review them.
 
 ## Remaining acceptance work
 - Verify the encrypted desktop-to-Android chat handoff on a real paired Windows PC and Android phone. The user taps the Android notification; ChatScreen then submits the prompt through the normal selected AI provider/local-model pipeline. This is a chat handoff, not an unattended voice conversation.
-- Add Windows settings UI for opt-in, thresholds, quiet hours, pause/snooze and clearing local history; currently the Windows opt-in is a CLI flag.
+- Add Windows settings UI for opt-in, thresholds, quiet hours, pause/snooze and clearing local history; currently the Windows opt-in is a CLI flag and console reminder.
 - Integrate meeting/focus/full-screen suppression and a global pause state.
+- Add a non-blocking Windows toast and approved encrypted Android chat handoff, then validate delivery on physical devices.
 - Android devices exchange encrypted activity timestamps with mutually verified peers. Encrypted settings proposals and explicit local approval are implemented, but automatic primary/backup caller election and cross-device duplicate-call prevention are not implemented. Do not enable unattended failover until a server-backed atomic lease/claim protocol and background liveness semantics are designed and tested. Each phone still opens its own system dialer and requires the user to choose the SIM and confirm the call.
 - Run the full Windows + Android CI matrix and validate on the target PC and Android 15 phone.
 - Normal third-party Android apps cannot inject arbitrary AI-generated audio into a carrier SIM call uplink through public Android APIs. AI voice inside a normal SIM call remains unimplemented; it requires OEM/system-level call-audio support or a separately validated device-specific approach. No external telephony provider is used.
