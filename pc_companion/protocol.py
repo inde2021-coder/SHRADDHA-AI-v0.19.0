@@ -109,8 +109,8 @@ def validate_remote_action(action):
     allowed_fields = {
         "tap": {"kind", "x", "y"},
         "swipe": {"kind", "x1", "y1", "x2", "y2"},
-        "type": {"kind", "text"},
-        "click_text": {"kind", "text"},
+        "type": {"kind", "text", "target"},
+        "click_text": {"kind", "text", "expectedVisibleText"},
         "open_app": {"kind", "appName"},
         "open_file": {"kind", "path"},
         "find_file": {"kind", "name"},
@@ -152,14 +152,23 @@ def validate_remote_action(action):
         if not all(_normalized(action.get(key)) for key in keys):
             return None
         clean.update({key: float(action[key]) for key in keys})
-    elif kind in {"type", "click_text"}:
+    elif kind == "type":
+        text, target = action.get("text"), action.get("target")
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000 or _contains_secret_text(text):
+            return None
+        if not isinstance(target, str) or not target.strip() or len(target.strip()) > 120 or _contains_secret_text(target):
+            return None
+        clean.update(text=text, target=target.strip())
+    elif kind == "click_text":
         text = action.get("text")
-        limit = 2000 if kind == "type" else 120
-        if not isinstance(text, str) or not text.strip() or len(text) > limit:
+        expected = action.get("expectedVisibleText", "")
+        if not isinstance(text, str) or not text.strip() or len(text) > 120 or _contains_secret_text(text):
             return None
-        if kind == "type" and _contains_secret_text(text):
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
             return None
-        clean["text"] = text
+        clean["text"] = text.strip()
+        if expected:
+            clean["expectedVisibleText"] = expected.strip()
     elif kind == "open_app":
         name = action.get("appName")
         if not isinstance(name, str) or not name.strip() or len(name) > 80:
