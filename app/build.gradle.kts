@@ -145,6 +145,8 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
+    // Prefixed WebRTC API used by the peer-to-peer audio call engine; avoids org.webrtc package collisions.
+    implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
     // Java API and native runtime for consent-gated local biometric ONNX models.
     // Keep the Java JNI bridge paired with its own libonnxruntime.so.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
