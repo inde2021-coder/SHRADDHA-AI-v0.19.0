@@ -946,6 +946,62 @@ test('paired-PC translation requests and replies require a matching pending requ
   }
 });
 
+test('paired-device presence heartbeats are encrypted and rate limited', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.231' },
+    body: JSON.stringify({ deviceName: 'Presence Phone' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.232' },
+    body: JSON.stringify({ deviceName: 'Presence PC', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const phoneSocket = connect(owner), pcSocket = connect(member);
+  try {
+    await Promise.all([once(phoneSocket, 'open'), once(pcSocket, 'open')]);
+    const ciphertext = Buffer.alloc(32, 21).toString('base64').replace(/=+$/, '');
+    const nonce = Buffer.alloc(12, 21).toString('base64').replace(/=+$/, '');
+    const heartbeatPromise = nextWsMessage(pcSocket, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'presence_activity'; }
+      catch { return false; }
+    });
+    phoneSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'presence_activity',
+      nonce, ciphertext
+    }));
+    const [heartbeat] = await heartbeatPromise;
+    const forwarded = JSON.parse(heartbeat.toString());
+    assert.equal(forwarded.fromDeviceId, owner.deviceId);
+    assert.equal(forwarded.ciphertext, ciphertext);
+    assert.equal(forwarded.messageKind, 'presence_activity');
+
+    let duplicateForwarded = false;
+    const onDuplicate = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'presence_activity') duplicateForwarded = true; } catch {}
+    };
+    pcSocket.on('message', onDuplicate);
+    phoneSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'presence_activity',
+      nonce, ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    pcSocket.off('message', onDuplicate);
+    assert.equal(duplicateForwarded, false, 'presence heartbeats must be rate limited');
+  } finally {
+    const closes = [phoneSocket, pcSocket].map(socket => {
+      if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
+      if (socket.readyState === WebSocket.CONNECTING) { socket.terminate(); return Promise.resolve(); }
+      return new Promise(resolve => { socket.once('close', resolve); socket.close(); });
+    });
+    await Promise.all(closes);
+  }
+});
+
 test('task handoffs and responses are relayed only as E2E ciphertext', async () => {
   const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.211' },
