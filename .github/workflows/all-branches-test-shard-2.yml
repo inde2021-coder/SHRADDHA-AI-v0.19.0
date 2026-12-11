@@ -1,4 +1,4 @@
-name: Main Branch Test Matrix (empty companion shard)
+name: Main Branch Test Matrix (companion status)
 
 on:
   push:
@@ -12,132 +12,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: all-branches-test-matrix-odd-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  discover:
+  companion:
     runs-on: ubuntu-latest
-    outputs:
-      branches: ${{ steps.set.outputs.branches }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/github-script@v7
-        id: set
-        with:
-          script: |
-            // Only validate the integrated main branch. Testing every historical feature
-            // branch multiplies CI jobs and reports failures unrelated to production Main.
-            const names = ['main'];
-            const branches = names.filter((_, index) => index % 2 === 1);
-            core.setOutput('branches', JSON.stringify(branches));
-            core.info(`No branch assigned to companion shard; main is tested in shard 1.`);
-
-  test:
-    needs: discover
-    name: Test ${{ matrix.branch }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        branch: ${{ fromJson(needs.discover.outputs.branches) }}
-    steps:
-      - name: Checkout branch under test
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ matrix.branch }}
-          fetch-depth: 1
-
-      - name: Set up JDK 21
-        if: hashFiles('gradlew') != ''
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up Gradle
-        if: hashFiles('gradlew') != ''
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Android unit tests
-        if: hashFiles('gradlew') != ''
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Set up Node.js
-        if: hashFiles('backend/package.json') != ''
-        uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-
-      - name: Backend checks and tests
-        if: hashFiles('backend/package.json') != ''
-        working-directory: backend
-        run: |
-          npm install --no-audit --no-fund
-          npm run check --if-present
-          npm test --if-present
-
-      - name: Firebase rules tests
-        if: hashFiles('firebase/rules-tests/package.json') != ''
-        working-directory: firebase/rules-tests
-        run: |
-          npm install --no-audit --no-fund
-          npx firebase emulators:exec --config ../../firebase.json --only firestore,storage,database "npm test"
-
-  windows-python:
-    needs: discover
-    name: Windows Python tests ${{ matrix.branch }}
-    runs-on: windows-latest
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        branch: ${{ fromJson(needs.discover.outputs.branches) }}
-    steps:
-      - name: Checkout branch under test
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ matrix.branch }}
-          fetch-depth: 1
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Install common Python test dependencies
-        run: >-
-          python -m pip install
-          'cryptography>=44.0.0,<47.0.0'
-          'python-docx>=1.1.2,<2'
-          'openpyxl>=3.1.5,<4'
-          'python-pptx>=1.0.2,<2'
-          'pypdf>=5.1.0,<6'
-
-      - name: Install Windows PC companion dependencies
-        if: hashFiles('pc_companion/requirements.txt') != ''
-        run: python -m pip install -r pc_companion/requirements.txt
-
-      - name: Install desktop companion dependencies
-        if: hashFiles('desktop-companion/shraddha-pc-companion/requirements-all.txt') != ''
-        run: python -m pip install -r desktop-companion/shraddha-pc-companion/requirements-all.txt
-
-      - name: Windows companion tests
-        if: hashFiles('pc_companion/tests/**/*.py') != '' || hashFiles('desktop-companion/shraddha-pc-companion/**/*.py') != ''
-        shell: pwsh
-        run: |
-          $env:PYTHONPATH = "."
-          if (Test-Path "pc_companion/tests") {
-            python -m unittest discover -s pc_companion/tests -p "test_*.py" -v
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          if (Test-Path "desktop-companion/shraddha-pc-companion") {
-            python -m unittest discover -s desktop-companion/shraddha-pc-companion -p "test_*.py" -v
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+      - name: Explain single-shard validation
+        run: echo "The integrated main branch is tested by all-branches-test.yml; no duplicate matrix is required."
