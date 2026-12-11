@@ -234,7 +234,7 @@ test('voice-call envelopes accept only bounded encrypted signaling frames', () =
   assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', id, nonce, ciphertext), true);
   assert.equal(validVoiceCallSignalEnvelope('remote_action', id, nonce, ciphertext), false);
   assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', '../invalid-call-id', nonce, ciphertext), false);
-  assert.equal(validVoiceCallSignalEnvelope('voice_call_ice', id, nonce, 'A'.repeat(96 * 1024 + 1)), false);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_ice', id, nonce, 'A'.repeat(128 * 1024 + 1)), false);
   assert.equal(validVoiceCallSignalEnvelope('voice_call_offer', id, 'short', ciphertext), false);
 });
 
