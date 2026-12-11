@@ -261,11 +261,13 @@ export function authorizeVoiceCallSignal(session, fromId, toId, kind, callId, no
     // cannot ring the same peer again with the same call ID.
     if (call || session.voiceCallIds.has(callId) || calls.size >= 100 ||
         session.voiceCallIds.size >= 1000) return false;
-    session.voiceCallIds.set(callId, now + 24 * 60 * 60 * 1000);
     for (const active of calls.values()) {
       if (active.callerId === fromId || active.calleeId === fromId ||
           active.callerId === toId || active.calleeId === toId) return false;
     }
+    // Reserve the ID only after admission succeeds. A rejected busy invite must
+    // not burn its call ID and prevent a legitimate retry after the active call ends.
+    session.voiceCallIds.set(callId, now + 24 * 60 * 60 * 1000);
     calls.set(callId, { callerId: fromId, calleeId: toId, state: 'ringing',
       createdAt: now, expiresAt: now + 45_000, offerSent: false, answerSent: false, iceCounts: new Map() });
     return true;
