@@ -457,6 +457,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (actor.role !== 'owner') return json(res, 403, { error: 'Only the session owner can revoke another paired device' });
       if (!session.devices.has(targetId)) return json(res, 400, { error: 'Target device does not belong to this session' });
+      clearVoiceCallsForDevice(session, targetId);
       if (!revokePairedDevice(session, targetId, actorId)) return json(res, 400, { error: 'Target device could not be revoked' });
       for (const [id, peer] of session.devices) {
         if (id !== actorId && peer.socket?.readyState === WebSocket.OPEN) {
@@ -1497,6 +1498,7 @@ wss.on('connection', (ws, ctx) => {
       }));
     } else if (msg.type === 'revoke_device') {
       const targetId = String(msg.targetDeviceId || '');
+      clearVoiceCallsForDevice(session, targetId);
       if (!revokePairedDevice(session, targetId, deviceId)) return;
       send(deviceId, JSON.stringify({ type: 'device_revoked', deviceId: targetId, revoked: true }));
       for (const [id] of session.devices) send(id, JSON.stringify({ type: 'device_revoked', deviceId: targetId, revoked: true }));
