@@ -146,6 +146,14 @@ class OfflineIndicVoiceSession(
                     val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
                     emitBrainResponse(proposalText)
+                    MobileSpeechOutput.speak(context, proposalText, language.name) { speechResult ->
+                        if (running.get() && sessionEpoch.get() == epoch) {
+                            emitStatus(speechResult.fold(
+                                { "Offline command recognized • Shraddha replied aloud" },
+                                { "Offline command recognized, but speech output failed: ${it.localizedMessage ?: "offline voice unavailable"}" }
+                            ))
+                        }
+                    }
                     // Hand deterministic, locally supported commands to the compact
                     // operator review screen. Nothing runs automatically: the user must
                     // inspect the transcript and tap the command button.
@@ -170,7 +178,23 @@ class OfflineIndicVoiceSession(
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
                     .getString(MODEL_PATH_KEY, "").orEmpty()
                 if (modelPath.isBlank() || !File(modelPath).isFile) {
-                    emitStatus("Transcript recognized locally. Import an Offline AI .litertlm model for a Shraddha Brain response.")
+                    val notice = when (language) {
+                        IndicConformerRuntime.Language.MARATHI ->
+                            "तुमचे बोलणे मला ऐकू आले. माझे ऑफलाइन AI मॉडेल अजून स्थापित झालेले नाही. कृपया सेटिंग्जमधून मॉडेल स्थापित करा."
+                        IndicConformerRuntime.Language.SANSKRIT ->
+                            "भवतः वचनं मया श्रुतम्। मम स्थानीयं कृत्रिमबुद्धिमत्तामॉडेल अद्यापि स्थापितं नास्ति। कृपया तत् संस्थापयतु।"
+                        else ->
+                            "आपकी बात मुझे सुनाई दी। मेरा Offline AI model अभी install नहीं है। कृपया Settings में जाकर Offline AI model install करें, फिर मैं पूरा जवाब दे पाऊँगी।"
+                    }
+                    emitBrainResponse(notice)
+                    MobileSpeechOutput.speak(context, notice, language.name) { speechResult ->
+                        if (running.get() && sessionEpoch.get() == epoch) {
+                            emitStatus(speechResult.fold(
+                                { "Speech recognized • setup guidance spoken aloud" },
+                                { "Speech recognized, but offline voice is unavailable: ${it.localizedMessage ?: "install this language's offline voice"}" }
+                            ))
+                        }
+                    }
                     return@launch
                 }
                 val brainOutcome = LocalBrainCoordinator.answer(
@@ -193,8 +217,19 @@ class OfflineIndicVoiceSession(
                 )
                 if (!running.get() || sessionEpoch.get() != epoch) return@launch
                 if (!brainOutcome.successful || brainOutcome.usedCloud) {
-                    emitBrainResponse(brainOutcome.text)
-                    emitStatus("Offline Brain did not complete: " + (brainOutcome.failure ?: "local-only route required"))
+                    val fallbackText = brainOutcome.text.ifBlank {
+                        "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
+                    }
+                    emitBrainResponse(fallbackText)
+                    MobileSpeechOutput.speak(context, fallbackText, language.name) { speechResult ->
+                        if (running.get() && sessionEpoch.get() == epoch) {
+                            emitStatus(speechResult.fold(
+                                { "Offline Brain unavailable • fallback reply spoken aloud" },
+                                { "Offline Brain unavailable • speech output failed: ${it.localizedMessage ?: "offline voice unavailable"}" }
+                            ))
+                        }
+                    }
+                    if (brainOutcome.failure != null) emitStatus("Offline Brain did not complete: " + brainOutcome.failure)
                     return@launch
                 }
                 val answer = brainOutcome.text
