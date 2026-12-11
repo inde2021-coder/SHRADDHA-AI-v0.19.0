@@ -54,7 +54,7 @@ jobs:
 
       - name: Verify Firebase Test Lab access
         env:
-          PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID }}
+          PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID || 'shraddha-ai-1d3bf' }}
         run: |
           if [ -z "$PROJECT_ID" ]; then
             echo "::error::Set repository variable FIREBASE_TEST_LAB_PROJECT_ID."
@@ -72,7 +72,7 @@ jobs:
 
       - name: Run instrumentation suite on physical Android device
         env:
-          PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID }}
+          PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID || 'shraddha-ai-1d3bf' }}
           DEVICE_MODEL: ${{ inputs.device_model }}
           ANDROID_VERSION: ${{ inputs.android_version }}
         run: |
