@@ -308,11 +308,18 @@ object DeviceLinkManager {
                                         "voice_call_busy", "voice_call_offer", "voice_call_answer",
                                         "voice_call_ice", "voice_call_end"
                                     )
+                                    val maxSignalAgeMs = if (signalType == "voice_call_invite") {
+                                        45_000L
+                                    } else {
+                                        // A call may remain connected for up to two hours. Do not
+                                        // reject its later SDP/ICE/end frames using the invite TTL.
+                                        2 * 60 * 60 * 1000L
+                                    }
+                                    val signalAgeMs = System.currentTimeMillis() - createdAt
                                     if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
                                         callId != msg.optString("requestId") ||
                                         signalType !in allowedSignals || signalType != kind ||
-                                        createdAt <= 0L ||
-                                        System.currentTimeMillis() - createdAt !in -60_000L..45_000L) {
+                                        createdAt <= 0L || signalAgeMs !in -60_000L..maxSignalAgeMs) {
                                         onStatus?.invoke("Malformed or expired encrypted voice-call signal blocked.")
                                         return
                                     }
