@@ -125,6 +125,7 @@ object DeviceLinkManager {
     @Volatile var onScreenFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
+    @Volatile var onProactiveReturn: ((String, String) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onVoiceCallSignal: ((String, String, JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
@@ -359,7 +360,8 @@ object DeviceLinkManager {
                                         onStatus?.invoke("Proactive return suggestion ignored: consent missing or payload invalid/expired.")
                                         return
                                     }
-                                    // Surface as a suggestion event only; never auto-submit a prompt.
+                                    // Deliver independently of the Device Center screen lifecycle.
+                                    onProactiveReturn?.invoke(peerId, prompt)
                                     onPeerMessage?.invoke(
                                         JSONObject().put("type", "proactive_return")
                                             .put("fromDeviceId", peerId)
