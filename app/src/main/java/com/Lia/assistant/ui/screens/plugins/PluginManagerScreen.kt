@@ -237,9 +237,11 @@ fun PluginManagerScreen(navController: NavController) {
             }
         })
         NovaGlassCard {
-            Text("OFFICIAL LIBRARY DOWNLOADS", color = colors.accent)
-            Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
-            Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("OFFICIAL LIBRARY DOWNLOADS", color = colors.accent)
+                Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
+                Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
+            }
         }
         OutlinedTextField(
             value = libraryQuery,
@@ -260,6 +262,7 @@ fun PluginManagerScreen(navController: NavController) {
         }
         visibleLibraries.forEach { library ->
             NovaGlassCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(library.name, color = colors.textPrimary)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
@@ -297,9 +300,11 @@ fun PluginManagerScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
+                }
             }
         }
         NovaGlassCard {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
             Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
             OutlinedTextField(
@@ -308,9 +313,11 @@ fun PluginManagerScreen(navController: NavController) {
                 label = { Text("Signed plugin manifest JSON") }
             )
             NovaButton(text = if (busy) "Working…" else "VERIFY SIGNATURE", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
+            }
         }
         plugin?.let { verified ->
             NovaGlassCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(verified.optString("name"), color = colors.textPrimary)
                 Text("ID: ${verified.optString("id")} • Version: ${verified.optString("version")}", color = colors.textSecondary)
                 val actions = verified.optJSONArray("actions")
@@ -330,9 +337,12 @@ fun PluginManagerScreen(navController: NavController) {
                         }
                     }
                 }
+                }
             }
         }
-        NovaGlassCard { Text(status, color = colors.textSecondary) }
+        NovaGlassCard {
+            Column(Modifier.fillMaxWidth()) { Text(status, color = colors.textSecondary) }
+        }
     }
 
     val index = pendingIndex
