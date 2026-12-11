@@ -85,6 +85,7 @@ fun VoiceScreen(
     val amplitude by VoiceSessionManager.amplitude.collectAsState()
     val isActive by VoiceSessionManager.isActive.collectAsState()
     val statusText by VoiceSessionManager.statusText.collectAsState()
+    val lastError by VoiceSessionManager.lastError.collectAsState()
     val offlineTranscript by VoiceSessionManager.offlineTranscript.collectAsState()
     val offlineBrainResponse by VoiceSessionManager.offlineBrainResponse.collectAsState()
     val scope = rememberCoroutineScope()
@@ -431,6 +432,13 @@ fun VoiceScreen(
                         fontSize = 20.sp,
                         color = colors.textPrimary
                     )
+                    if (!lastError.isNullOrBlank()) {
+                        Text(
+                            text = lastError.orEmpty(),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
