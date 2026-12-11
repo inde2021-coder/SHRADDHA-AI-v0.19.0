@@ -19,6 +19,19 @@ class AkkpsSensitiveFieldPolicyTest {
     }
 
     @Test
+    fun excludesFarmerPersonalIdentifiersFromAiVisibleInventory() {
+        for (label in listOf(
+            "Aadhaar Number", "Aadhar Number", "Aadhaar Front", "Aadhaar Back",
+            "PAN Number", "National ID", "Identity Number", "Farmer ID",
+            "Registration Number", "Phone Number", "Mobile Number", "Voter ID",
+            "Driving Licence", "आधार नंबर", "मोबाइल नंबर", "फोन", "किसान आईडी",
+            "पंजीयन क्रमांक", "पंजीकरण संख्या", "मतदाता पहचान"
+        )) {
+            assertTrue(label, AkkpsSensitiveFieldPolicy.isSensitive("text", label))
+        }
+    }
+
+    @Test
     fun permitsOrdinaryFarmerAndPlotFields() {
         for (label in listOf("Farmer Name", "Village", "Survey Number", "Plot Area", "Rice Variety")) {
             assertFalse(label, AkkpsSensitiveFieldPolicy.isSensitive("text", label))

@@ -88,4 +88,28 @@ class AkkpsPageInventoryTest {
         assertFalse(safe.toString().contains("Bank Account"))
         assertFalse(safe.toString().contains("Identity Document"))
     }
+
+    @Test
+    fun personalIdentifierLabelsNeverEnterPersistedInventoryOrAiMapping() {
+        val labels = listOf(
+            "Aadhaar Number", "Aadhaar Front", "PAN Number", "Farmer ID",
+            "Phone Number", "Mobile Number", "National ID", "आधार नंबर",
+            "मोबाइल नंबर", "किसान आईडी"
+        )
+        val fields = JSONArray()
+        labels.forEach { label ->
+            fields.put(JSONObject().put("label", label).put("type", "text").put("tag", "input"))
+        }
+        fields.put(JSONObject().put("label", "Village").put("type", "text").put("tag", "input"))
+
+        val persisted = AkkpsPageInventory.safeFieldLabels(fields)
+        val aiPayload = AkkpsPageInventory.aiMappingPage("farmers", fields)
+        assertEquals(1, persisted.length())
+        assertEquals("Village", persisted.optJSONObject(0)?.optString("label"))
+        assertEquals(1, aiPayload.optJSONArray("fields")?.length())
+        assertFalse(persisted.toString().contains("Aadhaar"))
+        assertFalse(persisted.toString().contains("Phone"))
+        assertFalse(aiPayload.toString().contains("आधार"))
+        assertFalse(aiPayload.toString().contains("मोबाइल"))
+    }
 }
