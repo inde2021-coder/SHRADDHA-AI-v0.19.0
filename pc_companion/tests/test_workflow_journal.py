@@ -109,3 +109,34 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
             journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
             with self.assertRaises(ValueError):
                 journal.checkpoint("../bad", "phone-1", "running", 0, 2, False)
+
+
+    def test_recovered_restart_requires_exact_remaining_step_count(self):
+        from pc_companion.workflow_journal import validate_recovered_workflow_restart
+
+        record = {"state": "interrupted", "next_index": 1, "total": 3}
+        self.assertTrue(validate_recovered_workflow_restart(
+            record, [{"kind": "back"}, {"kind": "home"}]
+        ))
+        with self.assertRaises(ValueError):
+            validate_recovered_workflow_restart(record, [{"kind": "back"}])
+        with self.assertRaises(ValueError):
+            validate_recovered_workflow_restart(record, [
+                {"kind": "back"}, {"kind": "home"}, {"kind": "extra"}
+            ])
+
+    def test_uncertain_workflow_cannot_restart_before_manual_reconciliation(self):
+        from pc_companion.workflow_journal import validate_recovered_workflow_restart
+
+        record = {"state": "uncertain", "next_index": 1, "total": 3}
+        with self.assertRaises(ValueError):
+            validate_recovered_workflow_restart(
+                record, [{"kind": "back"}, {"kind": "home"}]
+            )
+
+    def test_recovered_restart_rejects_malformed_replacement_actions(self):
+        from pc_companion.workflow_journal import validate_recovered_workflow_restart
+
+        record = {"state": "paused", "next_index": 0, "total": 1}
+        with self.assertRaises(ValueError):
+            validate_recovered_workflow_restart(record, [{"kind": 7}])
