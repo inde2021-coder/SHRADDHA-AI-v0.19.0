@@ -331,4 +331,3 @@ export function clearVoiceCallsForDevice(session, deviceId) {
   }
   return cleared;
 }
-
