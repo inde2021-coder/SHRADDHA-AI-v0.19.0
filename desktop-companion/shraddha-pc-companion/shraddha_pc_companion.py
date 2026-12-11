@@ -143,7 +143,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     index = int(message.get("index", -1))
     if kind == "file_transfer_chunk":
         correlation = f"{transfer_id}:{index}"
-    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return"}:
         correlation = str(message.get("requestId", ""))
         if kind == "data_share_payload":
             correlation += "|" + str(message.get("category", ""))
@@ -2853,7 +2853,7 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
                 import time
                 payload = build_proactive_return_payload(int(time.time() * 1000))
                 try:
-                    send_e2e_message(
+                    await send_e2e_message(
                         ws, peer_keys, session_id, device_id, target_id,
                         "proactive_return", payload["requestId"], payload,
                     )
