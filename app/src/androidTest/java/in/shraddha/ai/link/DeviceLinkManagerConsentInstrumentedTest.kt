@@ -3,11 +3,33 @@ package `in`.shraddha.ai.link
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.future.OnlineAiConsent
+import `in`.shraddha.ai.future.ProactiveReturnConsent
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeviceLinkManagerConsentInstrumentedTest {
+    @Test
+    fun proactiveReturnConsentDefaultsOffAndCanBeRevoked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("shraddha_proactive_return", Context.MODE_PRIVATE)
+        val hadValue = prefs.contains("notifications_enabled")
+        val previous = prefs.getBoolean("notifications_enabled", false)
+        try {
+            prefs.edit().remove("notifications_enabled").commit()
+            assertTrue(!ProactiveReturnConsent.isEnabled(context))
+
+            ProactiveReturnConsent.setEnabled(context, true)
+            assertTrue(ProactiveReturnConsent.isEnabled(context))
+
+            ProactiveReturnConsent.setEnabled(context, false)
+            assertTrue(!ProactiveReturnConsent.isEnabled(context))
+        } finally {
+            if (hadValue) prefs.edit().putBoolean("notifications_enabled", previous).commit()
+            else prefs.edit().remove("notifications_enabled").commit()
+        }
+    }
+
     @Test
     fun everyLegacyCloudAiEntryPointFailsBeforeNetworkWhenConsentIsOff() {
         val context = ApplicationProvider.getApplicationContext<Context>()
