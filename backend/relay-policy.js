@@ -245,15 +245,23 @@ export function authorizeVoiceCallSignal(session, fromId, toId, kind, callId, no
       typeof callId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(callId) ||
       !Number.isFinite(now)) return false;
   session.voiceCalls ||= new Map();
+  session.voiceCallIds ||= new Map();
   for (const [id, call] of session.voiceCalls) {
     if (!call || !Number.isFinite(call.expiresAt) || call.expiresAt <= now || call.state === 'ended') {
       session.voiceCalls.delete(id);
     }
   }
+  for (const [id, expiresAt] of session.voiceCallIds) {
+    if (!Number.isFinite(expiresAt) || expiresAt <= now) session.voiceCallIds.delete(id);
+  }
   const calls = session.voiceCalls;
   const call = calls.get(callId);
   if (kind === 'voice_call_invite') {
-    if (call || calls.size >= 100) return false;
+    // Keep a bounded replay tombstone after end/reject/expiry so a captured invite
+    // cannot ring the same peer again with the same call ID.
+    if (call || session.voiceCallIds.has(callId) || calls.size >= 100 ||
+        session.voiceCallIds.size >= 1000) return false;
+    session.voiceCallIds.set(callId, now + 24 * 60 * 60 * 1000);
     for (const active of calls.values()) {
       if (active.callerId === fromId || active.calleeId === fromId ||
           active.callerId === toId || active.calleeId === toId) return false;
