@@ -151,5 +151,9 @@
         </provider>
             <activity android:name="com.Lia.assistant.action.MessageReviewActivity" android:exported="false" android:excludeFromRecents="true" android:label="Shraddha AI Message Review" />
         <activity android:name="com.Lia.assistant.action.MessageComposeActivity" android:exported="false" android:label="Shraddha AI Message Composer" />
+        <activity android:name=".brain.PortableMemoryBackupActivity" android:exported="false" />
+        <activity android:name=".future.AndroidPackageInstallConfirmationActivity" android:exported="false" />
+        <receiver android:name=".future.AndroidPackageInstallResultReceiver" android:exported="false" />
+        <receiver android:name=".future.BackgroundTaskCancelReceiver" android:exported="false" />
 </application>
 </manifest>
