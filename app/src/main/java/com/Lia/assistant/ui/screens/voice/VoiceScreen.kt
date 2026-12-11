@@ -288,7 +288,10 @@ fun VoiceScreen(
                                         }
                                         isPreviewingShraddhaVoice = true
                                         shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
-                                        MobileSpeechOutput.speak(context, sample, voiceLanguage.name) { result ->
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
+                                            }
                                             isPreviewingShraddhaVoice = false
                                             shraddhaVoicePreviewStatus = result.fold(
                                                 { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
