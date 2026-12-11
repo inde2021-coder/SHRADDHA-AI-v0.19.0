@@ -1789,14 +1789,16 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
                         except Exception:
                             pass
                 last_peer_heartbeat = time.time()
+            settings = await asyncio.to_thread(store.settings)
             local_hm = time.strftime("%H:%M", time.localtime())
-            quiet = is_quiet_hours(local_hm, quiet_start, quiet_end)
+            quiet = is_quiet_hours(local_hm, settings["quiet_start"], settings["quiet_end"])
             decision = await asyncio.to_thread(
                 store.evaluate,
                 idle_seconds=idle,
-                away_after_seconds=away_after_seconds,
-                long_absence_seconds=max(away_after_seconds, long_absence_hours * 3600),
+                away_after_seconds=int(settings["away_after_seconds"]),
+                long_absence_seconds=max(int(settings["away_after_seconds"]), int(settings["long_absence_hours"]) * 3600),
                 quiet_hours=quiet,
+                focus_suppressed=bool(settings["focus_suppressed"]),
             )
             if decision.should_notify:
                 message = (
@@ -2391,6 +2393,7 @@ def main() -> int:
     parser.add_argument("--vosk-model", default="", help="Local Vosk model folder used for offline voice commands")
     parser.add_argument("--no-auto-reconnect", action="store_true", help="Exit instead of retrying after relay disconnection")
     parser.add_argument("--enable-proactive-companion", action="store_true", help="Explicitly opt in to local Windows idle/return notifications (OFF by default)")
+    parser.add_argument("--proactive-settings", action="store_true", help="Open local Proactive Companion settings, pause, snooze and resume controls")
     parser.add_argument("--proactive-away-seconds", type=int, default=120, help="Idle seconds before considering the user away (default: 120)")
     parser.add_argument("--proactive-long-absence-hours", type=int, default=24, help="Hours away before using the long-absence greeting (default: 24)")
     parser.add_argument("--proactive-quiet-start", default="22:00", help="Local quiet-hours start in HH:MM (default: 22:00)")
@@ -2413,6 +2416,14 @@ def main() -> int:
     parser.add_argument("--screen-target", default="", help="Optional paired device ID; blank broadcasts to paired devices")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     args = parser.parse_args()
+    if args.proactive_settings:
+        try:
+            from proactive_presence import PresenceStore, default_state_path
+            PresenceStore(default_state_path()).show_settings_ui()
+            return 0
+        except Exception as exc:
+            print("Could not open Proactive Companion settings:", str(exc), file=sys.stderr)
+            return 1
     if not args.enable_proactive_companion:
         try:
             from proactive_presence import PresenceStore, default_state_path
