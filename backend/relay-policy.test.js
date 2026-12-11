@@ -254,6 +254,7 @@ test('paired voice calls enforce participant order, one offer-answer and bounded
   assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_ice', id, 300), false);
   assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_end', id, 301), true);
   assert.equal(session.voiceCalls.has(id), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_invite', id, 302), false);
 });
 
 test('voice-call invite lease expires and disconnect clears every involved lease', () => {
