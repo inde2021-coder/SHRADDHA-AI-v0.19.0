@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.forge.ForgeController
+import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import com.Lia.assistant.agent.social.SocialShareHandoff
 import com.Lia.assistant.ui.screens.about.AboutScreen
 import com.Lia.assistant.ui.screens.agents.AgentCouncilScreen
