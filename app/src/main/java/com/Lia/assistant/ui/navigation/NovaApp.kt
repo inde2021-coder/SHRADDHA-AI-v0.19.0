@@ -58,6 +58,7 @@ import com.Lia.assistant.ui.screens.smarthome.MatterCommissioningScreen
 import com.Lia.assistant.ui.theme.ShraddhaTheme
 import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
+import `in`.shraddha.ai.future.ProactiveConversationHandoff
 
 @Composable
 fun NovaApp(appState: NovaAppState) {
@@ -77,6 +78,13 @@ fun NovaApp(appState: NovaAppState) {
         if (SocialShareHandoff.openPublisher) {
             navController.navigate("social_publisher") { launchSingleTop = true }
             SocialShareHandoff.consumePublisherRequest()
+        }
+    }
+
+    LaunchedEffect(ProactiveConversationHandoff.openChatRequested) {
+        if (ProactiveConversationHandoff.openChatRequested) {
+            navController.navigate("chat") { launchSingleTop = true }
+            ProactiveConversationHandoff.consumeChatOpenRequest()
         }
     }
 
