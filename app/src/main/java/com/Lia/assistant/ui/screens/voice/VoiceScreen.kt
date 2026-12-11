@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,7 +96,7 @@ fun VoiceScreen(
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
-    var showOfflinePanel by remember { mutableStateOf(true) }
+    var showOfflinePanel by remember { mutableStateOf(!hasKey) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
@@ -185,9 +187,10 @@ fun VoiceScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top)
         ) {
             // Top Bar: Dismiss/Close button
             Row(
@@ -230,6 +233,9 @@ fun VoiceScreen(
                         fontSize = 17.sp,
                         color = colors.textPrimary
                     )
+                    if (hasKey) {
+                        NovaButton(text = "USE ONLINE VOICE", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,10 +287,7 @@ fun VoiceScreen(
                                         }
                                         isPreviewingShraddhaVoice = true
                                         shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
-                                        scope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
-                                            }
+                                        MobileSpeechOutput.speak(context, sample, voiceLanguage.name) { result ->
                                             isPreviewingShraddhaVoice = false
                                             shraddhaVoicePreviewStatus = result.fold(
                                                 { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
