@@ -54,7 +54,6 @@ jobs:
         run: |
           set -euo pipefail
           for branch in \
-            main \
             fix/integration-squash-merge-validation \
             feature/complete-pending-shraddha-features \
             audit-fixes-v0.19.1 \
