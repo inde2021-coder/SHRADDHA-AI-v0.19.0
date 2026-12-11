@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         appState = NovaAppState(this)
+        `in`.shraddha.ai.link.DeviceLinkManager.onProactiveReturn = { _, prompt ->
+            runOnUiThread { showProactiveReturnNotification(this, prompt) }
+        }
         title = appState.assistantName
         handleIntent(intent)
 
