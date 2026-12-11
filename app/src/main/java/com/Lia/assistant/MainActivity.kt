@@ -120,7 +120,6 @@ class MainActivity : ComponentActivity() {
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Shraddha AI • Windows वापस सक्रिय")
                 .setContentText("आपका task जारी रखना चाहेंगे?")
-                .setStyle(NotificationCompat.BigTextStyle().bigText(safePrompt))
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
