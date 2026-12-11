@@ -44,6 +44,10 @@ except ImportError:  # Running agent.py directly from the companion folder.
     from control_session import control_grant_is_valid
 from command_parser import parse_android_command, parse_android_command_plan
 try:
+    from .workflow_journal import validate_recovered_workflow_restart
+except ImportError:  # Running agent.py directly from the companion folder.
+    from workflow_journal import validate_recovered_workflow_restart
+try:
     from .workflow_journal import RemoteWorkflowJournal
 except ImportError:
     from workflow_journal import RemoteWorkflowJournal
@@ -287,7 +291,7 @@ class PcCompanionApp:
             for row in tree.get_children():
                 tree.delete(row)
             for workflow_id, item in self.recovered_remote_workflows.items():
-                if item.get("state") not in {"uncertain", "interrupted"}:
+                if item.get("state") not in {"uncertain", "interrupted", "paused"}:
                     continue
                 step = str(item.get("next_index", 0) + 1) + "/" + str(item.get("total", 0))
                 updated = time.strftime("%Y-%m-%d %H:%M", time.localtime(item.get("updated_at", 0)))
@@ -332,8 +336,76 @@ class PcCompanionApp:
 
         actions = ttk.Frame(container)
         actions.pack(fill="x", pady=(8, 0))
+        def restart_remaining():
+            selected = tree.selection()
+            if not selected:
+                messagebox.showinfo("Select workflow", "Select a recovered workflow first.", parent=window)
+                return
+            workflow_id = selected[0]
+            item = self.recovered_remote_workflows.get(workflow_id)
+            if not item or item.get("state") not in {"interrupted", "paused"}:
+                messagebox.showwarning(
+                    "Manual review required",
+                    "Only a safe-boundary interrupted workflow or a manually reconciled workflow can be restarted.",
+                    parent=window
+                )
+                return
+            peer_id = item["peer_id"]
+            if peer_id in self.active_remote_plan_peers:
+                messagebox.showwarning("Workflow active", "This Android device already has an active workflow.", parent=window)
+                return
+            if not self.is_e2e_trusted(peer_id):
+                messagebox.showwarning("Device trust required", "Re-verify the paired Android fingerprint before restarting.", parent=window)
+                return
+            if not control_grant_is_valid(peer_id, self.phone_control_peer, self.phone_control_grant_until, time.time()):
+                messagebox.showwarning(
+                    "Android approval required",
+                    "Request Phone Control and approve it on Android before restarting reviewed steps.",
+                    parent=window
+                )
+                return
+            remaining = item["total"] - item["next_index"]
+            if remaining <= 0:
+                messagebox.showinfo("No remaining steps", "This workflow has no remaining steps.", parent=window)
+                return
+            simpledialog = __import__("tkinter.simpledialog", fromlist=["askstring"])
+            command_text = simpledialog.askstring(
+                "Review remaining steps",
+                f"Re-enter exactly {remaining} remaining step(s). The old action text was not stored.\n"
+                "Inspect the Android/Windows state first; this creates a new workflow and never replays an old action.",
+                parent=window
+            )
+            if not command_text:
+                return
+            try:
+                actions_to_run = parse_android_command_plan(command_text)
+                validate_recovered_workflow_restart(item, actions_to_run)
+                new_workflow_id = __import__("secrets").token_urlsafe(18).replace("-", "_")
+                self.remote_workflow_journal.checkpoint(
+                    new_workflow_id, peer_id, "running", 0, len(actions_to_run), False
+                )
+            except Exception as exc:
+                messagebox.showerror("Restart blocked", str(exc)[:240], parent=window)
+                return
+            plan_state = {
+                "actions": actions_to_run, "next_index": 0, "total": len(actions_to_run),
+                "peer_id": peer_id, "workflow_id": new_workflow_id
+            }
+            self.active_remote_plan_peers[peer_id] = plan_state
+            try:
+                self.remote_workflow_journal.clear(workflow_id)
+            except Exception:
+                # The new workflow is durably checkpointed; retaining the old
+                # record is safe and will not cause its actions to be replayed.
+                pass
+            self.recovered_remote_workflows.pop(workflow_id, None)
+            self.status_var.set("Reviewed remaining steps started as a new workflow. Android approval is still required per step.")
+            refresh()
+            self._send_next_remote_plan_step(plan_state)
+
         ttk.Button(actions, text="Mark step completed", command=lambda: reconcile("completed")).pack(side="left")
         ttk.Button(actions, text="Mark not executed", command=lambda: reconcile("not_executed")).pack(side="left", padx=8)
+        ttk.Button(actions, text="Start reviewed remaining steps", command=restart_remaining).pack(side="left", padx=8)
         ttk.Button(actions, text="Refresh", command=refresh).pack(side="right")
         refresh()
 

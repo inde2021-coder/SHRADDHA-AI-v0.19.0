@@ -160,6 +160,25 @@ class RemoteWorkflowJournal:
         self._write(records)
         return dict(item)
 
+def validate_recovered_workflow_restart(record, actions):
+    """Require a human-supplied replacement plan with the exact remaining step count.
+
+    Action payloads are intentionally not persisted. A restart therefore creates
+    a new workflow from freshly reviewed commands instead of replaying old text.
+    """
+    if not isinstance(record, dict) or record.get("state") not in {"interrupted", "paused"}:
+        raise ValueError("Workflow must be interrupted at a safe boundary or manually reconciled first.")
+    total = record.get("total")
+    next_index = record.get("next_index")
+    if type(total) is not int or type(next_index) is not int or not 0 <= next_index < total <= 5:
+        raise ValueError("Recovered workflow checkpoint is invalid or has no remaining steps.")
+    if not isinstance(actions, list) or len(actions) != total - next_index:
+        raise ValueError("Re-enter exactly the number of remaining workflow steps.")
+    if any(not isinstance(action, dict) or not isinstance(action.get("kind"), str) for action in actions):
+        raise ValueError("Replacement workflow contains an invalid action.")
+    return True
+
+
     def clear(self, workflow_id):
         records = self._read()
         if workflow_id in records:
