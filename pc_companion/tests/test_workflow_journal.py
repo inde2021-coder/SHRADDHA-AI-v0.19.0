@@ -111,6 +111,16 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
                 journal.checkpoint("../bad", "phone-1", "running", 0, 2, False)
 
 
+    def test_clear_removes_only_the_requested_workflow(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
+            journal.checkpoint("workflow_1234567890", "phone-1", "paused", 0, 1, False)
+            journal.checkpoint("workflow_abcdefghij", "phone-2", "paused", 0, 1, False)
+            journal.clear("workflow_1234567890")
+            recovered = journal.recover()
+            self.assertNotIn("workflow_1234567890", recovered)
+            self.assertIn("workflow_abcdefghij", recovered)
+
     def test_recovered_restart_requires_exact_remaining_step_count(self):
         from pc_companion.workflow_journal import validate_recovered_workflow_restart
 
