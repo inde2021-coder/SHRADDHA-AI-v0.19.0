@@ -264,6 +264,7 @@ test('voice-call invite lease expires and disconnect clears every involved lease
   assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 101), false);
   assert.equal(authorizeVoiceCallSignal(session, 'b', 'a', 'voice_call_accept', first, 45_100), false);
   assert.equal(session.voiceCalls.size, 0);
+  // The rejected busy invite did not consume the second call ID.
   assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 45_101), true);
   assert.equal(clearVoiceCallsForDevice(session, 'b'), 1);
   assert.equal(session.voiceCalls.size, 0);
