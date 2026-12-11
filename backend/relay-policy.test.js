@@ -263,11 +263,13 @@ test('voice-call invite lease expires and disconnect clears all calls involving 
   const first = 'call_123456789012';
   const second = 'call_abcdefghijkl';
   assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_invite', first, 100), true);
-  assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 101), true);
-  // At the first invite's exact expiry boundary, authorization prunes that
-  // expired lease. The second invite is one millisecond newer and remains live
-  // until disconnect cleanup removes it.
+  // A device already ringing cannot join a second concurrent call.
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 101), false);
+  // At the first invite's exact expiry boundary, the expired lease is pruned.
   assert.equal(authorizeVoiceCallSignal(session, 'b', 'a', 'voice_call_accept', first, 45_100), false);
+  assert.equal(session.voiceCalls.size, 0);
+  // A new call can be created after expiry; disconnect clears its live lease.
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 45_101), true);
   assert.equal(clearVoiceCallsForDevice(session, 'b'), 1);
   assert.equal(session.voiceCalls.size, 0);
   assert.equal(clearVoiceCallsForDevice(session, 'b'), 0);
