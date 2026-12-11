@@ -97,8 +97,29 @@ class PresenceStore:
                 last_notification REAL NOT NULL DEFAULT 0,
                 last_local_date TEXT NOT NULL DEFAULT '',
                 notifications_today INTEGER NOT NULL DEFAULT 0,
-                away_since REAL NOT NULL DEFAULT 0
+                away_since REAL NOT NULL DEFAULT 0,
+                paused_until REAL NOT NULL DEFAULT 0,
+                snoozed_until REAL NOT NULL DEFAULT 0,
+                quiet_start TEXT NOT NULL DEFAULT '22:00',
+                quiet_end TEXT NOT NULL DEFAULT '07:00',
+                away_after_seconds INTEGER NOT NULL DEFAULT 120,
+                long_absence_hours INTEGER NOT NULL DEFAULT 24,
+                focus_suppressed INTEGER NOT NULL DEFAULT 0
             )""")
+            # Upgrade databases created by earlier companion releases.
+            columns = {row[1] for row in db.execute('PRAGMA table_info(presence)')}
+            migrations = {
+                'paused_until': 'REAL NOT NULL DEFAULT 0',
+                'snoozed_until': 'REAL NOT NULL DEFAULT 0',
+                'quiet_start': "TEXT NOT NULL DEFAULT '22:00'",
+                'quiet_end': "TEXT NOT NULL DEFAULT '07:00'",
+                'away_after_seconds': 'INTEGER NOT NULL DEFAULT 120',
+                'long_absence_hours': 'INTEGER NOT NULL DEFAULT 24',
+                'focus_suppressed': 'INTEGER NOT NULL DEFAULT 0',
+            }
+            for name, declaration in migrations.items():
+                if name not in columns:
+                    db.execute(f'ALTER TABLE presence ADD COLUMN {name} {declaration}')
             db.execute(
                 "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
                 (initial_time,),
@@ -129,6 +150,82 @@ class PresenceStore:
             raise ValueError("Presence clock must return a finite timestamp.")
         with self._connect() as db:
             db.execute("UPDATE presence SET enabled=?, last_activity=CASE WHEN enabled=0 AND ?=1 THEN ? ELSE last_activity END WHERE id=1", (int(enabled), int(enabled), now))
+
+    def settings(self) -> dict:
+        with self._connect() as db:
+            row = db.execute("SELECT enabled,paused_until,snoozed_until,quiet_start,quiet_end,away_after_seconds,long_absence_hours,focus_suppressed FROM presence WHERE id=1").fetchone()
+        keys = ("enabled", "paused_until", "snoozed_until", "quiet_start", "quiet_end", "away_after_seconds", "long_absence_hours", "focus_suppressed")
+        return dict(zip(keys, row))
+
+    def update_settings(self, *, enabled: bool, quiet_start: str, quiet_end: str, away_after_seconds: int, long_absence_hours: int, focus_suppressed: bool) -> None:
+        if type(enabled) is not bool or type(focus_suppressed) is not bool:
+            raise TypeError("Enabled and focus suppression must be booleans.")
+        # Validate quiet-hour strings before persisting; malformed values fail closed.
+        is_quiet_hours("12:00", quiet_start, quiet_end)
+        if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", quiet_start) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", quiet_end):
+            raise ValueError("Quiet hours must use HH:MM.")
+        if type(away_after_seconds) is not int or not 30 <= away_after_seconds <= 86400 or type(long_absence_hours) is not int or not 1 <= long_absence_hours <= 720:
+            raise ValueError("Thresholds are outside supported bounds.")
+        with self._connect() as db:
+            db.execute("UPDATE presence SET enabled=?,quiet_start=?,quiet_end=?,away_after_seconds=?,long_absence_hours=?,focus_suppressed=? WHERE id=1", (int(enabled), quiet_start, quiet_end, away_after_seconds, long_absence_hours, int(focus_suppressed)))
+
+    def pause(self, seconds: int) -> None:
+        if type(seconds) is not int or not 60 <= seconds <= 604800:
+            raise ValueError("Pause duration must be between one minute and seven days.")
+        with self._connect() as db:
+            db.execute("UPDATE presence SET paused_until=? WHERE id=1", (float(self.clock()) + seconds,))
+
+    def snooze(self, seconds: int = 3600) -> None:
+        if type(seconds) is not int or not 300 <= seconds <= 86400:
+            raise ValueError("Snooze duration must be between five minutes and 24 hours.")
+        with self._connect() as db:
+            db.execute("UPDATE presence SET snoozed_until=? WHERE id=1", (float(self.clock()) + seconds,))
+
+    def resume(self) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE presence SET paused_until=0,snoozed_until=0 WHERE id=1")
+
+    def clear(self) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM presence")
+            db.execute("INSERT INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)", (self.clock(),))
+
+    def show_settings_ui(self) -> None:
+        """Open a local Windows settings window; all preferences stay in SQLite."""
+        import tkinter as tk
+        from tkinter import messagebox
+        state = self.settings()
+        root = tk.Tk()
+        root.title("Shraddha AI — Proactive Companion")
+        root.resizable(False, False)
+        enabled = tk.BooleanVar(value=bool(state["enabled"]))
+        suppressed = tk.BooleanVar(value=bool(state["focus_suppressed"]))
+        away = tk.StringVar(value=str(state["away_after_seconds"]))
+        long_absence = tk.StringVar(value=str(state["long_absence_hours"]))
+        quiet_start = tk.StringVar(value=state["quiet_start"])
+        quiet_end = tk.StringVar(value=state["quiet_end"])
+        frame = tk.Frame(root, padx=18, pady=16); frame.pack(fill="both", expand=True)
+        tk.Label(frame, text="Proactive Companion settings", font=("Segoe UI", 14, "bold")).pack(anchor="w", pady=(0, 10))
+        tk.Checkbutton(frame, text="Enable proactive check-ins (opt-in)", variable=enabled).pack(anchor="w")
+        tk.Label(frame, text="Idle threshold (seconds, 30–86400)").pack(anchor="w", pady=(10, 0)); tk.Entry(frame, textvariable=away, width=12).pack(anchor="w")
+        tk.Label(frame, text="Long absence threshold (hours, 1–720)").pack(anchor="w", pady=(8, 0)); tk.Entry(frame, textvariable=long_absence, width=12).pack(anchor="w")
+        row = tk.Frame(frame); row.pack(anchor="w", pady=8)
+        tk.Label(row, text="Quiet hours start").pack(side="left"); tk.Entry(row, textvariable=quiet_start, width=7).pack(side="left", padx=(6, 14))
+        tk.Label(row, text="end").pack(side="left"); tk.Entry(row, textvariable=quiet_end, width=7).pack(side="left", padx=6)
+        tk.Checkbutton(frame, text="Suppress notifications during meetings / focus time", variable=suppressed).pack(anchor="w", pady=4)
+        def save():
+            try:
+                self.update_settings(enabled=enabled.get(), quiet_start=quiet_start.get().strip(), quiet_end=quiet_end.get().strip(), away_after_seconds=int(away.get()), long_absence_hours=int(long_absence.get()), focus_suppressed=suppressed.get())
+                messagebox.showinfo("Shraddha AI", "Settings saved.", parent=root)
+            except (TypeError, ValueError) as exc:
+                messagebox.showerror("Invalid settings", str(exc), parent=root)
+        actions = tk.Frame(frame); actions.pack(fill="x", pady=(12, 0))
+        tk.Button(actions, text="Save settings", command=save).pack(side="left")
+        tk.Button(actions, text="Pause 1 hour", command=lambda: self.pause(3600)).pack(side="left", padx=6)
+        tk.Button(actions, text="Snooze 1 hour", command=lambda: self.snooze(3600)).pack(side="left")
+        tk.Button(actions, text="Resume", command=self.resume).pack(side="left", padx=6)
+        tk.Label(frame, text="Preferences are stored locally. No keystrokes, screen contents, or window titles are collected.", wraplength=440, justify="left").pack(anchor="w", pady=(12, 0))
+        root.mainloop()
 
     def record_activity(self, at: Optional[float] = None) -> None:
         try:
@@ -190,11 +287,14 @@ class PresenceStore:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT enabled,last_activity,last_notification,last_local_date,"
-                "notifications_today,away_since FROM presence WHERE id=1"
+                "notifications_today,away_since,paused_until,snoozed_until,focus_suppressed FROM presence WHERE id=1"
             ).fetchone()
-            enabled, last_activity, last_notice, day, count, away_since = row
+            enabled, last_activity, last_notice, day, count, away_since, paused_until, snoozed_until, stored_focus_suppressed = row
             if not enabled:
                 return PresenceDecision("disabled", False, "opt_in_disabled")
+            if float(self.clock()) < max(float(paused_until), float(snoozed_until)):
+                return PresenceDecision("paused", False, "paused_or_snoozed")
+            focus_suppressed = focus_suppressed or bool(stored_focus_suppressed)
             if idle_seconds is None:
                 return PresenceDecision("unknown", False, "idle_signal_unavailable")
             if idle_value >= away_after_seconds:
