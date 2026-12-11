@@ -1354,7 +1354,11 @@ wss.on('connection', (ws, ctx) => {
         const lastSentAt = device.presenceActivitySentAt.get(targetId) || 0;
         if (Date.now() - lastSentAt < 5000) return;
         device.presenceActivitySentAt.set(targetId, Date.now());
-      } else if (messageKind === 'proactive_return') {\n        const requestId = String(msg.requestId || '');\n        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) ||\n            !consumeProactiveReturnBudget(device, targetId, Date.now())) return;\n      } else if (messageKind === 'wellbeing_settings_proposal') {
+      } else if (messageKind === 'proactive_return') {
+        const requestId = String(msg.requestId || '');
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) ||
+            !consumeProactiveReturnBudget(device, targetId, Date.now())) return;
+      } else if (messageKind === 'wellbeing_settings_proposal') {
         const requestId = String(msg.requestId || '');
         if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
         device.wellbeingProposalSentAt ||= new Map();
