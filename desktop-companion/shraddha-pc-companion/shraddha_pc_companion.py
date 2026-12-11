@@ -1777,7 +1777,8 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
     try:
         while True:
             idle = await asyncio.to_thread(windows_idle_seconds)
-            if idle is not None and idle < 60 and time.time() - last_peer_heartbeat >= 60:
+            settings = await asyncio.to_thread(store.settings)
+            if settings["enabled"] and idle is not None and idle < 60 and time.time() - last_peer_heartbeat >= 60:
                 for peer_id, peer_state in list(peer_keys.items()):
                     if peer_state.get("local_confirmed") and peer_state.get("remote_confirmed"):
                         try:
@@ -1789,7 +1790,6 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
                         except Exception:
                             pass
                 last_peer_heartbeat = time.time()
-            settings = await asyncio.to_thread(store.settings)
             local_hm = time.strftime("%H:%M", time.localtime())
             quiet = is_quiet_hours(local_hm, settings["quiet_start"], settings["quiet_end"])
             decision = await asyncio.to_thread(
