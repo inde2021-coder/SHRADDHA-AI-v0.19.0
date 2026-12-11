@@ -1,7 +1,16 @@
 package com.Lia.assistant
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -23,6 +32,7 @@ import com.Lia.assistant.ui.screens.splash.SplashSession
 import com.Lia.assistant.ui.theme.NovaTheme
 import com.Lia.assistant.voice.VoiceForegroundService
 import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +44,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         appState = NovaAppState(this)
+        `in`.shraddha.ai.link.DeviceLinkManager.onProactiveReturn = { _, prompt ->
+            runOnUiThread { showProactiveReturnNotification(this, prompt) }
+        }
         title = appState.assistantName
         handleIntent(intent)
 
@@ -66,6 +79,52 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("EXTRA_OPEN_FORGE", false) == true) {
             ForgeController.requestOpen()
+        }
+        val suggestion = intent?.getStringExtra(EXTRA_PROACTIVE_PROMPT)
+        if (!suggestion.isNullOrBlank()) {
+            ProactiveConversationHandoff.offer(suggestion)
+            intent.removeExtra(EXTRA_PROACTIVE_PROMPT)
+            ProactiveConversationHandoff.requestChatOpen()
+        }
+    }
+
+    companion object {
+        const val EXTRA_PROACTIVE_PROMPT = "com.Lia.assistant.EXTRA_PROACTIVE_PROMPT"
+        private const val PROACTIVE_CHANNEL = "proactive_return_suggestions"
+
+        fun showProactiveReturnNotification(context: Context, prompt: String) {
+            val safePrompt = prompt.trim().take(1_200)
+            if (safePrompt.isBlank()) return
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(
+                    NotificationChannel(PROACTIVE_CHANNEL, "Proactive return suggestions", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "Optional suggestions from your paired Windows device"
+                    }
+                )
+            }
+            val openChat = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_PROACTIVE_PROMPT, safePrompt)
+            }
+            val pendingIntent = android.app.PendingIntent.getActivity(
+                context, 7402, openChat,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0)
+            )
+            val notification = NotificationCompat.Builder(context, PROACTIVE_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Shraddha AI • Windows वापस सक्रिय")
+                .setContentText("आपका task जारी रखना चाहेंगे?")
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            NotificationManagerCompat.from(context).notify(7402, notification)
         }
     }
 

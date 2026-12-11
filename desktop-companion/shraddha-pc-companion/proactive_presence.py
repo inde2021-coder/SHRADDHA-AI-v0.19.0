@@ -257,3 +257,14 @@ class PresenceStore:
             return PresenceDecision(
                 "returned", True, "long_absence_return" if long_absence else "short_return"
             )
+
+
+def build_proactive_return_payload(now_ms: int, prompt: str = "Windows PC is active again. Would you like to continue your Shraddha AI task?") -> dict:
+    """Build a bounded, content-free encrypted return suggestion payload."""
+    import uuid
+    if isinstance(now_ms, bool) or not isinstance(now_ms, int) or now_ms <= 0:
+        raise ValueError("now_ms must be a positive integer timestamp")
+    safe_prompt = str(prompt).strip()
+    if not safe_prompt or len(safe_prompt) > 1200:
+        raise ValueError("prompt must contain 1–1200 characters")
+    return {"requestId": uuid.uuid4().hex, "createdAt": now_ms, "prompt": safe_prompt}

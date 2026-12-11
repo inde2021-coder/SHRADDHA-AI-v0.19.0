@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from proactive_presence import PresenceStore, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds
+from proactive_presence import PresenceStore, build_proactive_return_payload, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds
 
 
 class FakeClock:
@@ -15,6 +15,25 @@ class FakeClock:
         self.value = value
     def __call__(self):
         return self.value
+
+
+class ProactiveReturnPayloadTests(unittest.TestCase):
+    def test_payload_has_bounded_prompt_timestamp_and_unique_request_id(self):
+        first = build_proactive_return_payload(1_800_000_000_000)
+        second = build_proactive_return_payload(1_800_000_000_000)
+        self.assertEqual(first["createdAt"], 1_800_000_000_000)
+        self.assertEqual(first["prompt"], "Windows PC is active again. Would you like to continue your Shraddha AI task?")
+        self.assertRegex(first["requestId"], r"^[0-9a-f]{32}$")
+        self.assertNotEqual(first["requestId"], second["requestId"])
+
+    def test_payload_rejects_invalid_timestamp_and_prompt(self):
+        for timestamp in (0, -1, True, "123"):
+            with self.subTest(timestamp=timestamp), self.assertRaises(ValueError):
+                build_proactive_return_payload(timestamp)
+        with self.assertRaises(ValueError):
+            build_proactive_return_payload(1_800_000_000_000, " ")
+        with self.assertRaises(ValueError):
+            build_proactive_return_payload(1_800_000_000_000, "x" * 1201)
 
 
 class PresenceStoreTests(unittest.TestCase):
@@ -153,6 +172,7 @@ class PresenceStoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         for option in (
             "--proactive-presence",
+            "--proactive-return-to",
             "--disable-proactive-presence",
             "--clear-presence-data",
             "--presence-quiet-start",

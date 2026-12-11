@@ -121,7 +121,7 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return"}:
         envelope.update({"requestId": correlation})
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
@@ -143,7 +143,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     index = int(message.get("index", -1))
     if kind == "file_transfer_chunk":
         correlation = f"{transfer_id}:{index}"
-    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return"}:
         correlation = str(message.get("requestId", ""))
         if kind == "data_share_payload":
             correlation += "|" + str(message.get("category", ""))
@@ -2341,6 +2341,13 @@ async def run_once(args) -> None:
         if file_send:
             await ws.send(json.dumps({"type": "data_share_request", "targetDeviceId": file_send["target"], "category": "documents", "requestId": file_send["requestId"], "itemLabel": file_send["manifest"]["name"]}))
             print("Waiting for Android receiver to approve this file transfer…")
+        proactive_task = (
+            asyncio.create_task(
+                proactive_presence_monitor(args, ws, peer_keys, session_id, device_id),
+                name="shraddha-proactive-presence",
+            )
+            if args.proactive_presence else None
+        )
         approved_until = 0.0
         approved_device_id = ""
         # Persist remote action claims across reconnects and process restarts. A claimed
@@ -2763,6 +2770,12 @@ async def run_once(args) -> None:
                         clear_peer_key(peer_keys, peer_id)
                     print("Paired device", message.get("name"), "online" if message.get("online") else "offline")
         finally:
+            if proactive_task:
+                proactive_task.cancel()
+                try:
+                    await proactive_task
+                except asyncio.CancelledError:
+                    pass
             if screen_task:
                 screen_task.cancel()
                 try:
@@ -2780,47 +2793,49 @@ async def run_once(args) -> None:
 
 async def run(args) -> None:
     attempt = 0
-    presence_task = (
-        asyncio.create_task(proactive_presence_monitor(args), name="shraddha-proactive-presence")
-        if args.proactive_presence else None
-    )
-    try:
-        while True:
-            try:
-                await run_once(args)
-                if args.control_phone or args.voice_control_phone: return
-                attempt = 0
-                print('Relay disconnected. Reconnecting automatically…')
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                if args.no_auto_reconnect: raise
-                print('Relay connection interrupted:', str(exc)[:200])
-            if args.no_auto_reconnect: return
-            delay = reconnect_delay(attempt)
-            attempt += 1
-            print(f'Retrying secure relay in {delay:.0f}s. Press Ctrl+C to stop.')
-            await asyncio.sleep(delay)
-    finally:
-        if presence_task:
-            presence_task.cancel()
-            try:
-                await presence_task
-            except asyncio.CancelledError:
-                pass
+    while True:
+        try:
+            await run_once(args)
+            if args.control_phone or args.voice_control_phone: return
+            attempt = 0
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            if args.no_auto_reconnect: raise
+            print('Relay connection interrupted:', str(exc)[:200])
+        if args.no_auto_reconnect: return
+        delay = reconnect_delay(attempt)
+        attempt += 1
+        print(f'Retrying secure relay in {delay:.0f}s. Press Ctrl+C to stop.')
+        await asyncio.sleep(delay)
 
-async def proactive_presence_monitor(args) -> None:
+async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, device_id: str) -> None:
     """Run local, opt-in presence checks without inspecting private user content."""
-    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours, show_presence_notification,
-                                    windows_fullscreen_focus, windows_idle_seconds)
+    from proactive_presence import (
+        PresenceStore, build_proactive_return_payload, default_state_path,
+        is_quiet_hours, show_presence_notification, windows_fullscreen_focus,
+        windows_idle_seconds,
+    )
 
+    target_id = str(args.proactive_return_to or "")
+    if target_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target_id):
+        raise ValueError("The proactive-return target must be a valid paired Android device ID.")
     store = PresenceStore(default_state_path())
     store.configure(True)
+    pending_payload = None
+    pending_deadline = 0.0
     print(
         "Shraddha proactive presence is ON (local idle timing only; no keys, titles, "
         "screens, camera, or microphone are collected)."
     )
     while True:
+        # Never send to an unverified/offline peer. Keep a return suggestion briefly
+        # pending so a peer that finishes E2E verification on a later poll can receive it.
+        peer_state = peer_keys.get(target_id) if target_id else None
+        relay_ready = bool(
+            peer_state and peer_state.get("local_confirmed")
+            and peer_state.get("remote_confirmed")
+        )
         idle_seconds = await asyncio.to_thread(windows_idle_seconds)
         quiet = is_quiet_hours(
             start=args.presence_quiet_start,
@@ -2839,11 +2854,33 @@ async def proactive_presence_monitor(args) -> None:
             ),
         )
         if decision.should_notify:
-            if decision.reason == "long_absence_return":
-                message = "Welcome back. It has been a while—take a moment to settle in."
-            else:
-                message = "Welcome back. Your PC is active again."
+            message = (
+                "Welcome back. It has been a while—take a moment to settle in."
+                if decision.reason == "long_absence_return"
+                else "Welcome back. Your PC is active again."
+            )
             await asyncio.to_thread(show_presence_notification, message)
+            if target_id:
+                import time
+                pending_payload = build_proactive_return_payload(int(time.time() * 1000))
+                pending_deadline = time.monotonic() + 15 * 60
+
+        if pending_payload is not None:
+            import time
+            if time.monotonic() >= pending_deadline:
+                pending_payload = None
+                print("Pending proactive return suggestion expired before peer verification.")
+            elif relay_ready:
+                try:
+                    await send_e2e_message(
+                        ws, peer_keys, session_id, device_id, target_id,
+                        "proactive_return", pending_payload["requestId"], pending_payload,
+                    )
+                    pending_payload = None
+                    print("Encrypted return suggestion sent to the selected paired Android device.")
+                except Exception as exc:
+                    # Retain the same request ID for bounded retry while the peer is verified.
+                    print("Proactive return relay send will retry:", str(exc)[:180])
         await asyncio.sleep(args.presence_poll_seconds)
 
 
@@ -2880,6 +2917,7 @@ def main() -> int:
     parser.add_argument("--browser-start-url", default="https://github.com", help="Initial public HTTPS page for --browser-workspace")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     parser.add_argument("--proactive-presence", action="store_true", help="Opt in to local idle/return reminders; asks for confirmation and stores only coarse timestamps")
+    parser.add_argument("--proactive-return-to", default="", help="Optional exact paired Android device ID for encrypted return suggestions; requires --proactive-presence and mutual E2E verification")
     parser.add_argument("--disable-proactive-presence", action="store_true", help="Disable and pause saved local proactive-presence settings")
     parser.add_argument("--clear-presence-data", action="store_true", help="Erase locally stored proactive-presence state and opt out")
     parser.add_argument("--presence-away-after-seconds", type=int, default=120, help="Idle duration before marking the PC away (minimum 60)")
@@ -2901,6 +2939,8 @@ def main() -> int:
             store.configure(False)
             print("Proactive presence disabled.")
         return 0
+    if args.proactive_return_to and not args.proactive_presence:
+        parser.error("--proactive-return-to requires --proactive-presence and its explicit local consent prompt.")
     if args.proactive_presence:
         from proactive_presence import is_quiet_hours
         if args.presence_away_after_seconds < 60 or args.presence_long_absence_hours < 1:

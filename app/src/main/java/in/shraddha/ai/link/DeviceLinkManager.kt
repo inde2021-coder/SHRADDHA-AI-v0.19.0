@@ -5,6 +5,7 @@ import `in`.shraddha.ai.operator.UniversalCommandActionMapping
 import `in`.shraddha.ai.future.WellbeingCheckInPolicy
 import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
+import `in`.shraddha.ai.future.ProactiveReturnConsent
 
 import android.content.Context
 import android.util.Base64
@@ -124,6 +125,7 @@ object DeviceLinkManager {
     @Volatile var onScreenFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
+    @Volatile var onProactiveReturn: ((String, String) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onVoiceCallSignal: ((String, String, JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
@@ -282,7 +284,7 @@ object DeviceLinkManager {
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 "voice_call_signal" -> msg.optString("requestId")
                                 "presence_activity" -> ""
-                                "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result" -> msg.optString("requestId")
+                                "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result", "proactive_return" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -344,6 +346,29 @@ object DeviceLinkManager {
                                                 .put("fromDeviceId", peerId).put("observedAt", observedAt)
                                         )
                                     }
+                                }
+                                "proactive_return" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    val prompt = payload.optString("prompt").trim()
+                                    val now = System.currentTimeMillis()
+                                    val context = appContext ?: return
+                                    if (!ProactiveReturnConsent.isEnabled(context) ||
+                                        !requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        createdAt <= 0L || now - createdAt !in -60_000L..15 * 60_000L ||
+                                        prompt.isBlank() || prompt.length > 1_200) {
+                                        onStatus?.invoke("Proactive return suggestion ignored: consent missing or payload invalid/expired.")
+                                        return
+                                    }
+                                    // Deliver independently of the Device Center screen lifecycle.
+                                    onProactiveReturn?.invoke(peerId, prompt)
+                                    onPeerMessage?.invoke(
+                                        JSONObject().put("type", "proactive_return")
+                                            .put("fromDeviceId", peerId)
+                                            .put("requestId", requestId)
+                                            .put("prompt", prompt)
+                                            .put("createdAt", createdAt)
+                                    )
                                 }
                                 "remote_workflow_control_result" -> {
                                     val requestId = msg.optString("requestId")

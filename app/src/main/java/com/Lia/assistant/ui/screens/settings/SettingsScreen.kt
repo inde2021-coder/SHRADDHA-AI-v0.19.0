@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
@@ -41,6 +41,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.future.CouncilCostBudget
+import `in`.shraddha.ai.future.ProactiveReturnConsent
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
@@ -93,6 +100,13 @@ private fun SettingsScreenContent(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    var proactiveReturnEnabled by remember { mutableStateOf(ProactiveReturnConsent.isEnabled(context)) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        proactiveReturnEnabled = granted
+        ProactiveReturnConsent.setEnabled(context, granted)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showGatewayDialog by remember { mutableStateOf(false) }
@@ -250,7 +264,7 @@ private fun SettingsScreenContent(
                 NovaSettingsRow(
                     title = "Personality",
                     subtitle = appState.personality.displayName,
-                    icon = Icons.Default.Mood,
+                    icon = Icons.Default.Person,
                     value = appState.personality.icon,
                     onClick = { navController.navigate("personality") }
                 )
@@ -793,6 +807,26 @@ private fun SettingsScreenContent(
                     subtitle = "Review privacy information and controls",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("privacy") }
+                )
+                NovaSettingsRow(
+                    title = "Windows proactive return nudges",
+                    subtitle = if (proactiveReturnEnabled) "Enabled • paired Windows device may suggest resuming a conversation" else "Off by default • no proactive notifications",
+                    icon = Icons.Default.Notifications,
+                    switch = proactiveReturnEnabled,
+                    onCheckedChange = { enabled ->
+                        if (!enabled) {
+                            proactiveReturnEnabled = false
+                            ProactiveReturnConsent.setEnabled(context, false)
+                        } else if (
+                            Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            proactiveReturnEnabled = true
+                            ProactiveReturnConsent.setEnabled(context, true)
+                        }
+                    }
                 )
             }
         }

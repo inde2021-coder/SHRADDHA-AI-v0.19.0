@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.forge.ForgeController
+import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import com.Lia.assistant.agent.social.SocialShareHandoff
 import com.Lia.assistant.ui.screens.about.AboutScreen
 import com.Lia.assistant.ui.screens.agents.AgentCouncilScreen
@@ -59,6 +60,7 @@ import com.Lia.assistant.ui.theme.ShraddhaTheme
 import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
 
+
 @Composable
 fun NovaApp(appState: NovaAppState) {
     val context = LocalContext.current
@@ -77,6 +79,13 @@ fun NovaApp(appState: NovaAppState) {
         if (SocialShareHandoff.openPublisher) {
             navController.navigate("social_publisher") { launchSingleTop = true }
             SocialShareHandoff.consumePublisherRequest()
+        }
+    }
+
+    LaunchedEffect(ProactiveConversationHandoff.openChatRequested) {
+        if (ProactiveConversationHandoff.openChatRequested) {
+            navController.navigate("chat") { launchSingleTop = true }
+            ProactiveConversationHandoff.consumeChatOpenRequest()
         }
     }
 
