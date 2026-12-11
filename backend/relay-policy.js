@@ -218,3 +218,21 @@ export function canQueueRelayPayload(bufferedAmount, payloadBytes, maxBufferedBy
     Number.isSafeInteger(maxBufferedBytes) && maxBufferedBytes > 0 &&
     payloadBytes <= maxBufferedBytes && bufferedAmount <= maxBufferedBytes - payloadBytes;
 }
+
+
+/** Rate-limit privacy-preserving proactive return nudges per paired recipient. */
+export function consumeProactiveReturnBudget(device, targetId, now = Date.now(), intervalMs = 5 * 60_000) {
+  if (!device || typeof device !== 'object' ||
+      typeof targetId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(targetId) ||
+      !Number.isFinite(now) || !Number.isSafeInteger(intervalMs) ||
+      intervalMs < 60_000 || intervalMs > 60 * 60_000) return false;
+  device.proactiveReturnSentAt ||= new Map();
+  if (!(device.proactiveReturnSentAt instanceof Map)) return false;
+  const lastSentAt = device.proactiveReturnSentAt.get(targetId);
+  if (Number.isFinite(lastSentAt) && now >= lastSentAt && now - lastSentAt < intervalMs) return false;
+  device.proactiveReturnSentAt.set(targetId, now);
+  while (device.proactiveReturnSentAt.size > 128) {
+    device.proactiveReturnSentAt.delete(device.proactiveReturnSentAt.keys().next().value);
+  }
+  return true;
+}
