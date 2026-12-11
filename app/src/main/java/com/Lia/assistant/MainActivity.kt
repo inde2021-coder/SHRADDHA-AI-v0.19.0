@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                     (if (Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0)
             )
             val notification = NotificationCompat.Builder(context, PROACTIVE_CHANNEL)
-                .setSmallIcon(com.Lia.assistant.R.drawable.ic_shraddha)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Shraddha AI • Windows वापस सक्रिय")
                 .setContentText("आपका task जारी रखना चाहेंगे?")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(safePrompt))
