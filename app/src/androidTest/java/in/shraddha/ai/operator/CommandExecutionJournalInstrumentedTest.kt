@@ -344,8 +344,12 @@ class CommandExecutionJournalInstrumentedTest {
             .getString(journalKey, "").orEmpty()
         val stored = EncryptedFeatureStore(context).get(journalKey).getOrThrow()
         assertFalse(encrypted.contains("redacted"))
-        assertFalse(stored.contains("503"))
-        assertTrue(stored.contains("redacted"))
+        // Inspect the exact resultCode field: searching the full JSON for a short
+        // number is flaky because createdAt/updatedAt timestamps are numeric too.
+        val resultCode = org.json.JSONArray(stored)
+            .getJSONObject(0).getJSONArray("steps").getJSONObject(0).getString("resultCode")
+        assertEquals("redacted", resultCode)
+        assertFalse(resultCode.contains("503"))
     }
 
     @Test fun invalidAndDuplicateStepIdsAreRejected() {
