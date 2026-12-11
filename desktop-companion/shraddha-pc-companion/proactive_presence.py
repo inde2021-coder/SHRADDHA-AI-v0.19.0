@@ -224,6 +224,7 @@ class PresenceStore:
         tk.Button(actions, text="Pause 1 hour", command=lambda: self.pause(3600)).pack(side="left", padx=6)
         tk.Button(actions, text="Snooze 1 hour", command=lambda: self.snooze(3600)).pack(side="left")
         tk.Button(actions, text="Resume", command=self.resume).pack(side="left", padx=6)
+        tk.Button(actions, text="Clear history", command=lambda: (self.clear(), enabled.set(False)) if messagebox.askyesno("Clear history", "Clear local presence history and turn Proactive Companion off?", parent=root) else None).pack(side="left", padx=6)
         tk.Label(frame, text="Preferences are stored locally. No keystrokes, screen contents, or window titles are collected.", wraplength=440, justify="left").pack(anchor="w", pady=(12, 0))
         root.mainloop()
 
