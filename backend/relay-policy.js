@@ -232,7 +232,7 @@ export function validVoiceCallSignalEnvelope(kind, callId, nonce, ciphertext) {
     typeof callId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(callId) &&
     typeof nonce === 'string' && /^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) &&
     typeof ciphertext === 'string' && ciphertext.length >= 22 &&
-    ciphertext.length <= 96 * 1024 && /^[A-Za-z0-9+/]+=*$/.test(ciphertext);
+    ciphertext.length <= 128 * 1024 && /^[A-Za-z0-9+/]+=*$/.test(ciphertext);
 }
 
 /** Mutating per-session call authorization with one caller/callee and bounded signaling. */
