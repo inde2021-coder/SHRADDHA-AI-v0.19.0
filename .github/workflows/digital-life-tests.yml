@@ -1,6 +1,14 @@
 name: Digital Life Core Tests
 
 on:
+  push:
+    branches:
+      - main
+      - "integration/**"
+    paths:
+      - "pc_companion/digital_life.py"
+      - "pc_companion/tests/**"
+      - ".github/workflows/digital-life-tests.yml"
   pull_request:
     paths:
       - "pc_companion/digital_life.py"
