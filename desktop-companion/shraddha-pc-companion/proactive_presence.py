@@ -185,11 +185,6 @@ class PresenceStore:
         with self._connect() as db:
             db.execute("UPDATE presence SET paused_until=0,snoozed_until=0 WHERE id=1")
 
-    def clear(self) -> None:
-        with self._connect() as db:
-            db.execute("DELETE FROM presence")
-            db.execute("INSERT INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)", (self.clock(),))
-
     def show_settings_ui(self) -> None:
         """Open a local Windows settings window; all preferences stay in SQLite."""
         import tkinter as tk
