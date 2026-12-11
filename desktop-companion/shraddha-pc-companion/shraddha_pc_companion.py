@@ -2811,21 +2811,31 @@ async def run(args) -> None:
 
 async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, device_id: str) -> None:
     """Run local, opt-in presence checks without inspecting private user content."""
-    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours, show_presence_notification,
-                                    windows_fullscreen_focus, windows_idle_seconds)
+    from proactive_presence import (
+        PresenceStore, build_proactive_return_payload, default_state_path,
+        is_quiet_hours, show_presence_notification, windows_fullscreen_focus,
+        windows_idle_seconds,
+    )
 
-    from proactive_presence import build_proactive_return_payload
     target_id = str(args.proactive_return_to or "")
+    if target_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target_id):
+        raise ValueError("The proactive-return target must be a valid paired Android device ID.")
     store = PresenceStore(default_state_path())
     store.configure(True)
+    pending_payload = None
+    pending_deadline = 0.0
     print(
         "Shraddha proactive presence is ON (local idle timing only; no keys, titles, "
         "screens, camera, or microphone are collected)."
     )
     while True:
-        # Never send to an unverified/offline peer; local presence stays local.
+        # Never send to an unverified/offline peer. Keep a return suggestion briefly
+        # pending so a peer that finishes E2E verification on a later poll can receive it.
         peer_state = peer_keys.get(target_id) if target_id else None
-        relay_ready = bool(peer_state and peer_state.get("local_confirmed") and peer_state.get("remote_confirmed"))
+        relay_ready = bool(
+            peer_state and peer_state.get("local_confirmed")
+            and peer_state.get("remote_confirmed")
+        )
         idle_seconds = await asyncio.to_thread(windows_idle_seconds)
         quiet = is_quiet_hours(
             start=args.presence_quiet_start,
@@ -2844,22 +2854,33 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
             ),
         )
         if decision.should_notify:
-            if decision.reason == "long_absence_return":
-                message = "Welcome back. It has been a while—take a moment to settle in."
-            else:
-                message = "Welcome back. Your PC is active again."
+            message = (
+                "Welcome back. It has been a while—take a moment to settle in."
+                if decision.reason == "long_absence_return"
+                else "Welcome back. Your PC is active again."
+            )
             await asyncio.to_thread(show_presence_notification, message)
-            if relay_ready:
+            if target_id:
                 import time
-                payload = build_proactive_return_payload(int(time.time() * 1000))
+                pending_payload = build_proactive_return_payload(int(time.time() * 1000))
+                pending_deadline = time.monotonic() + 15 * 60
+
+        if pending_payload is not None:
+            import time
+            if time.monotonic() >= pending_deadline:
+                pending_payload = None
+                print("Pending proactive return suggestion expired before peer verification.")
+            elif relay_ready:
                 try:
                     await send_e2e_message(
                         ws, peer_keys, session_id, device_id, target_id,
-                        "proactive_return", payload["requestId"], payload,
+                        "proactive_return", pending_payload["requestId"], pending_payload,
                     )
+                    pending_payload = None
                     print("Encrypted return suggestion sent to the selected paired Android device.")
                 except Exception as exc:
-                    print("Proactive return relay send skipped:", str(exc)[:180])
+                    # Retain the same request ID for bounded retry while the peer is verified.
+                    print("Proactive return relay send will retry:", str(exc)[:180])
         await asyncio.sleep(args.presence_poll_seconds)
 
 
