@@ -2918,6 +2918,8 @@ def main() -> int:
             store.configure(False)
             print("Proactive presence disabled.")
         return 0
+    if args.proactive_return_to and not args.proactive_presence:
+        parser.error("--proactive-return-to requires --proactive-presence and its explicit local consent prompt.")
     if args.proactive_presence:
         from proactive_presence import is_quiet_hours
         if args.presence_away_after_seconds < 60 or args.presence_long_absence_hours < 1:
