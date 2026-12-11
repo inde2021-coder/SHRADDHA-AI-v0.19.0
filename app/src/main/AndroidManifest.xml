@@ -63,6 +63,10 @@
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <activity android:name=".biometric.BiometricCaptureActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".brain.PortableMemoryBackupActivity" android:exported="false" />
+        <activity android:name=".future.AndroidPackageInstallConfirmationActivity" android:exported="false" />
+        <receiver android:name=".future.AndroidPackageInstallResultReceiver" android:exported="false" />
+        <receiver android:name=".future.BackgroundTaskCancelReceiver" android:exported="false" />
         <!-- Shraddha AI uses the integrated LIA-designed Compose workspace as its launcher. -->
         <activity android:name="com.Lia.assistant.MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
@@ -72,6 +76,7 @@
         </activity>
         <activity android:name=".link.DeviceTransferActivity" android:exported="false" />
         <activity android:name=".operator.OperatorActivity" android:exported="false" />
+        <activity android:name=".operator.SecureFieldEntryActivity" android:exported="false" />
         <activity android:name=".operator.website.AkkpsRunnerActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".operator.FormAutofillActivity" android:exported="false" />
         <activity android:name=".notes.NoteOcrActivity" android:exported="false" />
@@ -117,6 +122,7 @@
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>
+        <service android:name="com.Lia.assistant.phone.PeerCallForegroundService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name="com.Lia.assistant.voice.VoiceForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone"
