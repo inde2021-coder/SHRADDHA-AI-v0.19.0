@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer } from './relay-policy.js';
+import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget } from './relay-policy.js';
 
 test('screen frames require explicit screen permission', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -227,4 +227,16 @@ test('file transfer admission rejects duplicate IDs and caps active receiver tra
   assert.equal(canStartFileTransfer({}, 'transfer_123456'), false);
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'bad'), false);
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'transfer_123456', 0), false);
+});
+
+test('proactive return relay is bounded per paired recipient and fails closed', () => {
+  const sender = {};
+  assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-01', 100_000), true);
+  assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-01', 100_001), false);
+  assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-02', 100_001), true);
+  assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-01', 400_000), true);
+  assert.equal(consumeProactiveReturnBudget(sender, '../bad', 500_000), false);
+  assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-03', NaN), false);
+  assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-03', 500_000, 1), false);
+  assert.equal(sender.proactiveReturnSentAt.size, 2);
 });
