@@ -152,5 +152,53 @@ class PresenceStoreTests(unittest.TestCase):
         self.assertEqual(mode & 0o077, 0)
 
 
+    def test_settings_are_persisted_and_thresholds_applied(self):
+        self.store.update_settings(
+            enabled=True, quiet_start="21:30", quiet_end="06:30",
+            away_after_seconds=180, long_absence_hours=36, focus_suppressed=False,
+        )
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        settings = reopened.settings()
+        self.assertTrue(settings["enabled"])
+        self.assertEqual(settings["quiet_start"], "21:30")
+        self.assertEqual(settings["quiet_end"], "06:30")
+        self.assertEqual(settings["away_after_seconds"], 180)
+        self.assertEqual(settings["long_absence_hours"], 36)
+
+    def test_pause_snooze_and_resume_suppress_notifications(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.store.pause(3600)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "paused_or_snoozed")
+        self.store.resume()
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.store.snooze(3600)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "paused_or_snoozed")
+        self.store.resume()
+        self.assertFalse(self.store.settings()["paused_until"])
+
+    def test_focus_suppression_setting_is_persistent(self):
+        self.store.update_settings(
+            enabled=True, quiet_start="22:00", quiet_end="07:00",
+            away_after_seconds=120, long_absence_hours=24, focus_suppressed=True,
+        )
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "focus_suppressed")
+
+    def test_invalid_settings_and_pause_durations_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.update_settings(
+                enabled=True, quiet_start="25:00", quiet_end="07:00",
+                away_after_seconds=120, long_absence_hours=24, focus_suppressed=False,
+            )
+        with self.assertRaises(ValueError):
+            self.store.pause(10)
+        with self.assertRaises(ValueError):
+            self.store.snooze(10)
+
+
 if __name__ == "__main__":
     unittest.main()
