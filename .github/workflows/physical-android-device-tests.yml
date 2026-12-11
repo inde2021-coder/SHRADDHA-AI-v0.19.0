@@ -88,7 +88,6 @@ jobs:
             --test="$TEST_APK" \
             --device="model=$DEVICE_MODEL,version=$ANDROID_VERSION,locale=en,orientation=portrait" \
             --timeout=30m \
-            --results-bucket="gs://${PROJECT_ID}-test-lab-results" \
             --results-dir="shraddha-ai/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             --results-history-name="shraddha-ai-physical-device" \
             --environment-variables="clearPackageData=true"
