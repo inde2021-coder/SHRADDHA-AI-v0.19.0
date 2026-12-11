@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.Notifications\nimport androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.future.CouncilCostBudget
+import `in`.shraddha.ai.future.ProactiveReturnConsent
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
@@ -93,6 +94,7 @@ private fun SettingsScreenContent(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    var proactiveReturnEnabled by remember { mutableStateOf(ProactiveReturnConsent.isEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showGatewayDialog by remember { mutableStateOf(false) }
@@ -793,6 +795,16 @@ private fun SettingsScreenContent(
                     subtitle = "Review privacy information and controls",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("privacy") }
+                )
+                NovaSettingsRow(
+                    title = "Windows proactive return nudges",
+                    subtitle = if (proactiveReturnEnabled) "Enabled • paired Windows device may suggest resuming a conversation" else "Off by default • no proactive notifications",
+                    icon = Icons.Default.Notifications,
+                    switch = proactiveReturnEnabled,
+                    onCheckedChange = {
+                        proactiveReturnEnabled = it
+                        ProactiveReturnConsent.setEnabled(context, it)
+                    }
                 )
             }
         }
