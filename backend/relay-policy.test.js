@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget } from './relay-policy.js';
+import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice } from './relay-policy.js';
 
 test('screen frames require explicit screen permission', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -239,4 +239,46 @@ test('proactive return relay is bounded per paired recipient and fails closed', 
   assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-03', NaN), false);
   assert.equal(consumeProactiveReturnBudget(sender, 'paired-device-03', 500_000, 1), false);
   assert.equal(sender.proactiveReturnSentAt.size, 2);
+});
+
+test('voice-call envelopes accept only bounded encrypted signaling frames', () => {
+  const nonce = 'abcdefghijklmnop', ciphertext = 'A'.repeat(22), id = 'call_123456789012';
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', id, nonce, ciphertext), true);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_offer', id, nonce, 'A'.repeat(128 * 1024)), true);
+  assert.equal(validVoiceCallSignalEnvelope('remote_action', id, nonce, ciphertext), false);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', '../invalid-call-id', nonce, ciphertext), false);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_ice', id, nonce, 'A'.repeat(128 * 1024 + 1)), false);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_offer', id, 'short', ciphertext), false);
+});
+
+test('paired voice calls enforce participant order, one offer-answer and bounded ICE', () => {
+  const session = { devices: new Map([['caller', {}], ['callee', {}], ['other', {}]]) };
+  const id = 'call_123456789012';
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_invite', id, 100), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_invite', id, 101), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'other', 'callee', 'voice_call_accept', id, 102), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_accept', id, 103), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_offer', id, 104), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_offer', id, 105), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_answer', id, 106), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_answer', id, 107), false);
+  for (let i = 0; i < 128; i += 1) assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_ice', id, 108 + i), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_ice', id, 300), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_end', id, 301), true);
+  assert.equal(session.voiceCalls.has(id), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_invite', id, 302), false);
+});
+
+test('voice-call invite lease expires and disconnect clears every involved lease', () => {
+  const session = { devices: new Map([['a', {}], ['b', {}], ['c', {}]]) };
+  const first = 'call_123456789012', second = 'call_abcdefghijkl';
+  assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_invite', first, 100), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 101), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'a', 'voice_call_accept', first, 45_100), false);
+  assert.equal(session.voiceCalls.size, 0);
+  // The rejected busy invite did not consume the second call ID.
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'c', 'voice_call_invite', second, 45_101), true);
+  assert.equal(clearVoiceCallsForDevice(session, 'b'), 1);
+  assert.equal(session.voiceCalls.size, 0);
+  assert.equal(clearVoiceCallsForDevice(session, 'b'), 0);
 });
