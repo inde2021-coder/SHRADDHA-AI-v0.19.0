@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
@@ -265,7 +264,7 @@ private fun SettingsScreenContent(
                 NovaSettingsRow(
                     title = "Personality",
                     subtitle = appState.personality.displayName,
-                    icon = Icons.Default.Mood,
+                    icon = Icons.Default.Person,
                     value = appState.personality.icon,
                     onClick = { navController.navigate("personality") }
                 )
