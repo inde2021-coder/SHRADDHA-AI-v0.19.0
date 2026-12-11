@@ -55,7 +55,6 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.future.ProactiveConversationHandoff
-import com.Lia.assistant.MainActivity
 import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.operator.CommandExecutionJournal
@@ -225,7 +224,6 @@ fun DeviceCenterScreen(navController: NavController) {
                     "proactive_return" -> {
                         val prompt = message.optString("prompt")
                         status = if (prompt.isNotBlank() && prompt.length <= 1_200) {
-                            MainActivity.showProactiveReturnNotification(context, prompt)
                             "Windows suggestion received. Tap its notification to review it in Chat; it will not be sent automatically."
                         } else {
                             "Windows suggestion was invalid and has been discarded."
