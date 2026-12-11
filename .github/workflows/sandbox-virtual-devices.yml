@@ -1,0 +1,100 @@
+name: Sandbox virtual devices
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/sandbox-virtual-devices.yml"
+      - "android/**"
+      - "app/**"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "gradle/**"
+      - "gradlew"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sandbox-virtual-devices.yml"
+      - "android/**"
+      - "app/**"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "gradle/**"
+      - "gradlew"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-virtual-devices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-emulator:
+    name: Android API ${{ matrix.api }} emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - api: 35
+            profile: pixel_2
+          - api: 34
+            profile: pixel_2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Boot Android virtual device and run unit tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            adb wait-for-device
+            adb shell getprop sys.boot_completed | grep -q 1
+            adb shell getprop ro.build.version.sdk
+            adb shell getprop ro.build.version.release
+            chmod +x ./gradlew 2>/dev/null || true
+            if [ -x ./gradlew ]; then
+              ./gradlew --no-daemon testDebugUnitTest
+            else
+              echo "::error::Gradle wrapper not found at repository root; inspect Android project layout before adding a test command."
+              exit 1
+            fi
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-api-${{ matrix.api }}-diagnostics
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-virtual-runner:
+    name: Windows virtual runner smoke check
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify Windows runner environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Write-Host "OS: $([System.Environment]::OSVersion.VersionString)"
+          Write-Host "Architecture: $env:PROCESSOR_ARCHITECTURE"
+          Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+          if (-not (Test-Path ".git")) { throw "Repository checkout missing" }
