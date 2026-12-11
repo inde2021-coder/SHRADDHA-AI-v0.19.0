@@ -59,7 +59,7 @@ import com.Lia.assistant.ui.screens.smarthome.MatterCommissioningScreen
 import com.Lia.assistant.ui.theme.ShraddhaTheme
 import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
-import `in`.shraddha.ai.future.ProactiveConversationHandoff
+
 
 @Composable
 fun NovaApp(appState: NovaAppState) {
