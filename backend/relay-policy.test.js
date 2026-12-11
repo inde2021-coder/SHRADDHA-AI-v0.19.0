@@ -232,6 +232,7 @@ test('file transfer admission rejects duplicate IDs and caps active receiver tra
 test('voice-call envelopes accept only bounded encrypted signaling frames', () => {
   const nonce = 'abcdefghijklmnop', ciphertext = 'A'.repeat(22), id = 'call_123456789012';
   assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', id, nonce, ciphertext), true);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_offer', id, nonce, 'A'.repeat(128 * 1024)), true);
   assert.equal(validVoiceCallSignalEnvelope('remote_action', id, nonce, ciphertext), false);
   assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', '../invalid-call-id', nonce, ciphertext), false);
   assert.equal(validVoiceCallSignalEnvelope('voice_call_ice', id, nonce, 'A'.repeat(128 * 1024 + 1)), false);
