@@ -199,6 +199,42 @@ class PresenceStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.snooze(10)
 
+    def test_legacy_database_schema_is_migrated_with_safe_defaults(self):
+        import sqlite3
+        path = Path(self.tmp.name) / "legacy.sqlite3"
+        with sqlite3.connect(path) as db:
+            db.execute("""CREATE TABLE presence (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                enabled INTEGER NOT NULL DEFAULT 0,
+                last_activity REAL NOT NULL,
+                last_notification REAL NOT NULL DEFAULT 0,
+                last_local_date TEXT NOT NULL DEFAULT '',
+                notifications_today INTEGER NOT NULL DEFAULT 0,
+                away_since REAL NOT NULL DEFAULT 0
+            )""")
+            db.execute("INSERT INTO presence(id,enabled,last_activity) VALUES(1,1,?)", (self.clock.value,))
+        migrated = PresenceStore(path, self.clock)
+        settings = migrated.settings()
+        self.assertTrue(settings["enabled"])
+        self.assertEqual(settings["paused_until"], 0)
+        self.assertEqual(settings["snoozed_until"], 0)
+        self.assertEqual(settings["quiet_start"], "22:00")
+        self.assertEqual(settings["quiet_end"], "07:00")
+        self.assertEqual(settings["away_after_seconds"], 120)
+        self.assertEqual(settings["long_absence_hours"], 24)
+        self.assertEqual(settings["focus_suppressed"], 0)
+
+    def test_pause_and_snooze_expire_automatically(self):
+        self.store.configure(True)
+        self.store.pause(60)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "paused_or_snoozed")
+        self.clock.value += 61
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+        self.store.snooze(300)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "paused_or_snoozed")
+        self.clock.value += 301
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+
 
 if __name__ == "__main__":
     unittest.main()
