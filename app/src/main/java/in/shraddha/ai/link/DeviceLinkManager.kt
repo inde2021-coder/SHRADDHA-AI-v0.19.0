@@ -283,7 +283,7 @@ object DeviceLinkManager {
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 "voice_call_signal" -> msg.optString("requestId")
                                 "presence_activity" -> ""
-                                "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result" -> msg.optString("requestId")
+                                "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result", "proactive_return" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
