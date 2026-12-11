@@ -280,7 +280,8 @@ object DeviceLinkManager {
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
-                                "voice_call_signal" -> msg.optString("requestId")
+                                "voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy",
+                                "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end" -> msg.optString("requestId")
                                 "presence_activity" -> ""
                                 "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result" -> msg.optString("requestId")
                                 else -> ""
@@ -297,7 +298,8 @@ object DeviceLinkManager {
                                 plain.fill(0)
                             }
                             when (kind) {
-                                "voice_call_signal" -> {
+                                in setOf("voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy",
+                                    "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end") -> {
                                     val callId = payload.optString("callId")
                                     val signalType = payload.optString("signalType")
                                     val createdAt = payload.optLong("createdAt", 0L)
@@ -308,7 +310,7 @@ object DeviceLinkManager {
                                     )
                                     if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
                                         callId != msg.optString("requestId") ||
-                                        signalType !in allowedSignals ||
+                                        signalType !in allowedSignals || signalType != kind ||
                                         createdAt <= 0L ||
                                         System.currentTimeMillis() - createdAt !in -60_000L..45_000L) {
                                         onStatus?.invoke("Malformed or expired encrypted voice-call signal blocked.")
@@ -1146,7 +1148,7 @@ object DeviceLinkManager {
             .put("signalType", signalType)
             .put("createdAt", System.currentTimeMillis())
             .put("data", JSONObject(data.toString()))
-        return sendEncryptedPeerMessage(targetDeviceId, "voice_call_signal", envelope, callId)
+        return sendEncryptedPeerMessage(targetDeviceId, signalType, envelope, callId)
     }
 
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
@@ -1304,7 +1306,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal" || kind == "remote_workflow_control" || kind == "remote_workflow_control_result") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal" || kind == "remote_workflow_control" || kind == "remote_workflow_control_result" || kind.startsWith("voice_call_")) message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
