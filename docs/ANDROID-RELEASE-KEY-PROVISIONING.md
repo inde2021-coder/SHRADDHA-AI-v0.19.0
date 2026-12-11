@@ -71,7 +71,7 @@ NEW_PUBLIC_KEY_BASE64
 Sign those UTF-8 bytes with SHA256withRSA using the offline root private key for the first routine release key. For example, after setting `NEW_KEY_ID` and `NEW_PUBLIC_KEY_BASE64` to the exact values being provisioned:
 
 ```sh
-printf 'SHRADDHA-RELEASE-KEY-ROTATION\\n%s\\n%s' "$NEW_KEY_ID" "$NEW_PUBLIC_KEY_BASE64" > rotation-payload.txt
+printf 'SHRADDHA-RELEASE-KEY-ROTATION\n%s\n%s' "$NEW_KEY_ID" "$NEW_PUBLIC_KEY_BASE64" > rotation-payload.txt
 openssl dgst -sha256 -sign shraddha-release-root-private.pem \\
   -out rotation-signature.bin rotation-payload.txt
 base64 -w0 rotation-signature.bin > rotation-signature.b64
