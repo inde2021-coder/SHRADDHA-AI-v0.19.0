@@ -2853,7 +2853,7 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
                 import time
                 payload = build_proactive_return_payload(int(time.time() * 1000))
                 try:
-                    await send_e2e_message(
+                    send_e2e_message(
                         ws, peer_keys, session_id, device_id, target_id,
                         "proactive_return", payload["requestId"], payload,
                     )
