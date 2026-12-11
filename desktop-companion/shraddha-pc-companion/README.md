@@ -231,3 +231,21 @@ The long-absence baseline is retained across restarts. Use `--proactive-away-sec
 and `--proactive-long-absence-hours` to adjust the thresholds. Omit the opt-in
 flag to stop monitoring. This first integration is local to this Windows PC; it
 does not yet aggregate activity from paired Android devices or initiate SIM calls.
+
+
+
+Open the local Windows settings window (including while the monitor is not running):
+
+```powershell
+py shraddha_pc_companion.py --proactive-settings
+```
+
+The settings window stores opt-in, idle/long-absence thresholds, quiet hours, and a
+manual meeting/focus suppression switch in the same local SQLite database. It also
+provides Pause 1 hour, Snooze 1 hour, and Resume controls. Pause and snooze survive
+companion restarts and expire automatically. To use those preferences during a
+monitoring session, start the companion with `--enable-proactive-companion` as above.
+The meeting/focus switch is an explicit user-controlled suppression; automatic
+calendar or full-screen/meeting detection is not yet implemented. Notification
+history can be cleared by deleting the local presence database while the companion
+is stopped; the next launch recreates it with opt-in OFF.
