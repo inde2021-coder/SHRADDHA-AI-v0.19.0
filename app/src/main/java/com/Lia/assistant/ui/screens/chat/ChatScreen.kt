@@ -64,6 +64,7 @@ import `in`.shraddha.ai.future.OnlineAiConsent
 import com.Lia.assistant.voice.MobileSpeechOutput
 import com.Lia.assistant.voice.LanguageDetector
 import `in`.shraddha.ai.brain.PersistentChatMemory
+import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.brain.LocalKnowledgeAnswer
@@ -98,6 +99,14 @@ fun ChatScreen(
 
     var inputText by remember { mutableStateOf("") }
     var isTyping by remember { mutableStateOf(false) }
+
+    // A paired-PC suggestion is prefilled for review only; sending still requires
+    // the user's normal Send action.
+    LaunchedEffect(Unit) {
+        ProactiveConversationHandoff.consume()?.let { suggestion ->
+            inputText = suggestion
+        }
+    }
 
     // Auto-scroll on new message
     LaunchedEffect(messages.size, isTyping) {
