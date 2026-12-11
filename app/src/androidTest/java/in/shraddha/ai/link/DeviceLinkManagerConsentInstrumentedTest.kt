@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.future.OnlineAiConsent
 import `in`.shraddha.ai.future.ProactiveReturnConsent
+import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,15 @@ class DeviceLinkManagerConsentInstrumentedTest {
             if (hadValue) prefs.edit().putBoolean("notifications_enabled", previous).commit()
             else prefs.edit().remove("notifications_enabled").commit()
         }
+    }
+
+    @Test
+    fun proactiveConversationHandoffIsOneShotAndNeverAutoSends() {
+        assertTrue(ProactiveConversationHandoff.offer("Please continue the desktop task"))
+        assertTrue(ProactiveConversationHandoff.consume() == "Please continue the desktop task")
+        assertTrue(ProactiveConversationHandoff.consume() == null)
+        assertTrue(!ProactiveConversationHandoff.offer(" ".repeat(3)))
+        assertTrue(!ProactiveConversationHandoff.offer("x".repeat(1_201)))
     }
 
     @Test
