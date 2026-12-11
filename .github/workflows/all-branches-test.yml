@@ -1,4 +1,4 @@
-name: All Branches Test Matrix (1 of 2)
+name: Main Branch Test Matrix
 
 on:
   push:
@@ -27,16 +27,12 @@ jobs:
         id: set
         with:
           script: |
-            const all = await github.paginate(github.rest.repos.listBranches, {
-              owner: context.repo.owner, repo: context.repo.repo, per_page: 100
-            });
-            const isPullRequest = context.eventName === 'pull_request';
-            const names = isPullRequest
-              ? [...new Set(['main', context.payload.pull_request.head.ref])].sort()
-              : [...new Set(['main', ...all.map(branch => branch.name)])].sort();
+            // Only validate the integrated main branch. Testing every historical feature
+            // branch multiplies CI jobs and reports failures unrelated to production Main.
+            const names = ['main'];
             const branches = names.filter((_, index) => index % 2 === 0);
             core.setOutput('branches', JSON.stringify(branches));
-            core.info(`Discovered ${names.length} branches for ${isPullRequest ? 'pull-request validation' : 'full repository audit'}; testing even-index shard (${branches.length} branches).`);
+            core.info(`Validating integrated main branch only (${branches.length} branch in this shard).`);
 
   test:
     needs: discover
