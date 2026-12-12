@@ -10,8 +10,14 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 object PluginGatewayClient {
-    private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
+        // Never forward the password-session bearer token to a redirect target.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     fun verify(context: Context, manifest: JSONObject): JSONObject = post(context, "/api/plugins/verify", manifest)
 
