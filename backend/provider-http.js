@@ -90,7 +90,8 @@ export async function requestProviderJson(url, init = {}, {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let response;
     try {
-      response = await fetchImpl(url, init);
+      // Provider requests carry API keys and bearer credentials; never forward them through redirects.
+      response = await fetchImpl(url, { ...init, redirect: 'error' });
       if (!response.ok) {
         const body = await readBoundedJson(response).catch(() => ({}));
         const detail = String(body?.error?.message || body?.message || '').slice(0, 240);
