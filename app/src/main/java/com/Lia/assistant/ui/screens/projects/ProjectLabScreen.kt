@@ -145,7 +145,7 @@ fun ProjectLabScreen(navController: NavController) {
                 val snapshots = linkedMapOf<String, ProjectWorkflowSnapshot>()
                 val failures = mutableListOf<String>()
                 loadedPlans.forEach { plan ->
-                    val result = workflowStore.recoverInterrupted(plan.id)
+                    val result = workflowStore.recoverInterrupted(plan)
                     result.onSuccess { snapshot -> if (snapshot != null) snapshots[plan.id] = snapshot }
                         .onFailure { failures += "${plan.title}: ${it.localizedMessage ?: "workflow checkpoint unavailable"}" }
                 }
