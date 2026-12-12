@@ -55,6 +55,25 @@ private data class OfficialLibrary(
     val installState: String = "Not downloaded or installed by SHRADDHA AI; user-managed."
 )
 
+
+private data class BuiltInAgent(
+    val name: String,
+    val category: String,
+    val purpose: String,
+    val route: String
+)
+
+private val builtInAgents = listOf(
+    BuiltInAgent("Shraddha Assistant", "Core AI", "Gemini और configured backend providers के साथ बातचीत और सामान्य काम।", "chat"),
+    BuiltInAgent("Voice Agent", "Voice & Language", "Live Hindi voice conversation, offline speech recognition और installed voice packs।", "voice"),
+    BuiltInAgent("Expert Studio", "Research & Experts", "विषय-विशेषज्ञ सहायता, तकनीकी विश्लेषण और multi-agent reasoning।", "expert_studio"),
+    BuiltInAgent("Project Planner", "Planning & Automation", "बड़े कामों की योजना, चरण, प्रगति और project workspace।", "project_lab"),
+    BuiltInAgent("Device Operator", "Device & PC", "अनुमति और पुष्टि के साथ फोन तथा paired PC workflows।", "device_center"),
+    BuiltInAgent("Visual Agent", "Vision", "कैमरा/चित्र से सवाल, OCR और visual understanding।", "visual_lens"),
+    BuiltInAgent("Agent Council", "Multi-agent", "कई विशेषज्ञ एजेंटों से अलग-अलग विश्लेषण और समेकित उत्तर।", "agent_council"),
+    BuiltInAgent("Website & App Builder", "Creation", "वेबसाइट, ऐप और project generation workspace।", "forge")
+)
+
 private val officialLibraries = listOf(
     OfficialLibrary("Google ML Kit Text Recognition", "OCR / screen text", "Android",
         "On-device text recognition for reading documents, screenshots and visible text.",
@@ -248,10 +267,36 @@ fun PluginManagerScreen(navController: NavController) {
             onValueChange = { libraryQuery = it.take(80) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("लाइब्रेरी खोजें — OCR, मोबाइल कंट्रोल, AI, कैमरा, आवाज़…") }
+            label = { Text("Agent या library खोजें — voice, AI, camera, OCR, automation…") }
         )
+        val query = libraryQuery.trim()
+        val visibleAgents = builtInAgents.filter { agent ->
+            query.isBlank() || listOf(agent.name, agent.category, agent.purpose).any {
+                it.contains(query, ignoreCase = true)
+            }
+        }
+        Text("AI AGENT LIBRARY • ${visibleAgents.size} / ${builtInAgents.size} modules", color = colors.accent)
+        Text("ये built-in agents ऐप के अंदर उपलब्ध हैं। OPEN MODULE सीधे संबंधित सुविधा खोलेगा; external code चुपचाप install या execute नहीं होता।", color = colors.textSecondary)
+        if (visibleAgents.isEmpty()) {
+            NovaGlassCard { Text("इस खोज से कोई built-in agent नहीं मिला।", color = colors.textSecondary) }
+        }
+        visibleAgents.forEach { agent ->
+            NovaGlassCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(agent.name, color = colors.textPrimary)
+                    Text(agent.category, color = colors.accent)
+                    Text(agent.purpose, color = colors.textSecondary)
+                    NovaButton(
+                        text = "OPEN MODULE",
+                        onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
+                        modifier = Modifier.fillMaxWidth(),
+                        type = NovaButtonType.PRIMARY
+                    )
+                }
+            }
+        }
+        Text("OFFICIAL LIBRARY & MODEL DOWNLOADS", color = colors.accent)
         val visibleLibraries = officialLibraries.filter { library ->
-            val query = libraryQuery.trim()
             query.isBlank() || listOf(
                 library.name, library.category, library.platforms, library.purpose, library.installNote
             ).any { it.contains(query, ignoreCase = true) }

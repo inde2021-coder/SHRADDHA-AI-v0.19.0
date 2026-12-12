@@ -14,7 +14,7 @@ object OfficialLibraryDownloadPolicy {
     )
 
     private val allowedExtensions = setOf(
-        "zip", "7z", "gz", "tgz", "xz", "whl", "aar", "jar",
+        "zip", "7z", "gz", "tgz", "tar", "bz2", "xz", "whl", "aar", "jar",
         "msi", "exe", "dmg", "pkg", "tar", "gguf", "onnx", "tflite", "task",
         "model", "bin", "pb", "pt", "safetensors", "data", "json", "txt"
     )
