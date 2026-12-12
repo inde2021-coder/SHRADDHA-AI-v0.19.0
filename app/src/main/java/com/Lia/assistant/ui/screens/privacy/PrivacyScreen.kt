@@ -34,6 +34,8 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
+import com.Lia.assistant.voice.MobileSpeechOutput
+import `in`.shraddha.ai.future.OnlineAiRequestRegistry
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.link.ShraddhaWebRtcVoiceCallEngine
@@ -54,6 +56,8 @@ fun PrivacyScreen(
 
     fun stopAllLocalSessions() {
         VoiceSessionManager.stop()
+        MobileSpeechOutput.stop()
+        OnlineAiRequestRegistry.cancelAll()
         context.stopService(Intent(context, VoiceForegroundService::class.java))
         context.stopService(Intent(context, LiveEyesCameraService::class.java))
         context.stopService(Intent(context, RemoteCameraService::class.java))
