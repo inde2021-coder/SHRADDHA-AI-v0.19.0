@@ -13,6 +13,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -122,8 +123,15 @@ object SocialPublishingClient {
     suspend fun uploadMedia(context: Context, uri: Uri, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
         val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Media URL upload is supported only for Instagram and Facebook Pages." }
+        val normalizedKind = mediaKind.trim().lowercase()
+        val supportedKinds = if (platform == "instagram") {
+            setOf("image", "reel", "story_image", "story_video")
+        } else {
+            setOf("image", "video")
+        }
+        require(normalizedKind in supportedKinds) { "Choose a supported image, video, Reel or Story type for this platform." }
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: error("The selected file has no recognized MIME type.")
-        val video = mediaKind in setOf("video", "reel", "story_video")
+        val video = normalizedKind in setOf("video", "reel", "story_video")
         val allowed = if (video) setOf("video/mp4") else setOf("image/jpeg", "image/png", "image/webp")
         require(mime in allowed) { if (video) "Choose an MP4 video for this post." else "Choose a JPEG, PNG or WebP image for this post." }
         val measuredSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
@@ -134,9 +142,20 @@ object SocialPublishingClient {
         val metadata = StorageMetadata.Builder().setContentType(mime)
             .setCustomMetadata("ownerUid", user.uid).setCustomMetadata("purpose", "social-publishing").build()
         val ref = FirebaseStorage.getInstance().reference.child("social-media/${user.uid}/$mediaId")
-        val input = context.contentResolver.openInputStream(uri) ?: error("The selected media file could not be opened.")
-        input.use { source -> ref.putStream(BoundedMediaInputStream(source, MAX_SOCIAL_MEDIA_BYTES), metadata).await() }
-        ref.downloadUrl.await().toString()
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: error("The selected media file could not be opened.")
+            input.use { source ->
+                ref.putStream(BoundedMediaInputStream(source, MAX_SOCIAL_MEDIA_BYTES), metadata).await()
+            }
+            // Keep the object after a successful upload: Meta fetches the URL asynchronously.
+            ref.downloadUrl.await().toString()
+        } catch (error: Throwable) {
+            // Failed/cancelled uploads must not leave inaccessible partial media in Storage.
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { ref.delete().await() }
+            }
+            throw error
+        }
     }
 
     /** Encodes bounded Telegram/Mastodon media for the backend's validated 8 MiB upload path. */
