@@ -36,13 +36,8 @@ class LiveEyesCameraService : Service() {
     private var worker: HandlerThread? = null
     private var camera: CameraDevice? = null
     private var reader: ImageReader? = null
-    private var lastAnalysisAt = 0L
-    private val requestInFlight = AtomicBoolean(false)
     private val sessionEpoch = AtomicLong(0L)
-    @Volatile private var previousObservation = ""
     @Volatile private var stopped = false
-    @Volatile private var lastAnnouncedAt = 0L
-    private var lastCloudAnalysisAt = 0L
     private var liveTranslationSession: LiveVisualTranslationSession? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -88,10 +83,6 @@ class LiveEyesCameraService : Service() {
         // A missing cloud gateway must never disable the local-first camera path.
         // Cloud frames are independently gated below; local OCR/object tracking remains active.
         closeCamera()
-        requestInFlight.set(false)
-        previousObservation = ""
-        lastAnnouncedAt = 0L
-        lastCloudAnalysisAt = 0L
         liveTranslationSession?.stop()
         liveTranslationSession = null
         val translationConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
@@ -174,6 +165,13 @@ class LiveEyesCameraService : Service() {
         val cameraWorker = HandlerThread("ShraddhaLiveEyes").also { it.start() }
         worker = cameraWorker
         val handler = Handler(cameraWorker.looper)
+        // Frame/request state belongs to this exact camera generation. A late callback
+        // from a replaced session cannot unlock or overwrite the newer session's work.
+        var lastAnalysisAt = 0L
+        var lastCloudAnalysisAt = 0L
+        var lastAnnouncedAt = 0L
+        val previousObservation = java.util.concurrent.atomic.AtomicReference("")
+        val requestInFlight = AtomicBoolean(false)
         try {
             val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val cameraId = manager.cameraIdList.firstOrNull { id ->
@@ -250,16 +248,16 @@ class LiveEyesCameraService : Service() {
                     lastCloudAnalysisAt = now
                     val prompt = AmbientIntelligencePolicy.buildScenePrompt(
                         assistantName(),
-                        previousObservation.takeLast(900)
+                        previousObservation.get().takeLast(900)
                     )
                     DeviceLinkManager.analyzeScreen(baseUrl, token, visionProvider(), prompt, jpeg, "general") { result ->
                         jpeg.fill(0)
                         if (!stopped && sessionEpoch.get() == epoch) result.onSuccess { raw ->
                             val observation = AmbientIntelligencePolicy.cleanObservation(raw)
-                            val previous = previousObservation
+                            val previous = previousObservation.get()
                             val changed = observation.isNotBlank() && observation != previous
                             if (changed) {
-                                previousObservation = observation
+                                previousObservation.set(observation)
                                 VoiceSessionManager.updateLiveVisualContext(observation)
                             }
                             updateNotification("Ambient scene understanding active • latest context refreshed")
@@ -336,7 +334,6 @@ class LiveEyesCameraService : Service() {
         runCatching { camera?.close() }; camera = null
         runCatching { reader?.close() }; reader = null
         worker?.quitSafely(); worker = null
-        requestInFlight.set(false)
     }
 
     override fun onDestroy() {
