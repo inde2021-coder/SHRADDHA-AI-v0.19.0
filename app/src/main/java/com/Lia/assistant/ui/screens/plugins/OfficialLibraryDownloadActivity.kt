@@ -32,6 +32,7 @@ class OfficialLibraryDownloadActivity : Activity() {
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeDownloadThread: Thread? = null
     @Volatile private var cancelRequested = false
+    @Volatile private var downloadFinalizing = false
     private lateinit var downloadProgress: ProgressBar
     private lateinit var downloadStatus: TextView
     private lateinit var cancelDownloadButton: Button
@@ -222,6 +223,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             return
         }
         cancelRequested = false
+        downloadFinalizing = false
         downloadPanelRef.visibility = android.view.View.VISIBLE
         downloadProgress.isIndeterminate = true
         downloadProgress.progress = 0
@@ -304,10 +306,21 @@ class OfficialLibraryDownloadActivity : Activity() {
                     if (declaredLength >= 0L && createdBytes != declaredLength) {
                         error("Download size mismatch; partial file हटाई जाएगी।")
                     }
+                    synchronized(this) {
+                        if (cancelRequested || Thread.currentThread().isInterrupted) {
+                            throw InterruptedException("Download cancelled before integrity verification.")
+                        }
+                        // Once final verification begins, the Cancel button is disabled.
+                        // Activity destruction can still interrupt the verification loop.
+                        downloadFinalizing = true
+                    }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                     // Re-open the selected destination and verify the bytes actually persisted.
                     check(verifyPersistedDocument(destination, finalDigest, createdBytes)) {
                         "Saved file integrity verification failed; corrupt file cleanup requested."
+                    }
+                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Download cancelled before history commit.")
                     }
                     finalUrl = current.toString()
                     historySaved = recordDownloadHistory(
@@ -359,6 +372,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
+                downloadFinalizing = false
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false
                 }
@@ -387,7 +401,10 @@ class OfficialLibraryDownloadActivity : Activity() {
     private fun cancelActiveDownload() {
         val worker = activeDownloadThread ?: return
         if (!worker.isAlive) return
-        cancelRequested = true
+        synchronized(this) {
+            if (downloadFinalizing) return
+            cancelRequested = true
+        }
         downloadStatus.text = "Download cancel हो रहा है…"
         cancelDownloadButton.isEnabled = false
         activeConnection?.disconnect()
@@ -538,6 +555,9 @@ class OfficialLibraryDownloadActivity : Activity() {
             try {
                 while (true) {
                     val count = input.read(buffer)
+                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Download cancelled during integrity verification.")
+                    }
                     if (count < 0) break
                     actualBytes += count.toLong()
                     if (actualBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
