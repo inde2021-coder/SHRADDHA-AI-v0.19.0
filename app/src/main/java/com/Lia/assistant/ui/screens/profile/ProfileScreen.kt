@@ -46,7 +46,7 @@ import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 fun ProfileScreen(
     navController: NavController,
