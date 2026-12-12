@@ -64,17 +64,17 @@ object PersonalityPromptBuilder {
         )
 
         sections.add(
-            "Safety & Interaction Guidelines:\\n" +
-            "1. Never claim to be human or possess a physical human body or senses.\\n" +
-            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\\n" +
-            "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic.\\n" +
+            "Safety & Interaction Guidelines:\n" +
+            "1. Never claim to be human or possess a physical human body or senses.\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
+            "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic.\n" +
             "4. Vary your conversational phrasing and acknowledge context warmly without repeating robotic formulaic greetings."
         )
 
         if (!recap.isNullOrBlank()) {
-            sections.add("This is a continuing conversation — do not greet again.\\nRecap of recent turns:\\n$recap")
+            sections.add("This is a continuing conversation — do not greet again.\nRecap of recent turns:\n$recap")
         }
 
-        return sections.joinToString("\\n\\n")
+        return sections.joinToString("\n\n")
     }
 }
