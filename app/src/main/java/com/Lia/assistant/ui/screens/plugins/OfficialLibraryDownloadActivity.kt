@@ -56,6 +56,10 @@ class OfficialLibraryDownloadActivity : Activity() {
             setPadding(8, 12, 8, 12)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(Button(this).apply {
+            text = "DOWNLOAD HISTORY"
+            setOnClickListener { showDownloadHistory() }
+        })
+        header.addView(Button(this).apply {
             text = "Back"
             setOnClickListener { if (browser.canGoBack()) browser.goBack() else finish() }
         })
@@ -275,6 +279,13 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                     finalUrl = current.toString()
+                    recordDownloadHistory(
+                        fileName = fileName,
+                        destination = destination,
+                        bytes = createdBytes,
+                        sha256 = finalDigest,
+                        sourceHost = Uri.parse(finalUrl).host.orEmpty()
+                    )
                     connection.disconnect()
                     activeConnection = null
                     break
@@ -345,6 +356,90 @@ class OfficialLibraryDownloadActivity : Activity() {
         worker.interrupt()
     }
 
+    private fun recordDownloadHistory(
+        fileName: String,
+        destination: Uri,
+        bytes: Long,
+        sha256: String,
+        sourceHost: String
+    ) {
+        runCatching {
+            val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
+            val previous = org.json.JSONArray(prefs.getString(HISTORY_KEY, "[]").orEmpty())
+            val updated = org.json.JSONArray()
+            updated.put(org.json.JSONObject().apply {
+                put("name", fileName)
+                put("uri", destination.toString())
+                put("bytes", bytes)
+                put("sha256", sha256)
+                put("host", sourceHost)
+                put("completedAt", System.currentTimeMillis())
+            })
+            for (index in 0 until minOf(previous.length(), MAX_HISTORY_ITEMS - 1)) {
+                updated.put(previous.getJSONObject(index))
+            }
+            check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
+                "Download history save नहीं हो सकी।"
+            }
+        }.onFailure {
+            android.util.Log.w("ShraddhaLibrary", "Could not persist download history", it)
+        }
+    }
+
+    private fun showDownloadHistory() {
+        val entries = runCatching {
+            org.json.JSONArray(
+                getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
+            )
+        }.getOrElse {
+            Toast.makeText(this, "Download history पढ़ी नहीं जा सकी।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (entries.length() == 0) {
+            AlertDialog.Builder(this)
+                .setTitle("Download history")
+                .setMessage("अभी तक कोई सफल library download नहीं है।")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = Array(entries.length()) { index ->
+            val item = entries.getJSONObject(index)
+            val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(item.optLong("completedAt")))
+            "${item.optString("name")} • ${formatBytes(item.optLong("bytes"))}\n$date • ${item.optString("host")}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("DOWNLOAD HISTORY • ${entries.length()}")
+            .setItems(labels) { _, which ->
+                val item = entries.optJSONObject(which) ?: return@setItems
+                val uri = Uri.parse(item.optString("uri"))
+                runCatching {
+                    val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "*/*")
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(android.content.Intent.createChooser(open, "Open downloaded file"))
+                }.onFailure {
+                    Toast.makeText(this, "File खोलने के लिए कोई compatible app नहीं मिला।", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .setNeutralButton("Clear history") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Clear download history?")
+                    .setMessage("इससे केवल SHRADDHA AI की history हटेगी। Download की गई files delete नहीं होंगी।")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
+                            .remove(HISTORY_KEY).apply()
+                        Toast.makeText(this, "Download history साफ़ कर दी गई। Files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
+            .show()
+    }
+
     private fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "Unknown"
         val units = arrayOf("B", "KB", "MB", "GB", "TB")
@@ -378,5 +473,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_URL = "official_library_url"
         const val EXTRA_TITLE = "official_library_title"
         private const val REQUEST_CREATE_DOWNLOAD = 73
+        private const val HISTORY_PREFS = "official_library_download_history"
+        private const val HISTORY_KEY = "completed_downloads"
+        private const val MAX_HISTORY_ITEMS = 50
     }
 }
