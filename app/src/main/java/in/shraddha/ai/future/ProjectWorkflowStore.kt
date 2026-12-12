@@ -167,8 +167,10 @@ class ProjectWorkflowStore(context: Context) {
             "Cannot resume workflow from ${current.state}."
         }
         val currentId = current.currentMilestoneId ?: error("No pending milestone is available to resume.")
-        require(plan.milestones.any { it.id == currentId }) {
-            "The saved workflow points to a milestone that no longer exists in this project."
+        val currentMilestone = plan.milestones.firstOrNull { it.id == currentId }
+            ?: error("The saved workflow points to a milestone that no longer exists in this project.")
+        require(currentMilestone.dependsOn.all(current.completedMilestoneIds::contains)) {
+            "The saved workflow checkpoint does not satisfy the current milestone dependencies."
         }
         current.copy(
             state = ProjectWorkflowState.RUNNING,
