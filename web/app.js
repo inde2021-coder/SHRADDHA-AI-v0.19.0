@@ -31,6 +31,13 @@ function setAuthUi(signedIn) {
 function showLoginError(message) {
   $('#loginError').textContent = String(message || 'लॉगिन नहीं हो सका।').slice(0, 220);
 }
+function friendlyError(error) {
+  const message = String(error?.message || 'अनजान त्रुटि हुई।').trim();
+  if (/rate limit|too many requests/i.test(message)) return 'बहुत अधिक अनुरोध हुए हैं। थोड़ी देर बाद फिर कोशिश करें।';
+  if (/provider.*not configured|no provider/i.test(message)) return 'Backend पर Gemini provider उपलब्ध नहीं है। Server configuration जाँचें।';
+  if (/unauthorized|session|401/i.test(message)) return 'Password session समाप्त हो गया है। दोबारा लॉगिन करें।';
+  return message.slice(0, 220);
+}
 setAuthUi(Boolean(sessionToken));
 $('#authBtn').addEventListener('click', () => {
   if (sessionToken) {
@@ -91,6 +98,7 @@ async function send(prompt) {
   const value = String(prompt || '').trim();
   if (!value || busy) return;
   if (!sessionToken) {
+    voiceReplyEnabled = false;
     addMessage('बातचीत शुरू करने से पहले Password Login करें।', 'assistant');
     $('#authBtn').click();
     return;
@@ -174,6 +182,8 @@ if (SpeechRecognition) {
       voiceReplyEnabled = true;
       showView('chat');
       send(prompt);
+    } else {
+      voiceReplyEnabled = false;
     }
   };
 } else {
