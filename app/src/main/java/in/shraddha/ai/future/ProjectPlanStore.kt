@@ -103,6 +103,34 @@ class ProjectPlanStore(context: Context) {
         }.sortedByDescending { it.createdAt }
     }
 
+    /** Atomically commit a project plan and its matching workflow checkpoint in one encrypted preference transaction. */
+    @Synchronized
+    fun saveWithWorkflow(
+        plan: ProjectPlan,
+        workflow: ProjectWorkflowSnapshot
+    ): Result<List<ProjectPlan>> = runCatching {
+        validate(plan)
+        require(workflow.projectId == plan.id) { "Workflow checkpoint belongs to a different project." }
+        validateWorkflowsForPlans(listOf(plan), listOf(workflow))
+        val previousIds = readIndex()
+        val ids = previousIds.filterNot { it == plan.id }.toMutableList()
+        ids.add(0, plan.id)
+        val retained = ids.take(MAX_PLANS)
+        val values = linkedMapOf(
+            key(plan.id) to encode(plan),
+            "project_workflow_${plan.id}" to encodeWorkflow(workflow),
+            INDEX_KEY to JSONArray(retained).toString()
+        )
+        val evictedIds = previousIds - retained.toSet()
+        val evictedKeys = evictedIds.flatMap { listOf(key(it), "project_workflow_$it") }.toSet()
+        store.putAllAndRemove(values, evictedKeys).getOrThrow()
+        retained.map { id ->
+            val raw = store.get(key(id)).getOrThrow()
+            require(raw.isNotBlank()) { "Saved project data is missing for $id; refusing to report a partial save." }
+            decode(raw).also { require(it.id == id) { "Project index does not match its encrypted record for $id." } }
+        }.sortedByDescending { it.createdAt }
+    }
+
     @Synchronized
     fun delete(id: String): Result<List<ProjectPlan>> = runCatching {
         require(ID_PATTERN.matches(id)) { "Invalid project ID." }
