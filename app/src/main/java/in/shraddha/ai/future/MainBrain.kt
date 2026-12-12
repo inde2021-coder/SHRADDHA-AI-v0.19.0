@@ -295,7 +295,8 @@ class MainBrain(
             context: Context,
             prompt: String,
             isEdit: Boolean,
-            initialHtml: String?
+            initialHtml: String?,
+            buildId: String
         ): Boolean {
             val scheduler = runCatching { MainBrainSchedulerRuntime.get(context.applicationContext) }.getOrElse { return false }
             val taskId = "forge_" + UUID.randomUUID().toString().replace("-", "")
@@ -321,14 +322,15 @@ class MainBrain(
             }
             return try {
                 com.Lia.assistant.forge.WebsiteForgeClient.forgeWebsite(
-                    context.applicationContext, prompt, isEdit, initialHtml
+                    context.applicationContext, prompt, isEdit, initialHtml, buildId
                 )
-                when (com.Lia.assistant.forge.ForgeController.state.value.phase) {
-                    com.Lia.assistant.forge.ForgePhase.DONE -> {
+                val forgeState = com.Lia.assistant.forge.ForgeController.state.value
+                when {
+                    forgeState.buildId == buildId && forgeState.phase == com.Lia.assistant.forge.ForgePhase.DONE -> {
                         scheduler.complete(taskId)
                         true
                     }
-                    com.Lia.assistant.forge.ForgePhase.CANCELLED -> {
+                    forgeState.buildId != buildId || forgeState.phase == com.Lia.assistant.forge.ForgePhase.CANCELLED -> {
                         runCatching { scheduler.cancel(taskId) }
                         false
                     }
