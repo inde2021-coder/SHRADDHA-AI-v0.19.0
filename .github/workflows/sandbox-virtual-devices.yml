@@ -54,6 +54,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
       - name: Boot Android virtual device and run unit tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -63,18 +65,7 @@ jobs:
           profile: ${{ matrix.profile }}
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: |
-            adb wait-for-device
-            adb shell getprop sys.boot_completed | grep -q 1
-            adb shell getprop ro.build.version.sdk
-            adb shell getprop ro.build.version.release
-            chmod +x ./gradlew 2>/dev/null || true
-            if [ -x ./gradlew ]; then
-              ./gradlew --no-daemon testDebugUnitTest
-            else
-              echo "::error::Gradle wrapper not found at repository root; inspect Android project layout before adding a test command."
-              exit 1
-            fi
+          script: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
