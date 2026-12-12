@@ -2,6 +2,7 @@ package `in`.shraddha.ai.social
 
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.Lia.assistant.data.BoundedHttpResponse
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
@@ -433,7 +434,7 @@ object SocialPublishingClient {
         if (methodGet) builder.get() else builder.post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         if (!firebaseIdToken.isNullOrBlank()) builder.header("X-Firebase-ID-Token", firebaseIdToken)
         http.newCall(builder.build()).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body, 1_048_576)
             val json = runCatching { JSONObject(raw) }.getOrElse { error("Social gateway returned invalid JSON.") }
             if (!response.isSuccessful) {
                 throw SocialPublishRequestException(
