@@ -160,6 +160,13 @@ class NovaAppState(context: Context) {
         selectedConversationId = null
     }
 
+    fun deleteConversation(id: String) {
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,80}")))
+        conversations.removeAll { it.id == id }
+        if (selectedConversationId == id) selectedConversationId = null
+        ioScope.launch { ChatHistoryStore(appContext).delete(id) }
+    }
+
     fun upsertConversation(item: ConversationItem) {
         conversations.removeAll { it.id == item.id }
         conversations.add(0, item)
