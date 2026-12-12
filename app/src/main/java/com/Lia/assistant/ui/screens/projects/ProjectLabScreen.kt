@@ -370,8 +370,8 @@ fun ProjectLabScreen(navController: NavController) {
                                                     savedPlans to snapshot
                                                 }
                                             }
-                                            result.onSuccess { (updatedPlan, snapshot) ->
-                                                plans = updatedPlan
+                                            result.onSuccess { (savedPlans, snapshot) ->
+                                                plans = savedPlans
                                                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                                 status = snapshot.message
                                             }.onFailure { status = it.message ?: "Checkpoint could not be saved." }
