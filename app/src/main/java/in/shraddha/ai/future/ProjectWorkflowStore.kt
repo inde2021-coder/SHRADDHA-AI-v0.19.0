@@ -273,6 +273,10 @@ class ProjectWorkflowStore(context: Context) {
         require(snapshot.projectId == plan.id) { "Workflow snapshot belongs to a different project." }
         val ids = plan.milestones.map { it.id }.toSet()
         val completed = snapshot.completedMilestoneIds.toSet()
+        val planCompleted = plan.milestones.filter { it.state == MilestoneState.DONE }.map { it.id }.toSet()
+        require(snapshot.state == ProjectWorkflowState.IDLE || completed == planCompleted) {
+            "Workflow checkpoints do not match completed project milestones."
+        }
         require(completed.size == snapshot.completedMilestoneIds.size && completed.all { it in ids }) {
             "Workflow snapshot contains unknown or duplicate completed milestones."
         }
