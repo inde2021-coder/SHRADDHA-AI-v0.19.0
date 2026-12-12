@@ -159,7 +159,27 @@ class ProjectWorkflowStore(context: Context) {
     }
 
     @Synchronized fun pause(projectId: String, reason: String = "Paused by user."): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.PAUSED, reason)
-    @Synchronized fun resume(projectId: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED), ProjectWorkflowState.RUNNING, "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.")
+
+    @Synchronized fun resume(plan: ProjectPlan): Result<ProjectWorkflowSnapshot> = runCatching {
+        validatePlan(plan)
+        val current = load(plan.id).getOrThrow() ?: error("No workflow exists for this project.")
+        require(current.state in setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED)) {
+            "Cannot resume workflow from ${current.state}."
+        }
+        val currentId = current.currentMilestoneId ?: error("No pending milestone is available to resume.")
+        require(plan.milestones.any { it.id == currentId }) {
+            "The saved workflow points to a milestone that no longer exists in this project."
+        }
+        current.copy(
+            state = ProjectWorkflowState.RUNNING,
+            updatedAt = System.currentTimeMillis(),
+            message = "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.",
+            revision = current.revision + 1
+        ).also { save(it).getOrThrow() }
+    }
+
+    @Synchronized fun resume(projectId: String): Result<ProjectWorkflowSnapshot> =
+        transition(projectId, setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED), ProjectWorkflowState.RUNNING, "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.")
     @Synchronized fun fail(projectId: String, reason: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.FAILED, reason)
 
     /** Prepare a rollback without writing so plan and journal changes can commit atomically. */
