@@ -23,7 +23,7 @@ class OperatorConfirmationTest {
             explicitlyAuthorizedByUser = true,
             requiredContextText = "Rahul",
             expectedMessageText = "hello",
-            preferredPlatform = UniversalCommandPlatform.ANDROID
+            preferredPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
         )
         val changedSteps = listOf(
             original.copy(explicitlyAuthorizedByUser = false),
