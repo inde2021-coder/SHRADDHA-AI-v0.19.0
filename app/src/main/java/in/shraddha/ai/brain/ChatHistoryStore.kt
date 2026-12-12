@@ -2,7 +2,6 @@ package `in`.shraddha.ai.brain
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
 data class ChatHistoryMessage(
     val id: String,
