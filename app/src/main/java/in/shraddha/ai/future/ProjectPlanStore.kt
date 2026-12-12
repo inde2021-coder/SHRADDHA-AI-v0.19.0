@@ -81,7 +81,8 @@ class ProjectPlanStore(context: Context) {
             key(plan.id) to encode(plan),
             INDEX_KEY to JSONArray(retained).toString()
         )
-        val evictedKeys = (previousIds - retained.toSet()).map(::key).toSet()
+        val evictedIds = previousIds - retained.toSet()
+        val evictedKeys = evictedIds.flatMap { listOf(key(it), "project_workflow_$it") }.toSet()
         store.putAllAndRemove(values, evictedKeys).getOrThrow()
         retained.map { id ->
             val raw = store.get(key(id)).getOrThrow()
