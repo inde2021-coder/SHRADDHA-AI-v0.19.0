@@ -147,8 +147,14 @@ class ShraddhaWebRtcVoiceCallEngine(
 
     @Synchronized
     fun rejectIncoming(peerId: String, callId: String): Boolean {
-        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || peerId.isBlank()) return false
-        return DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_reject", callId)
+        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || peerId.isBlank() ||
+            activePeerId != peerId || activeCallId != callId || isCaller || peerConnection != null) return false
+        val sent = DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_reject", callId)
+        // Releasing the reserved invite is essential: otherwise the rejected call keeps
+        // activeCallId occupied and blocks every subsequent outgoing/incoming call.
+        resetSession()
+        onState(if (sent) "कॉल अस्वीकार की गई" else "कॉल अस्वीकार नहीं भेजी जा सकी")
+        return sent
     }
 
     /** Route all authenticated call signals received from DeviceLinkManager here. */
