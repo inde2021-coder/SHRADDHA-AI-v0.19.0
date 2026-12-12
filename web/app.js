@@ -142,10 +142,56 @@ $('#prompt').addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('#chatForm').requestSubmit(); }
 });
 document.querySelectorAll('[data-prompt]').forEach(button => button.addEventListener('click', () => send(button.dataset.prompt)));
-document.querySelectorAll('[data-tool]').forEach(button => button.addEventListener('click', () => {
-  showView('chat');
-  send(button.dataset.tool + ' में मेरी मदद करो।');
+const agentProfiles = {
+  creator: { name: 'लेखन विशेषज्ञ', domain: 'creator', mode: 'create', description: 'Original writing, scripts, captions and creative production.' },
+  general: { name: 'ज्ञान शिक्षक', domain: 'general', mode: 'learn', description: 'Structured learning and clear explanations.' },
+  repair: { name: 'टेक एवं रिपेयर', domain: 'repair', mode: 'diagnose', description: 'Safe troubleshooting and repair guidance.' },
+  electronics: { name: 'टेक्नोलॉजी विशेषज्ञ', domain: 'electronics', mode: 'solve', description: 'Electronics, software and technical problem solving.' },
+  agriculture: { name: 'कृषि विशेषज्ञ', domain: 'agriculture', mode: 'learn', description: 'Crop planning and agricultural education.' },
+  law: { name: 'कानूनी जानकारी', domain: 'law', mode: 'learn', description: 'General legal education and issue spotting.' }
+};
+function selectAgent(key) {
+  const profile = agentProfiles[key];
+  if (!profile) return;
+  $('#expertDomain').value = profile.domain;
+  $('#expertMode').value = profile.mode;
+  $('#expertQuestion').focus();
+  $('#expertStatus').textContent = profile.name + ' चुना गया';
+}
+document.querySelectorAll('[data-agent]').forEach(button => button.addEventListener('click', () => selectAgent(button.dataset.agent)));
+document.querySelectorAll('[data-download-agent]').forEach(button => button.addEventListener('click', () => {
+  const profile = agentProfiles[button.dataset.downloadAgent];
+  if (!profile) return;
+  const payload = JSON.stringify({ format: 'shraddha-agent-profile-v1', ...profile, endpoint: '/api/expert/assist', note: 'This is a prompt profile, not executable software. Requires a connected Shraddha AI backend and password session.' }, null, 2);
+  const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = 'shraddha-' + profile.domain + '-agent.json';
+  document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
 }));
+$('#expertForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!sessionToken) { $('#expertStatus').textContent = 'पहले Password Login करें।'; $('#authBtn').click(); return; }
+  const button = $('#expertSubmit');
+  button.disabled = true;
+  $('#expertResult').hidden = false;
+  $('#expertResult').textContent = 'विशेषज्ञ काम कर रहा है…';
+  $('#expertStatus').textContent = 'सुरक्षित Backend से उत्तर लिया जा रहा है';
+  try {
+    const response = await fetch(RELAY_URL + '/api/expert/assist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sessionToken },
+      body: JSON.stringify({ domain: $('#expertDomain').value, mode: $('#expertMode').value, question: $('#expertQuestion').value.trim(), provider: 'auto' })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) { sessionStorage.removeItem(SESSION_KEY); sessionToken = ''; setAuthUi(false); }
+    if (!response.ok) throw new Error(data.error || 'विशेषज्ञ सेवा उपलब्ध नहीं है।');
+    $('#expertResult').textContent = data.answer || 'खाली जवाब मिला।';
+    $('#expertStatus').textContent = 'उत्तर मिला · ' + (data.provider || 'AI');
+  } catch (error) {
+    $('#expertResult').textContent = friendlyError(error);
+    $('#expertStatus').textContent = 'अनुरोध पूरा नहीं हुआ';
+  } finally { button.disabled = false; }
+});
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const voiceSupportText = SpeechRecognition ? 'Browser voice input उपलब्ध' : 'इस browser में speech recognition उपलब्ध नहीं';

@@ -12,7 +12,8 @@ test('every ID-addressable interactive control has an app handler', () => {
   for (const id of ids) assert.ok(app.includes("$('" + '#' + id + "')"), 'Missing handler reference for button #' + id);
   assert.ok(app.includes("querySelectorAll('.nav')"));
   assert.ok(app.includes("querySelectorAll('[data-prompt]')"));
-  assert.ok(app.includes("querySelectorAll('[data-tool]')"));
+  assert.ok(app.includes("querySelectorAll('[data-agent]')"));
+  assert.ok(app.includes("querySelectorAll('[data-download-agent]')"));
   assert.ok(app.includes("$('#chatForm').addEventListener('submit'"));
   assert.ok(app.includes("$('#prompt').addEventListener('keydown'"));
 });
@@ -46,4 +47,14 @@ test('relay password login verifies credentials and signs bounded sessions', () 
   assert.ok(backend.includes('attempt.count > 8'));
   assert.ok(passwordAuth.includes('scryptSync'));
   assert.ok(passwordAuth.includes("createHmac('sha256'"));
+});
+
+test('Agent Library downloads profiles and calls authenticated expert endpoint', () => {
+  assert.ok(html.includes('id="agentLibrary"'));
+  assert.ok(html.includes('data-download-agent="creator"'));
+  assert.ok(html.includes('id="expertForm"'));
+  assert.ok(app.includes("'/api/expert/assist'"));
+  assert.ok(app.includes("'Authorization': 'Bearer ' + sessionToken"));
+  assert.ok(app.includes('URL.createObjectURL(new Blob([payload]'));
+  assert.ok(backend.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
 });
