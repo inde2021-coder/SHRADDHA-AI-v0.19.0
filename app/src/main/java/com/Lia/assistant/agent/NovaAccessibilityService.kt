@@ -162,8 +162,8 @@ class NovaAccessibilityService : AccessibilityService() {
     fun gestureTap(x: Float, y: Float): Boolean {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
         val metrics = resources.displayMetrics
-        if (!x.isFinite() || !y.isFinite() || x !in 0f until metrics.widthPixels.toFloat() ||
-            y !in 0f until metrics.heightPixels.toFloat()) return false
+        if (!x.isFinite() || !y.isFinite() || x < 0f || y < 0f ||
+            x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return false
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
