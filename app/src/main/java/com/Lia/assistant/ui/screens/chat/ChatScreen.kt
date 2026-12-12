@@ -157,12 +157,14 @@ fun ChatScreen(
             isHistoryLoading = false
         } else {
             isHistoryLoading = true
+            // Do not leave the previously selected transcript visible while another
+            // encrypted record is loading or if the requested record has been deleted.
+            messages.clear()
             val loaded = withContext(Dispatchers.IO) {
                 ChatHistoryStore(context.applicationContext).load(selectedId)
             }
             loaded.onSuccess { conversation ->
                 if (conversation != null) {
-                    messages.clear()
                     messages.addAll(conversation.messages.map { saved ->
                         ChatMessage(
                             id = saved.id,
@@ -171,8 +173,15 @@ fun ChatScreen(
                             isError = saved.isError
                         )
                     })
+                } else {
+                    messages.add(ChatMessage(
+                        text = "यह saved conversation अब उपलब्ध नहीं है। History से कोई दूसरी conversation खोलें।",
+                        isUser = false,
+                        isError = true
+                    ))
                 }
             }.onFailure { error ->
+                messages.clear()
                 messages.add(
                     ChatMessage(
                         text = "Saved conversation could not be opened: ${error.localizedMessage ?: "encrypted history unavailable"}",
