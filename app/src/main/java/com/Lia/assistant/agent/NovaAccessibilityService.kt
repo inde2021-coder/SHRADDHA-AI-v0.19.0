@@ -19,6 +19,8 @@ class NovaAccessibilityService : AccessibilityService() {
         var instance: NovaAccessibilityService? = null
             private set
 
+        private const val MAX_ACCESSIBILITY_NODES = 1_000
+
         fun isEnabled(context: Context): Boolean {
             val enabledServices = Settings.Secure.getString(
                 context.contentResolver,
@@ -115,7 +117,9 @@ class NovaAccessibilityService : AccessibilityService() {
         queue.add(root)
         var match: AccessibilityNodeInfo? = null
         val nodeBounds = Rect()
-        while (queue.isNotEmpty()) {
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
             node.getBoundsInScreen(nodeBounds)
             if (node.isEditable && nodeBounds == targetBounds) {
@@ -189,22 +193,26 @@ class NovaAccessibilityService : AccessibilityService() {
      */
     suspend fun sendWhatsAppMessage(lookupName: String, expectedNumber: String, message: String): String {
         val digits = expectedNumber.filter { it.isDigit() }
-        val expectedName = lookupName.trim().lowercase()
+        val expectedName = lookupName.trim().lowercase(java.util.Locale.ROOT)
+        if (digits.length !in 7..15 || message.isBlank() || message.length > 4_096 ||
+            expectedName.length > 100) return "invalid_recipient_or_message"
         for (attempt in 0 until 15) {
             delay(400)
             val root = rootInActiveWindow ?: continue
             val packageName = root.packageName?.toString().orEmpty()
             if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") continue
 
-            val screenText = collectVisibleText(root).joinToString(" ").lowercase()
-            val recipientVisible = (expectedName.isNotBlank() && screenText.contains(expectedName)) ||
-                (digits.length >= 7 && screenText.filter { it.isDigit() }.contains(digits.takeLast(7)))
+            val screenText = collectVisibleText(root).joinToString(" ").lowercase(java.util.Locale.ROOT)
+            // A contact name alone is not unique. Require the expected phone number to be
+            // visible in the active conversation before allowing an irreversible send.
+            val recipientVisible = screenText.filter { it.isDigit() }.contains(digits.takeLast(7)) &&
+                (expectedName.isBlank() || screenText.contains(expectedName))
             if (!recipientVisible) continue
 
             val messageVisible = findExactEditableText(root, message)
             if (!messageVisible) continue
 
-            val sendNode = findNodeMatchingText(root, "send") ?: continue
+            val sendNode = findExactSendNode(root) ?: continue
             var clickable: AccessibilityNodeInfo? = sendNode
             var clicked = false
             while (clickable != null) {
@@ -223,7 +231,9 @@ class NovaAccessibilityService : AccessibilityService() {
         val result = mutableListOf<String>()
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
             node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
             node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
@@ -232,10 +242,28 @@ class NovaAccessibilityService : AccessibilityService() {
         return result
     }
 
+    private fun findExactSendNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val allowedLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
+        val queue = LinkedList<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
+            val node = queue.poll() ?: continue
+            val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                .map { it.trim().lowercase(java.util.Locale.ROOT) }
+            if (labels.any { it in allowedLabels }) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return null
+    }
+
     private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
             if (node.isEditable && node.text?.toString()?.trim() == expected.trim()) return true
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
@@ -246,7 +274,9 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun findNodeMatchingText(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
             val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
             if (text.contains(query)) {
@@ -262,7 +292,9 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun findFirstEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
             if (node.isEditable) return node
             for (i in 0 until node.childCount) {
@@ -275,7 +307,9 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visitedNodes = 0
+        while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
             if (node.isScrollable) return node
             for (i in 0 until node.childCount) {
