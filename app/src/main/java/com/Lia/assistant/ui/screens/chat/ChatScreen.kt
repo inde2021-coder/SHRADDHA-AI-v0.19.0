@@ -375,8 +375,13 @@ fun ChatScreen(
                                     }
                                 }
                             }
+                            // Persist the completed response, not the still-animating UI placeholder.
+                            // The visual stream continues independently while the full transcript
+                            // is already safe to save if the activity is backgrounded.
                             messages.map { item ->
-                                if (item.id == placeholderId) item.copy(text = fullReply.take(12_000), isStreaming = false) else item
+                                if (item.id == placeholderId) {
+                                    item.copy(text = fullReply.take(12_000), isStreaming = false)
+                                } else item
                             }
                         }
                         is ChatReplyResult.Error -> {
