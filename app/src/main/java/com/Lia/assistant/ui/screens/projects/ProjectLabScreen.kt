@@ -271,7 +271,7 @@ fun ProjectLabScreen(navController: NavController) {
                     text = "Export backup",
                     onClick = {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { projectStore.exportJson(workflowSnapshots.values.toList()) }
+                            val result = withContext(Dispatchers.IO) { projectStore.exportJson() }
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
