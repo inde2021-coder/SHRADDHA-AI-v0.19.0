@@ -131,7 +131,7 @@ object ForgeController {
                     "Saved website is empty or exceeds the 2 MB edit limit."
                 }
                 if (_state.value.buildId != buildId || _state.value.phase != ForgePhase.BUILDING) return@launch
-                synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(existingHtml) }
+                if (!resetPartialHtml(buildId, existingHtml)) return@launch
                 val started = `in`.shraddha.ai.future.MainBrain.forgeWebsite(
                     context = context,
                     prompt = trimmed,
@@ -166,7 +166,16 @@ object ForgeController {
         }
     }
 
-    /** Reset only the streaming preview between attempts while preserving the edit baseline. */
+    /** Reset only the preview owned by the currently active build generation. */
+    fun resetPartialHtml(buildId: String, initialHtml: String?): Boolean {
+        synchronized(htmlLock) {
+            if (!isCurrentBuild(buildId)) return false
+            currentAccumulatedHtml = StringBuilder(initialHtml.orEmpty())
+            return true
+        }
+    }
+
+    /** Legacy reset for an explicitly current UI action. */
     fun resetPartialHtml(initialHtml: String?) {
         synchronized(htmlLock) {
             currentAccumulatedHtml = StringBuilder(initialHtml.orEmpty())
