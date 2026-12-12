@@ -37,6 +37,8 @@ jobs:
       - name: Run backend unit tests when configured
         working-directory: backend
         run: npm test --if-present
+      - name: Test Web UI button wiring and authenticated chat flow
+        run: node --test web/smoke.test.js
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
