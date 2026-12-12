@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.Lia.assistant.ui.fx.LiaOrb3D
 import com.Lia.assistant.ui.fx.NovaOrbStyle
 import com.Lia.assistant.ui.theme.LocalNovaColors
@@ -77,14 +78,14 @@ fun ShraddhaBottomNavigation(
                 icon = Icons.Default.Home,
                 label = "Home",
                 isSelected = currentRoute == "home",
-                onClick = { navController.navigate("home") { launchSingleTop = true } }
+                onClick = { navigateTopLevel(navController, "home") }
             )
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.AutoMirrored.Filled.Chat,
                 label = "Assistant",
                 isSelected = currentRoute == "chat",
-                onClick = { navController.navigate("chat") { launchSingleTop = true } }
+                onClick = { navigateTopLevel(navController, "chat") }
             )
             Box(modifier = Modifier.size(48.dp))
             NavItem(
@@ -92,14 +93,14 @@ fun ShraddhaBottomNavigation(
                 icon = Icons.Default.Psychology,
                 label = "Experts",
                 isSelected = currentRoute == "expert_studio",
-                onClick = { navController.navigate("expert_studio") { launchSingleTop = true } }
+                onClick = { navigateTopLevel(navController, "expert_studio") }
             )
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Apps,
                 label = "More",
                 isSelected = currentRoute == "quick_actions",
-                onClick = { navController.navigate("quick_actions") { launchSingleTop = true } }
+                onClick = { navigateTopLevel(navController, "quick_actions") }
             )
         }
 
@@ -155,5 +156,17 @@ private fun NavItem(
             fontSize = 9.sp,
             color = if (isSelected) Color(0xFFD7B7FF) else colors.textSecondary
         )
+    }
+}
+
+
+/** Keep one top-level destination stack and restore each tab instead of piling duplicate routes. */
+private fun navigateTopLevel(navController: NavController, route: String) {
+    navController.navigate(route) {
+        popUpTo(navController.graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
     }
 }
