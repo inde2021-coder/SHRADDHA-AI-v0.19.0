@@ -272,8 +272,6 @@ object SocialPublishingClient {
     }
 
     suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String? = null): JSONObject {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with the authorized Firebase owner account before publishing.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
             val stableRequestId = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
                 ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
@@ -282,7 +280,7 @@ object SocialPublishingClient {
                 .put("confirmed", true).put("requestId", stableRequestId)
             if (platform == "instagram" || platform == "facebook") body.put("mediaKind", mediaKind).put("mediaUrl", mediaUrl)
             if (!mediaBase64.isNullOrBlank()) body.put("mediaKind", mediaKind).put("mediaBase64", mediaBase64).put("mimeType", mimeType).put("fileName", fileName)
-            val result = request(context, "/api/social/publish", body, idToken)
+            val result = request(context, "/api/social/publish", body)
             if (result.optString("replayState").isBlank()) clearStablePublishRequestId(context, stableRequestId)
             result
         }
@@ -334,15 +332,13 @@ object SocialPublishingClient {
         require(idempotencyKey == null || idempotencyKey.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
             "Scheduled-post idempotency key is invalid."
         }
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before scheduling posts.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
             val stableId = idempotencyKey
                 ?: stableScheduleIdempotencyKey(context, platform, text, scheduledAt, mediaKind, mediaUrl)
             val result = request(context, "/api/social/schedule", JSONObject()
                 .put("platform", platform).put("text", text).put("preview", text).put("confirmed", true)
                 .put("scheduledAt", scheduledAt).put("idempotencyKey", stableId)
-                .apply { if (platform == "instagram" || platform == "facebook") { put("mediaKind", mediaKind); put("mediaUrl", mediaUrl) } }, idToken)
+                .apply { if (platform == "instagram" || platform == "facebook") { put("mediaKind", mediaKind); put("mediaUrl", mediaUrl) } })
             // The backend has durably accepted the idempotent schedule request.
             // Clear only this local replay key after that acknowledgement.
             val fingerprint = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
@@ -359,26 +355,20 @@ object SocialPublishingClient {
     }
 
     suspend fun list(context: Context): JSONObject {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to view scheduled posts.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/schedule/list", JSONObject(), idToken, methodGet = true)
+            request(context, "/api/social/schedule/list", JSONObject(), methodGet = true)
         }
     }
 
     suspend fun cancel(context: Context, id: String): JSONObject {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before cancelling scheduled posts.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/schedule/cancel", JSONObject().put("id", id), idToken)
+            request(context, "/api/social/schedule/cancel", JSONObject().put("id", id))
         }
     }
 
     suspend fun startXOAuth(context: Context): String {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before connecting X.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            val result = request(context, "/api/social/x/oauth/start", JSONObject(), idToken)
+            val result = request(context, "/api/social/x/oauth/start", JSONObject())
             result.getString("authorizationUrl").also { url ->
                 require(url.startsWith("https://twitter.com/i/oauth2/authorize?") || url.startsWith("https://x.com/i/oauth2/authorize?")) {
                     "The gateway returned an unexpected X authorization URL."
@@ -388,17 +378,13 @@ object SocialPublishingClient {
     }
 
     suspend fun xOAuthStatus(context: Context): Boolean {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to check the X connection.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/x/oauth/status", JSONObject(), idToken).optBoolean("connected")
+            request(context, "/api/social/x/oauth/status", JSONObject()).optBoolean("connected")
         }
     }
 
     suspend fun disconnectXOAuth(context: Context) {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before disconnecting X.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
-        withContext(Dispatchers.IO) { request(context, "/api/social/x/oauth/disconnect", JSONObject(), idToken) }
+        withContext(Dispatchers.IO) { request(context, "/api/social/x/oauth/disconnect", JSONObject()) }
     }
 
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
