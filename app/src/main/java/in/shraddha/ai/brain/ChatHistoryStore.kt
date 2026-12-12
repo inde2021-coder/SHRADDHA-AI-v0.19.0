@@ -51,7 +51,7 @@ class ChatHistoryStore(context: android.content.Context) {
             .take(MAX_CONVERSATIONS)
         val retainedIds = retained.map { it.id }.toSet()
         val oldKeys = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow().keys
-        val values = retained.associate { item -> key(item.id) to encode(item) }
+        val values = retained.associate { item -> key(item.id) to encodeWithinStorageLimit(item) }
         store.putAllAndRemove(values, oldKeys - retainedIds.map(::key).toSet()).getOrThrow()
     }
 
@@ -84,6 +84,21 @@ class ChatHistoryStore(context: android.content.Context) {
             total += message.text.length
             require(total <= MAX_TOTAL_CHARS) { "Conversation transcript exceeds the local history size limit." }
         }
+    }
+
+    private fun encodeWithinStorageLimit(conversation: ChatHistoryConversation): String {
+        var messages = conversation.messages
+        var candidate = conversation.copy(messages = messages)
+        var encoded = encode(candidate)
+        while (encoded.length > MAX_RECORD_CHARS && messages.size > 1) {
+            messages = messages.drop(1)
+            candidate = conversation.copy(messages = messages)
+            encoded = encode(candidate)
+        }
+        require(encoded.length <= MAX_RECORD_CHARS) {
+            "Conversation transcript cannot fit in the encrypted local history record."
+        }
+        return encoded
     }
 
     private fun encode(conversation: ChatHistoryConversation): String = JSONObject()
@@ -144,5 +159,6 @@ class ChatHistoryStore(context: android.content.Context) {
         private const val MAX_TOTAL_CHARS = 80_000
         private const val MAX_TITLE_CHARS = 120
         private const val MAX_PREVIEW_CHARS = 240
+        private const val MAX_RECORD_CHARS = 95_000
     }
 }
