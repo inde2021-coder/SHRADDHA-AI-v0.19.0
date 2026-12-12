@@ -27,21 +27,21 @@ object MobileSpeechOutput {
     fun stop() {
         val engine = synchronized(speechLock) {
             speechEpoch.incrementAndGet()
+            OfflineShraddhaVoiceRuntime.stop()
             activeTts.getAndSet(null)
         }
         runCatching { engine?.stop() }
         runCatching { engine?.shutdown() }
-        OfflineShraddhaVoiceRuntime.stop()
     }
 
     fun speak(context: Context, text: String, detectedLanguage: String = LanguageDetector.detect(text), done: (Result<Unit>) -> Unit = {}) {
-        val epoch = synchronized(speechLock) {
-            speechEpoch.incrementAndGet()
+        val (epoch, previousEngine) = synchronized(speechLock) {
+            val next = speechEpoch.incrementAndGet()
+            OfflineShraddhaVoiceRuntime.stop()
+            next to activeTts.getAndSet(null)
         }
-        val previousEngine = activeTts.getAndSet(null)
         runCatching { previousEngine?.stop() }
         runCatching { previousEngine?.shutdown() }
-        OfflineShraddhaVoiceRuntime.stop()
         val clean = text.trim().take(2000)
         if (clean.isBlank()) {
             done(Result.failure(IllegalArgumentException("Speech text is empty.")))
@@ -144,6 +144,11 @@ object MobileSpeechOutput {
                     activeTts.compareAndSet(tts, null)
                     tts.shutdown()
                     finish(Result.failure(IllegalStateException("Installed offline voice could not be selected.")))
+                    return@TextToSpeech
+                }
+                if (speechEpoch.get() != epoch) {
+                    activeTts.compareAndSet(tts, null)
+                    tts.shutdown()
                     return@TextToSpeech
                 }
                 val utteranceId = UUID.randomUUID().toString()
