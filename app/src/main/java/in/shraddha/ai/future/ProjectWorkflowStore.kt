@@ -165,6 +165,7 @@ class ProjectWorkflowStore(context: Context) {
         )
     }
 
+    @Deprecated("Use prepareCheckpoint with ProjectPlanStore.saveWithWorkflow for an atomic plan+journal commit.")
     @Synchronized fun checkpoint(
         plan: ProjectPlan,
         milestoneId: String,
@@ -196,6 +197,7 @@ class ProjectWorkflowStore(context: Context) {
         ).also { save(it).getOrThrow() }
     }
 
+    @Deprecated("Use resume(plan) to validate the current project and checkpoint before resuming.")
     @Synchronized fun resume(projectId: String): Result<ProjectWorkflowSnapshot> =
         transition(projectId, setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED), ProjectWorkflowState.RUNNING, "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.")
     @Synchronized fun fail(projectId: String, reason: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.FAILED, reason)
@@ -235,6 +237,7 @@ class ProjectWorkflowStore(context: Context) {
     }
 
     /** Backwards-compatible journal-only rollback; Project Lab uses the atomic plan+workflow store operation. */
+    @Deprecated("Use prepareRollbackLastCheckpoint with ProjectPlanStore.saveWithWorkflow for an atomic plan+journal commit.")
     @Synchronized fun rollbackLastCheckpoint(
         plan: ProjectPlan
     ): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
