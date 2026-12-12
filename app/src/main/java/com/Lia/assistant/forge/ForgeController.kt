@@ -25,6 +25,8 @@ object ForgeController {
 
     private val htmlLock = Any()
     private var currentAccumulatedHtml = StringBuilder()
+    private const val MAX_EDIT_HTML_BYTES = 2L * 1024L * 1024L
+    private const val MAX_EDIT_HTML_CHARS = 2_000_000
 
     fun requestOpen() {
         pendingOpen = true
@@ -88,9 +90,13 @@ object ForgeController {
         if (trimmed.isBlank()) return ForgeStartResult.Started("Describe the change you want to make.")
         if (trimmed.length > 6_000) return ForgeStartResult.Started("Change request is too long. Keep it within 6,000 characters.")
         val currentFile = _state.value.file
-        if (currentFile == null || !currentFile.exists()) {
+        if (currentFile == null || !currentFile.isFile || currentFile.length() !in 1L..MAX_EDIT_HTML_BYTES) {
             return ForgeStartResult.NothingToEdit()
         }
+        val websitesDirectory = File(context.filesDir, "Websites").canonicalFile
+        val canonicalFile = runCatching { currentFile.canonicalFile }.getOrNull()
+            ?: return ForgeStartResult.NothingToEdit()
+        if (canonicalFile.parentFile != websitesDirectory) return ForgeStartResult.NothingToEdit()
 
         if (!ApiKeyStore.hasKey(context)) {
             return ForgeStartResult.MissingKey()
@@ -100,28 +106,45 @@ object ForgeController {
             return ForgeStartResult.Busy()
         }
 
-        val existingHtml = currentFile.readText()
-        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(existingHtml) }
+        val buildId = UUID.randomUUID().toString()
         pendingOpen = true
-
         _state.value = _state.value.copy(
             phase = ForgePhase.BUILDING,
             prompt = trimmed,
             isEdit = true,
             stage = ForgeStage.INITIALIZING,
             progress = 0.05f,
+            buildId = buildId,
             error = null
         )
 
         buildJob?.cancel()
         buildJob = scope.launch {
-            val started = `in`.shraddha.ai.future.MainBrain.forgeWebsite(
-                context = context,
-                prompt = trimmed,
-                isEdit = true,
-                initialHtml = existingHtml
-            )
-            if (!started) updateState { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
+            try {
+                // Existing HTML can be up to 2 MB; read it on Forge's IO scope,
+                // never synchronously on the Compose main thread.
+                val existingHtml = canonicalFile.readText(Charsets.UTF_8)
+                require(existingHtml.isNotBlank() && existingHtml.length <= MAX_EDIT_HTML_CHARS) {
+                    "Saved website is empty or exceeds the 2 MB edit limit."
+                }
+                if (_state.value.buildId != buildId || _state.value.phase != ForgePhase.BUILDING) return@launch
+                synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(existingHtml) }
+                val started = `in`.shraddha.ai.future.MainBrain.forgeWebsite(
+                    context = context,
+                    prompt = trimmed,
+                    isEdit = true,
+                    initialHtml = existingHtml
+                )
+                if (!started && _state.value.buildId == buildId) {
+                    updateState { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (_state.value.buildId == buildId && _state.value.phase == ForgePhase.BUILDING) {
+                    updateState { it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Saved website could not be loaded for editing.") }
+                }
+            }
         }
 
         return ForgeStartResult.Started("Refining your website with '$trimmed'...")
