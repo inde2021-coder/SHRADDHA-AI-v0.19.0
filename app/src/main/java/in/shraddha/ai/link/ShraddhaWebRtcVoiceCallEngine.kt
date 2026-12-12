@@ -37,7 +37,13 @@ class ShraddhaWebRtcVoiceCallEngine(
 ) {
     companion object {
         private const val MAX_PENDING_ICE_CANDIDATES = 256
+        private val activeEngine = java.util.concurrent.atomic.AtomicReference<ShraddhaWebRtcVoiceCallEngine?>(null)
         private val factoryInitLock = Any()
+
+        /** Privacy emergency-stop hook for the single active paired-device call engine. */
+        fun emergencyStop() {
+            activeEngine.getAndSet(null)?.dispose()
+        }
         private var factoryInitialized = false
 
         private fun ensureFactoryInitialized(context: Context) {
@@ -74,6 +80,10 @@ class ShraddhaWebRtcVoiceCallEngine(
     private var iceRestartRunnable: Runnable? = null
     private var iceRestartTimeout: Runnable? = null
     private val maxIceRestartAttempts = 2
+
+    init {
+        activeEngine.set(this)
+    }
 
     @Synchronized
     fun startOutgoing(peerId: String): String? {
@@ -244,6 +254,7 @@ class ShraddhaWebRtcVoiceCallEngine(
             DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
         }
         if (!closed.compareAndSet(false, true)) return
+        activeEngine.compareAndSet(this, null)
         resetSession()
         runCatching { peerConnectionFactory?.dispose() }
         peerConnectionFactory = null
