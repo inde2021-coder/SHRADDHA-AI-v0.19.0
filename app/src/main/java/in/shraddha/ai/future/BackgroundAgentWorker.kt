@@ -192,7 +192,7 @@ class BackgroundAgentWorker(
                 val savedProvider = latest.optString("provider").uppercase()
                 val savedOutput = latest.optString("output")
                 if (savedProvider.isBlank() || savedOutput.isBlank()) null
-                else role to CouncilSavedStage(savedProvider, savedOutput)
+                else role to CouncilSavedStage(savedProvider, savedOutput, latest.optString("inputFingerprint"))
             }.toMap()
 
         val runningStatus = evidence.saveStatus(
@@ -233,19 +233,20 @@ class BackgroundAgentWorker(
                         ).getOrThrow()
                     }
                 },
-                onStageCompleted = { role, stageProvider, output ->
+                onStageFingerprintCompleted = { role, stageProvider, output, inputFingerprint ->
                     evidence.saveStage(
                         taskId = schedulerTaskId,
                         goal = goal,
                         role = role,
                         provider = stageProvider,
                         output = output,
-                        attempt = attempt
+                        attempt = attempt,
+                        inputFingerprint = inputFingerprint
                     ).getOrThrow()
                     evidence.saveStatus(
                         schedulerTaskId,
                         "RUNNING",
-                        "Attempt ${attempt + 1}: $role output saved securely; next stage pending.",
+                        "Attempt ${attempt + 1}: $role output and dependency fingerprint saved securely; next stage pending.",
                         attempt = attempt
                     ).getOrThrow()
                 },
