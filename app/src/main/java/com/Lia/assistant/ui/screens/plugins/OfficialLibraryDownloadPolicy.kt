@@ -9,7 +9,8 @@ object OfficialLibraryDownloadPolicy {
         "storage.googleapis.com", "opencv.org", "alphacephei.com", "github.com",
         "release-assets.githubusercontent.com", "objects.githubusercontent.com", "raw.githubusercontent.com",
         "onnxruntime.ai", "pypi.org", "files.pythonhosted.org", "playwright.dev",
-        "nodejs.org", "cdn.playwright.dev", "playwright.download.prss.microsoft.com"
+        "nodejs.org", "cdn.playwright.dev", "playwright.download.prss.microsoft.com",
+        "ktor.io", "square.github.io"
     )
 
     private val allowedExtensions = setOf(
