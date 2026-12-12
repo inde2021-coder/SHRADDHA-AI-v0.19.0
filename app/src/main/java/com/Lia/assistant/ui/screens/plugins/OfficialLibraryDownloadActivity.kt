@@ -233,6 +233,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             var createdBytes = 0L
             var finalDigest = ""
             var finalUrl = initialUrl
+            var stagedFile: java.io.File? = null
             try {
                 var current = URL(initialUrl)
                 var redirects = 0
@@ -275,8 +276,11 @@ class OfficialLibraryDownloadActivity : Activity() {
                         }
                     }
                     val digest = MessageDigest.getInstance("SHA-256")
-                    contentResolver.openOutputStream(destination, "w").use { output ->
-                        requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
+                    // Stage the network transfer privately first. A failed/cancelled network
+                    // request must not truncate a document the user selected in the file picker.
+                    val stage = java.io.File.createTempFile("shraddha-library-", ".part", cacheDir)
+                    stagedFile = stage
+                    java.io.FileOutputStream(stage).use { output ->
                         connection.inputStream.use { input ->
                             val buffer = ByteArray(64 * 1024)
                             var lastUiUpdateBytes = 0L
@@ -301,23 +305,48 @@ class OfficialLibraryDownloadActivity : Activity() {
                             }
                         }
                         output.flush()
+                        output.fd.sync()
                     }
                     if (createdBytes <= 0L) error("Publisher ने खाली file भेजी; empty download स्वीकार नहीं है।")
                     if (declaredLength >= 0L && createdBytes != declaredLength) {
-                        error("Download size mismatch; partial file हटाई जाएगी।")
+                        error("Download size mismatch; incomplete staged download discarded.")
                     }
                     synchronized(this) {
                         if (cancelRequested || Thread.currentThread().isInterrupted) {
                             throw InterruptedException("Download cancelled before integrity verification.")
                         }
-                        // Once final verification begins, the Cancel button is disabled.
-                        // Activity destruction can still interrupt the verification loop.
+                        // Once final verification/copy begins, the Cancel button is disabled.
+                        // Activity destruction can still interrupt the bounded copy loop.
                         downloadFinalizing = true
                     }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-                    // Re-open the selected destination and verify the bytes actually persisted.
+                    check(verifyStagedFile(stage, finalDigest, createdBytes)) {
+                        "Staged download integrity verification failed; destination was not changed."
+                    }
+                    // Only after the complete staged file passes SHA-256 verification do we
+                    // write to the user-selected Storage Access Framework destination.
+                    contentResolver.openOutputStream(destination, "w").use { output ->
+                        requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
+                        stage.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            try {
+                                while (true) {
+                                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                                        throw InterruptedException("Download cancelled while saving the verified file.")
+                                    }
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                }
+                            } finally {
+                                buffer.fill(0)
+                            }
+                        }
+                        output.flush()
+                    }
                     check(verifyPersistedDocument(destination, finalDigest, createdBytes)) {
-                        "Saved file integrity verification failed; corrupt file cleanup requested."
+                        "Saved destination integrity verification failed; inspect the selected file."
                     }
                     if (cancelRequested || Thread.currentThread().isInterrupted) {
                         throw InterruptedException("Download cancelled before history commit.")
@@ -371,6 +400,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                 }
             } finally {
+                stagedFile?.let { runCatching { it.delete() } }
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
@@ -547,6 +577,33 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     /** Independently hashes the persisted document and checks its exact byte length. */
+    private fun verifyStagedFile(file: java.io.File, expectedSha256: String, expectedBytes: Long): Boolean {
+        if (!file.isFile || file.length() != expectedBytes) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        var actualBytes = 0L
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            try {
+                while (true) {
+                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Download cancelled during staged-file verification.")
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    actualBytes += count.toLong()
+                    if (actualBytes > expectedBytes) return false
+                    digest.update(buffer, 0, count)
+                }
+            } finally {
+                buffer.fill(0)
+            }
+        }
+        val actualDigest = digest.digest().joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+        return actualBytes == expectedBytes && actualDigest.equals(expectedSha256, ignoreCase = true)
+    }
+
     private fun verifyPersistedDocument(uri: Uri, expectedSha256: String, expectedBytes: Long): Boolean {
         val digest = MessageDigest.getInstance("SHA-256")
         var actualBytes = 0L
