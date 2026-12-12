@@ -149,7 +149,9 @@ fun NovaApp(appState: NovaAppState) {
                     composable("agent_council") {
                         AgentCouncilScreen(
                             onBack = { navController.popBackStack() },
-                            onOpenApiKeys = { navController.navigate("api_keys") }
+                            onOpenApiKeys = { navController.navigate("api_keys") },
+                            onOpenLibrary = { navController.navigate("plugins") },
+                            onOpenVoice = { navController.navigate("voice") }
                         )
                     }
                     composable("phone_call_agent") { PhoneCallAgentScreen(navController) }
