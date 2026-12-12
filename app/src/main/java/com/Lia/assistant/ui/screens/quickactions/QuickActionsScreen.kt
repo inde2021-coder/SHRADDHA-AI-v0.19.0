@@ -90,6 +90,12 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             }
         )
         val moreActions = listOf(
+            ActionItem("AI लाइब्रेरी और डाउनलोड", "Official libraries खोजें और publisher से सुरक्षित download करें", Icons.Default.Security) {
+                navController.navigate("plugins")
+            },
+            ActionItem("ऑफ़लाइन Voice Packs", "Hindi, Marathi, Sanskrit और English voice packs डाउनलोड / import करें", Icons.Default.Mic) {
+                navController.navigate("voice")
+            },
             ActionItem("Expert Studio", "विशेष सवालों और तकनीकी मदद के लिए", Icons.Default.AutoAwesome) {
                 navController.navigate("expert_studio")
             },
