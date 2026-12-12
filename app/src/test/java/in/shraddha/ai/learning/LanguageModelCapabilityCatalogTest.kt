@@ -3,6 +3,7 @@ package `in`.shraddha.ai.learning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanguageModelCapabilityCatalogTest {
@@ -38,6 +39,8 @@ class LanguageModelCapabilityCatalogTest {
         assertEquals(LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED, item.asrState)
         assertEquals(LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED, item.ttsState)
         assertEquals(LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED, item.translationState)
+        assertTrue(item.translationCandidate.contains("LDC-IL"))
+        assertTrue(item.note.contains("not a speech dataset"))
     }
     @Test fun lookupIsCaseInsensitiveAndUnknownCodesStayUnknown() {
         assertNotNull(LanguageModelCapabilityCatalog.get("HI"))
