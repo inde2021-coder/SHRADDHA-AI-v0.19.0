@@ -64,7 +64,13 @@ object OfflineShraddhaVoiceRuntime {
         if (importedDigest.isNullOrBlank()) {
             return Status(false, "Local voice pack fingerprint is missing. Import the voice pack again.")
         }
-        return Status(true, "Local ${language.name.lowercase()} voice pack is installed. Its complete pack fingerprint is checked before synthesis; voice identity/license still depends on the supplied model.")
+        val actualDigest = runCatching { packSha256(dir) }.getOrElse {
+            return Status(false, "Local voice pack integrity could not be checked: ${it.localizedMessage ?: "file read failed"}")
+        }
+        if (!actualDigest.equals(importedDigest, ignoreCase = true)) {
+            return Status(false, "Local voice pack fingerprint mismatch. Re-import the voice pack before playback.")
+        }
+        return Status(true, "Local ${language.name.lowercase()} voice pack is installed and its complete fingerprint is verified. Voice identity/license still depends on the supplied model.")
     }
 
     /**
@@ -469,11 +475,7 @@ object OfflineShraddhaVoiceRuntime {
             val status = status(context, language)
             check(status.ready) { status.detail }
             val dir = directory(context, language)
-            val expectedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
-                .getString("${language.folder}_pack_sha256", null)
-            check(!expectedDigest.isNullOrBlank() && packSha256(dir).equals(expectedDigest, true)) {
-                "Local voice pack fingerprint changed. Re-import the voice pack."
-            }
+            // status() has just verified the complete installed pack fingerprint on this IO thread.
             // Respect the voice author's Piper synthesis profile instead of forcing
             // one generic prosody/noise configuration onto every imported language voice.
             val profile = PiperVoiceProfile.fromJson(
