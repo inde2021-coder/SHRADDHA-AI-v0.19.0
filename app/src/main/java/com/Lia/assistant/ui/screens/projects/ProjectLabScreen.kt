@@ -117,10 +117,12 @@ fun ProjectLabScreen(navController: NavController) {
                 result.onSuccess { (restoredPlans, restoredWorkflows, workflowFailures) ->
                     plans = restoredPlans
                     workflowSnapshots = restoredWorkflows
-                    status = if (workflowFailures.isEmpty()) {
-                        "Backup restored with workflow checkpoints. Existing projects were preserved."
-                    } else {
+                    status = if (workflowFailures.isNotEmpty()) {
                         "Project backup imported; some workflow checkpoints could not be opened: ${workflowFailures.take(3).joinToString()}."
+                    } else if (restoredWorkflows.isEmpty()) {
+                        "Project backup imported. Existing projects were preserved; this backup contains no workflow checkpoints."
+                    } else {
+                        "Backup restored with workflow checkpoints. Existing projects were preserved."
                     }
                 }.onFailure {
                     status = "Backup import failed: ${it.message ?: "invalid backup"}"
