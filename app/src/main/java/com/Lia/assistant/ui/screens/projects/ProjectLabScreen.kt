@@ -247,7 +247,7 @@ fun ProjectLabScreen(navController: NavController) {
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
             Text("Project backup", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Export encrypted project plans with workflow checkpoints, or restore a portable JSON copy. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
+            Text("Export a portable JSON backup with project plans and workflow checkpoints. The backup file itself is not encrypted; keep it private. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "Export backup",
