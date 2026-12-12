@@ -40,7 +40,7 @@ class AdultModeCommandPolicy {
 
     private fun normalize(value: String): String = value
         .lowercase(java.util.Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}+ ]"), " ")
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N}+ ]"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
 
