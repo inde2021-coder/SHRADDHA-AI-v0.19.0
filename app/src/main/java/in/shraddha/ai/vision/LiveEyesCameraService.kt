@@ -191,6 +191,7 @@ class LiveEyesCameraService : Service() {
             reader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
             reader?.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                var frameForCleanup: ByteArray? = null
                 try {
                     if (stopped || sessionEpoch.get() != epoch) return@setOnImageAvailableListener
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -204,8 +205,12 @@ class LiveEyesCameraService : Service() {
                     if (now - lastAnalysisAt < ANALYSIS_INTERVAL_MS || !requestInFlight.compareAndSet(false, true)) return@setOnImageAvailableListener
                     val buffer = image.planes[0].buffer
                     val jpeg = ByteArray(buffer.remaining()).also { buffer.get(it) }
+                    frameForCleanup = jpeg
                     if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) {
-                        jpeg.fill(0); requestInFlight.set(false); return@setOnImageAvailableListener
+                        jpeg.fill(0)
+                        frameForCleanup = null
+                        requestInFlight.set(false)
+                        return@setOnImageAvailableListener
                     }
                     lastAnalysisAt = now
                     // Local OCR/object tracking stays on-device; cloud scene understanding is rate-limited.
@@ -248,6 +253,7 @@ class LiveEyesCameraService : Service() {
                             lastAnalysisMs = lastCloudAnalysisAt
                         )) {
                         jpeg.fill(0)
+                        frameForCleanup = null
                         if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                         return@setOnImageAvailableListener
                     }
@@ -258,6 +264,7 @@ class LiveEyesCameraService : Service() {
                     )
                     DeviceLinkManager.analyzeScreen(baseUrl, token, visionProvider(), prompt, jpeg, "general") { result ->
                         jpeg.fill(0)
+                        frameForCleanup = null
                         if (!stopped && sessionEpoch.get() == epoch) result.onSuccess { raw ->
                             val observation = AmbientIntelligencePolicy.cleanObservation(raw)
                             val previous = previousObservation.get()
@@ -286,7 +293,11 @@ class LiveEyesCameraService : Service() {
                         }
                         if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                     }
+                    // Ownership has transferred to the cloud callback, which zeroes the frame.
+                    frameForCleanup = null
                 } catch (_: Exception) {
+                    frameForCleanup?.fill(0)
+                    frameForCleanup = null
                     if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                 } finally {
                     image.close()
