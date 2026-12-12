@@ -35,6 +35,10 @@ class CouncilEvidenceStore(context: Context) {
         inputFingerprint: String? = null
     ): Result<Unit> = runCatching {
         require(attempt in 0..99) { "Council attempt is out of range." }
+        require(completedAt > 0L) { "Council stage completion timestamp is invalid." }
+        require(goal.isNotBlank() && goal.length <= 4_000) { "Council stage goal is empty or too large." }
+        require(role.isNotBlank() && role.length <= 40) { "Council role is empty or too large." }
+        require(provider.isNotBlank() && provider.length <= 24) { "Council provider is empty or too large." }
         val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
         require(roleToken.isNotBlank()) { "Council role is missing." }
         require(output.isNotBlank() && output.length <= 9_000) { "Council stage output is empty or too large." }
@@ -50,7 +54,7 @@ class CouncilEvidenceStore(context: Context) {
             .put("output", output)
             .put("status", "COMPLETED")
         if (inputFingerprint != null) record.put("inputFingerprint", inputFingerprint.lowercase())
-            .put("completedAt", completedAt)
+        record.put("completedAt", completedAt)
         store.put(prefix(taskId) + roleToken + "_a" + attempt, record.put("attempt", attempt).toString()).getOrThrow()
     }
 
