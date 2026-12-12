@@ -87,8 +87,7 @@ class ProjectWorkflowStore(context: Context) {
         }
         snapshots.forEach { snapshot ->
             validateId(snapshot.projectId)
-            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L &&
-                (snapshot.state != ProjectWorkflowState.RUNNING || snapshot.revision < Long.MAX_VALUE) &&
+            require(snapshot.updatedAt > 0L && snapshot.revision in 1 until Long.MAX_VALUE &&
                 snapshot.message.length <= 1000)
             require(snapshot.completedMilestoneIds.size <= 30 &&
                 snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
@@ -274,8 +273,7 @@ class ProjectWorkflowStore(context: Context) {
             json.getLong("updatedAt"), json.optString("message").take(1000), revision)
             .also {
                 validateId(it.projectId)
-                require(it.updatedAt > 0 && it.revision >= 1 &&
-                    (it.state != ProjectWorkflowState.RUNNING || it.revision < Long.MAX_VALUE))
+                require(it.updatedAt > 0 && it.revision in 1 until Long.MAX_VALUE)
             }
     }
 
