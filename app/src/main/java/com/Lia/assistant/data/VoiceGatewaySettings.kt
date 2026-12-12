@@ -129,13 +129,13 @@ object VoiceGatewaySettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val encrypted = prefs.getString(PAYLOAD, null)
         val iv = prefs.getString(IV, null)
-        if (encrypted == null && iv == null) return Config("", "")
+        if (encrypted == null && iv == null) return Config(DEFAULT_BASE_URL, "")
         if (encrypted == null || iv == null) {
             return Config("", "", "Encrypted Voice Gateway settings are incomplete. Re-enter the backend URL and token; existing data was preserved.")
         }
         return runCatching {
             val json = JSONObject(decrypt(encrypted, iv))
-            Config(json.optString("baseUrl"), json.optString("gatewayToken"))
+            Config(json.optString("baseUrl").ifBlank { DEFAULT_BASE_URL }, json.optString("gatewayToken"))
         }.getOrElse { failure ->
             Config("", "", "Could not decrypt saved Voice Gateway settings: ${failure.localizedMessage ?: failure.javaClass.simpleName}. Re-enter the settings; existing encrypted data was preserved.")
         }
