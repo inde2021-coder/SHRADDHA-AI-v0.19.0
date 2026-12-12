@@ -190,10 +190,12 @@ class NovaAccessibilityService : AccessibilityService() {
             val root = rootInActiveWindow ?: continue
             val packageName = root.packageName?.toString().orEmpty()
             if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") continue
-            val visibleText = collectVisibleText(root).joinToString(" ").lowercase(Locale.ROOT)
-            val visibleDigits = visibleText.filter { it.isDigit() }
-            val numberMatches = visibleDigits.contains(digits.takeLast(7))
-            val nameMatches = expectedName.isBlank() || visibleText.contains(expectedName)
+            // Recipient evidence must come from the chat header, not an old message body
+            // that happens to mention the same phone number.
+            val headerText = collectHeaderText(root).joinToString(" ").lowercase(Locale.ROOT)
+            val headerDigits = headerText.filter { it.isDigit() }
+            val numberMatches = headerDigits.contains(digits.takeLast(7))
+            val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
             if (!numberMatches || !nameMatches) continue
             if (!findExactEditableText(root, message)) continue
             val sendNode = findExactSendNode(root) ?: continue
@@ -211,6 +213,27 @@ class NovaAccessibilityService : AccessibilityService() {
             if (clicked) return "whatsapp_sent"
         }
         return "whatsapp_recipient_not_verified"
+    }
+
+    private fun collectHeaderText(root: AccessibilityNodeInfo): List<String> {
+        val result = mutableListOf<String>()
+        val queue = LinkedList<AccessibilityNodeInfo>()
+        val bounds = Rect()
+        val headerLimit = (resources.displayMetrics.heightPixels * 0.25f).toInt()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && result.size < 30 && visited++ < MAX_ACCESSIBILITY_NODES) {
+            val node = queue.poll() ?: continue
+            if (node.isVisibleToUser) {
+                node.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty && bounds.top in 0..headerLimit) {
+                    node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+                    node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return result
     }
 
     private fun collectVisibleText(root: AccessibilityNodeInfo): List<String> {
