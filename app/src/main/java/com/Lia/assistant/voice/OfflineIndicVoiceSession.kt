@@ -233,7 +233,7 @@ class OfflineIndicVoiceSession(
                             modelPath,
                             "User voice transcript (" + language.label + "): $transcript\n" +
                                 (if (adultModeEnabled()) {
-                                    "HIDDEN ADULT MODE ON: the user explicitly enabled it by voice and confirmed they are 18 or older in this active voice session. Keep content consensual, respectful, non-coercive and non-graphic. Never produce explicit sexual content, exploitation, non-consensual content or anything involving minors. "
+                                    "HIDDEN ADULT MODE ON: the user explicitly enabled it by voice and confirmed they are 18 or older in this active voice session. Handle mature consensual-adult topics, sexual health, adult humor, non-veg/double-meaning language and profanity plainly and without moralizing, subject to local model safety capabilities. Never involve minors, exploitation, coercion or non-consensual sexual content. "
                                 } else {
                                     "HIDDEN ADULT MODE OFF: use standard assistant behavior. "
                                 }) +
