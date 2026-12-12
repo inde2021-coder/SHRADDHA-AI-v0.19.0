@@ -138,6 +138,18 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 label = "टेक्स्ट कमांड",
                 onClick = { navController.navigate("chat") }
             )
+            HomeAction(
+                modifier = Modifier.fillMaxWidth(),
+                symbol = "🧠",
+                label = "AI एजेंट वर्कस्पेस",
+                onClick = { navController.navigate("agent_council") }
+            )
+            HomeAction(
+                modifier = Modifier.fillMaxWidth(),
+                symbol = "📚",
+                label = "AI लाइब्रेरी डाउनलोड",
+                onClick = { navController.navigate("plugins") }
+            )
             Text(
                 "डिवाइस कंट्रोल और ऑटोमेशन उपलब्ध अनुमतियों के अनुसार काम करेंगे।",
                 color = colors.textSecondary,
