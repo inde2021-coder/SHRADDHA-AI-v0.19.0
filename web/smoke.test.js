@@ -56,5 +56,5 @@ test('Agent Library downloads profiles and calls authenticated expert endpoint',
   assert.ok(app.includes("'/api/expert/assist'"));
   assert.ok(app.includes("'Authorization': 'Bearer ' + sessionToken"));
   assert.ok(app.includes('URL.createObjectURL(new Blob([payload]'));
-  assert.ok(server.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
+  assert.ok(backend.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
 });
