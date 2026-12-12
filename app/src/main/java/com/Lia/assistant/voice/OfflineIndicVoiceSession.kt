@@ -81,7 +81,11 @@ class OfflineIndicVoiceSession(
     private var audio: LiveAudioIO? = null
 
     @Synchronized
-    fun start(context: Context, language: IndicConformerRuntime.Language) {
+    fun start(
+        context: Context,
+        language: IndicConformerRuntime.Language,
+        verifiedStatus: IndicConformerRuntime.Status? = null
+    ) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required for offline voice."
         }
@@ -90,7 +94,8 @@ class OfflineIndicVoiceSession(
         appContext = context.applicationContext
         selectedLanguage = language
         commandRepeatGate.reset()
-        val status = IndicConformerRuntime.status(context, language)
+        val status = verifiedStatus?.takeIf { it.language == language }
+            ?: IndicConformerRuntime.status(context, language)
         if (status.availability != IndicConformerRuntime.Availability.READY) {
             running.set(false)
             emitError(status.detail)
