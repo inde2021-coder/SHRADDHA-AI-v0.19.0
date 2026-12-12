@@ -531,6 +531,7 @@ object OfflineShraddhaVoiceRuntime {
         "https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/priyamvada/medium"
     private val HINDI_VOICE_ALLOWED_HOSTS =
         setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+    private const val MAX_VOICE_PACK_ENTRIES = 5_500
     private const val MAX_HINDI_ARCHIVE_BYTES = 90L * 1024L * 1024L
     private const val MAX_HINDI_EXTRACTED_BYTES = 475L * 1024L * 1024L
 
