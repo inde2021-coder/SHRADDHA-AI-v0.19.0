@@ -40,6 +40,7 @@ object ForgeController {
 
     fun partialHtml(): String = synchronized(htmlLock) { currentAccumulatedHtml.toString() }
 
+    @Synchronized
     fun start(context: Context, prompt: String): ForgeStartResult {
         val trimmed = prompt.trim()
         if (trimmed.isEmpty()) {
@@ -85,6 +86,7 @@ object ForgeController {
         return ForgeStartResult.Started("Starting the Forge for '$trimmed'.")
     }
 
+    @Synchronized
     fun edit(context: Context, change: String): ForgeStartResult {
         val trimmed = change.trim()
         if (trimmed.isBlank()) return ForgeStartResult.Started("Describe the change you want to make.")
@@ -150,6 +152,7 @@ object ForgeController {
         return ForgeStartResult.Started("Refining your website with '$trimmed'...")
     }
 
+    @Synchronized
     fun retry(context: Context): ForgeStartResult {
         val previous = _state.value
         val lastPrompt = previous.prompt
@@ -168,6 +171,7 @@ object ForgeController {
         }
     }
 
+    @Synchronized
     fun cancel() {
         buildJob?.cancel()
         buildJob = null
@@ -177,6 +181,7 @@ object ForgeController {
         )
     }
 
+    @Synchronized
     fun reset() {
         buildJob?.cancel()
         buildJob = null
@@ -184,6 +189,7 @@ object ForgeController {
         _state.value = ForgeUiState()
     }
 
+    @Synchronized
     fun openSaved(file: File) {
         if (!file.exists()) return
         val content = file.readText()
