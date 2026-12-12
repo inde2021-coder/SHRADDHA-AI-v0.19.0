@@ -680,20 +680,27 @@ object VoiceSessionManager {
             if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
             result.onSuccess { pcm ->
                 scope.launch {
-                    if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
-                    isTurnActive = true
-                    EchoGuard.notifyPlaybackStarted()
-                    _state.value = NovaOrbState.SPEAKING
-                    _statusText.value = assistantName + " is speaking..."
-                    _amplitude.value = audioIO?.playChunk(pcm) ?: 0f
-                    val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
-                    delay(durationMs + 180L)
-                    if (sessionEpoch.get() == epoch && isTurnActive) {
-                        isTurnActive = false
-                        EchoGuard.notifyPlaybackStopped()
-                        _state.value = NovaOrbState.LISTENING
-                        _statusText.value = "Listening..."
-                        _amplitude.value = 0f
+                    try {
+                        if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
+                        isTurnActive = true
+                        EchoGuard.notifyPlaybackStarted()
+                        _state.value = NovaOrbState.SPEAKING
+                        _statusText.value = assistantName + " is speaking..."
+                        val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
+                        // LiveAudioIO writes PCM synchronously into AudioTrack's internal buffer.
+                        // The response byte array can be wiped immediately after that copy.
+                        _amplitude.value = audioIO?.playChunk(pcm) ?: 0f
+                        pcm.fill(0)
+                        delay(durationMs + 180L)
+                        if (sessionEpoch.get() == epoch && isTurnActive) {
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            _state.value = NovaOrbState.LISTENING
+                            _statusText.value = "Listening..."
+                            _amplitude.value = 0f
+                        }
+                    } finally {
+                        pcm.fill(0)
                     }
                 }
             }.onFailure { error ->
