@@ -26,7 +26,8 @@ class ProjectWorkflowStore(context: Context) {
         if (raw.isBlank()) null else decode(raw)
     }
 
-    /** Recover each project at most once per process; returning to the screen must not pause live work. */
+    /** Legacy ID-only recovery cannot verify the owning project plan. */
+    @Deprecated("Use recoverInterrupted(plan) so the checkpoint is validated before recovery.")
     @Synchronized fun recoverInterrupted(projectId: String): Result<ProjectWorkflowSnapshot?> = synchronized(recoveryLock) {
         if (projectId in recoveredProjectIds) return@synchronized load(projectId)
         val result = runCatching {
@@ -50,13 +51,16 @@ class ProjectWorkflowStore(context: Context) {
 
     @Synchronized fun recoverInterrupted(plan: ProjectPlan): Result<ProjectWorkflowSnapshot?> =
         synchronized(recoveryLock) {
+            val planValidation = runCatching { validatePlan(plan) }
+            if (planValidation.isFailure) {
+                return@synchronized Result.failure(planValidation.exceptionOrNull()!!)
+            }
             if (plan.id in recoveredProjectIds) {
                 return@synchronized load(plan.id).mapCatching { snapshot ->
                     snapshot?.also { validateSnapshotForPlan(plan, it) }
                 }
             }
             runCatching {
-                validatePlan(plan)
                 val raw = store.get(key(plan.id)).getOrThrow()
                 if (raw.isBlank()) {
                     recoveredProjectIds.add(plan.id)
