@@ -93,6 +93,7 @@ object VoiceSessionManager {
 
     fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
     fun isActiveNow(): Boolean = _isActive.value
+    fun isAdultModeEnabled(): Boolean = adultModePolicy.state == AdultModeCommandPolicy.State.ON
 
     fun start(context: Context) {
         if (_isActive.value) return
