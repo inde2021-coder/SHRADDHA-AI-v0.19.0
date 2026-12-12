@@ -686,9 +686,16 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     override fun onDestroy() {
-        cancelRequested = true
-        activeDownloadThread?.interrupt()
-        activeConnection?.disconnect()
+        // A verified file is committed to the user-selected document as one finalization
+        // phase. Do not interrupt that copy midway when Android destroys the Activity
+        // (for example, during rotation); otherwise a valid staged download could leave a
+        // truncated destination. Before finalization, cancellation remains immediate.
+        val finalizing = synchronized(this) { downloadFinalizing }
+        if (!finalizing) {
+            cancelRequested = true
+            activeDownloadThread?.interrupt()
+            activeConnection?.disconnect()
+        }
         if (::browser.isInitialized) {
             browser.stopLoading()
             browser.loadUrl("about:blank")
