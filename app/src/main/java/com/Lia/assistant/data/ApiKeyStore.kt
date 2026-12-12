@@ -111,6 +111,9 @@ object ApiKeyStore {
     fun saveKey(context: Context, key: String) {
         if (PasswordProtectedApiKeyVault.isConfigured(context)) {
             PasswordProtectedApiKeyVault.save(context, "GEMINI", key)
+            check(getPrefs(context).edit().remove(LEGACY_KEY).commit()) {
+                "Gemini key was saved in the password-protected vault, but the legacy plaintext preference could not be removed."
+            }
             return
         }
         saveLegacyKey(context, key)
