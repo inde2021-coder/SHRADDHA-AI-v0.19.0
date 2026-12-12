@@ -218,6 +218,7 @@ object OfflineShraddhaVoiceRuntime {
                     }
                     val digest = MessageDigest.getInstance("SHA-256")
                     var received = 0L
+                    var lastProgressBytes = 0L
                     connection.inputStream.use { input ->
                         FileOutputStream(archive).use { output ->
                             val buffer = ByteArray(64 * 1024)
@@ -232,7 +233,10 @@ object OfflineShraddhaVoiceRuntime {
                                     }
                                     output.write(buffer, 0, count)
                                     digest.update(buffer, 0, count)
-                                    onProgress("Hindi voice archive डाउनलोड हो रहा है: " + received / (1024 * 1024) + " MB")
+                                    if (received - lastProgressBytes >= 1024L * 1024L) {
+                                        lastProgressBytes = received
+                                        onProgress("Hindi voice archive डाउनलोड हो रहा है: " + received / (1024 * 1024) + " MB")
+                                    }
                                 }
                             } finally {
                                 buffer.fill(0)
@@ -261,12 +265,14 @@ object OfflineShraddhaVoiceRuntime {
                     entryCount++
                     require(entryCount <= 5_500) { "Hindi voice archive contains too many entries." }
                     require(!entry.isSymbolicLink && !entry.isLink) { "Hindi voice archive contains a link entry." }
-                    val relative = entry.name.replace('\\', '/')
-                    val segments = relative.split('/')
-                    require(relative.isNotBlank() && !relative.startsWith("/") &&
-                        segments.none { it == ".." || it == "." || it.isBlank() }) {
+                    val rawRelative = entry.name.replace('\\', '/')
+                    val segments = rawRelative.split('/')
+                    require(rawRelative.isNotBlank() && !rawRelative.startsWith("/") &&
+                        segments.none { it == ".." || it.isBlank() }) {
                         "Hindi voice archive contains an unsafe file path."
                     }
+                    val relative = segments.filter { it != "." }.joinToString("/")
+                    require(relative.isNotBlank()) { "Hindi voice archive contains an empty file path." }
                     val target = File(extracted, relative)
                     require(target.canonicalPath.startsWith(extracted.canonicalPath + File.separator)) {
                         "Hindi voice archive attempted to write outside its extraction folder."
