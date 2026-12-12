@@ -36,6 +36,7 @@ class ShraddhaWebRtcVoiceCallEngine(
     private val onState: (String) -> Unit
 ) {
     companion object {
+        private const val MAX_PENDING_ICE_CANDIDATES = 256
         private val factoryInitLock = Any()
         private var factoryInitialized = false
 
