@@ -313,7 +313,12 @@ object SocialPublishingClient {
             for ((key, value) in preferences.all) {
                 if (key.startsWith("request_") && value == requestId) editor.remove(key)
             }
-            check(editor.commit()) { "The accepted post receipt could not clear its local replay key; keep this request ID for inspection." }
+            if (!editor.commit()) {
+                throw SocialPublishRequestException(
+                    "The provider accepted this post, but its local replay key could not be cleared. Inspect the platform before any retry.",
+                    requiresManualReview = true
+                )
+            }
         }
     }
 
@@ -392,9 +397,12 @@ object SocialPublishingClient {
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(fingerprint.toByteArray(Charsets.UTF_8))
                 .joinToString("") { byte -> "%02x".format(byte) }
-            check(context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
-                .edit().remove("schedule_$digest").commit()) {
-                "Scheduled post was accepted, but the local replay record could not be cleared."
+            if (!context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+                    .edit().remove("schedule_$digest").commit()) {
+                throw SocialPublishRequestException(
+                    "The scheduled post was accepted, but its local replay key could not be cleared. Inspect the schedule before retrying.",
+                    requiresManualReview = true
+                )
             }
             result
         }
