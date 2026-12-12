@@ -30,6 +30,9 @@ sealed class ChatReplyResult {
 object GeminiTextClient {
 
     val internalHttpClient: OkHttpClient = OkHttpClient.Builder()
+        // Gemini credentials are sent in a request header; do not forward them to redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
