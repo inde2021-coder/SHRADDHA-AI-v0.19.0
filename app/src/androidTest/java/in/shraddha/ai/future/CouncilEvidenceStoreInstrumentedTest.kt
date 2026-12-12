@@ -103,6 +103,7 @@ class CouncilEvidenceStoreInstrumentedTest {
             val status = records.first { it.has("status") && !it.has("output") }
             assertEquals(sensitiveOutput, stage.getString("output"))
             assertEquals("GEMINI", stage.getString("provider"))
+            assertTrue(stage.getLong("completedAt") > 0L)
             val usage = org.json.JSONObject(status.getString("providerUsage"))
             assertEquals("GEMINI:1", usage.getString("calls"))
             val token = usage.getJSONArray("tokens").getJSONObject(0)
