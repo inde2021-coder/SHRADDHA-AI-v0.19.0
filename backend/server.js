@@ -1417,15 +1417,22 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       const mimeType = inline?.mimeType || inline?.mime_type || '';
       if (typeof inline?.data !== 'string' || !/^audio\/pcm(?:;|$)/i.test(mimeType)) continue;
       if (carrier.readyState !== WebSocket.OPEN) break;
+      let pcm24;
+      let carrierPcm;
       try {
-        const pcm24 = Buffer.from(inline.data, 'base64');
-        if (pcm24.length === 0 || pcm24.length > 512 * 1024 || pcm24.length % 2 !== 0) continue;
-        const carrierPcm = resamplePcm16(pcm24, 24000, edesySampleRate);
+        pcm24 = Buffer.from(inline.data, 'base64');
+        if (pcm24.length === 0 || pcm24.length > 512 * 1024 || pcm24.length % 2 !== 0) {
+          pcm24.fill(0);
+          continue;
+        }
+        carrierPcm = resamplePcm16(pcm24, 24000, edesySampleRate);
         carrier.send(carrierPcm, { binary: true }, () => {
           pcm24.fill(0);
           carrierPcm.fill(0);
         });
       } catch (error) {
+        pcm24?.fill(0);
+        carrierPcm?.fill(0);
         console.error('Gemini Live audio frame rejected:', String(error?.message || 'invalid audio frame').slice(0, 120));
       }
     }
