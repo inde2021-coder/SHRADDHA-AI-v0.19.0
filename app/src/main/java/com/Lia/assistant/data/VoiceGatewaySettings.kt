@@ -179,8 +179,9 @@ object VoiceGatewaySettings {
         val body = JSONObject().put("username", user).put("password", password)
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url("$url/api/auth/login").post(body).build()
-        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
+        // Password authentication is not an AI request and must remain available even
+        // when the user has disabled cloud-AI consent. Callers run this blocking request on IO.
+        http.newCall(request).execute().use { response ->
             val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
@@ -189,7 +190,7 @@ object VoiceGatewaySettings {
             val token = JSONObject(raw).optString("token")
             require(token.length in 32..2048) { "Backend returned an invalid login session." }
             save(context, url, token).getOrThrow()
-        } }
+        }
     }
 
     fun clear(context: Context) {
