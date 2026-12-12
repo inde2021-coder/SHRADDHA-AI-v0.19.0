@@ -82,7 +82,10 @@ class ShraddhaWebRtcVoiceCallEngine(
     private val maxIceRestartAttempts = 2
 
     init {
-        activeEngine.set(this)
+        // There is one microphone call engine per app process. Replacing an old
+        // screen/session must tear down its media and audio focus before this one starts.
+        val previous = activeEngine.getAndSet(this)
+        if (previous != null && previous !== this) previous.dispose()
     }
 
     @Synchronized
