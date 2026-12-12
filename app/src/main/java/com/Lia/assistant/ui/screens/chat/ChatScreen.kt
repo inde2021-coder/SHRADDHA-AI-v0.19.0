@@ -362,6 +362,9 @@ fun ChatScreen(
                             // it. A user may open another saved conversation while the provider
                             // is working; never append the old reply to that newly selected chat.
                             if (appState.selectedConversationId != conversationId) {
+                                // The user has moved on; release the shared composer state
+                                // without showing or attaching this reply to the new conversation.
+                                isTyping = false
                                 userHistorySnapshot + ChatMessage(
                                     text = fullReply.take(12_000),
                                     isUser = false
