@@ -371,10 +371,16 @@ fun VoiceScreen(
                                     isPreviewingShraddhaVoice = true
                                     shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
                                     scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
+                                        val result = try {
+                                            withContext(Dispatchers.IO) {
+                                                OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
+                                            }
+                                        } finally {
+                                            // A preview must not keep speaking after the Voice screen is left
+                                            // or its coroutine is cancelled by navigation.
+                                            OfflineShraddhaVoiceRuntime.stop()
+                                            isPreviewingShraddhaVoice = false
                                         }
-                                        isPreviewingShraddhaVoice = false
                                         shraddhaVoicePreviewStatus = result.fold(
                                             { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
                                             { it.localizedMessage ?: "Voice sample could not be played." }
