@@ -38,3 +38,24 @@
 .avatar-reset-action{background:transparent;color:#bfc9e8}
 .avatar-media-status{min-height:16px;margin:7px auto 0;color:#91a3cc;font-size:10px;line-height:1.5}
 @media(max-width:420px){.avatar-media-actions{gap:7px}.avatar-upload-action,.avatar-reset-action{font-size:10px;padding:8px 10px}}
+
+/* Complete searchable Agent Library */
+.library-toolbar{display:grid;grid-template-columns:auto minmax(180px,1fr) auto minmax(150px,.65fr) auto;align-items:center;gap:10px;margin:18px 0 4px;padding:13px;border:1px solid #354575;border-radius:15px;background:rgba(13,22,48,.78)}
+.library-toolbar label{font-size:11px;color:#cbd3ed;white-space:nowrap}
+.library-toolbar input,.library-toolbar select{width:100%;min-width:0;padding:11px 12px;border:1px solid #405187;border-radius:10px;background:#0a1430;color:#f5f6ff;font:inherit;font-size:12px}
+.library-count{color:#aebce0;font-size:10px;white-space:nowrap}
+.library-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.agent-card{display:flex;flex-direction:column;min-height:220px;transition:border-color .16s ease,transform .16s ease}
+.agent-card.selected{border-color:#b58aff;box-shadow:0 0 0 1px #a56bff55,0 10px 30px #6c3cb522}
+.agent-icon{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;background:#292052;color:#e4caff;font-size:22px}
+.agent-category{margin-top:12px;color:#9cb8ee;font-size:10px}
+.agent-card h3{margin:7px 0;font-size:15px}
+.agent-card p{flex:1;min-height:56px;margin:0 0 15px}
+.agent-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.agent-card-actions button{flex:1;min-width:112px;min-height:36px;padding:8px 10px;border:1px solid #8e70d2;border-radius:10px;background:#30215c;color:#f0e7ff;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.agent-card-actions .download-agent{border-color:#46598b;background:#111d3c;color:#cbd7f5}
+.library-note,.library-empty{color:#96a6ca;font-size:11px;line-height:1.6}
+.library-empty{grid-column:1/-1;padding:20px;text-align:center;border:1px dashed #46598b;border-radius:12px}
+.expert-workbench{width:min(900px,100%);min-width:0}
+@media(max-width:850px){.library-toolbar{grid-template-columns:1fr 1fr}.library-toolbar input{grid-column:1/-1;grid-row:2}.library-count{justify-self:end}.library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.library-toolbar{grid-template-columns:1fr;gap:8px}.library-toolbar input{grid-column:auto;grid-row:auto}.library-count{justify-self:start}.library-grid{grid-template-columns:1fr}.agent-card{min-height:0}.agent-card p{min-height:0}.agent-card-actions button{min-width:0}.section-head{margin:8px auto}.section-head h1{font-size:27px}}

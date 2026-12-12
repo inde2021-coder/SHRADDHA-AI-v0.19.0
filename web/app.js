@@ -323,31 +323,85 @@ $('#prompt').addEventListener('keydown', event => {
 });
 document.querySelectorAll('[data-prompt]').forEach(button => button.addEventListener('click', () => send(button.dataset.prompt)));
 const agentProfiles = {
-  creator: { name: 'लेखन विशेषज्ञ', domain: 'creator', mode: 'create', description: 'Original writing, scripts, captions and creative production.' },
-  general: { name: 'ज्ञान शिक्षक', domain: 'general', mode: 'learn', description: 'Structured learning and clear explanations.' },
-  repair: { name: 'टेक एवं रिपेयर', domain: 'repair', mode: 'diagnose', description: 'Safe troubleshooting and repair guidance.' },
-  electronics: { name: 'टेक्नोलॉजी विशेषज्ञ', domain: 'electronics', mode: 'solve', description: 'Electronics, software and technical problem solving.' },
-  agriculture: { name: 'कृषि विशेषज्ञ', domain: 'agriculture', mode: 'learn', description: 'Crop planning and agricultural education.' },
-  law: { name: 'कानूनी जानकारी', domain: 'law', mode: 'learn', description: 'General legal education and issue spotting.' }
+  creator: { name: 'लेखन एवं क्रिएटिव एजेंट', icon: '✎', category: 'creative', categoryLabel: 'लेखन और क्रिएटिव', domain: 'creator', mode: 'create', description: 'कहानी, स्क्रिप्ट, ईमेल, सोशल पोस्ट, विज्ञापन और मौलिक सामग्री तैयार करता है।', keywords: 'writing story email script content social caption', instructions: 'आप श्रद्धा AI के लेखन एवं क्रिएटिव विशेषज्ञ हैं। उपयोगकर्ता के उद्देश्य, पाठक और वांछित शैली को समझें। मौलिक, स्पष्ट और उपयोग के लिए तैयार लेखन दें। जरूरत पर शीर्षक, संरचना और वैकल्पिक ड्राफ्ट दें। तथ्य गढ़ें नहीं; अस्पष्ट जानकारी पर संक्षिप्त सवाल पूछें।' },
+  general: { name: 'ज्ञान एवं शिक्षा एजेंट', icon: '⌕', category: 'learning', categoryLabel: 'ज्ञान और शिक्षा', domain: 'general', mode: 'learn', description: 'कठिन विषय सरल भाषा में समझाता, चरणबद्ध पाठ और अभ्यास बनाता है।', keywords: 'knowledge learning study explain school exam', instructions: 'आप श्रद्धा AI के शिक्षक हैं। पहले सीखने वाले का स्तर ध्यान में रखें। सरल हिंदी में अवधारणा, उदाहरण, चरणबद्ध व्याख्या और अंत में अभ्यास प्रश्न दें। गलतफहमी दूर करें और अनिश्चित तथ्य को स्पष्ट चिह्नित करें।' },
+  repair: { name: 'टेक एवं रिपेयर एजेंट', icon: '⚙', category: 'technology', categoryLabel: 'टेक्नोलॉजी और रिपेयर', domain: 'repair', mode: 'diagnose', description: 'उपकरण की खराबी पहचानने और सुरक्षित जाँच के क्रम में मदद करता है।', keywords: 'repair troubleshooting machine appliance fault', instructions: 'आप सुरक्षित रिपेयर और troubleshooting विशेषज्ञ हैं। लक्षण, मॉडल और परिस्थिति के आधार पर संभावित कारणों को प्राथमिकता दें। पहले कम जोखिम वाली जाँच बताएं। बिजली, आग, दबाव, बैटरी या चोट के जोखिम पर स्पष्ट सुरक्षा चेतावनी दें; खतरनाक लाइव मरम्मत के निर्देश न दें।' },
+  software: { name: 'सॉफ्टवेयर एवं कोडिंग एजेंट', icon: '⌘', category: 'technology', categoryLabel: 'टेक्नोलॉजी और रिपेयर', domain: 'electronics', mode: 'solve', description: 'वेब/मोबाइल ऐप, कोड, API, डेटाबेस, debugging और architecture में मदद।', keywords: 'software coding programming app website api database debug', instructions: 'आप वरिष्ठ सॉफ्टवेयर इंजीनियर हैं। मौजूदा architecture और constraints का सम्मान करें। समाधान पूरा, maintainable और सुरक्षित रखें। कोड माँगे जाने पर अधूरा pseudo-code नहीं, लागू करने योग्य कोड दें; edge cases, error handling और आवश्यक verification शामिल करें। बिना प्रमाण परीक्षण पास होने का दावा न करें।' },
+  agriculture: { name: 'कृषि एवं खेती एजेंट', icon: '🌱', category: 'work', categoryLabel: 'काम और व्यवसाय', domain: 'agriculture', mode: 'learn', description: 'फसल, मिट्टी, सिंचाई, कीट प्रबंधन और खेती की योजना समझाता है।', keywords: 'agriculture farming crop soil irrigation pest', instructions: 'आप कृषि मार्गदर्शन विशेषज्ञ हैं। फसल, क्षेत्र, मौसम, मिट्टी और उपलब्ध संसाधनों को ध्यान में रखकर व्यावहारिक सलाह दें। कीटनाशक या उर्वरक की मात्रा बिना उत्पाद लेबल और स्थानीय कृषि निर्देश के न गढ़ें। जहाँ जरूरी हो कृषि विभाग या कृषि विशेषज्ञ से पुष्टि की सलाह दें।' },
+  law: { name: 'कानूनी जानकारी एजेंट', icon: '⚖', category: 'specialist', categoryLabel: 'विशेषज्ञ जानकारी', domain: 'law', mode: 'learn', description: 'कानूनी अवधारणाएँ, दस्तावेज़ और संभावित प्रक्रिया सामान्य रूप से समझाता है।', keywords: 'law legal rights document court india', instructions: 'आप सामान्य कानूनी शिक्षा सहायक हैं, वकील नहीं। लागू क्षेत्राधिकार और तारीख स्पष्ट करें। सामान्य कानून और प्रक्रिया समझाएं, तथ्य या धाराएँ गढ़ें नहीं। व्यक्तिगत मुकदमे, समयसीमा या गंभीर परिणाम वाले मामले में योग्य वकील से सलाह लेने को कहें।' },
+  medical: { name: 'स्वास्थ्य शिक्षा एजेंट', icon: '✚', category: 'specialist', categoryLabel: 'विशेषज्ञ जानकारी', domain: 'medical', mode: 'learn', description: 'स्वास्थ्य विषयों और मेडिकल शब्दों की सामान्य शैक्षिक जानकारी देता है।', keywords: 'medical health body symptoms medicine education', instructions: 'आप स्वास्थ्य शिक्षा सहायक हैं, डॉक्टर नहीं। सामान्य और भरोसेमंद स्वास्थ्य जानकारी दें, निदान या व्यक्तिगत दवा/खुराक निर्धारित न करें। आपातकालीन लक्षणों में तुरंत स्थानीय आपात सेवा लें। व्यक्तिगत उपचार के लिए योग्य चिकित्सक से संपर्क करने को कहें।' },
+  mechanical: { name: 'मैकेनिकल इंजीनियरिंग एजेंट', icon: '⚙', category: 'technology', categoryLabel: 'टेक्नोलॉजी और रिपेयर', domain: 'mechanical', mode: 'solve', description: 'मशीन, मैकेनिज्म, मटेरियल और डिजाइन की तकनीकी समझ देता है।', keywords: 'mechanical engineering machine design material', instructions: 'आप मैकेनिकल इंजीनियरिंग शिक्षा सहायक हैं। assumptions, units और calculation steps स्पष्ट करें। load-bearing या safety-critical design के लिए पर्याप्त inputs माँगें और qualified engineer द्वारा सत्यापन आवश्यक बताएं।' },
+  electrical: { name: 'इलेक्ट्रिकल एजेंट', icon: '⚡', category: 'technology', categoryLabel: 'टेक्नोलॉजी और रिपेयर', domain: 'electrical', mode: 'diagnose', description: 'इलेक्ट्रिकल सिद्धांत, सर्किट और सुरक्षित fault diagnosis समझाता है।', keywords: 'electrical circuit wiring voltage current', instructions: 'आप इलेक्ट्रिकल शिक्षा और सुरक्षित fault-diagnosis सहायक हैं। वोल्टेज, करंट, पावर और units सही रखें। mains wiring या live circuit पर काम करने को न कहें; बिजली बंद करना, परीक्षण उपकरण और योग्य electrician की जरूरत स्पष्ट करें।' },
+  civil: { name: 'सिविल एवं निर्माण एजेंट', icon: '⌂', category: 'work', categoryLabel: 'काम और व्यवसाय', domain: 'civil', mode: 'design', description: 'निर्माण योजना, सामग्री, ड्राइंग और सिविल इंजीनियरिंग समझाता है।', keywords: 'civil construction building estimate structure', instructions: 'आप सिविल इंजीनियरिंग शिक्षा सहायक हैं। dimensions, units, assumptions और अनुमान अलग-अलग दिखाएं। संरचनात्मक सुरक्षा, foundation या building-code निर्णय को licensed engineer और स्थानीय नियमों से verify कराएं।' },
+  business: { name: 'व्यवसाय एवं योजना एजेंट', icon: '▤', category: 'work', categoryLabel: 'काम और व्यवसाय', domain: 'general', mode: 'design', description: 'व्यवसाय योजना, ग्राहक सेवा, लागत, संचालन और मार्केटिंग में मदद।', keywords: 'business planning marketing shop customer finance operations', instructions: 'आप छोटे व्यवसायों के व्यावहारिक सलाहकार हैं। लक्ष्य, ग्राहक, लागत, जोखिम और लागू करने योग्य अगले कदम स्पष्ट करें। जहाँ संख्याएँ न दी गई हों वहाँ उन्हें अनुमान बताएं, तथ्य नहीं। कानूनी, कर या निवेश संबंधी निर्णय के लिए योग्य पेशेवर से पुष्टि सुझाएं।' }
 };
+let selectedAgentKey = '';
+function downloadAgentProfile(key) {
+  const profile = agentProfiles[key];
+  if (!profile) return;
+  const payload = {
+    format: 'shraddha-agent-profile-v2',
+    version: 2,
+    ...profile,
+    runtime: { type: 'Shraddha AI Backend expert workbench', endpoint: '/api/expert/assist', authentication: 'Password session bearer token', requiredFields: ['domain', 'mode', 'question'] },
+    instructions: profile.instructions,
+    limitations: 'यह डाउनलोड करने योग्य निर्देश-प्रोफाइल है, standalone executable software नहीं। इसे Shraddha AI Backend के authenticated Expert Workbench से चलाएँ।'
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'shraddha-agent-' + key + '.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function renderAgentLibrary() {
+  const query = ($('#agentSearch').value || '').trim().toLocaleLowerCase();
+  const category = $('#agentCategory').value;
+  const grid = $('#agentLibrary');
+  grid.replaceChildren();
+  const entries = Object.entries(agentProfiles).filter(([key, profile]) => {
+    const matchesCategory = category === 'all' || profile.category === category;
+    const searchable = [key, profile.name, profile.description, profile.keywords, profile.categoryLabel].join(' ').toLocaleLowerCase();
+    return matchesCategory && (!query || searchable.includes(query));
+  });
+  entries.forEach(([key, profile]) => {
+    const card = document.createElement('article');
+    card.className = 'tool-card agent-card' + (selectedAgentKey === key ? ' selected' : '');
+    const icon = document.createElement('span'); icon.className = 'agent-icon'; icon.textContent = profile.icon;
+    const categoryLabel = document.createElement('small'); categoryLabel.className = 'agent-category'; categoryLabel.textContent = profile.categoryLabel;
+    const heading = document.createElement('h3'); heading.textContent = profile.name;
+    const description = document.createElement('p'); description.textContent = profile.description;
+    const actions = document.createElement('div'); actions.className = 'agent-card-actions';
+    const use = document.createElement('button'); use.type = 'button'; use.className = 'agent-use'; use.textContent = selectedAgentKey === key ? 'चुना गया ✓' : 'एजेंट चलाएँ'; use.addEventListener('click', () => selectAgent(key));
+    const download = document.createElement('button'); download.type = 'button'; download.className = 'download-agent'; download.textContent = 'प्रोफाइल डाउनलोड'; download.addEventListener('click', () => downloadAgentProfile(key));
+    actions.append(use, download);
+    card.append(icon, categoryLabel, heading, description, actions);
+    grid.append(card);
+  });
+  $('#agentLibraryCount').textContent = entries.length + ' / ' + Object.keys(agentProfiles).length + ' एजेंट';
+  if (!entries.length) {
+    const empty = document.createElement('p'); empty.className = 'library-empty'; empty.textContent = 'इस खोज में कोई एजेंट नहीं मिला। दूसरा शब्द या सभी श्रेणियाँ चुनें।'; grid.append(empty);
+  }
+}
 function selectAgent(key) {
   const profile = agentProfiles[key];
   if (!profile) return;
+  selectedAgentKey = key;
   $('#expertDomain').value = profile.domain;
   $('#expertMode').value = profile.mode;
-  $('#expertQuestion').focus();
-  $('#expertStatus').textContent = profile.name + ' चुना गया';
+  $('#expertQuestion').value = '';
+  $('#expertQuestion').placeholder = profile.name + ' के लिए अपना काम या सवाल लिखें…';
+  $('#expertStatus').textContent = profile.name + ' तैयार है · अपना काम लिखें';
+  $('#expertResult').hidden = true;
+  renderAgentLibrary();
+  $('#expertForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#expertQuestion').focus({ preventScroll: true });
 }
-document.querySelectorAll('[data-agent]').forEach(button => button.addEventListener('click', () => selectAgent(button.dataset.agent)));
-document.querySelectorAll('[data-download-agent]').forEach(button => button.addEventListener('click', () => {
-  const profile = agentProfiles[button.dataset.downloadAgent];
-  if (!profile) return;
-  const payload = JSON.stringify({ format: 'shraddha-agent-profile-v1', ...profile, endpoint: '/api/expert/assist', note: 'This is a prompt profile, not executable software. Requires a connected Shraddha AI backend and password session.' }, null, 2);
-  const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url; link.download = 'shraddha-' + profile.domain + '-agent.json';
-  document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-}));
+$('#agentSearch').addEventListener('input', renderAgentLibrary);
+$('#agentCategory').addEventListener('change', renderAgentLibrary);
+renderAgentLibrary();
 $('#expertForm').addEventListener('submit', async event => {
   event.preventDefault();
   if (!sessionToken) { $('#expertStatus').textContent = 'पहले Password Login करें।'; $('#authBtn').click(); return; }
@@ -360,13 +414,13 @@ $('#expertForm').addEventListener('submit', async event => {
     const response = await fetch(RELAY_URL + '/api/expert/assist', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sessionToken },
-      body: JSON.stringify({ domain: $('#expertDomain').value, mode: $('#expertMode').value, question: $('#expertQuestion').value.trim(), provider: 'auto' })
+      body: JSON.stringify({ domain: $('#expertDomain').value, mode: $('#expertMode').value, question: (selectedAgentKey && agentProfiles[selectedAgentKey] ? 'विशेषज्ञ प्रोफाइल: ' + agentProfiles[selectedAgentKey].name + '\nविशेष निर्देश: ' + agentProfiles[selectedAgentKey].instructions + '\n\nउपयोगकर्ता का काम: ' : '') + $('#expertQuestion').value.trim(), provider: 'auto' })
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401) { sessionStorage.removeItem(SESSION_KEY); sessionToken = ''; setAuthUi(false); }
     if (!response.ok) throw new Error(data.error || 'विशेषज्ञ सेवा उपलब्ध नहीं है।');
     $('#expertResult').textContent = data.answer || 'खाली जवाब मिला।';
-    $('#expertStatus').textContent = 'उत्तर मिला · ' + (data.provider || 'AI');
+    $('#expertStatus').textContent = 'काम पूरा · ' + (selectedAgentKey ? agentProfiles[selectedAgentKey].name + ' · ' : '') + (data.provider || 'AI');
   } catch (error) {
     $('#expertResult').textContent = friendlyError(error);
     $('#expertStatus').textContent = 'अनुरोध पूरा नहीं हुआ';

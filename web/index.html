@@ -64,14 +64,15 @@
 
       <section class="view" id="toolsView">
         <div class="section-head"><p class="eyebrow">WORKSPACE</p><h1>Agent Library</h1><p class="muted">विशेषज्ञ चुनें, अपना काम लिखें और श्रद्धा से सीधा विशेषज्ञ उत्तर पाएँ।</p></div>
-        <div class="library-grid" id="agentLibrary">
-          <article class="tool-card"><span>✎</span><h3>लेखन विशेषज्ञ</h3><p>कहानी, ईमेल, स्क्रिप्ट और सामग्री बनाएँ।</p><button data-agent="creator" type="button">चुनें</button><button class="download-agent" data-download-agent="creator" type="button">प्रोफाइल डाउनलोड</button></article>
-          <article class="tool-card"><span>⌕</span><h3>ज्ञान शिक्षक</h3><p>विषय सीखें, पाठ्यक्रम और परीक्षा तैयारी।</p><button data-agent="general" type="button">चुनें</button><button class="download-agent" data-download-agent="general" type="button">प्रोफाइल डाउनलोड</button></article>
-          <article class="tool-card"><span>⚙</span><h3>टेक एवं रिपेयर</h3><p>इलेक्ट्रॉनिक्स, मशीन और सुरक्षित troubleshooting।</p><button data-agent="repair" type="button">चुनें</button><button class="download-agent" data-download-agent="repair" type="button">प्रोफाइल डाउनलोड</button></article>
-          <article class="tool-card"><span>⌘</span><h3>सॉफ्टवेयर विशेषज्ञ</h3><p>कोड, ऐप आर्किटेक्चर और debugging।</p><button data-agent="electronics" type="button">चुनें</button><button class="download-agent" data-download-agent="electronics" type="button">प्रोफाइल डाउनलोड</button></article>
-          <article class="tool-card"><span>🌱</span><h3>कृषि विशेषज्ञ</h3><p>खेती, फसल योजना और कृषि मार्गदर्शन।</p><button data-agent="agriculture" type="button">चुनें</button><button class="download-agent" data-download-agent="agriculture" type="button">प्रोफाइल डाउनलोड</button></article>
-          <article class="tool-card"><span>⚖</span><h3>कानूनी जानकारी</h3><p>सामान्य कानूनी शिक्षा और विषय समझें।</p><button data-agent="law" type="button">चुनें</button><button class="download-agent" data-download-agent="law" type="button">प्रोफाइल डाउनलोड</button></article>
+        <div class="library-toolbar">
+          <label class="library-search-label" for="agentSearch">लाइब्रेरी में खोजें</label>
+          <input id="agentSearch" type="search" placeholder="जैसे: coding, खेती, लेखन, repair…" autocomplete="off">
+          <label class="library-filter-label" for="agentCategory">श्रेणी</label>
+          <select id="agentCategory"><option value="all">सभी एजेंट</option><option value="creative">लेखन और क्रिएटिव</option><option value="learning">ज्ञान और शिक्षा</option><option value="technology">टेक्नोलॉजी और रिपेयर</option><option value="work">काम और व्यवसाय</option><option value="specialist">विशेषज्ञ जानकारी</option></select>
+          <span id="agentLibraryCount" class="library-count" aria-live="polite"></span>
         </div>
+        <div class="library-grid" id="agentLibrary" aria-live="polite"></div>
+        <p class="library-note">एजेंट चलाने के लिए Password Login और इंटरनेट आवश्यक है। डाउनलोड की गई JSON फ़ाइल एजेंट का निर्देश-प्रोफाइल है; उसे चलाने के लिए Shraddha AI Backend चाहिए।</p>
         <form class="expert-workbench" id="expertForm">
           <div class="workbench-heading"><div><p class="eyebrow">EXPERT WORKBENCH</p><h2>विशेषज्ञ से काम कराएँ</h2></div><span class="online-pill">Secure AI</span></div>
           <div class="expert-fields"><label>विशेषज्ञ क्षेत्र<select id="expertDomain"><option value="general">General Assistant</option><option value="creator">Creator & Writing</option><option value="repair">Repair & Troubleshooting</option><option value="electronics">Electronics</option><option value="agriculture">Agriculture</option><option value="law">Legal Education</option><option value="medical">Medical Education</option><option value="mechanical">Mechanical</option><option value="electrical">Electrical</option><option value="civil">Civil Engineering</option></select></label>
