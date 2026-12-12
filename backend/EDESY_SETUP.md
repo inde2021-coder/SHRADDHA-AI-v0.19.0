@@ -21,7 +21,7 @@ Configure these only in the backend hosting dashboard:
 - `PUBLIC_ORIGIN` — the backend HTTPS origin, for example `https://your-backend.example.com`.
 - `EDESY_STREAM_URL` — exact `wss://` URL on that backend at `/ws/telephony/edesy?token=...`; the token must match `EDESY_STREAM_TOKEN`.
 - `EDESY_STREAM_TEST_VERIFIED=false` until the Edesy provider's stream-test and a real two-way test call have passed; set to `true` only after verification.
-- Optional: `GEMINI_LIVE_MODEL` (default `models/gemini-3.8-live`), `GEMINI_LIVE_VOICE` (default `Kore`), `SHRADDHA_CALL_INSTRUCTIONS`.
+- Optional: `GEMINI_LIVE_MODEL` (default `models/gemini-3.1-flash-live-preview`), `GEMINI_LIVE_VOICE` (default `Kore`), `SHRADDHA_CALL_INSTRUCTIONS`.
 - `CALL_TRANSCRIPTS_ENABLED=false` by default. Only enable after caller notice/consent, retention and legal review.
 - Optional durable encrypted history: `FIREBASE_SERVICE_ACCOUNT_JSON` and a base64-encoded 32-byte `CALL_HISTORY_ENCRYPTION_KEY`.
 
