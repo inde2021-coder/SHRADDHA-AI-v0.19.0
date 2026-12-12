@@ -77,7 +77,7 @@ class ProjectWorkflowStoreInstrumentedTest {
         val recovered = workflowStore.recoverInterrupted(plan).getOrThrow()
         assertEquals(ProjectWorkflowState.PAUSED, recovered?.state)
         val revision = recovered?.revision
-        val secondRead = workflowStore.recoverInterrupted(plan).getOrThrow()
+        val secondRead = ProjectWorkflowStore(context).recoverInterrupted(plan).getOrThrow()
         assertEquals(ProjectWorkflowState.PAUSED, secondRead?.state)
         assertEquals("Ordinary screen re-entry must not pause or rewrite the journal again.", revision, secondRead?.revision)
 
