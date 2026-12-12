@@ -396,7 +396,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   let passwordChatSession = false;
-  if (routePath === '/api/chat' || routePath === '/api/ai/providers') {
+  if (routePath === '/api/chat' || routePath === '/api/ai/providers' || routePath === '/api/ai/gemini-live-token') {
     passwordChatSession = verifyPasswordSession(
       extractBearerToken(req.headers.authorization),
       process.env.WEB_SESSION_SECRET || ''
@@ -898,7 +898,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(pcm);
     }
     if (req.method === 'POST' && req.url === '/api/ai/gemini-live-token') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordChatSession && !gatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       if (!process.env.GEMINI_API_KEY) return json(res, 503, { error: 'GEMINI_API_KEY is not configured on the server' });
       const body = await readBody(req, 2048);
       if (body.purpose !== 'voice') return json(res, 400, { error: 'purpose must be voice' });
