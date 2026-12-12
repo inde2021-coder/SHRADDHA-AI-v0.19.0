@@ -398,7 +398,7 @@ fun ProjectLabScreen(navController: NavController) {
                                                 .onFailure { status = it.message ?: "Milestone update failed." }
                                         },
                                         label = { Text(label, fontSize = 9.sp) },
-                                        enabled = !isSaving
+                                        enabled = !isSaving && (workflow == null || workflow.state == ProjectWorkflowState.IDLE)
                                     )
                                 }
                             }
