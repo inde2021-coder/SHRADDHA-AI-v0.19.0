@@ -62,6 +62,9 @@ object VoiceGatewaySettings {
             .joinToString("") { "%02x".format(it) }
 
     private val http = OkHttpClient.Builder()
+        // Login passwords and bearer sessions must never be forwarded to redirect targets.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
