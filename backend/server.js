@@ -1021,7 +1021,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, workspace: body.workspace, task: body.task, answer: result.answer, routing: provider === 'auto' ? 'automatic_failover' : 'fixed', generatedAt: new Date().toISOString(), reviewRequired: ['medical_education','electrical','electronics','mechanical','civil_building','law','repair','drone'].includes(body.workspace), persistence: 'client_local_save' });
     }
     if (req.method === 'POST' && req.url === '/api/expert/assist') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordChatSession && !gatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 28 * 1024);
       const domains = ['electronics','electrical','mechanical','medical','agriculture','civil','law','repair','creator','general'];
       const modes = ['learn','solve','design','diagnose','exam','create'];

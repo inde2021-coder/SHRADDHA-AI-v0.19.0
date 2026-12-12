@@ -47,3 +47,13 @@ test('relay password login verifies credentials and signs bounded sessions', () 
   assert.ok(passwordAuth.includes('scryptSync'));
   assert.ok(passwordAuth.includes("createHmac('sha256'"));
 });
+
+test('Agent Library downloads profiles and calls authenticated expert endpoint', () => {
+  assert.ok(html.includes('id="agentLibrary"'));
+  assert.ok(html.includes('data-download-agent="creator"'));
+  assert.ok(html.includes('id="expertForm"'));
+  assert.ok(app.includes("'/api/expert/assist'"));
+  assert.ok(app.includes("Authorization: 'Bearer ' + sessionToken"));
+  assert.ok(app.includes('URL.createObjectURL(new Blob([payload]'));
+  assert.ok(server.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
+});
