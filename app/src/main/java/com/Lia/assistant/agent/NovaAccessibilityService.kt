@@ -10,6 +10,10 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import java.util.LinkedList
 import java.util.Locale
 
@@ -80,7 +84,7 @@ class NovaAccessibilityService : AccessibilityService() {
         return elements
     }
 
-    fun tapText(targetText: String): String {
+    suspend fun tapText(targetText: String): String {
         val root = rootInActiveWindow ?: return "element_not_found"
         val query = targetText.trim().lowercase(Locale.ROOT)
         if (query.isBlank() || query.length > 100) return "invalid_target"
@@ -98,7 +102,7 @@ class NovaAccessibilityService : AccessibilityService() {
         if (bounds.isEmpty) return "target_not_actionable"
         val x = bounds.centerX().toFloat()
         val y = bounds.centerY().toFloat()
-        return if (gestureTap(x, y)) "tapped" else "failed"
+        return if (gestureTapAwait(x, y)) "tapped" else "failed"
     }
 
     /** Sets text only on the editable node whose current screen bounds match the observed target. */
@@ -159,6 +163,31 @@ class NovaAccessibilityService : AccessibilityService() {
     fun performHome(): String =
         if (performGlobalAction(GLOBAL_ACTION_HOME)) "done" else "failed"
 
+    /** Waits for Android's gesture callback; dispatch acceptance alone is not action success. */
+    suspend fun gestureTapAwait(x: Float, y: Float): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return@withContext false
+        val metrics = resources.displayMetrics
+        if (!x.isFinite() || !y.isFinite() || x < 0f || y < 0f ||
+            x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return@withContext false
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .build()
+        suspendCancellableCoroutine { continuation ->
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    if (continuation.isActive) continuation.resume(true)
+                }
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    if (continuation.isActive) continuation.resume(false)
+                }
+            }, null)
+            if (!accepted && continuation.isActive) continuation.resume(false)
+        }
+    }
+
+    /** Legacy non-suspending dispatch; callers must not treat acceptance as completed execution. */
     fun gestureTap(x: Float, y: Float): Boolean {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
         val metrics = resources.displayMetrics
