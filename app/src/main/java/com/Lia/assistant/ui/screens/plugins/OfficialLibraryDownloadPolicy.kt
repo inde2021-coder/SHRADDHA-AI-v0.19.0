@@ -41,7 +41,12 @@ object OfficialLibraryDownloadPolicy {
         val uri = URI(raw)
         uri.scheme.equals("content", ignoreCase = true) &&
             !uri.rawAuthority.isNullOrBlank() &&
-            uri.rawUserInfo == null
+            uri.host?.isNotBlank() == true &&
+            uri.port == -1 &&
+            !uri.rawPath.isNullOrBlank() &&
+            uri.rawUserInfo == null &&
+            uri.rawQuery == null &&
+            uri.rawFragment == null
     }.getOrDefault(false)
 
     fun isValidSha256(value: String): Boolean = value.matches(Regex("^[a-fA-F0-9]{64}$"))
