@@ -94,6 +94,7 @@ class UnifiedMemoryRepository(context: Context) {
         password: String? = null
     ): Result<Boolean> = runCatching {
         require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key" }
+        val localExists = local.get(localKey(key)).getOrThrow().isNotEmpty()
         val cloudRemoved = if (cloudConsent) {
             MemorySyncPolicy.requireCloudConsent(cloudConsent)
             val account = email?.trim().orEmpty()
@@ -103,9 +104,13 @@ class UnifiedMemoryRepository(context: Context) {
             }
             cloud.signInAndDelete(account, secret, key).getOrThrow()
         } else false
-        val localRemoved = local.remove(localKey(key))
-        check(localRemoved || cloudRemoved) { "No matching local or cloud memory record was found, or local deletion failed" }
-        localRemoved || cloudRemoved
+        require(localExists || cloudRemoved) { "No matching local or cloud memory record was found." }
+        if (localExists) {
+            check(local.remove(localKey(key))) {
+                "Cloud deletion completed, but the local encrypted memory could not be deleted."
+            }
+        }
+        localExists || cloudRemoved
     }
 
     /** Lists locally stored memory keys without exposing values to callers that only need an index. */
@@ -142,6 +147,7 @@ class UnifiedMemoryRepository(context: Context) {
         email: String,
         password: String
     ): Result<ConflictPreview> = runCatching {
+        require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key." }
         MemorySyncPolicy.requireCloudConsent(cloudConsent)
         val localValue = local.get(localKey(key)).getOrThrow().takeIf { it.isNotEmpty() }
         val cloudValue = cloud.signInAndLoad(email, password, key).getOrThrow()
@@ -156,6 +162,7 @@ class UnifiedMemoryRepository(context: Context) {
         email: String,
         password: String
     ): Result<SaveResult> = runCatching {
+        require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key." }
         require(winningCopy == "local" || winningCopy == "cloud") { "Choose local or cloud as the winning copy." }
         MemorySyncPolicy.requireCloudConsent(cloudConsent)
         if (winningCopy == "cloud") {
