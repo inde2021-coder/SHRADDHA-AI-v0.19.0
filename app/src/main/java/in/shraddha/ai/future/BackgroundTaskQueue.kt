@@ -199,6 +199,29 @@ object BackgroundTaskQueue {
         return runCatching { UUID.fromString(canonical) }.getOrNull()
     }
 
+    /** Cancel every queued/running background council task for a privacy emergency stop. */
+    fun cancelAll(context: Context) {
+        val appContext = context.applicationContext
+        WorkManager.getInstance(appContext).cancelAllWorkByTag(TAG)
+        runCatching { MainBrainSchedulerRuntime.get(appContext) }
+            .onSuccess { scheduler ->
+                scheduler.snapshot()
+                    .filter { snapshot ->
+                        snapshot.state == SharedTaskScheduler.State.PENDING ||
+                            snapshot.state == SharedTaskScheduler.State.RUNNING
+                    }
+                    .filter { snapshot ->
+                        runCatching { JSONObject(snapshot.task.payload).optString("kind") == "background_council" }
+                            .getOrDefault(false)
+                    }
+                    .forEach { snapshot ->
+                        runCatching { scheduler.cancel(snapshot.task.id) }
+                            .onFailure { error -> Log.w(LOG_TAG, "Emergency cancellation raced for ${snapshot.task.id}", error) }
+                    }
+            }
+            .onFailure { error -> Log.e(LOG_TAG, "Could not update background task state during emergency stop", error) }
+    }
+
     fun cancel(context: Context, id: UUID) {
         val taskId = schedulerTaskId(id)
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId))
