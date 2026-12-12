@@ -27,16 +27,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
 import `in`.shraddha.ai.R
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.AssistantBrand
+import com.Lia.assistant.ui.components.AssistantAvatarMedia
 import com.Lia.assistant.ui.components.AccessKeySection
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
@@ -85,11 +84,10 @@ fun ProfileScreen(
                 .clip(CircleShape).background(colors.accentGlow),
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = appState.assistantAvatarUri ?: R.drawable.shraddha_ai_hero,
+            AssistantAvatarMedia(
+                uri = appState.assistantAvatarUri,
+                fallbackRes = R.drawable.shraddha_ai_hero,
                 contentDescription = "$assistantName avatar",
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize().clip(CircleShape)
             )
         }
@@ -102,7 +100,7 @@ fun ProfileScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NovaButton(text = "Change Image", onClick = { avatarPicker.launch(arrayOf("image/*")) })
+        NovaButton(text = "Change Avatar (Image / GIF / Video)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) })
         NovaButton(
             text = "Use Default $assistantName Image",
             onClick = { appState.applyAssistantAvatar(context, null) },

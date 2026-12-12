@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
@@ -49,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.data.NovaAppState
+import com.Lia.assistant.ui.components.AssistantAvatarMedia
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
@@ -175,11 +174,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                             style = Stroke(stroke * 1.7f)
                         )
                     }
-                    Image(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.shraddha_ai_avatar),
+                    AssistantAvatarMedia(
+                        uri = appState.assistantAvatarUri,
+                        fallbackRes = R.drawable.shraddha_ai_avatar,
                         contentDescription = "$assistantName holographic avatar",
-                        modifier = Modifier.fillMaxSize().padding(if (compactLayout) 9.dp else 13.dp),
-                        contentScale = ContentScale.Fit
+                        modifier = Modifier.fillMaxSize().padding(if (compactLayout) 9.dp else 13.dp)
                     )
                 }
 
