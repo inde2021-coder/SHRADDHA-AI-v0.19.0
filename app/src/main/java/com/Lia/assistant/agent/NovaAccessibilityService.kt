@@ -236,22 +236,6 @@ class NovaAccessibilityService : AccessibilityService() {
         return result
     }
 
-    private fun collectVisibleText(root: AccessibilityNodeInfo): List<String> {
-        val result = mutableListOf<String>()
-        val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(root)
-        var visited = 0
-        while (queue.isNotEmpty() && result.size < 100 && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser) {
-                node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
-                node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
-            }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
-        }
-        return result
-    }
-
     private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
