@@ -311,19 +311,22 @@ class OfficialLibraryDownloadActivity : Activity() {
                     if (declaredLength >= 0L && createdBytes != declaredLength) {
                         error("Download size mismatch; incomplete staged download discarded.")
                     }
-                    synchronized(this) {
-                        if (cancelRequested || Thread.currentThread().isInterrupted) {
-                            throw InterruptedException("Download cancelled before integrity verification.")
-                        }
-                        // Once final verification/copy begins, the Cancel button is disabled.
-                        // Activity destruction can still interrupt the bounded copy loop.
-                        downloadFinalizing = true
+                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Download cancelled before integrity verification.")
                     }
-                    runOnUiThread { if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                     check(verifyStagedFile(stage, finalDigest, createdBytes)) {
                         "Staged download integrity verification failed; destination was not changed."
                     }
+                    synchronized(this) {
+                        if (cancelRequested || Thread.currentThread().isInterrupted) {
+                            throw InterruptedException("Download cancelled before saving the verified file.")
+                        }
+                        // Once the verified file is being committed to SAF, the Cancel
+                        // button is disabled; Activity destruction can still interrupt it.
+                        downloadFinalizing = true
+                    }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false }
                     // Only after the complete staged file passes SHA-256 verification do we
                     // write to the user-selected Storage Access Framework destination.
                     contentResolver.openOutputStream(destination, "w").use { output ->
