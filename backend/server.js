@@ -686,7 +686,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/execute') {
-      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       try {
         const trustedKeys = JSON.parse(process.env.PLUGIN_TRUSTED_PUBLIC_KEYS || '{}');
@@ -833,7 +833,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/schedule/cancel') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 8 * 1024);
       try {
         const uid = await authorizedSocialPublisherUid(req);
