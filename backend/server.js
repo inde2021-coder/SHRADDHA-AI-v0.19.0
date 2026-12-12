@@ -884,6 +884,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/api/telephony/edesy/preflight') {
       if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
+      const requestBody = await readBody(req, 8 * 1024);
+      if (Number(requestBody.sample_rate) !== 16000 || Number(requestBody.seconds) !== 2) {
+        return json(res, 400, { ok: false, error: 'Preflight must request a 2-second 16 kHz audio configuration check.' });
+      }
       const missing = edesyMissingConfig();
       if (missing.length) return json(res, 503, { ok: false, error: 'Edesy backend configuration is incomplete.', missing });
       return json(res, 200, {
