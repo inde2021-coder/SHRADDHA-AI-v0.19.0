@@ -64,7 +64,7 @@ object WebsiteForgeClient {
                 throw cancelled
             } catch (e: Exception) {
                 if (attempt >= 2) {
-                    ForgeController.updateState {
+                    ForgeController.updateBuildState(buildId) {
                         it.copy(
                             phase = ForgePhase.FAILED,
                             error = "Forge build failed: ${e.localizedMessage ?: "Unknown error"}"
