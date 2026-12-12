@@ -89,7 +89,7 @@ object PluginActionPolicy {
                 val sensitiveQueryKeys = setOf(
                     "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
                     "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
-                    "authorization", "session", "sessionid", "signature", "sig"
+                    "authorization", "session", "sessionid", "session_token", "auth_token", "state", "nonce", "ticket", "jwt", "signature", "sig"
                 )
                 val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
                     runCatching {
