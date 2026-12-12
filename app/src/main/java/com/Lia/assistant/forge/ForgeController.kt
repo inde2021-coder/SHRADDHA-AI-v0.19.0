@@ -78,7 +78,8 @@ object ForgeController {
                 context = context,
                 prompt = trimmed,
                 isEdit = false,
-                initialHtml = null
+                initialHtml = null,
+                buildId = buildId
             )
             if (!started) updateState { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
         }
@@ -135,7 +136,8 @@ object ForgeController {
                     context = context,
                     prompt = trimmed,
                     isEdit = true,
-                    initialHtml = existingHtml
+                    initialHtml = existingHtml,
+                    buildId = buildId
                 )
                 if (!started && _state.value.buildId == buildId) {
                     updateState { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
@@ -206,8 +208,28 @@ object ForgeController {
         )
     }
 
+    fun isCurrentBuild(buildId: String): Boolean =
+        _state.value.buildId == buildId && _state.value.phase == ForgePhase.BUILDING
+
+    @Synchronized
+    fun updateBuildState(buildId: String, transform: (ForgeUiState) -> ForgeUiState): Boolean {
+        val current = _state.value
+        if (current.buildId != buildId || current.phase != ForgePhase.BUILDING) return false
+        _state.value = transform(current)
+        return true
+    }
+
     fun appendChunk(chunk: String) {
         synchronized(htmlLock) { currentAccumulatedHtml.append(chunk) }
+    }
+
+    fun appendChunk(buildId: String, chunk: String): Boolean {
+        if (!isCurrentBuild(buildId)) return false
+        synchronized(htmlLock) {
+            if (!isCurrentBuild(buildId)) return false
+            currentAccumulatedHtml.append(chunk)
+            return true
+        }
     }
 
     fun updateState(transform: (ForgeUiState) -> ForgeUiState) {
