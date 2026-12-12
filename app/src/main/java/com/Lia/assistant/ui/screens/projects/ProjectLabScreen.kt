@@ -324,7 +324,7 @@ fun ProjectLabScreen(navController: NavController) {
                             onClick = {
                                 if (workflow == null || workflow.state == ProjectWorkflowState.IDLE || workflow.state == ProjectWorkflowState.COMPLETED) {
                                     updateWorkflow(plan) { workflowStore.start(plan) }
-                                } else updateWorkflow(plan) { workflowStore.resume(plan.id) }
+                                } else updateWorkflow(plan) { workflowStore.resume(plan) }
                             },
                             modifier = Modifier.weight(1f),
                             enabled = !isSaving && workflow?.state != ProjectWorkflowState.RUNNING
