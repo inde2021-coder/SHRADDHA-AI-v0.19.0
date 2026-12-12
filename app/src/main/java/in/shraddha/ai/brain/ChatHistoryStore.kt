@@ -51,13 +51,25 @@ class ChatHistoryStore(context: android.content.Context) {
             // Read the archive once. Invalid old records are excluded rather than allowing
             // one damaged transcript to block every future save.
             val existing = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
+            // Never replace a damaged record merely because its ID matches a new save.
+            // The user must explicitly delete that conversation after reviewing the issue.
+            val sameIdRaw = existing[key(conversation.id)]
+            if (!sameIdRaw.isNullOrBlank()) {
+                val sameIdRecord = runCatching { decode(sameIdRaw) }.getOrNull()
+                require(sameIdRecord != null && sameIdRecord.id == conversation.id) {
+                    "The existing encrypted conversation is damaged; refusing to overwrite it."
+                }
+            }
             val all = decodeValidRecords(existing)
             val retained = (all.filterNot { it.id == conversation.id } + conversation)
                 .sortedByDescending { it.updatedAt }
                 .take(MAX_CONVERSATIONS)
             val retainedKeys = retained.map { key(it.id) }.toSet()
             val values = retained.associate { item -> key(item.id) to encodeWithinStorageLimit(item) }
-            store.putAllAndRemove(values, existing.keys - retainedKeys).getOrThrow()
+            // Remove only valid, decoded records that were evicted by the retention limit.
+            // Malformed/unknown records are preserved for recovery instead of silently lost.
+            val validKeys = all.map { key(it.id) }.toSet()
+            store.putAllAndRemove(values, validKeys - retainedKeys).getOrThrow()
         }
     }
 
