@@ -183,14 +183,7 @@ fun VoiceScreen(
         if (isGranted) {
             if (pendingOfflineStart) {
                 pendingOfflineStart = false
-                scope.launch {
-                    val status = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
-                    selectedModelStatus = status
-                    offlineModelStatus = status.detail
-                    if (status.availability == IndicConformerRuntime.Availability.READY) {
-                        VoiceForegroundService.startOffline(context, offlineLanguage)
-                    }
-                }
+                VoiceForegroundService.startOffline(context, offlineLanguage)
             } else {
                 VoiceForegroundService.start(context)
             }
@@ -459,14 +452,7 @@ fun VoiceScreen(
                                 pendingOfflineStart = true
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             } else {
-                                scope.launch {
-                                    val status = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
-                                    selectedModelStatus = status
-                                    offlineModelStatus = status.detail
-                                    if (status.availability == IndicConformerRuntime.Availability.READY) {
-                                        VoiceForegroundService.startOffline(context, offlineLanguage)
-                                    }
-                                }
+                                VoiceForegroundService.startOffline(context, offlineLanguage)
                             }
                         },
                         enabled = isActive || (!isDownloadingOfflineModel && !isPreviewingShraddhaVoice),
