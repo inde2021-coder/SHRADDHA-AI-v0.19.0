@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ fun HistoryScreen(
 ) {
     val colors = LocalNovaColors.current
     var searchQuery by remember { mutableStateOf("") }
+    var showClearConfirmation by remember { mutableStateOf(false) }
 
     val filtered = appState.conversations.filter {
         it.title.contains(searchQuery, ignoreCase = true) || it.preview.contains(searchQuery, ignoreCase = true)
@@ -76,7 +79,7 @@ fun HistoryScreen(
                 modifier = Modifier.weight(1f)
             )
             if (appState.conversations.isNotEmpty()) {
-                IconButton(onClick = { appState.clearConversations() }) {
+                IconButton(onClick = { showClearConfirmation = true }) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Clear All",
@@ -122,7 +125,10 @@ fun HistoryScreen(
                             .padding(vertical = 4.dp)
                             .clip(shape)
                             .background(colors.surfaceGlass)
-                            .clickable { navController.navigate("chat") }
+                            .clickable {
+                                appState.openConversation(item.id)
+                                navController.navigate("chat") { launchSingleTop = true }
+                            }
                             .padding(16.dp)
                     ) {
                         Column {
@@ -144,5 +150,22 @@ fun HistoryScreen(
                 }
             }
         }
+    }
+
+    if (showClearConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmation = false },
+            title = { Text("Clear conversation history?") },
+            text = { Text("This permanently deletes the locally saved conversation transcripts from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    appState.clearConversations()
+                    showClearConfirmation = false
+                }) { Text("Delete all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmation = false }) { Text("Cancel") }
+            }
+        )
     }
 }
