@@ -175,9 +175,16 @@ object WebsiteForgeClient {
         val temporary = File(dir, ".${file.name}.tmp")
         try {
             temporary.writeText(fullHtml)
+            currentCoroutineContext().ensureActive()
             if (!temporary.renameTo(file)) throw IllegalStateException("Could not finalize generated website file.")
+            currentCoroutineContext().ensureActive()
+        } catch (cancelled: CancellationException) {
+            temporary.delete()
+            file.delete()
+            throw cancelled
         } catch (error: Exception) {
             temporary.delete()
+            file.delete()
             ForgeController.updateState {
                 it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Could not save generated website.")
             }
