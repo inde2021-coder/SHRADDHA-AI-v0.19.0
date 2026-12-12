@@ -481,12 +481,14 @@ class OfficialLibraryDownloadActivity : Activity() {
             require(OfficialLibraryDownloadPolicy.isValidSha256(sha256)) { "History SHA-256 is invalid." }
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
             val rawPrevious = prefs.getString(HISTORY_KEY, "[]").orEmpty()
+            require(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) {
+                "History is oversized; refusing to replace data that cannot be fully backed up."
+            }
             val previous = runCatching {
-                require(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) { "History is oversized." }
                 org.json.JSONArray(rawPrevious)
             }.getOrElse { error ->
                 android.util.Log.w("ShraddhaLibrary", "Corrupt history preserved before recovery", error)
-                check(prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious.take(MAX_HISTORY_JSON_CHARS)).commit()) {
+                check(prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious).commit()) {
                     "Corrupt history backup could not be preserved; refusing to overwrite it."
                 }
                 org.json.JSONArray()
