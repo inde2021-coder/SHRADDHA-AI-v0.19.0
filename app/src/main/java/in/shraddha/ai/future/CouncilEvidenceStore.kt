@@ -30,12 +30,16 @@ class CouncilEvidenceStore(context: Context) {
         provider: String,
         output: String,
         attempt: Int = 0,
-        completedAt: Long = System.currentTimeMillis()
+        completedAt: Long = System.currentTimeMillis(),
+        inputFingerprint: String? = null
     ): Result<Unit> = runCatching {
         require(attempt in 0..99) { "Council attempt is out of range." }
         val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
         require(roleToken.isNotBlank()) { "Council role is missing." }
         require(output.isNotBlank() && output.length <= 9_000) { "Council stage output is empty or too large." }
+        require(inputFingerprint == null || inputFingerprint.matches(Regex("(?i)[a-f0-9]{64}"))) {
+            "Council stage input fingerprint is invalid."
+        }
         val record = JSONObject()
             .put("schemaVersion", 1)
             .put("taskId", taskToken(taskId))
@@ -44,6 +48,7 @@ class CouncilEvidenceStore(context: Context) {
             .put("provider", provider.uppercase().take(24))
             .put("output", output)
             .put("status", "COMPLETED")
+        if (inputFingerprint != null) record.put("inputFingerprint", inputFingerprint.lowercase())
             .put("completedAt", completedAt)
         store.put(prefix(taskId) + roleToken + "_a" + attempt, record.put("attempt", attempt).toString()).getOrThrow()
     }
@@ -152,6 +157,11 @@ class CouncilEvidenceStore(context: Context) {
         } else {
             require(record.optString("status") == "COMPLETED")
             require(record.optString("output").isNotBlank())
+            if (record.has("inputFingerprint")) {
+                require(record.optString("inputFingerprint").matches(Regex("(?i)[a-f0-9]{64}"))) {
+                    "Council stage fingerprint is malformed."
+                }
+            }
         }
     }
 
