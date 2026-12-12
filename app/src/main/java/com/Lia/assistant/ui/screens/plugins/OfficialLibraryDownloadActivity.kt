@@ -563,7 +563,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .format(java.util.Date(item.optLong("completedAt")))
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
             val storedDigest = item.optString("sha256")
-            val digest = storedDigest.takeIf(OfficialLibraryDownloadPolicy::isValidSha256)
+            val digest = storedDigest.takeIf { OfficialLibraryDownloadPolicy.isValidSha256(it) }
                 ?: "SHA-256 unavailable or invalid"
             val integrity = if (item.optBoolean("integrityVerified", false) &&
                 OfficialLibraryDownloadPolicy.isValidSha256(storedDigest)) {
