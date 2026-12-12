@@ -40,10 +40,13 @@ class OfficialLibraryDownloadActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initialUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
-        val pageTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Official library page" }
+        val showHistoryOnly = intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)
+        val pageTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank {
+            if (showHistoryOnly) "Library download history" else "Official library page"
+        }
         sourceLibraryId = intent.getStringExtra(EXTRA_LIBRARY_ID).orEmpty()
         sourceLibraryTitle = pageTitle
-        if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(initialUrl)) {
+        if (!showHistoryOnly && !OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(initialUrl)) {
             Toast.makeText(this, "यह official download host allowlist में नहीं है।", Toast.LENGTH_LONG).show()
             finish()
             return
@@ -132,7 +135,12 @@ class OfficialLibraryDownloadActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
-        browser.loadUrl(initialUrl)
+        if (showHistoryOnly) {
+            browser.visibility = android.view.View.GONE
+            showDownloadHistory()
+        } else {
+            browser.loadUrl(initialUrl)
+        }
     }
 
     private fun requestDownload(url: String, contentDisposition: String?, mimeType: String?, contentLength: Long) {
@@ -494,6 +502,7 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_URL = "official_library_url"
         const val EXTRA_TITLE = "official_library_title"
         const val EXTRA_LIBRARY_ID = "official_library_id"
+        const val EXTRA_SHOW_HISTORY = "official_library_show_history"
         private const val REQUEST_CREATE_DOWNLOAD = 73
         private const val HISTORY_PREFS = "official_library_download_history"
         private const val HISTORY_KEY = "completed_downloads"
