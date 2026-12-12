@@ -27,7 +27,8 @@ object WebsiteForgeClient {
         context: Context,
         prompt: String,
         isEdit: Boolean,
-        initialHtml: String?
+        initialHtml: String?,
+        buildId: String
     ) {
         val systemPrompt = if (isEdit && initialHtml != null) {
             ForgeSystemPrompt.forEdit(initialHtml, prompt)
@@ -41,14 +42,17 @@ object WebsiteForgeClient {
 
         while (attempt < 2 && !success) {
             currentCoroutineContext().ensureActive()
+            if (!ForgeController.isCurrentBuild(buildId)) throw CancellationException("Forge build was superseded.")
             attempt++
             ForgeController.resetPartialHtml(if (isEdit) initialHtml else null)
             try {
                 val ok = executeStream(
                     context = context,
-                    systemPrompt = currentPromptToSend
+                    systemPrompt = currentPromptToSend,
+                    buildId = buildId
                 )
                 currentCoroutineContext().ensureActive()
+                if (!ForgeController.isCurrentBuild(buildId)) throw CancellationException("Forge build was superseded.")
 
                 if (ok) {
                     success = true
@@ -72,7 +76,7 @@ object WebsiteForgeClient {
             }
         }
         if (!success && ForgeController.state.value.phase != ForgePhase.FAILED) {
-            ForgeController.updateState {
+            ForgeController.updateBuildState(buildId) {
                 it.copy(
                     phase = ForgePhase.FAILED,
                     error = "Website Forge could not complete after its retry. Please try again."
@@ -83,19 +87,28 @@ object WebsiteForgeClient {
 
     private suspend fun executeStream(
         context: Context,
-        systemPrompt: String
+        systemPrompt: String,
+        buildId: String
     ): Boolean {
         val startTime = System.currentTimeMillis()
         var lastStateEmission = 0L
         val accumulatedText = StringBuilder()
+        val staleBuild = java.util.concurrent.atomic.AtomicBoolean(false)
         var finalFinishReason: String? = null
 
         val stream = MainBrainProviderGateway.streamGemini(context, systemPrompt) { chunk ->
+            if (!ForgeController.isCurrentBuild(buildId)) {
+                staleBuild.set(true)
+                return@streamGemini
+            }
             require(accumulatedText.length.toLong() + chunk.length <= MAX_GENERATED_HTML_CHARS) {
                 "Generated website exceeded the 2 MB project limit; output was stopped before exhausting device memory."
             }
             accumulatedText.append(chunk)
-            ForgeController.appendChunk(chunk)
+            if (!ForgeController.appendChunk(buildId, chunk)) {
+                staleBuild.set(true)
+                return@streamGemini
+            }
             val now = System.currentTimeMillis()
             if (now - lastStateEmission > 120) {
                 lastStateEmission = now
@@ -104,7 +117,7 @@ object WebsiteForgeClient {
                 val sections = ForgeStageDetector.extractSectionNames(currentText)
                 val elapsed = ((now - startTime) / 1000).toInt()
                 val tokensPerSec = if (elapsed > 0) (currentText.length / 4f) / elapsed else 0f
-                ForgeController.updateState {
+                ForgeController.updateBuildState(buildId) {
                     it.copy(
                         stage = currentStage,
                         progress = currentStage.progressWeight,
@@ -120,9 +133,12 @@ object WebsiteForgeClient {
             }
         }
         currentCoroutineContext().ensureActive()
+        if (staleBuild.get() || !ForgeController.isCurrentBuild(buildId)) {
+            throw CancellationException("Forge build was cancelled or superseded.")
+        }
         if (stream.httpCode == 503) return false
         if (stream.httpCode !in 200..299) {
-            ForgeController.updateState {
+            ForgeController.updateBuildState(buildId) {
                 it.copy(phase = ForgePhase.FAILED, error = "Gemini service returned HTTP ${stream.httpCode}")
             }
             return true
@@ -140,7 +156,7 @@ object WebsiteForgeClient {
             if (fullHtml.length >= 14000) {
                 fullHtml = ForgeHtml.repairTruncated(fullHtml)
             } else {
-                ForgeController.updateState {
+                ForgeController.updateBuildState(buildId) {
                     it.copy(
                         phase = ForgePhase.FAILED,
                         error = "Gemini stopped before finishing the website generation."
@@ -154,7 +170,7 @@ object WebsiteForgeClient {
         fullHtml = ForgeHtml.withSafetyNet(fullHtml)
         val validation = ForgeHtml.validateDocument(fullHtml)
         if (validation.isFailure) {
-            ForgeController.updateState {
+            ForgeController.updateBuildState(buildId) {
                 it.copy(
                     phase = ForgePhase.FAILED,
                     error = validation.exceptionOrNull()?.localizedMessage ?: "Generated website failed document validation."
@@ -168,7 +184,7 @@ object WebsiteForgeClient {
         // Save to a temporary file and rename only after the full output is written.
         val dir = File(context.filesDir, "Websites")
         if (!dir.exists() && !dir.mkdirs()) {
-            ForgeController.updateState { it.copy(phase = ForgePhase.FAILED, error = "Could not create private Website storage.") }
+            ForgeController.updateBuildState(buildId) { it.copy(phase = ForgePhase.FAILED, error = "Could not create private Website storage.") }
             return true
         }
         val file = File(dir, "website_${System.currentTimeMillis()}_${System.nanoTime()}.html")
@@ -185,7 +201,7 @@ object WebsiteForgeClient {
         } catch (error: Exception) {
             temporary.delete()
             file.delete()
-            ForgeController.updateState {
+            ForgeController.updateBuildState(buildId) {
                 it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Could not save generated website.")
             }
             return true
@@ -195,7 +211,7 @@ object WebsiteForgeClient {
         val totalTime = ((System.currentTimeMillis() - startTime) / 1000).toInt()
         val sections = ForgeStageDetector.extractSectionNames(fullHtml)
 
-        ForgeController.updateState {
+        val committedToCurrentBuild = ForgeController.updateBuildState(buildId) {
             it.copy(
                 phase = ForgePhase.DONE,
                 stage = ForgeStage.FINALIZING,
@@ -209,6 +225,10 @@ object WebsiteForgeClient {
                 ),
                 log = it.log + "Website successfully forged!"
             )
+        }
+        if (!committedToCurrentBuild) {
+            file.delete()
+            throw CancellationException("Forge build was cancelled before its result could be committed.")
         }
 
         sendNotificationIfBackground(context, file.name)
