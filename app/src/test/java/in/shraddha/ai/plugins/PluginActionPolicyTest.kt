@@ -9,7 +9,7 @@ class PluginActionPolicyTest {
     private fun response(type: String = "create_note") = JSONObject()
         .put("ok", true).put("verified", true).put("execution", "client-local-allowlisted")
         .put("codeExecution", false).put("requiresLocalExecution", true)
-        .put("pluginId", "sample.notes").put("pluginName", "Sample Notes")
+         .put("pluginId", "sample.notes").put("pluginName", "Sample Notes").put("version", "1.0.0")
         .put("actionIndex", 0).put("capabilities", JSONArray().put(type))
         .put("action", JSONObject().put("type", type).put("title", "Hello").put("body", "Safe body"))
 
@@ -40,6 +40,21 @@ class PluginActionPolicyTest {
         assertEquals(0, PluginActionPolicy.parse(response(), expectedActionIndex = 0).actionIndex)
         assertThrows(IllegalArgumentException::class.java) {
             PluginActionPolicy.parse(response().put("actionIndex", 1), expectedActionIndex = 0)
+        }
+    }
+
+    @Test fun bindsAuthorizationToTheSignedPluginIdentityAndVersion() {
+        assertEquals(
+            "create_note",
+            PluginActionPolicy.parse(
+                response(), expectedPluginId = "sample.notes", expectedVersion = "1.0.0"
+            ).type
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.parse(response(), expectedPluginId = "other.plugin")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.parse(response(), expectedVersion = "2.0.0")
         }
     }
 
