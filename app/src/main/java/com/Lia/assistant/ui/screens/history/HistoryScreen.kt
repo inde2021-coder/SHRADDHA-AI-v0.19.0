@@ -119,19 +119,24 @@ fun HistoryScreen(
             ) {
                 items(filtered, key = { it.id }) { item ->
                     val shape = RoundedCornerShape(16.dp)
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .clip(shape)
                             .background(colors.surfaceGlass)
-                            .clickable {
-                                appState.openConversation(item.id)
-                                navController.navigate("chat") { launchSingleTop = true }
-                            }
-                            .padding(16.dp)
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    appState.openConversation(item.id)
+                                    navController.navigate("chat") { launchSingleTop = true }
+                                }
+                                .padding(vertical = 8.dp)
+                        ) {
                             Text(
                                 text = item.title,
                                 fontWeight = FontWeight.SemiBold,
@@ -144,6 +149,13 @@ fun HistoryScreen(
                                 fontSize = 13.sp,
                                 color = colors.textSecondary,
                                 maxLines = 2
+                            )
+                        }
+                        IconButton(onClick = { appState.deleteConversation(item.id) }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete conversation",
+                                tint = colors.error
                             )
                         }
                     }
