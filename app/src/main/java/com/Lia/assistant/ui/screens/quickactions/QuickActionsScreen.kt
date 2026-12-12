@@ -70,7 +70,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         var showMore by remember { mutableStateOf(false) }
 
         val mainActions = listOf(
-            ActionItem("बात करें", "\${assistantName} से आवाज़ में बात करें", Icons.Default.Mic) {
+            ActionItem("बात करें", "${assistantName} से आवाज़ में बात करें", Icons.Default.Mic) {
                 navController.navigate("voice")
             },
             ActionItem("संदेश लिखें", "टेक्स्ट में सवाल या निर्देश दें", Icons.AutoMirrored.Filled.Message) {
@@ -134,8 +134,8 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             Column(
                 Modifier.fillMaxWidth().animateContentSize()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFFF1EAFE))
-                    .border(1.dp, Color(0xFFE3D7FA), RoundedCornerShape(20.dp))
+                    .background(colors.surfaceGlass)
+                    .border(1.dp, Color(0xFF5D4A91), RoundedCornerShape(20.dp))
                     .clickable { showMore = !showMore }.padding(15.dp)
             ) {
                 Text(if (showMore) "कम उपयोग होने वाले टूल छिपाएँ  ▲" else "अन्य सुविधाएँ  ▼",
@@ -156,8 +156,8 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
 private fun ActionCard(item: ActionItem, titleColor: Color, detailColor: Color) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFFFFFFFF))
-            .border(1.dp, Color(0xFFE3D7FA), RoundedCornerShape(18.dp))
+            .background(Color(0xFF121C35))
+            .border(1.dp, Color(0xFF4A3B78), RoundedCornerShape(18.dp))
             .clickable(onClick = item.action).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

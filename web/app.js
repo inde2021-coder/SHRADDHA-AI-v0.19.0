@@ -5,11 +5,13 @@ const views = { chat: $('#chatView'), voice: $('#voiceView'), tools: $('#toolsVi
 let lastReply = '';
 let sessionToken = sessionStorage.getItem(SESSION_KEY) || '';
 let busy = false;
+let voiceReplyEnabled = false;
+let pendingVoicePrompt = '';
 
 function showView(name) {
   Object.entries(views).forEach(([key, view]) => view.classList.toggle('active', key === name));
   document.querySelectorAll('.nav').forEach(button => button.classList.toggle('active', button.dataset.view === name));
-  $('#pageTitle').textContent = ({ chat: 'बातचीत', voice: 'आवाज़', tools: 'सुविधाएँ', about: 'जानकारी' })[name];
+  $('#pageTitle').textContent = ({ chat: 'Home', voice: 'Assistant', tools: 'Experts', about: 'More' })[name];
   $('#sidebar').classList.remove('open');
 }
 function addMessage(text, who) {
@@ -21,8 +23,8 @@ function addMessage(text, who) {
   element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function setAuthUi(signedIn) {
-  $('#authStatus').textContent = signedIn ? 'पासवर्ड से साइन इन' : 'साइन इन नहीं';
-  $('#authBtn').textContent = signedIn ? 'साइन आउट' : 'पासवर्ड से लॉगिन';
+  $('#authStatus').textContent = signedIn ? 'Password session active' : 'साइन इन नहीं';
+  $('#authBtn').textContent = signedIn ? 'साइन आउट' : 'Password Login';
   $('#passwordStatus').textContent = signedIn ? 'Password Login सक्रिय' : 'Password Login आवश्यक';
   $('#chatStatus').textContent = signedIn ? 'साइन इन; AI सेवा तैयार' : 'साइन इन आवश्यक';
 }
@@ -77,11 +79,19 @@ $('#newChat').addEventListener('click', () => {
   lastReply = '';
   showView('chat');
 });
+function speakReply() {
+  if (!('speechSynthesis' in window)) return;
+  if (!lastReply) return;
+  const utterance = new SpeechSynthesisUtterance(lastReply);
+  utterance.lang = 'hi-IN';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
 async function send(prompt) {
   const value = String(prompt || '').trim();
   if (!value || busy) return;
   if (!sessionToken) {
-    addMessage('बातचीत शुरू करने से पहले ऊपर Password Login करें।', 'assistant');
+    addMessage('बातचीत शुरू करने से पहले Password Login करें।', 'assistant');
     $('#authBtn').click();
     return;
   }
@@ -107,16 +117,16 @@ async function send(prompt) {
     pending.remove();
     addMessage(lastReply, 'assistant');
     $('#chatStatus').textContent = 'AI सेवा उत्तर दे रही है';
+    if (voiceReplyEnabled) speakReply();
   } catch (error) {
     pending.remove();
-    const message = error instanceof TypeError
-      ? 'Relay तक browser connection नहीं बन पाया। CORS और network जाँचें।'
-      : friendlyError(error);
+    const message = error instanceof TypeError ? 'Relay तक browser connection नहीं बन पाया। CORS और network जाँचें।' : friendlyError(error);
     addMessage('अभी जवाब नहीं मिल सका: ' + message, 'assistant');
     $('#chatStatus').textContent = 'AI सेवा उपलब्ध नहीं';
   } finally {
     busy = false;
     $('#chatForm').querySelector('[type="submit"]').disabled = false;
+    voiceReplyEnabled = false;
   }
 }
 $('#chatForm').addEventListener('submit', event => { event.preventDefault(); send($('#prompt').value); });
@@ -130,37 +140,59 @@ document.querySelectorAll('[data-tool]').forEach(button => button.addEventListen
 }));
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-$('#voiceStatus').textContent = SpeechRecognition ? 'ब्राउज़र उपलब्ध' : 'ब्राउज़र सपोर्ट नहीं';
+const voiceSupportText = SpeechRecognition ? 'Browser voice input उपलब्ध' : 'इस browser में speech recognition उपलब्ध नहीं';
+$('#voiceStatus').textContent = voiceSupportText;
+$('#voiceStatusAbout').textContent = voiceSupportText;
 let recognition;
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
   recognition.lang = 'hi-IN';
   recognition.interimResults = true;
+  recognition.continuous = false;
   recognition.onresult = event => {
-    let transcript = '';
-    for (let i = event.resultIndex; i < event.results.length; i++) transcript += event.results[i][0].transcript;
-    $('#transcript').textContent = transcript;
-    $('#prompt').value = transcript;
+    let interim = '';
+    let finalText = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      if (result.isFinal) finalText += result[0].transcript;
+      else interim += result[0].transcript;
+    }
+    if (finalText.trim()) pendingVoicePrompt = (pendingVoicePrompt + ' ' + finalText).trim();
+    $('#transcript').textContent = (pendingVoicePrompt + ' ' + interim).trim() || 'सुन रही हूँ…';
   };
-  recognition.onerror = event => { $('#transcript').textContent = 'माइक्रोफोन त्रुटि: ' + event.error; };
-  recognition.onend = () => { $('#listenBtn').textContent = '🎙 फिर से सुनें'; };
+  recognition.onerror = event => {
+    $('#transcript').textContent = 'माइक्रोफोन त्रुटि: ' + event.error;
+    pendingVoicePrompt = '';
+    voiceReplyEnabled = false;
+  };
+  recognition.onend = () => {
+    $('#listenBtn').textContent = '🎙 फिर से सुनें';
+    const prompt = pendingVoicePrompt.trim();
+    pendingVoicePrompt = '';
+    if (prompt) {
+      $('#prompt').value = prompt;
+      voiceReplyEnabled = true;
+      showView('chat');
+      send(prompt);
+    }
+  };
 } else {
   $('#listenBtn').disabled = true;
-  $('#transcript').textContent = 'इस ब्राउज़र में Speech Recognition उपलब्ध नहीं है।';
+  $('#transcript').textContent = voiceSupportText;
 }
 $('#listenBtn').addEventListener('click', () => {
   if (!recognition) return;
-  try { recognition.start(); $('#listenBtn').textContent = 'सुन रही हूँ…'; }
+  pendingVoicePrompt = '';
+  voiceReplyEnabled = true;
+  try { recognition.start(); $('#listenBtn').textContent = 'सुन रही हूँ…'; $('#transcript').textContent = 'सुन रही हूँ…'; }
   catch { $('#transcript').textContent = 'माइक्रोफोन पहले से सक्रिय है।'; }
 });
 $('#voiceShortcut').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
+$('#speakNowBtn').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
 $('#speakBtn').addEventListener('click', () => {
-  if (!('speechSynthesis' in window)) { $('#transcript').textContent = 'इस ब्राउज़र में आवाज़ उपलब्ध नहीं है।'; return; }
+  if (!('speechSynthesis' in window)) { $('#transcript').textContent = 'इस browser में आवाज़ उपलब्ध नहीं है।'; return; }
   if (!lastReply) { $('#transcript').textContent = 'पहले बातचीत में AI जवाब प्राप्त करें।'; return; }
-  const utterance = new SpeechSynthesisUtterance(lastReply);
-  utterance.lang = 'hi-IN';
-  speechSynthesis.cancel();
-  speechSynthesis.speak(utterance);
+  speakReply();
 });
 
 async function health() {
@@ -170,13 +202,13 @@ async function health() {
     const result = await response.json();
     if (!result.ok) throw new Error('Relay health check failed');
     $('#statusDot').className = 'status-dot ok';
-    $('#connectionText').textContent = 'Relay ऑनलाइन';
-    $('#relayPillText').textContent = 'Relay ऑनलाइन';
+    $('#connectionText').textContent = 'Backend ऑनलाइन';
+    $('#relayPillText').textContent = 'Backend ऑनलाइन';
     $('#relayStatus').textContent = 'ऑनलाइन';
   } catch {
     $('#statusDot').className = 'status-dot bad';
-    $('#connectionText').textContent = 'Relay उपलब्ध नहीं';
-    $('#relayPillText').textContent = 'Relay ऑफलाइन';
+    $('#connectionText').textContent = 'Backend उपलब्ध नहीं';
+    $('#relayPillText').textContent = 'Backend ऑफलाइन';
     $('#relayStatus').textContent = 'जाँच नहीं हो सकी';
   }
 }
