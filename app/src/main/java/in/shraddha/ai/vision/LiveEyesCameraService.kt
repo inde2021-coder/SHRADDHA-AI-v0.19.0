@@ -264,7 +264,6 @@ class LiveEyesCameraService : Service() {
                     )
                     DeviceLinkManager.analyzeScreen(baseUrl, token, visionProvider(), prompt, jpeg, "general") { result ->
                         jpeg.fill(0)
-                        frameForCleanup = null
                         if (!stopped && sessionEpoch.get() == epoch) result.onSuccess { raw ->
                             val observation = AmbientIntelligencePolicy.cleanObservation(raw)
                             val previous = previousObservation.get()
