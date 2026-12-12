@@ -103,12 +103,17 @@ fun ProjectLabScreen(navController: NavController) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("Could not open the selected backup.")
                         val raw = input.use { readBoundedText(it, 1_000_000) }
-                        projectStore.importJson(raw).getOrThrow()
+                        val restoredPlans = projectStore.importJson(raw).getOrThrow()
+                        val restoredWorkflows = restoredPlans.mapNotNull { plan ->
+                            workflowStore.load(plan.id).getOrThrow()?.let { plan.id to it }
+                        }.toMap()
+                        restoredPlans to restoredWorkflows
                     }
                 }
-                result.onSuccess {
-                    plans = it
-                    status = "Backup restored. Existing projects were preserved."
+                result.onSuccess { (restoredPlans, restoredWorkflows) ->
+                    plans = restoredPlans
+                    workflowSnapshots = restoredWorkflows
+                    status = "Backup restored with workflow checkpoints. Existing projects were preserved."
                 }.onFailure {
                     status = "Backup import failed: ${it.message ?: "invalid backup"}"
                 }
@@ -242,7 +247,7 @@ fun ProjectLabScreen(navController: NavController) {
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
             Text("Project backup", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Export a portable JSON copy or restore one. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
+            Text("Export encrypted project plans with workflow checkpoints, or restore a portable JSON copy. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "Export backup",
