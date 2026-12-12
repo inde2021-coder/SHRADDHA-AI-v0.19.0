@@ -161,6 +161,6 @@ class CouncilEvidenceStore(context: Context) {
         const val MAX_FINAL_ANSWER_CHARS = 9_000
         // Enough for all nine bounded provider responses plus JSON metadata.
         const val MAX_PROVIDER_USAGE_CHARS = 6_000
-        const val MAX_BACKUP_CHARS = 20 * 1024 * 1024
+        const val MAX_BACKUP_CHARS = 20L * 1024L * 1024L
     }
 }
