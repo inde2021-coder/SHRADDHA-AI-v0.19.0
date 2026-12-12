@@ -8,7 +8,6 @@ env:
 on:
   push:
     branches:
-      - main
       - feature/shraddha-multilingual-voice-pawari
       - audit-fixes-v0.19.1
       - redesign-v0.19.2
@@ -16,7 +15,6 @@ on:
       - 'optimization/**'
   pull_request:
     branches:
-      - main
       - redesign-v0.19.2
       - 'integration/**'
   workflow_dispatch:

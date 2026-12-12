@@ -11,12 +11,8 @@ on:
       - "firebase/**"
       - "firebase.json"
       - ".github/workflows/firebase-rules.yml"
-  pull_request:
-    branches: ["main"]
-    paths:
-      - "firebase/**"
-      - "firebase.json"
-      - ".github/workflows/firebase-rules.yml"
+  # Main Firebase rules are exercised in the consolidated integration workflow.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

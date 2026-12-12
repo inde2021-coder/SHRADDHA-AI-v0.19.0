@@ -1,26 +1,9 @@
 name: Sandbox virtual devices
 
 on:
+  # The consolidated Main verification boots the required Android emulator once.
+  # Keep the multi-API sandbox available for explicit diagnostics.
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/sandbox-virtual-devices.yml"
-      - "android/**"
-      - "app/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "gradle/**"
-      - "gradlew"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/sandbox-virtual-devices.yml"
-      - "android/**"
-      - "app/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "gradle/**"
-      - "gradlew"
 
 permissions:
   contents: read
