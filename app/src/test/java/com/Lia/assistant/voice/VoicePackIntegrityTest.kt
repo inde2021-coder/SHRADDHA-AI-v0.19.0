@@ -7,6 +7,14 @@ import org.junit.Test
 import java.nio.file.Files
 
 class VoicePackIntegrityTest {
+    @Test fun acceptsOnlyCanonicalSha256Fingerprints() {
+        assertTrue(VoicePackIntegrity.isSha256("a".repeat(64)))
+        assertTrue(VoicePackIntegrity.isSha256("0123456789abcdef".repeat(4)))
+        assertFalse(VoicePackIntegrity.isSha256("a".repeat(63)))
+        assertFalse(VoicePackIntegrity.isSha256("g".repeat(64)))
+        assertFalse(VoicePackIntegrity.isSha256("A".repeat(64)))
+    }
+
     @Test fun verifiesEveryPayloadFileIncludingNestedEspeakData() {
         val root = Files.createTempDirectory("voice-pack").toFile()
         try {
