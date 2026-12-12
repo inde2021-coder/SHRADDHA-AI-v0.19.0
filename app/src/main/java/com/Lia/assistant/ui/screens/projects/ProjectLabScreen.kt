@@ -61,6 +61,9 @@ fun ProjectLabScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
+    // Reuse one store instance so its synchronized read/modify/write operations serialize.
+    val projectStore = remember(context) { ProjectPlanStore(context.applicationContext) }
+    val workflowStore = remember(context) { ProjectWorkflowStore(context.applicationContext) }
     var title by remember { mutableStateOf("") }
     var milestoneText by remember { mutableStateOf("") }
     var sequentialDependencies by remember { mutableStateOf(true) }
@@ -100,7 +103,7 @@ fun ProjectLabScreen(navController: NavController) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("Could not open the selected backup.")
                         val raw = input.use { readBoundedText(it, 1_000_000) }
-                        ProjectPlanStore(context).importJson(raw).getOrThrow()
+                        projectStore.importJson(raw).getOrThrow()
                     }
                 }
                 result.onSuccess {
@@ -116,7 +119,7 @@ fun ProjectLabScreen(navController: NavController) {
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
-            ProjectPlanStore(context).loadAll()
+            projectStore.loadAll()
         }
         if (result.isSuccess) {
             val loadedPlans = result.getOrThrow()
@@ -124,9 +127,8 @@ fun ProjectLabScreen(navController: NavController) {
             // Recover RUNNING journals only once during initial screen restoration.
             // Ordinary plan edits and list refreshes must not pause a live workflow.
             workflowSnapshots = withContext(Dispatchers.IO) {
-                val store = ProjectWorkflowStore(context)
                 loadedPlans.mapNotNull { plan ->
-                    store.recoverInterrupted(plan.id).getOrNull()?.let { plan.id to it }
+                    workflowStore.recoverInterrupted(plan.id).getOrNull()?.let { plan.id to it }
                 }.toMap()
             }
             status = ""
@@ -151,7 +153,7 @@ fun ProjectLabScreen(navController: NavController) {
     fun persist(plan: ProjectPlan) {
         scope.launch {
             isSaving = true
-            val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(plan) }
+            val result = withContext(Dispatchers.IO) { projectStore.save(plan) }
             result.onSuccess {
                 plans = it
                 status = "Project plan saved securely."
@@ -246,7 +248,7 @@ fun ProjectLabScreen(navController: NavController) {
                     text = "Export backup",
                     onClick = {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).exportJson() }
+                            val result = withContext(Dispatchers.IO) { projectStore.exportJson() }
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
@@ -288,7 +290,6 @@ fun ProjectLabScreen(navController: NavController) {
                         }
                     }
                     val workflow = workflowSnapshots[plan.id]
-                    val workflowStore = remember(plan.id) { ProjectWorkflowStore(context) }
                     Text(
                         "Workflow: ${workflow?.state?.name ?: "NOT STARTED"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} checkpoints",
                         color = colors.textSecondary, fontSize = 10.sp
@@ -323,7 +324,7 @@ fun ProjectLabScreen(navController: NavController) {
                                     isSaving = true
                                     val result = withContext(Dispatchers.IO) { workflowStore.rollbackLastCheckpoint(plan) }
                                     result.onSuccess { (revisedPlan, snapshot) ->
-                                        val saved = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(revisedPlan) }
+                                        val saved = withContext(Dispatchers.IO) { projectStore.save(revisedPlan) }
                                         saved.onSuccess {
                                             plans = it
                                             workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
@@ -359,12 +360,12 @@ fun ProjectLabScreen(navController: NavController) {
                                                 runCatching {
                                                     val updatedPlan = ProjectWorkspace.update(plan, milestone.id, MilestoneState.DONE, "Checkpoint confirmed by user at ${System.currentTimeMillis()}.")
                                                     val snapshot = workflowStore.checkpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
-                                                    ProjectPlanStore(context).save(updatedPlan).getOrThrow()
+                                                    projectStore.save(updatedPlan).getOrThrow()
                                                     updatedPlan to snapshot
                                                 }
                                             }
                                             result.onSuccess { (updatedPlan, snapshot) ->
-                                                plans = ProjectPlanStore(context).loadAll().getOrElse { plans }
+                                                plans = projectStore.loadAll().getOrElse { plans }
                                                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                                 status = snapshot.message
                                             }.onFailure { status = it.message ?: "Checkpoint could not be saved." }
@@ -413,7 +414,7 @@ fun ProjectLabScreen(navController: NavController) {
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
+                        val result = withContext(Dispatchers.IO) { projectStore.delete(plan.id) }
                         result.onSuccess {
                             plans = it
                             workflowSnapshots = workflowSnapshots - plan.id
