@@ -45,6 +45,13 @@ const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/pr
 const gatewayAuthorized = req => Boolean(process.env.GATEWAY_TOKEN) && safeEqual(extractBearerToken(req.headers.authorization), process.env.GATEWAY_TOKEN);
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 
+const allowedWebOrigins = new Set([
+  process.env.WEB_ORIGIN || '',
+  'https://shraddha-ai-web-f9xq.onrender.com',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173'
+].filter(Boolean));
+
 function getSocialAdmin() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
   if (!raw) {
@@ -311,6 +318,19 @@ function createSession(ownerName) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const origin = String(req.headers.origin || '');
+  res.setHeader('Vary', 'Origin');
+  if (origin && allowedWebOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Firebase-ID-Token');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') {
+    if (!origin || !allowedWebOrigins.has(origin)) return json(res, 403, { error: 'Web origin is not allowed' });
+    res.writeHead(204);
+    return res.end();
+  }
   const requestUrl = new URL(String(req.url || '/'), 'http://localhost');
   const requestPath = requestUrl.pathname.length > 1 && requestUrl.pathname.endsWith('/') ? requestUrl.pathname.slice(0, -1) : requestUrl.pathname;
   if (req.method === 'GET' && (requestPath === '/' || requestPath === '/health')) return json(res, 200, { ok: true, service: 'Shraddha AI secure device relay', status: 'running', activeSessions: sessions.size });
@@ -336,8 +356,14 @@ const server = http.createServer(async (req, res) => {
       return json(res, error.statusCode || 503, { error: String(error.message || 'Webhook processing failed').slice(0, 200) });
     }
   }
+  let firebaseChatUid = null;
   if (AI_ROUTES.has(routePath)) {
-    if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+    if (routePath === '/api/chat' && req.headers['x-firebase-id-token']) {
+      try { firebaseChatUid = await authenticatedFirebaseUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Firebase authentication failed').slice(0, 200) }); }
+    } else if (!gatewayAuthorized(req)) {
+      return json(res, 401, { error: 'Gateway authentication is required' });
+    }
     const ip = clientIp(req);
     const now = Date.now(); const usage = apiAttempts.get(ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
     if (usage.resetAt <= now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
@@ -879,7 +905,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, summary: result.answer, usage: result.usage || null, model: result.model || null, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/chat') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!firebaseChatUid && !gatewayAuthorized(req)) return json(res, 401, { error: 'Firebase sign-in or gateway authentication is required' });
       const body = await readBody(req);
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 12000) return json(res, 400, { error: 'prompt must be 1-12000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
