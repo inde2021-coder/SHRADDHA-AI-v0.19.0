@@ -7,6 +7,107 @@ let sessionToken = sessionStorage.getItem(SESSION_KEY) || '';
 let busy = false;
 let voiceReplyEnabled = false;
 let pendingVoicePrompt = '';
+const AVATAR_DB_NAME = 'shraddha-hero-media';
+const AVATAR_STORE_NAME = 'media';
+let heroAvatarObjectUrl = '';
+
+function openAvatarDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('इस browser में local media storage उपलब्ध नहीं है।'));
+    const request = indexedDB.open(AVATAR_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(AVATAR_STORE_NAME)) database.createObjectStore(AVATAR_STORE_NAME);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Avatar storage नहीं खुल पाया।'));
+  });
+}
+
+async function readSavedHeroAvatar() {
+  const database = await openAvatarDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(AVATAR_STORE_NAME, 'readonly');
+    const request = transaction.objectStore(AVATAR_STORE_NAME).get('current');
+    request.onsuccess = () => { const value = request.result || null; database.close(); resolve(value); };
+    request.onerror = () => { database.close(); reject(request.error || new Error('Avatar पढ़ा नहीं जा सका।')); };
+  });
+}
+
+async function saveHeroAvatar(file) {
+  const database = await openAvatarDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(AVATAR_STORE_NAME, 'readwrite');
+    transaction.objectStore(AVATAR_STORE_NAME).put({ blob: file, type: file.type, name: file.name }, 'current');
+    transaction.oncomplete = () => { database.close(); resolve(); };
+    transaction.onerror = () => { database.close(); reject(transaction.error || new Error('Avatar सेव नहीं हुआ।')); };
+    transaction.onabort = () => { database.close(); reject(transaction.error || new Error('Avatar सेव करना रद्द हुआ।')); };
+  });
+}
+
+async function removeSavedHeroAvatar() {
+  const database = await openAvatarDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(AVATAR_STORE_NAME, 'readwrite');
+    transaction.objectStore(AVATAR_STORE_NAME).delete('current');
+    transaction.oncomplete = () => { database.close(); resolve(); };
+    transaction.onerror = () => { database.close(); reject(transaction.error || new Error('Avatar हटाया नहीं जा सका।')); };
+    transaction.onabort = () => { database.close(); reject(transaction.error || new Error('Avatar हटाना रद्द हुआ।')); };
+  });
+}
+
+function displayHeroAvatar(record) {
+  if (!record?.blob) return;
+  if (heroAvatarObjectUrl) URL.revokeObjectURL(heroAvatarObjectUrl);
+  heroAvatarObjectUrl = URL.createObjectURL(record.blob);
+  const image = $('#heroAvatarImage');
+  const video = $('#heroAvatarVideo');
+  const fallback = $('#heroAvatarFallback');
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  image.removeAttribute('src');
+  if (String(record.type || record.blob.type).startsWith('video/')) {
+    image.hidden = true;
+    video.hidden = false;
+    video.src = heroAvatarObjectUrl;
+    video.load();
+    video.play().catch(() => {});
+  } else {
+    video.hidden = true;
+    image.hidden = false;
+    image.src = heroAvatarObjectUrl;
+  }
+  fallback.hidden = true;
+}
+
+async function restoreHeroAvatar() {
+  try {
+    const saved = await readSavedHeroAvatar();
+    if (saved) {
+      displayHeroAvatar(saved);
+      $('#avatarMediaStatus').textContent = 'आपका चुना हुआ अवतार सेव है।';
+      $('#resetAvatarMedia').hidden = false;
+    }
+  } catch {
+    $('#avatarMediaStatus').textContent = 'इस browser में अवतार स्थायी रूप से सेव नहीं हो सकता।';
+  }
+}
+
+function resetHeroAvatarDisplay() {
+  if (heroAvatarObjectUrl) URL.revokeObjectURL(heroAvatarObjectUrl);
+  heroAvatarObjectUrl = '';
+  const image = $('#heroAvatarImage');
+  const video = $('#heroAvatarVideo');
+  image.removeAttribute('src');
+  image.hidden = true;
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.hidden = true;
+  $('#heroAvatarFallback').hidden = false;
+  $('#resetAvatarMedia').hidden = true;
+}
 
 function showView(name) {
   Object.entries(views).forEach(([key, view]) => view.classList.toggle('active', key === name));
@@ -86,6 +187,41 @@ $('#newChat').addEventListener('click', () => {
   lastReply = '';
   showView('chat');
 });
+
+$('#avatarMediaInput').addEventListener('change', async event => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!(file.type.startsWith('image/') || file.type.startsWith('video/'))) {
+    $('#avatarMediaStatus').textContent = 'केवल फोटो, GIF या वीडियो फ़ाइल चुनें।';
+    event.target.value = '';
+    return;
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    $('#avatarMediaStatus').textContent = 'फ़ाइल 100 MB से छोटी चुनें।';
+    event.target.value = '';
+    return;
+  }
+  displayHeroAvatar({ blob: file, type: file.type });
+  $('#avatarMediaStatus').textContent = 'अवतार सेव हो रहा है…';
+  try {
+    await saveHeroAvatar(file);
+    $('#avatarMediaStatus').textContent = 'अवतार सेव हो गया; अगली बार खोलने पर भी दिखेगा।';
+    $('#resetAvatarMedia').hidden = false;
+  } catch {
+    $('#avatarMediaStatus').textContent = 'अवतार अभी दिख रहा है, लेकिन browser storage में सेव नहीं हो पाया।';
+    $('#resetAvatarMedia').hidden = false;
+  }
+  event.target.value = '';
+});
+
+$('#resetAvatarMedia').addEventListener('click', async () => {
+  resetHeroAvatarDisplay();
+  $('#avatarMediaStatus').textContent = 'डिफ़ॉल्ट अवतार दिखाया जा रहा है।';
+  try { await removeSavedHeroAvatar(); }
+  catch { $('#avatarMediaStatus').textContent = 'डिफ़ॉल्ट अवतार दिख रहा है; पुरानी सेव फ़ाइल browser storage में रह सकती है।'; }
+});
+
+restoreHeroAvatar();
 function availableSpeechVoices() {
   return 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
 }

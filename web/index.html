@@ -42,11 +42,12 @@
 
       <section class="view active" id="chatView">
         <div class="welcome" id="welcome">
-          <div class="avatar-stage"><div class="avatar-ring ring-one"></div><div class="avatar-ring ring-two"></div><div class="avatar-core">श्री</div></div>
+          <div class="avatar-stage"><div class="avatar-ring ring-one"></div><div class="avatar-ring ring-two"></div><div class="avatar-core" id="heroAvatarFallback">श्री</div><img class="avatar-media" id="heroAvatarImage" alt="आपका चुना हुआ श्रद्धा अवतार" hidden><video class="avatar-media" id="heroAvatarVideo" muted loop playsinline autoplay aria-label="आपका चुना हुआ श्रद्धा वीडियो अवतार" hidden></video></div>
           <p class="eyebrow">NAMASTE · नमस्ते</p>
           <h1>नमस्ते, मैं <em>श्रद्धा</em> हूँ।</h1>
           <p class="welcome-subtitle">आपकी बात सुनने और मदद करने के लिए तैयार हूँ।</p>
           <button class="speak-action" id="speakNowBtn" type="button"><span>🎙</span> Speak</button>
+          <div class="avatar-media-actions"><label class="avatar-upload-action" for="avatarMediaInput">अपना फोटो / GIF / वीडियो चुनें</label><input id="avatarMediaInput" type="file" accept="image/*,video/*" hidden><button class="avatar-reset-action" id="resetAvatarMedia" type="button" hidden>डिफ़ॉल्ट अवतार</button></div><p class="avatar-media-status" id="avatarMediaStatus" aria-live="polite">अपना अवतार चुनें; पूरा मीडिया बिना crop के दिखेगा।</p>
           <div class="suggestions"><button data-prompt="आज के काम की योजना बनाने में मदद करो।" type="button">आज की योजना</button><button data-prompt="मुझे हिंदी में कुछ नया सीखना है।" type="button">कुछ नया सीखें</button></div>
         </div>
         <div class="messages" id="messages" aria-live="polite"></div>
