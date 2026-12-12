@@ -334,6 +334,13 @@ fun PluginManagerScreen(navController: NavController) {
             }
         }
         Text("OFFICIAL LIBRARY & MODEL DOWNLOADS", color = colors.accent)
+        val downloadedLibraryCount = officialLibraries.count { library ->
+            libraryDownloadStates[library.id]?.startsWith("Downloaded") == true
+        }
+        Text(
+            "Download status: $downloadedLibraryCount / ${officialLibraries.size} catalog entries have a recorded download. Downloaded files are not automatically installed.",
+            color = colors.textSecondary
+        )
         val visibleLibraries = officialLibraries.filter { library ->
             query.isBlank() || listOf(
                 library.name, library.category, library.platforms, library.purpose, library.installNote
