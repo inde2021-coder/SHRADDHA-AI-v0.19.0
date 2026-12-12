@@ -1365,6 +1365,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
   }, 15_000);
 
   live.on('open', () => {
+    if (closed) { live.close(1000, 'Carrier call already ended'); return; }
     const instructions = process.env.SHRADDHA_CALL_INSTRUCTIONS ||
       'You are Shraddha AI, a disclosed AI call assistant. Tell the caller you are an AI assistant. Speak naturally in Hindi or English, ask one question at a time, understand the reason for the call, take a concise message, and never claim you performed an action you cannot perform.';
     live.send(JSON.stringify({
@@ -1386,6 +1387,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
   });
 
   live.on('message', raw => {
+    if (closed) return;
     let event;
     try { event = JSON.parse(raw.toString()); } catch { return; }
     if (event.error) {
