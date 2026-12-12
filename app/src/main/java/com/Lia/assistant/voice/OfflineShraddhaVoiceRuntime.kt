@@ -44,15 +44,34 @@ object OfflineShraddhaVoiceRuntime {
     private fun directory(context: Context, language: Language) =
         File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}")
 
-    /** Restore a previous verified pack before any new install can remove its backup. */
-    private fun recoverVoiceBackup(destination: File, backup: File) {
+    /**
+     * Resolve an interrupted voice-pack swap using the digest committed in preferences.
+     * Never discard either copy merely because a destination directory happens to exist.
+     */
+    private fun recoverVoiceBackup(context: Context, language: Language, destination: File, backup: File) {
         if (!backup.exists()) return
-        if (destination.exists()) {
-            check(backup.deleteRecursively()) { "Could not clear a stale voice backup." }
-        } else {
-            check(backup.renameTo(destination)) {
-                "The previous voice pack could not be restored; its backup remains preserved."
+        val expectedDigest = context.applicationContext
+            .getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+            .getString("${language.folder}_pack_sha256", null)
+            ?.takeIf { VoicePackIntegrity.isSha256(it) }
+            ?: error("An interrupted voice-pack replacement was found, but its committed fingerprint is unavailable. Both copies were preserved.")
+        val destinationMatches = destination.isDirectory &&
+            runCatching { packSha256(destination).equals(expectedDigest, ignoreCase = true) }.getOrDefault(false)
+        val backupMatches = backup.isDirectory &&
+            runCatching { packSha256(backup).equals(expectedDigest, ignoreCase = true) }.getOrDefault(false)
+        when {
+            destinationMatches -> check(backup.deleteRecursively()) {
+                "The active verified voice pack is safe, but its stale backup could not be cleared."
             }
+            backupMatches -> {
+                if (destination.exists()) check(destination.deleteRecursively()) {
+                    "Could not replace the uncommitted voice pack; the previous verified backup remains preserved."
+                }
+                check(backup.renameTo(destination)) {
+                    "The previous verified voice pack could not be restored; its backup remains preserved."
+                }
+            }
+            else -> error("Neither voice-pack copy matches the last committed fingerprint. Both copies were preserved for recovery.")
         }
     }
 
@@ -99,7 +118,7 @@ object OfflineShraddhaVoiceRuntime {
         val staging = File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}.importing")
         val destination = directory(context, language)
         val backup = File(destination.parentFile, destination.name + ".backup")
-        recoverVoiceBackup(destination, backup)
+        recoverVoiceBackup(context, language, destination, backup)
         staging.deleteRecursively()
         check(staging.mkdirs()) { "Could not create private voice model storage." }
         try {
