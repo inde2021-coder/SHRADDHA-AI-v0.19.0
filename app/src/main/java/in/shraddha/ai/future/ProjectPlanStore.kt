@@ -86,9 +86,12 @@ class ProjectPlanStore(context: Context) {
     fun save(plan: ProjectPlan): Result<List<ProjectPlan>> = runCatching {
         validate(plan)
         val previousIds = readIndex()
+        require(plan.id in previousIds || previousIds.size < MAX_PLANS) {
+            "Project Lab already contains $MAX_PLANS plans. Delete a project explicitly before creating another; existing plans are never silently evicted."
+        }
         val ids = previousIds.filterNot { it == plan.id }.toMutableList()
         ids.add(0, plan.id)
-        val retained = ids.take(MAX_PLANS)
+        val retained = ids
         val values = linkedMapOf(
             key(plan.id) to encode(plan),
             INDEX_KEY to JSONArray(retained).toString()
