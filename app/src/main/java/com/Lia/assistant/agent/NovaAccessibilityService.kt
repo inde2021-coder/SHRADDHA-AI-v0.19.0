@@ -61,10 +61,10 @@ class NovaAccessibilityService : AccessibilityService() {
         val labelLimit = maxLabelLength.coerceIn(1, 160)
         val elements = mutableListOf<String>()
         val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(AccessibilityNodeInfo.obtain(root))
         val seen = mutableSetOf<String>()
         var visited = 0
         try {
+            queue.add(AccessibilityNodeInfo.obtain(root))
             while (queue.isNotEmpty() && elements.size < outputLimit && visited < MAX_ACCESSIBILITY_NODES) {
                 visited++
                 val node = queue.poll() ?: continue
@@ -89,6 +89,8 @@ class NovaAccessibilityService : AccessibilityService() {
                 }
             }
         } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
             while (queue.isNotEmpty()) {
                 @Suppress("DEPRECATION")
                 queue.removeFirst().recycle()
