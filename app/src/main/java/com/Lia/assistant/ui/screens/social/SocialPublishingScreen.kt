@@ -194,7 +194,16 @@ fun SocialPublishingScreen(navController: NavController) {
                         mediaMimeType.takeIf { it.isNotBlank() },
                         mediaFileName.takeIf { it.isNotBlank() }
                     ).toString()
-                    else -> SocialPublishingClient.schedule(context, platform, text.trim(), scheduledAt.trim(), mediaKind = mediaKind.takeIf { platform == "instagram" || platform == "facebook" }, mediaUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }).toString()
+                    else -> {
+                        require(mediaBase64.isBlank()) {
+                            "Scheduled binary media is not supported for this platform yet. Publish the attached media now, or remove it before scheduling."
+                        }
+                        SocialPublishingClient.schedule(
+                            context, platform, text.trim(), scheduledAt.trim(),
+                            mediaKind = mediaKind.takeIf { platform == "instagram" || platform == "facebook" },
+                            mediaUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }
+                        ).toString()
+                    }
                 }
             }
             status = result.fold(
