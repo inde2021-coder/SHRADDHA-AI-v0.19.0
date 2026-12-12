@@ -83,8 +83,9 @@ class MqttHomeAssistantBridge(context: Context) {
                     }
                 }
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                    clientRef.compareAndSet(client, null)
-                    reportIfCurrent("MQTT connection failed: ${exception?.message ?: "unknown error"}")
+                    if (clientRef.compareAndSet(client, null)) {
+                        runCatching { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
+                    }
                     runCatching { client.disconnectForcibly(1_000L, 1_000L) }
                     runCatching { client.close() }
                 }
