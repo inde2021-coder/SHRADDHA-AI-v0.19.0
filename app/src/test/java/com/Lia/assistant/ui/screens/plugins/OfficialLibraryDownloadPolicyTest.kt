@@ -38,6 +38,10 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("https://example.com/model.zip"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content:///missing-authority"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://user@provider/document/1"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider:8080/document/1"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider/document/1?token=secret"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider/document/1#fragment"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider"))
     }
 
     @Test fun sha256MustBeExactly64HexCharacters() {
