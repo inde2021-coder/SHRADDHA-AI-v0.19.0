@@ -130,7 +130,7 @@ class NovaAccessibilityService : AccessibilityService() {
             val node = queue.poll() ?: continue
             if (node.isVisibleToUser) {
                 node.getBoundsInScreen(nodeBounds)
-                if (node.isEditable && node.isEnabled && nodeBounds == targetBounds) {
+                if (node.isEditable && !node.isPassword && node.isEnabled && nodeBounds == targetBounds) {
                     match = node
                     break
                 }
@@ -150,7 +150,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "no_focused_field"
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: return "no_focused_field"
-        if (!focused.isEditable || !focused.isEnabled || !focused.isVisibleToUser) return "no_focused_field"
+        if (!focused.isEditable || focused.isPassword || !focused.isEnabled || !focused.isVisibleToUser) return "no_focused_field"
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
@@ -340,7 +340,7 @@ class NovaAccessibilityService : AccessibilityService() {
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
+            if (node.isVisibleToUser && node.isEnabled && node.isEditable && !node.isPassword &&
                 node.text?.toString()?.trim() == expected.trim()) matches++
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
@@ -373,8 +373,9 @@ class NovaAccessibilityService : AccessibilityService() {
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
-                .trim().lowercase(Locale.ROOT)
+            val text = if (node.isPassword) "" else
+                (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+                    .trim().lowercase(Locale.ROOT)
             if (node.isVisibleToUser && text.isNotBlank()) {
                 if (text == query) exact.add(node)
                 else if (text.contains(query)) partial.add(node)
