@@ -261,16 +261,27 @@ class NovaAccessibilityService : AccessibilityService() {
 
     private fun findNodeMatchingText(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
+        val exact = mutableListOf<AccessibilityNodeInfo>()
+        val partial = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
             val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
                 .trim().lowercase(Locale.ROOT)
-            if (node.isVisibleToUser && text.contains(query)) return node
+            if (node.isVisibleToUser && text.isNotBlank()) {
+                if (text == query) exact.add(node)
+                else if (text.contains(query)) partial.add(node)
+            }
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
-        return null
+        // Never click the first of several similarly named controls. Ambiguity is a refusal.
+        return when {
+            exact.size == 1 -> exact.single()
+            exact.size > 1 -> null
+            partial.size == 1 -> partial.single()
+            else -> null
+        }
     }
 
     private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
