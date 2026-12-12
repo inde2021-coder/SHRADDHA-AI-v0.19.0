@@ -117,7 +117,7 @@ class ProjectWorkflowStoreInstrumentedTest {
         val completedPlan = ProjectWorkspace.update(plan, "m1", MilestoneState.DONE, "Verified.")
         planStore.saveWithWorkflow(completedPlan, checkpoint).getOrThrow()
 
-        val backup = planStore.exportJson(listOf(checkpoint)).getOrThrow()
+        val backup = planStore.exportJson().getOrThrow()
         val root = JSONObject(backup)
         assertEquals(2, root.getInt("version"))
         assertEquals(1, root.getJSONArray("workflows").length())
