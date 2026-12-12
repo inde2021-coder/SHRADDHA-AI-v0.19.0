@@ -156,7 +156,10 @@ object VoiceGatewaySettings {
         require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
         require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
         val uri = java.net.URI(url)
-        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Backend URL must be a base HTTPS URL without credentials, query or fragment" }
+        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            (uri.path.isNullOrBlank() || uri.path == "/") && (uri.port == -1 || uri.port in 1..65535)) {
+            "Backend URL must be an HTTPS origin without credentials, custom paths, query or fragment"
+        }
         val secret = gatewayToken.trim()
         require(secret.length in 16..512) { "Gateway token must contain 16-512 characters" }
         val (payload, iv) = encrypt(context, JSONObject().put("baseUrl", url).put("gatewayToken", secret).toString())
@@ -172,7 +175,10 @@ object VoiceGatewaySettings {
         require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
         require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
         val uri = java.net.URI(url)
-        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Backend URL must be a base HTTPS URL without credentials, query or fragment" }
+        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            (uri.path.isNullOrBlank() || uri.path == "/") && (uri.port == -1 || uri.port in 1..65535)) {
+            "Backend URL must be an HTTPS origin without credentials, custom paths, query or fragment"
+        }
         val user = username.trim()
         require(user.isNotBlank() && user.length <= 80) { "Username must contain 1-80 characters" }
         require(password.length in 12..256) { "Password must contain 12-256 characters" }
