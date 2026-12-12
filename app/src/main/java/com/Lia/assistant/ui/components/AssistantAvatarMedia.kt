@@ -32,7 +32,7 @@ private val videoExtensions = setOf(
 )
 
 /** Shared profile/home media renderer. Preserves the full frame for stills, GIFs and videos. */
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 fun AssistantAvatarMedia(
     uri: String?,
