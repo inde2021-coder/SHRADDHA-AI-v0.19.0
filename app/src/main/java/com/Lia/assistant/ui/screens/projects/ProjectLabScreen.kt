@@ -346,9 +346,11 @@ fun ProjectLabScreen(navController: NavController) {
                                 scope.launch {
                                     isSaving = true
                                     val result = withContext(Dispatchers.IO) {
-                                        val (revisedPlan, snapshot) = workflowStore.prepareRollbackLastCheckpoint(plan).getOrThrow()
-                                        val savedPlans = projectStore.saveWithWorkflow(revisedPlan, snapshot).getOrThrow()
-                                        savedPlans to snapshot
+                                        runCatching {
+                                            val (revisedPlan, snapshot) = workflowStore.prepareRollbackLastCheckpoint(plan).getOrThrow()
+                                            val savedPlans = projectStore.saveWithWorkflow(revisedPlan, snapshot).getOrThrow()
+                                            savedPlans to snapshot
+                                        }
                                     }
                                     result.onSuccess { (savedPlans, snapshot) ->
                                         plans = savedPlans
