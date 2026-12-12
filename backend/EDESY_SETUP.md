@@ -5,8 +5,8 @@
 - `GET /api/telephony/edesy/status` — gateway-authenticated readiness status.
 - `GET /api/telephony/edesy/calls` — gateway-authenticated, bounded in-memory call history.
 - `wss://YOUR_BACKEND_HOST/ws/telephony/edesy?token=...` — provider WebSocket ingress, protected by a long random server-side token.
-- Edesy sends one JSON metadata frame, then binary mono L16 PCM16 frames. The bridge forwards audio to an Gemini Live API primary WebSocket and returns generated audio to Edesy.
-- The bridge resamples Edesy 16 kHz PCM to Gemini Live 16 kHz input PCM and 24 kHz output PCM in both directions.
+- Edesy sends one JSON metadata frame, then binary mono L16 PCM16 frames. The bridge forwards audio to a Gemini Live API primary WebSocket and returns generated audio to Edesy.
+- The bridge converts Edesy 8/16 kHz mono PCM to Gemini's 16 kHz input and converts Gemini's 24 kHz output back to the negotiated Edesy rate.
 - Caller interruption triggers Edesy's documented `{"type":"killAudio"}` control frame.
 - Gemini API keys and the Edesy stream token stay on the backend; neither is stored in Android.
 
@@ -82,4 +82,5 @@ Do not enable personal-SIM forwarding until a real Edesy test call confirms bidi
 
 - Edesy Media Streams: https://www.edesy.in/docs/voice-api/streaming/media-streams
 - Edesy WebSocket streaming: https://www.edesy.in/docs/sip-trunk-for-ai-voice-agents/connect/websocket-streaming
-- Gemini Live API WebSockets: https://developers.openai.com/api/docs/guides/voice-websockets
+- Gemini Live API: https://docs.cloud.google.com/gemini/platform/models/live-api
+- Gemini Live audio streaming: https://docs.cloud.google.com/gemini/platform/models/live-api/send-audio-video-streams
