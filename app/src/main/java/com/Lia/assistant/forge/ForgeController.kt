@@ -43,6 +43,9 @@ object ForgeController {
         if (trimmed.isEmpty()) {
             return ForgeStartResult.Started("Please tell me what kind of website you want to build.")
         }
+        if (trimmed.length > 6_000) {
+            return ForgeStartResult.Started("Website brief is too long. Keep it within 6,000 characters.")
+        }
 
         if (!ApiKeyStore.hasKey(context)) {
             return ForgeStartResult.MissingKey()
@@ -82,6 +85,8 @@ object ForgeController {
 
     fun edit(context: Context, change: String): ForgeStartResult {
         val trimmed = change.trim()
+        if (trimmed.isBlank()) return ForgeStartResult.Started("Describe the change you want to make.")
+        if (trimmed.length > 6_000) return ForgeStartResult.Started("Change request is too long. Keep it within 6,000 characters.")
         val currentFile = _state.value.file
         if (currentFile == null || !currentFile.exists()) {
             return ForgeStartResult.NothingToEdit()
@@ -123,11 +128,20 @@ object ForgeController {
     }
 
     fun retry(context: Context): ForgeStartResult {
-        val lastPrompt = _state.value.prompt
+        val previous = _state.value
+        val lastPrompt = previous.prompt
         return if (lastPrompt.isNotEmpty()) {
-            start(context, lastPrompt)
+            if (previous.isEdit && previous.file?.isFile == true) edit(context, lastPrompt)
+            else start(context, lastPrompt)
         } else {
             ForgeStartResult.Started("Please provide a prompt to start building.")
+        }
+    }
+
+    /** Reset only the streaming preview between attempts while preserving the edit baseline. */
+    fun resetPartialHtml(initialHtml: String?) {
+        synchronized(htmlLock) {
+            currentAccumulatedHtml = StringBuilder(initialHtml.orEmpty())
         }
     }
 
