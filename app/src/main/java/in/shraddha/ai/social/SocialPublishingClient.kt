@@ -224,16 +224,32 @@ object SocialPublishingClient {
         val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
         require(file.isFile && file.length() in 1L..MAX_SOCIAL_MEDIA_BYTES) { "Shared media must be between 1 byte and 100 MiB." }
+        val normalizedKind = mediaKind.trim().lowercase()
+        val supportedKinds = if (platform == "instagram") {
+            setOf("image", "reel", "story_image", "story_video")
+        } else {
+            setOf("image", "video")
+        }
+        require(normalizedKind in supportedKinds) { "Choose a supported image, video, Reel or Story type for this platform." }
         val mime = mimeTypeForSharedFile(file)
-        val video = mediaKind in setOf("video", "reel", "story_video")
+        val video = normalizedKind in setOf("video", "reel", "story_video")
         val allowed = if (video) setOf("video/mp4") else setOf("image/jpeg", "image/png", "image/webp")
         require(mime in allowed) { "The shared file type does not match the selected post media type." }
         val mediaId = UUID.randomUUID().toString().replace("-", "")
         val metadata = StorageMetadata.Builder().setContentType(mime)
             .setCustomMetadata("ownerUid", user.uid).setCustomMetadata("purpose", "social-publishing").build()
         val ref = FirebaseStorage.getInstance().reference.child("social-media/${user.uid}/$mediaId")
-        ref.putFile(Uri.fromFile(file), metadata).await()
-        ref.downloadUrl.await().toString()
+        try {
+            ref.putFile(Uri.fromFile(file), metadata).await()
+            // Keep successful uploads: the social provider fetches the URL asynchronously.
+            ref.downloadUrl.await().toString()
+        } catch (error: Throwable) {
+            // Failed/cancelled uploads must not leave private orphaned objects behind.
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { ref.delete().await() }
+            }
+            throw error
+        }
     }
 
     /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
