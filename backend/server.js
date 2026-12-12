@@ -42,12 +42,7 @@ const councilAttempts = new Map();
 const apiAttempts = new Map();
 const loginAttempts = new Map();
 const edesyCalls = new Map();
-const edesyConfigured = () => Boolean(
-  typeof process.env.EDESY_STREAM_TOKEN === 'string' &&
-  process.env.EDESY_STREAM_TOKEN.length >= 32 &&
-  typeof process.env.GEMINI_API_KEY === 'string' &&
-  process.env.GEMINI_API_KEY.length >= 20
-);
+const edesyConfigured = () => edesyMissingConfig().length === 0;
 
 function edesyMissingConfig() {
   const missing = [];
