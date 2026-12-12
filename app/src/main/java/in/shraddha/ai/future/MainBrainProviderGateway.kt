@@ -80,6 +80,28 @@ object MainBrainProviderGateway {
     ): StreamingTextResult {
         if (!OnlineAiConsent.isAllowed(context)) return StreamingTextResult(403, "Online AI is disabled by the user.", null)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Streaming Gemini generation")
+        // Prefer the already-authenticated server-side Gemini key for normal Forge briefs.
+        // This keeps provider secrets on the backend and avoids requiring a second local key.
+        if (systemPrompt.length <= 10_000) {
+            val cloud = runCatching {
+                VoiceGatewaySettings.executeAgent(
+                    context.applicationContext,
+                    "GEMINI",
+                    "Website Forge",
+                    "Create a complete, original, responsive standalone HTML website. Return only the full HTML document without markdown fences.",
+                    systemPrompt
+                )
+            }.getOrElse {
+                return StreamingTextResult(502, "", null)
+            }
+            if (cloud != null) {
+                val answer = cloud.text
+                if (answer.isBlank()) return StreamingTextResult(502, "", null)
+                if (answer.length > 1_900_000) return StreamingTextResult(413, "", "OUTPUT_LIMIT")
+                answer.chunked(512).forEach(onChunk)
+                return StreamingTextResult(200, answer, "STOP")
+            }
+        }
         val apiKey = runCatching { ApiKeyStore.getKey(context.applicationContext) }
             .getOrElse { return StreamingTextResult(423, "Unlock the API-key vault in Settings before using the local GEMINI key.", null) }
         if (apiKey.isBlank()) return StreamingTextResult(400, "GEMINI API key is missing.", null)
