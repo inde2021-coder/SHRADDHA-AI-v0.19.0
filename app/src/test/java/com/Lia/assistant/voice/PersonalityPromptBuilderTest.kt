@@ -145,7 +145,8 @@ class PersonalityPromptBuilderTest {
         assertTrue(on.contains("enabled this mode by voice command"))
         assertTrue(on.contains("confirmed they are 18 or older"))
         assertTrue(on.contains("same voice session remains active"))
-        assertTrue(on.contains("non-graphic"))
+        assertTrue(on.contains("Do not unnecessarily sanitize mature adult topics"))
+        assertTrue(on.contains("never involve minors"))
     }
 
 }
