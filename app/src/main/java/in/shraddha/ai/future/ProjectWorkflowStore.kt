@@ -48,10 +48,40 @@ class ProjectWorkflowStore(context: Context) {
         result
     }
 
-    @Synchronized fun recoverInterrupted(plan: ProjectPlan): Result<ProjectWorkflowSnapshot?> = runCatching {
-        validatePlan(plan)
-        recoverInterrupted(plan.id).getOrThrow()?.also { validateSnapshotForPlan(plan, it) }
-    }
+    @Synchronized fun recoverInterrupted(plan: ProjectPlan): Result<ProjectWorkflowSnapshot?> =
+        synchronized(recoveryLock) {
+            if (plan.id in recoveredProjectIds) {
+                return@synchronized load(plan.id).mapCatching { snapshot ->
+                    snapshot?.also { validateSnapshotForPlan(plan, it) }
+                }
+            }
+            runCatching {
+                validatePlan(plan)
+                val raw = store.get(key(plan.id)).getOrThrow()
+                if (raw.isBlank()) {
+                    recoveredProjectIds.add(plan.id)
+                    null
+                } else {
+                    val snapshot = decode(raw)
+                    // Validate before changing durable state: a mismatched plan must never
+                    // cause a valid journal to be paused or rewritten.
+                    validateSnapshotForPlan(plan, snapshot)
+                    val recovered = if (snapshot.state == ProjectWorkflowState.RUNNING) {
+                        snapshot.copy(
+                            state = ProjectWorkflowState.PAUSED,
+                            updatedAt = System.currentTimeMillis(),
+                            message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
+                            revision = snapshot.revision + 1
+                        ).also {
+                            validateSnapshotForPlan(plan, it)
+                            save(it).getOrThrow()
+                        }
+                    } else snapshot
+                    recoveredProjectIds.add(plan.id)
+                    recovered
+                }
+            }
+        }
 
     /** Exports every durable workflow checkpoint without replaying interrupted work. */
     @Synchronized
