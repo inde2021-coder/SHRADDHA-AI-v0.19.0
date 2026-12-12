@@ -194,6 +194,9 @@ object VoiceGatewaySettings {
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()) {
             "Could not clear the stored Voice Gateway settings."
         }
+        // Also revoke the password-linked Firebase custom session used only for private
+        // social-media storage. This does not require or create a Google/Gmail sign-in.
+        runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() }
     }
 
 
