@@ -35,7 +35,7 @@ class ProjectPlanStore(context: Context) {
         val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
         require(plans.map { it.id }.distinct().size == plans.size) { "Backup contains duplicate Project Lab plan IDs." }
         plans.forEach(::validate)
-        val workflowArray = root.optJSONArray("workflows") ?: JSONArray()
+        val workflowArray = readWorkflowArray(root)
         val workflows = (0 until workflowArray.length()).map { decodeWorkflowBackup(workflowArray.getJSONObject(it)) }
         validateWorkflowsForPlans(plans, workflows)
     }
@@ -54,7 +54,7 @@ class ProjectPlanStore(context: Context) {
         val root = JSONObject(raw)
         val array = root.getJSONArray("plans")
         val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
-        val workflowArray = root.optJSONArray("workflows") ?: JSONArray()
+        val workflowArray = readWorkflowArray(root)
         val workflows = (0 until workflowArray.length()).map { decodeWorkflowBackup(workflowArray.getJSONObject(it)) }
         restoreCompleteFromBackup(plans, workflows).getOrThrow()
     }
@@ -185,7 +185,7 @@ class ProjectPlanStore(context: Context) {
         require(array.length() in 1..MAX_PLANS) { "Backup must contain 1-$MAX_PLANS projects." }
         val imported = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
         require(imported.map { it.id }.distinct().size == imported.size) { "Backup contains duplicate project IDs." }
-        val workflowArray = root.optJSONArray("workflows") ?: JSONArray()
+        val workflowArray = readWorkflowArray(root)
         val importedWorkflows = (0 until workflowArray.length()).map {
             decodeWorkflowBackup(workflowArray.getJSONObject(it))
         }
@@ -205,6 +205,13 @@ class ProjectPlanStore(context: Context) {
         values[INDEX_KEY] = JSONArray(combined.map { it.id }).toString()
         store.putAllAndRemove(values, emptySet()).getOrThrow()
         combined
+    }
+
+    private fun readWorkflowArray(root: JSONObject): JSONArray {
+        if (!root.has("workflows")) return JSONArray() // Backward-compatible plans-only v1 backup.
+        val value = root.get("workflows")
+        require(value is JSONArray) { "Project backup workflows field must be an array." }
+        return value
     }
 
     private fun validateWorkflowsForPlans(
@@ -238,7 +245,7 @@ class ProjectPlanStore(context: Context) {
     }
 
     private fun decodeWorkflowBackup(json: JSONObject): ProjectWorkflowSnapshot {
-        val completed = json.optJSONArray("completed") ?: JSONArray()
+        val completed = if (json.has("completed")) json.getJSONArray("completed") else JSONArray()
         require(completed.length() <= MAX_MILESTONES) { "Workflow backup contains too many completed milestones." }
         val completedIds = (0 until completed.length()).map { completed.getString(it) }
         val rawState = ProjectWorkflowState.valueOf(json.getString("state"))
