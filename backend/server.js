@@ -1244,6 +1244,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
   let metadataSeen = false;
   let callRecord = null;
   let edesySampleRate = 16000;
+  let setupTimer = null;
   const pendingAudio = [];
   let pendingAudioBytes = 0;
   const maxPendingAudioBytes = 64 * 1024;
@@ -1257,14 +1258,21 @@ telephonyWss.on('connection', (carrier, context = {}) => {
     }
   };
   const sendAudioToLive = pcm16 => {
-    if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) return;
-    const pcm16k = resamplePcm16(pcm16, edesySampleRate, 16000);
-    live.send(JSON.stringify({
-      realtimeInput: {
-        audio: { mimeType: 'audio/pcm;rate=16000', data: pcm16k.toString('base64') }
-      }
-    }));
-    pcm16k.fill(0);
+    if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN ||
+        !Buffer.isBuffer(pcm16) || pcm16.length === 0 || pcm16.length % 2 !== 0) return;
+    let pcm16k;
+    try {
+      pcm16k = resamplePcm16(pcm16, edesySampleRate, 16000);
+      live.send(JSON.stringify({
+        realtimeInput: {
+          audio: { mimeType: 'audio/pcm;rate=16000', data: pcm16k.toString('base64') }
+        }
+      }));
+    } catch (error) {
+      console.error('Gemini Live input audio frame rejected:', String(error?.message || 'invalid PCM frame').slice(0, 120));
+    } finally {
+      pcm16k?.fill(0);
+    }
   };
 
   const finalize = () => {
@@ -1303,6 +1311,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
     if (closed) return;
     closed = true;
     finalize();
+    pendingAudio.forEach(frame => frame.fill(0));
     pendingAudio.length = 0;
     pendingAudioBytes = 0;
     if (setupTimer) clearTimeout(setupTimer);
@@ -1386,9 +1395,10 @@ telephonyWss.on('connection', (carrier, context = {}) => {
         const pcm24 = Buffer.from(inline.data, 'base64');
         if (pcm24.length === 0 || pcm24.length > 512 * 1024 || pcm24.length % 2 !== 0) continue;
         const carrierPcm = resamplePcm16(pcm24, 24000, edesySampleRate);
-        carrier.send(carrierPcm, { binary: true });
-        pcm24.fill(0);
-        carrierPcm.fill(0);
+        carrier.send(carrierPcm, { binary: true }, () => {
+          pcm24.fill(0);
+          carrierPcm.fill(0);
+        });
       } catch (error) {
         console.error('Gemini Live audio frame rejected:', String(error?.message || 'invalid audio frame').slice(0, 120));
       }
@@ -1403,7 +1413,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
 
   carrier.on('message', (data, binary) => {
     if (binary) {
-      if (data.length === 0 || data.length > 65536) return;
+      if (data.length === 0 || data.length > 65536 || data.length % 2 !== 0) return;
       const pcm16 = Buffer.from(data);
       if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) {
         if (pendingAudioBytes + pcm16.length <= maxPendingAudioBytes) {
