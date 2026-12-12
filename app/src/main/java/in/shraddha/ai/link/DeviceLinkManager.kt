@@ -8,6 +8,7 @@ import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.future.ProactiveReturnConsent
 
 import android.content.Context
+import com.Lia.assistant.data.BoundedHttpResponse
 import android.util.Base64
 import android.os.Handler
 import android.net.Uri
@@ -84,15 +85,18 @@ object DeviceLinkManager {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    response.use {
-                        val raw = it.body?.string().orEmpty()
-                        synchronized(aiCallLock) {
-                            activeAiCalls.remove(call)
-                            if (!onlineAiAllowed()) {
-                                done(Result.failure(IllegalStateException("Online AI permission was revoked while the request was running. The response was discarded.")))
-                            } else {
-                                done(parse(it, raw))
-                            }
+                    val parsed = response.use { received ->
+                        runCatching {
+                            val raw = BoundedHttpResponse.read(received.body, 2 * 1024 * 1024)
+                            parse(received, raw)
+                        }.getOrElse { Result.failure(it) }
+                    }
+                    synchronized(aiCallLock) {
+                        activeAiCalls.remove(call)
+                        if (!onlineAiAllowed()) {
+                            done(Result.failure(IllegalStateException("Online AI permission was revoked while the request was running. The response was discarded.")))
+                        } else {
+                            done(parsed)
                         }
                     }
                 }
