@@ -216,15 +216,21 @@ class LiveEyesCameraService : Service() {
                     // Local OCR/object tracking stays on-device; cloud scene understanding is rate-limited.
                     // The camera frame is held only for this request and zeroed after dispatch.
                     LiveFrameIntelligence.analyzeJpeg(jpeg) { localResult ->
-                        if (!stopped && sessionEpoch.get() == epoch) localResult.onSuccess { local ->
-                            val localContext = local.toContext()
-                            if (localContext.isNotBlank()) {
-                                VoiceSessionManager.updateLiveVisualContext(localContext)
-                                EncryptedFeatureStore(applicationContext).apply {
-                                    put(PREF_OBSERVATION, localContext).getOrThrow()
-                                    put(PREF_OBSERVATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                        if (!stopped && sessionEpoch.get() == epoch) {
+                            localResult.onSuccess { local ->
+                                runCatching {
+                                    val localContext = local.toContext()
+                                    if (localContext.isNotBlank()) {
+                                        VoiceSessionManager.updateLiveVisualContext(localContext)
+                                        EncryptedFeatureStore(applicationContext).apply {
+                                            put(PREF_OBSERVATION, localContext).getOrThrow()
+                                            put(PREF_OBSERVATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                                        }
+                                        updateNotification("Live environment awareness active • local objects/text detected")
+                                    }
+                                }.onFailure { error ->
+                                    android.util.Log.w("ShraddhaLiveEyes", "Could not persist local frame observation", error)
                                 }
-                                updateNotification("Live environment awareness active • local objects/text detected")
                             }
                         }
                     }
