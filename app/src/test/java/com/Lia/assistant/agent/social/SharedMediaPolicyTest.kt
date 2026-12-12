@@ -14,6 +14,8 @@ class SharedMediaPolicyTest {
     @Test fun rejectsNonMediaAndMissingMimeTypes() {
         assertFalse(SharedMediaPolicy.supports("text/plain"))
         assertFalse(SharedMediaPolicy.supports("application/pdf"))
+        assertFalse(SharedMediaPolicy.supports("image/svg+xml"))
+        assertFalse(SharedMediaPolicy.supports("video/x-msvideo"))
         assertFalse(SharedMediaPolicy.supports(null))
     }
 
