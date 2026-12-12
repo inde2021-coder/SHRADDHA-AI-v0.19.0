@@ -18,6 +18,28 @@ class OperatorConfirmationTest {
         assertTrue(grant.consume(step, 1_001L))
     }
 
+    @Test fun approvalIsBoundToRecipientMessageAuthorizationAndPlatform() {
+        val original = step.copy(
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Rahul",
+            expectedMessageText = "hello",
+            preferredPlatform = UniversalCommandPlatform.ANDROID
+        )
+        val changedSteps = listOf(
+            original.copy(explicitlyAuthorizedByUser = false),
+            original.copy(requiredContextText = "Sita"),
+            original.copy(expectedMessageText = "different message"),
+            original.copy(preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION),
+            original.copy(expectedVisibleText = "Delivered elsewhere"),
+            original.copy(requiresConfirmation = true)
+        )
+        changedSteps.forEach { changed ->
+            val grant = OperatorConfirmation.afterExplicitUserApproval(original, 1_000L)
+            assertFalse("approval must not transfer to changed step: $changed", grant.consume(changed, 1_001L))
+            assertTrue("failed mismatch must not consume original approval", grant.consume(original, 1_001L))
+        }
+    }
+
     @Test fun approvalExpiresAfterThirtySeconds() {
         val grant = OperatorConfirmation.afterExplicitUserApproval(step, 1_000L)
         assertFalse(grant.consume(step, 31_001L))
