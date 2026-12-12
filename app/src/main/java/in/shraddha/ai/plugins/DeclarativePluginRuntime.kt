@@ -29,7 +29,12 @@ data class AuthorizedPluginAction(
 )
 
 object PluginActionPolicy {
-    fun parse(response: JSONObject, expectedActionIndex: Int? = null): AuthorizedPluginAction {
+    fun parse(
+        response: JSONObject,
+        expectedActionIndex: Int? = null,
+        expectedPluginId: String? = null,
+        expectedVersion: String? = null
+    ): AuthorizedPluginAction {
         require(response.optBoolean("ok") && response.optBoolean("verified")) { "Plugin action was not verified by the trusted gateway." }
         require(response.optString("execution") == "client-local-allowlisted" && !response.optBoolean("codeExecution", true)) {
             "Executable plugin content is not permitted."
@@ -37,8 +42,12 @@ object PluginActionPolicy {
         require(response.optBoolean("requiresLocalExecution")) { "Plugin response is not a local action authorization." }
         val pluginId = response.optString("pluginId")
         val pluginName = response.optString("pluginName").trim()
-        require(pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}"))) { "Plugin identity is invalid." }
+        val version = response.optString("version")
+        require(pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}")) &&
+            (expectedPluginId == null || pluginId == expectedPluginId)) { "Plugin identity does not match the signed manifest." }
         require(pluginName.isNotBlank() && pluginName.length <= 120) { "Plugin name is invalid." }
+        require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) &&
+            (expectedVersion == null || version == expectedVersion)) { "Plugin version does not match the signed manifest." }
         val capabilitiesJson = response.optJSONArray("capabilities") ?: error("Plugin capabilities are missing.")
         val capabilityList = (0 until capabilitiesJson.length()).map { capabilitiesJson.getString(it) }
         val allowedCapabilities = setOf("create_note", "show_notification", "copy_text", "open_https_url")
