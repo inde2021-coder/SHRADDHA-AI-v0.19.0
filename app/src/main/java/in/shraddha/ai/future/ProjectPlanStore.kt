@@ -63,10 +63,9 @@ class ProjectPlanStore(context: Context) {
         values[INDEX_KEY] = JSONArray(plans.sortedByDescending { it.createdAt }.map { it.id }).toString()
         val oldPlanKeys = store.getAllWithPrefixes(setOf("project_plan_")).getOrThrow().keys - INDEX_KEY
         val oldWorkflowKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
-        val retainedWorkflowKeys = plans.map { "project_workflow_${it.id}" }.toSet()
-        // Project and workflow records share the encrypted store. Remove orphaned
-        // checkpoints in the same durable transaction as the plan collection replacement.
-        val obsoleteKeys = (oldPlanKeys - values.keys) + (oldWorkflowKeys - retainedWorkflowKeys)
+        // The portable backup currently contains plans only, not workflow journals.
+        // Clear old checkpoints atomically so no stale milestone IDs attach to restored plans.
+        val obsoleteKeys = (oldPlanKeys - values.keys) + oldWorkflowKeys
         store.putAllAndRemove(values, obsoleteKeys).getOrThrow()
     }
 
