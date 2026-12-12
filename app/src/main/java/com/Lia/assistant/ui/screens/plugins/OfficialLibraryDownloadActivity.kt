@@ -188,6 +188,15 @@ class OfficialLibraryDownloadActivity : Activity() {
         pendingDownloadUrl = ""
         pendingDownloadName = ""
         if (uri == null || url.isBlank() || name.isBlank()) return
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }.onFailure {
+            android.util.Log.i("ShraddhaLibrary", "Destination provider did not grant persistable access", it)
+        }
         downloadToUserUri(url, name, uri)
     }
 
