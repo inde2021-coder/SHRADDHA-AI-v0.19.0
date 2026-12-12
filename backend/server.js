@@ -587,9 +587,9 @@ const server = http.createServer(async (req, res) => {
       let intent;
       try { intent = validateMessageSendIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
-      // Validate the bounded, non-sensitive request shape before requiring Firebase
+      // Validate the bounded, non-sensitive request shape before requiring owner
       // identity. Invalid requests get a deterministic 400; valid sends still require
-      // a verified owner identity before any durable claim or provider operation.
+      // a verified password or Firebase owner identity before any provider operation.
       try { await authorizedMessageSenderUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       let messageReplayGuard;
