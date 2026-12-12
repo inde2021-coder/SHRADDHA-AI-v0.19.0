@@ -61,8 +61,13 @@ class ProjectPlanStore(context: Context) {
         val values = linkedMapOf<String, String>()
         plans.forEach { values[key(it.id)] = encode(it) }
         values[INDEX_KEY] = JSONArray(plans.sortedByDescending { it.createdAt }.map { it.id }).toString()
-        val oldKeys = store.getAllWithPrefixes(setOf("project_plan_")).getOrThrow().keys - INDEX_KEY
-        store.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
+        val oldPlanKeys = store.getAllWithPrefixes(setOf("project_plan_")).getOrThrow().keys - INDEX_KEY
+        val oldWorkflowKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
+        val retainedWorkflowKeys = plans.map { "project_workflow_${it.id}" }.toSet()
+        // Project and workflow records share the encrypted store. Remove orphaned
+        // checkpoints in the same durable transaction as the plan collection replacement.
+        val obsoleteKeys = (oldPlanKeys - values.keys) + (oldWorkflowKeys - retainedWorkflowKeys)
+        store.putAllAndRemove(values, obsoleteKeys).getOrThrow()
     }
 
     @Synchronized
@@ -92,7 +97,7 @@ class ProjectPlanStore(context: Context) {
         // Delete the encrypted record and update its index in one durable transaction.
         store.putAllAndRemove(
             mapOf(INDEX_KEY to JSONArray(ids).toString()),
-            setOf(key(id))
+            setOf(key(id), "project_workflow_$id")
         ).getOrThrow()
         ids.map { item ->
             val raw = store.get(key(item)).getOrThrow()
