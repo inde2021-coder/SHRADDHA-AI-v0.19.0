@@ -206,6 +206,7 @@ class NovaAccessibilityService : AccessibilityService() {
             val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
             if (!numberMatches || !nameMatches) continue
             if (!findExactEditableText(root, message)) continue
+            val previousVisibleCopies = countExactVisibleMessageNodes(root, message)
             val sendNode = findExactSendNode(root) ?: continue
             if (!sendNode.isEnabled || !sendNode.isVisibleToUser) continue
             var clickable: AccessibilityNodeInfo? = sendNode
@@ -218,7 +219,36 @@ class NovaAccessibilityService : AccessibilityService() {
                 }
                 clickable = clickable.parent
             }
-            if (clicked) return "whatsapp_sent"
+            if (clicked) {
+                // Accessibility accepting ACTION_CLICK is not proof that WhatsApp sent
+                // the message. Confirm that the composer cleared and a new exact message
+                // bubble appeared while the same recipient remains in the chat header.
+                repeat(15) {
+                    delay(400)
+                    val afterRoot = rootInActiveWindow ?: return@repeat
+                    val afterPackage = afterRoot.packageName?.toString().orEmpty()
+                    if (afterPackage != "com.whatsapp" && afterPackage != "com.whatsapp.w4b") {
+                        return "whatsapp_send_unconfirmed"
+                    }
+                    val afterHeaders = collectHeaderText(afterRoot)
+                    val afterHeaderText = afterHeaders.joinToString(" ").lowercase(Locale.ROOT)
+                    val afterNumberMatches = afterHeaders.any { label ->
+                        val visibleDigits = label.filter { it.isDigit() }
+                        visibleDigits == digits ||
+                            (digits.length == 10 && visibleDigits.length in 11..13 && visibleDigits.endsWith(digits))
+                    }
+                    if (!afterNumberMatches ||
+                        (expectedName.isNotBlank() && !afterHeaderText.contains(expectedName))) {
+                        return "whatsapp_recipient_changed"
+                    }
+                    val composerStillContainsMessage = findExactEditableText(afterRoot, message)
+                    val visibleCopies = countExactVisibleMessageNodes(afterRoot, message)
+                    if (!composerStillContainsMessage && visibleCopies > previousVisibleCopies) {
+                        return "whatsapp_sent"
+                    }
+                }
+                return "whatsapp_send_unconfirmed"
+            }
         }
         return "whatsapp_recipient_not_verified"
     }
@@ -242,6 +272,24 @@ class NovaAccessibilityService : AccessibilityService() {
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         return result
+    }
+
+    private fun countExactVisibleMessageNodes(root: AccessibilityNodeInfo, expected: String): Int {
+        val queue = LinkedList<AccessibilityNodeInfo>()
+        val bounds = Rect()
+        val seen = mutableSetOf<String>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+            val node = queue.poll() ?: continue
+            if (node.isVisibleToUser && !node.isEditable &&
+                node.text?.toString()?.trim() == expected.trim()) {
+                node.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty) seen.add("${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}")
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return seen.size
     }
 
     private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
