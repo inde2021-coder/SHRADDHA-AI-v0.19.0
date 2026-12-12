@@ -31,7 +31,7 @@ class GeminiLiveClient(
 
     companion object {
         const val MODEL = "models/gemini-3.1-flash-live-preview"
-        const val BASE_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained"
+        const val BASE_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         private const val MAX_AUDIO_FRAME_BYTES = 64 * 1024
         private const val MAX_OUTBOUND_QUEUE_BYTES = 2L * 1024L * 1024L
         private const val MAX_TOOL_RESPONSE_CHARS = 32 * 1024
@@ -59,7 +59,14 @@ class GeminiLiveClient(
         disconnect()
         deduplicator.clear()
 
-        val url = "$BASE_WS_URL?access_token=$ephemeralToken"
+        if (ephemeralToken.isBlank() || ephemeralToken.length > 4_096 || systemInstruction.length > 20_000) {
+            listener.onError("Gemini Live session credentials or instructions are invalid.")
+            return
+        }
+        // Ephemeral tokens may contain reserved URL characters (for example, '/');
+        // encode them as a query value rather than interpolating raw token text.
+        val encodedToken = java.net.URLEncoder.encode(ephemeralToken, Charsets.UTF_8.name())
+        val url = "$BASE_WS_URL?access_token=$encodedToken"
         val request = Request.Builder()
             .url(url)
             .build()
