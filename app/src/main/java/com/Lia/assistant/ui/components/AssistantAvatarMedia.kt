@@ -51,7 +51,8 @@ fun AssistantAvatarMedia(
         mimeType.startsWith("video/") ||
             selectedUri?.lastPathSegment
                 ?.substringAfterLast('.', "")
-                ?.lowercase() in videoExtensions
+                ?.lowercase()
+                .orEmpty() in videoExtensions
     }
     val imageLoader = remember(context) {
         ImageLoader.Builder(context.applicationContext)
