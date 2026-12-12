@@ -104,16 +104,24 @@ fun ProjectLabScreen(navController: NavController) {
                             ?: error("Could not open the selected backup.")
                         val raw = input.use { readBoundedText(it, 1_000_000) }
                         val restoredPlans = projectStore.importJson(raw).getOrThrow()
-                        val restoredWorkflows = restoredPlans.mapNotNull { plan ->
-                            workflowStore.load(plan.id).getOrThrow()?.let { plan.id to it }
-                        }.toMap()
-                        restoredPlans to restoredWorkflows
+                        val restoredWorkflows = linkedMapOf<String, ProjectWorkflowSnapshot>()
+                        val workflowFailures = mutableListOf<String>()
+                        restoredPlans.forEach { plan ->
+                            val workflowResult = workflowStore.load(plan.id)
+                            workflowResult.onSuccess { snapshot -> if (snapshot != null) restoredWorkflows[plan.id] = snapshot }
+                                .onFailure { workflowFailures += plan.title }
+                        }
+                        Triple(restoredPlans, restoredWorkflows, workflowFailures)
                     }
                 }
-                result.onSuccess { (restoredPlans, restoredWorkflows) ->
+                result.onSuccess { (restoredPlans, restoredWorkflows, workflowFailures) ->
                     plans = restoredPlans
                     workflowSnapshots = restoredWorkflows
-                    status = "Backup restored with workflow checkpoints. Existing projects were preserved."
+                    status = if (workflowFailures.isEmpty()) {
+                        "Backup restored with workflow checkpoints. Existing projects were preserved."
+                    } else {
+                        "Project backup imported; some workflow checkpoints could not be opened: ${workflowFailures.take(3).joinToString()}."
+                    }
                 }.onFailure {
                     status = "Backup import failed: ${it.message ?: "invalid backup"}"
                 }
