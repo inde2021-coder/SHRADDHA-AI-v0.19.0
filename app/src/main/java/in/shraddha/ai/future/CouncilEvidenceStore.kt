@@ -165,11 +165,26 @@ class CouncilEvidenceStore(context: Context) {
             key.startsWith("council_${recordTaskId}_")) {
             "Council evidence key does not match its recorded task ID."
         }
+        require(record.optInt("attempt", -1) in 0..99) { "Council evidence attempt is invalid." }
         if (key.endsWith("_status")) {
             require(record.optString("status") in setOf("QUEUED", "RUNNING", "RETRY_PENDING", "COMPLETED", "NEEDS_REVIEW", "FAILED", "CANCELLED"))
+            require(record.optString("message").length <= 1_000 && record.optLong("updatedAt") > 0L)
+            require(record.optString("finalAnswer").length <= MAX_FINAL_ANSWER_CHARS)
+            require(record.optString("providerUsage").length <= MAX_PROVIDER_USAGE_CHARS)
+            require(!record.has("elapsedMs") || record.optLong("elapsedMs", -1L) >= 0L)
         } else {
+            val role = record.optString("role")
+            val provider = record.optString("provider").uppercase()
+            val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
+            require(role in setOf("Planner", "Researcher", "Specialist 1", "Specialist 2", "Specialist 3", "Specialist 4", "Specialist 5", "Critic", "Verifier"))
+            require(provider in AgentProviderPolicy.supportedProviders)
+            require(key == prefix(recordTaskId) + roleToken + "_a" + record.optInt("attempt", -1)) {
+                "Council stage key does not match its role and attempt."
+            }
+            require(record.optString("goal").isNotBlank() && record.optString("goal").length <= 4_000)
+            require(record.optLong("completedAt") > 0L)
             require(record.optString("status") == "COMPLETED")
-            require(record.optString("output").isNotBlank())
+            require(record.optString("output").isNotBlank() && record.optString("output").length <= 9_000)
             if (record.has("inputFingerprint")) {
                 require(record.optString("inputFingerprint").matches(Regex("(?i)[a-f0-9]{64}"))) {
                     "Council stage fingerprint is malformed."
