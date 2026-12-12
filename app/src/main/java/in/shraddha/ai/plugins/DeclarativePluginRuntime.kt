@@ -29,6 +29,48 @@ data class AuthorizedPluginAction(
 )
 
 object PluginActionPolicy {
+    /** Verifies that the gateway's displayable manifest is exactly the signed manifest supplied by the user. */
+    fun verifyManifest(response: JSONObject, signedManifest: JSONObject): JSONObject {
+        require(response.optBoolean("ok")) { "Plugin gateway did not confirm verification." }
+        val verified = response.optJSONObject("plugin") ?: error("Verified plugin details are missing.")
+        require(verified.optBoolean("verified") &&
+            verified.optString("execution") == "declarative-allowlisted-only") {
+            "Gateway did not return a verified declarative plugin."
+        }
+        require(verified.optString("id") == signedManifest.optString("id") &&
+            verified.optString("name") == signedManifest.optString("name").trim() &&
+            verified.optString("version") == signedManifest.optString("version") &&
+            verified.optString("keyId") == signedManifest.optString("keyId")) {
+            "Verified plugin identity does not match the signed manifest."
+        }
+        val expectedCapabilities = signedManifest.optJSONArray("capabilities")
+            ?: error("Signed manifest capabilities are missing.")
+        val actualCapabilities = verified.optJSONArray("capabilities")
+            ?: error("Verified plugin capabilities are missing.")
+        val expectedCapabilityList = (0 until expectedCapabilities.length()).map { expectedCapabilities.getString(it) }
+        val actualCapabilityList = (0 until actualCapabilities.length()).map { actualCapabilities.getString(it) }
+        require(expectedCapabilityList.distinct().size == expectedCapabilityList.size &&
+            actualCapabilityList.distinct().size == actualCapabilityList.size &&
+            expectedCapabilityList.toSet() == actualCapabilityList.toSet()) {
+            "Verified plugin capabilities differ from the signed manifest."
+        }
+        val expectedActions = signedManifest.optJSONArray("actions") ?: error("Signed manifest actions are missing.")
+        val actualActions = verified.optJSONArray("actions") ?: error("Verified plugin actions are missing.")
+        require(expectedActions.length() == actualActions.length()) {
+            "Verified plugin action list differs from the signed manifest."
+        }
+        for (index in 0 until expectedActions.length()) {
+            val expected = expectedActions.optJSONObject(index) ?: error("Signed manifest action is malformed.")
+            val actual = actualActions.optJSONObject(index) ?: error("Verified plugin action is malformed.")
+            val expectedKeys = expected.keys().asSequence().toSet()
+            val actualKeys = actual.keys().asSequence().toSet()
+            require(expectedKeys == actualKeys && expectedKeys.all { key ->
+                expected.opt(key)?.toString() == actual.opt(key)?.toString()
+            }) { "Verified plugin action $index differs from the signed manifest." }
+        }
+        return verified
+    }
+
     fun parse(
         response: JSONObject,
         expectedActionIndex: Int? = null,
