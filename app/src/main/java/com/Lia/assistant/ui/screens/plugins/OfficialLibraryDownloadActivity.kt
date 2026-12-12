@@ -230,6 +230,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             try {
                 var current = URL(initialUrl)
                 var redirects = 0
+                var historySaved = false
                 while (true) {
                     if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(current.toString())) {
                         throw SecurityException("Redirect target official HTTPS allowlist में नहीं है।")
@@ -300,7 +301,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                     finalUrl = current.toString()
-                    val historySaved = recordDownloadHistory(
+                    historySaved = recordDownloadHistory(
                         fileName = fileName,
                         destination = destination,
                         bytes = createdBytes,
