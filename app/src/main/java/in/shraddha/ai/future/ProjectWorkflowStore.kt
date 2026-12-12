@@ -56,20 +56,25 @@ class ProjectWorkflowStore(context: Context) {
     /** Exports every durable workflow checkpoint without replaying interrupted work. */
     @Synchronized
     fun exportForBackup(): Result<List<ProjectWorkflowSnapshot>> = runCatching {
-        val snapshots = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow()
-            .toSortedMap()
-            .values
-            .filter { it.isNotBlank() }
-            .also { require(it.size <= 20) { "Project workflow history exceeds the portable backup limit; archive or remove old projects first." } }
-            .map { decode(it) }
-            .map { snapshot ->
-                if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
-                    state = ProjectWorkflowState.PAUSED,
-                    updatedAt = System.currentTimeMillis(),
-                    message = "Recovered from backup. Review the last checkpoint before resuming; no action was replayed.",
-                    revision = snapshot.revision + 1
-                ) else snapshot
+        val records = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().toSortedMap()
+        require(records.size <= 20) {
+            "Project workflow history exceeds the portable backup limit; archive or remove old projects first."
+        }
+        val snapshots = records.map { (recordKey, raw) ->
+            require(raw.isNotBlank()) { "A workflow index references an empty encrypted checkpoint." }
+            decode(raw).also { snapshot ->
+                require(recordKey == key(snapshot.projectId)) {
+                    "Workflow index does not match its encrypted project checkpoint."
+                }
             }
+        }.map { snapshot ->
+            if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
+                state = ProjectWorkflowState.PAUSED,
+                updatedAt = System.currentTimeMillis(),
+                message = "Recovered from backup. Review the last checkpoint before resuming; no action was replayed.",
+                revision = snapshot.revision + 1
+            ) else snapshot
+        }
         validateBackupSnapshots(snapshots).getOrThrow()
         snapshots
     }
