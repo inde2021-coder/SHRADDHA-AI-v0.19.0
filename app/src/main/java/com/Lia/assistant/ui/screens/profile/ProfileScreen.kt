@@ -129,7 +129,10 @@ fun ProfileScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NovaButton(text = "Change Avatar (Image / GIF / Video)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) })
+        NovaButton(
+            text = if (isAvatarSaving) "Saving Avatar Media…" else "Change Avatar (Image / GIF / Video)",
+            onClick = { if (!isAvatarSaving) avatarPicker.launch(arrayOf("image/*", "video/*")) }
+        )
         NovaButton(
             text = "Use Default $assistantName Image",
             onClick = { appState.applyAssistantAvatar(context, null) },
