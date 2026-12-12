@@ -23,6 +23,7 @@ class CouncilEvidenceStore(context: Context) {
 
     private fun prefix(taskId: String): String = "council_" + taskToken(taskId) + "_"
 
+    @Synchronized
     fun saveStage(
         taskId: String,
         goal: String,
@@ -53,6 +54,7 @@ class CouncilEvidenceStore(context: Context) {
         store.put(prefix(taskId) + roleToken + "_a" + attempt, record.put("attempt", attempt).toString()).getOrThrow()
     }
 
+    @Synchronized
     fun saveStatus(
         taskId: String,
         status: String,
@@ -95,6 +97,7 @@ class CouncilEvidenceStore(context: Context) {
         store.put(statusKey, record.toString()).getOrThrow()
     }
 
+    @Synchronized
     fun readTask(taskId: String): Result<List<JSONObject>> = runCatching {
         store.getAllWithPrefixes(setOf(prefix(taskId))).getOrThrow()
             .toSortedMap()
@@ -122,6 +125,7 @@ class CouncilEvidenceStore(context: Context) {
     }
 
     /** Replaces only council evidence records. No queued action is executed by restoring evidence. */
+    @Synchronized
     fun restoreFromBackup(records: Map<String, String>): Result<Unit> = runCatching {
         validateBackupRecords(records).getOrThrow()
         val safeRecords = records.mapValues { (key, value) ->
@@ -165,6 +169,7 @@ class CouncilEvidenceStore(context: Context) {
         }
     }
 
+    @Synchronized
     fun removeTask(taskId: String): Boolean = store.removeAllWithPrefix(prefix(taskId))
 
     private companion object {
