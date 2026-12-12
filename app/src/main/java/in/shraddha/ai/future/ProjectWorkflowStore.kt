@@ -135,6 +135,7 @@ class ProjectWorkflowStore(context: Context) {
         val current = load(plan.id).getOrThrow() ?: error("Start the workflow before recording a checkpoint.")
         require(current.state == ProjectWorkflowState.RUNNING) { "Workflow is not running." }
         val milestone = plan.milestones.firstOrNull { it.id == milestoneId } ?: error("Milestone does not exist.")
+        require(current.currentMilestoneId == milestoneId) { "Only the current workflow milestone can be checkpointed." }
         require(milestone.dependsOn.all(current.completedMilestoneIds::contains)) { "Milestone dependencies are not complete." }
         require(message.isNotBlank() && message.length <= 1000) { "Checkpoint message must contain 1-1000 characters." }
         val done = (current.completedMilestoneIds + milestoneId).distinct()
@@ -205,6 +206,9 @@ class ProjectWorkflowStore(context: Context) {
         validateId(id)
         val current = load(id).getOrThrow() ?: error("No workflow exists for this project.")
         require(current.state in allowed) { "Cannot change workflow from ${current.state} to $target." }
+        if (target == ProjectWorkflowState.RUNNING) {
+            require(current.currentMilestoneId != null) { "No pending milestone is available to resume." }
+        }
         current.copy(state = target, updatedAt = System.currentTimeMillis(), message = message.take(1000), revision = current.revision + 1)
             .also { save(it).getOrThrow() }
     }
