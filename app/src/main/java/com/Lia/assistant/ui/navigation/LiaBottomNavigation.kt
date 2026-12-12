@@ -76,6 +76,7 @@ fun ShraddhaBottomNavigation(
             )
 
             NavItem(
+                modifier = Modifier.weight(1f),
                 icon = Icons.AutoMirrored.Filled.Chat,
                 label = "Assistant",
                 isSelected = currentRoute == "chat",
@@ -86,6 +87,7 @@ fun ShraddhaBottomNavigation(
             Box(modifier = Modifier.size(42.dp))
 
             NavItem(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Default.DevicesOther,
                 label = "Devices",
                 isSelected = currentRoute == "device_center",
@@ -93,6 +95,7 @@ fun ShraddhaBottomNavigation(
             )
 
             NavItem(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Default.FolderOpen,
                 label = "Projects",
                 isSelected = currentRoute == "project_lab",
@@ -100,6 +103,7 @@ fun ShraddhaBottomNavigation(
             )
 
             NavItem(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Default.Settings,
                 label = "Settings",
                 isSelected = currentRoute == "settings",
