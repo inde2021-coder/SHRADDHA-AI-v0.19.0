@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import java.util.Locale
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -41,13 +42,13 @@ object VoiceGatewaySettings {
         val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
         val supported = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         val providers = supported.filter { provider ->
-            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase())
+            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase(Locale.ROOT))
         }.toSet()
         val models = linkedMapOf<String, String>()
         val catalog = root.optJSONArray("catalog") ?: JSONArray()
         for (index in 0 until minOf(catalog.length(), 10)) {
             val item = catalog.optJSONObject(index) ?: continue
-            val name = item.optString("name").trim().lowercase()
+            val name = item.optString("name").trim().lowercase(Locale.ROOT)
             val model = item.optString("model").trim()
             if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
                 model.isNotBlank() && model.length <= 160) models[name] = model
@@ -269,14 +270,14 @@ object VoiceGatewaySettings {
 
     /** Exact model selected by the authenticated gateway for a configured provider. */
     fun configuredModel(context: Context, provider: String): String? {
-        val normalized = provider.trim().uppercase()
+        val normalized = provider.trim().uppercase(Locale.ROOT)
         if (normalized !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) return null
         val configured = configuredProviders(context) ?: return null
         if (normalized !in configured) return null
         val config = get(context)
         val cache = providerCache ?: return null
         if (cache.baseUrl != config.baseUrl || cache.tokenFingerprint != tokenFingerprint(config.gatewayToken)) return null
-        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase(Locale.ROOT)
         return cache.models[key]
     }
 
@@ -299,7 +300,7 @@ object VoiceGatewaySettings {
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
-        val normalized = provider.uppercase()
+        val normalized = provider.uppercase(Locale.ROOT)
         if (normalized !in configuredProviders(context).orEmpty()) return null
         val model = configuredModel(context, normalized)
         if (`in`.shraddha.ai.future.CouncilCostBudget.settings(context).monthlyLimitUsd > 0.0) {
@@ -308,7 +309,7 @@ object VoiceGatewaySettings {
             }
         }
         `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, normalized, model)
-        val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase(Locale.ROOT)
         val combinedPrompt = "You are the " + role.take(40) + " agent in Shraddha AI.\n" +
             systemInstruction.take(1800) + "\n\n" + prompt.take(10_000)
         require(combinedPrompt.length <= 12_000) { "Cloud agent prompt exceeds the gateway limit." }
