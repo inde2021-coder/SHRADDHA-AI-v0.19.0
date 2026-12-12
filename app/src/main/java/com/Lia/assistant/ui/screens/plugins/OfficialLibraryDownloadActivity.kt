@@ -489,8 +489,9 @@ class OfficialLibraryDownloadActivity : Activity() {
     private fun verifyPersistedDocument(uri: Uri, expectedSha256: String, expectedBytes: Long): Boolean {
         val digest = MessageDigest.getInstance("SHA-256")
         var actualBytes = 0L
-        contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Saved document could not be reopened for integrity verification." }
+        val stream = contentResolver.openInputStream(uri)
+            ?: error("Saved document could not be reopened for integrity verification.")
+        stream.use { input ->
             val buffer = ByteArray(64 * 1024)
             try {
                 while (true) {
