@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { isIP } from 'node:net';
 import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
@@ -44,6 +45,18 @@ const loginAttempts = new Map();
 const edesyCalls = new Map();
 const edesyConfigured = () => edesyMissingConfig().length === 0;
 
+function isPublicEdesyHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/\\.$/, '');
+  if (!host || isIP(host) !== 0 || !host.includes('.') ||
+      host === 'localhost' || host.endsWith('.localhost') ||
+      host.endsWith('.local') || host.endsWith('.internal') ||
+      /^[0-9]+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
+  return host.split('.').every(label =>
+    label.length >= 1 && label.length <= 63 &&
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+  );
+}
+
 function edesyMissingConfig() {
   const missing = [];
   const streamToken = process.env.EDESY_STREAM_TOKEN || '';
@@ -57,12 +70,14 @@ function edesyMissingConfig() {
   try { streamUrl = new URL(process.env.EDESY_STREAM_URL || ''); } catch {}
   try { publicUrl = new URL(process.env.PUBLIC_ORIGIN || ''); } catch {}
   if (!streamUrl || streamUrl.protocol !== 'wss:' || streamUrl.pathname !== '/ws/telephony/edesy' ||
+      !isPublicEdesyHostname(streamUrl.hostname) || (streamUrl.port && streamUrl.port !== '443') ||
       streamUrl.username || streamUrl.password || streamUrl.hash ||
       streamUrl.searchParams.get('token') !== streamToken ||
       [...streamUrl.searchParams.keys()].some(name => name !== 'token')) {
     missing.push('EDESY_STREAM_URL (wss:// backend /ws/telephony/edesy with matching token)');
   }
   if (!publicUrl || publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/' ||
+      !isPublicEdesyHostname(publicUrl.hostname) || (publicUrl.port && publicUrl.port !== '443') ||
       publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash ||
       (streamUrl && publicUrl.host !== streamUrl.host)) {
     missing.push('PUBLIC_ORIGIN (HTTPS origin matching the Edesy stream host)');
