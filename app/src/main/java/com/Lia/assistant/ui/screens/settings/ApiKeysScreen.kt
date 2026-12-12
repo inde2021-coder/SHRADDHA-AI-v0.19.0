@@ -243,6 +243,17 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val scope = rememberCoroutineScope()
     var diagnosticReport by remember { mutableStateOf("") }
+    val savedGateway = remember { VoiceGatewaySettings.get(context) }
+    var gatewayBaseUrl by remember { mutableStateOf(savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }) }
+    var gatewayToken by remember { mutableStateOf(savedGateway.gatewayToken) }
+    var gatewayStatus by remember {
+        mutableStateOf(savedGateway.readError ?: if (savedGateway.gatewayToken.isBlank()) {
+            "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
+        } else {
+            "Saved gateway settings ready. Test Connection chalayein."
+        })
+    }
+    var gatewayTesting by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
