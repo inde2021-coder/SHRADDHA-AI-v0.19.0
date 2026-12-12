@@ -436,7 +436,9 @@ class OfficialLibraryDownloadActivity : Activity() {
             val item = entries.getJSONObject(index)
             val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
                 .format(java.util.Date(item.optLong("completedAt")))
-            "${item.optString("name")} • ${formatBytes(item.optLong("bytes"))}\n$date • ${item.optString("host")}"
+            val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
+            val digest = item.optString("sha256").ifBlank { "SHA-256 unavailable" }
+            "${item.optString("name")} • ${formatBytes(item.optLong("bytes"))}\n$library • $date\nSHA-256: ${digest.take(16)}… • ${item.optString("host")}"
         }
         AlertDialog.Builder(this)
             .setTitle("DOWNLOAD HISTORY • ${entries.length()}")
