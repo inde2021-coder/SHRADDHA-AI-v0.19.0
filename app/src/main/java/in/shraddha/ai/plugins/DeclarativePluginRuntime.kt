@@ -29,16 +29,23 @@ data class AuthorizedPluginAction(
 )
 
 object PluginActionPolicy {
-    fun parse(response: JSONObject): AuthorizedPluginAction {
+    fun parse(response: JSONObject, expectedActionIndex: Int? = null): AuthorizedPluginAction {
         require(response.optBoolean("ok") && response.optBoolean("verified")) { "Plugin action was not verified by the trusted gateway." }
         require(response.optString("execution") == "client-local-allowlisted" && !response.optBoolean("codeExecution", true)) {
             "Executable plugin content is not permitted."
         }
         require(response.optBoolean("requiresLocalExecution")) { "Plugin response is not a local action authorization." }
         val pluginId = response.optString("pluginId")
+        val pluginName = response.optString("pluginName").trim()
         require(pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}"))) { "Plugin identity is invalid." }
+        require(pluginName.isNotBlank() && pluginName.length <= 120) { "Plugin name is invalid." }
         val capabilitiesJson = response.optJSONArray("capabilities") ?: error("Plugin capabilities are missing.")
-        val capabilities = (0 until capabilitiesJson.length()).map { capabilitiesJson.getString(it) }.toSet()
+        val capabilityList = (0 until capabilitiesJson.length()).map { capabilitiesJson.getString(it) }
+        val allowedCapabilities = setOf("create_note", "show_notification", "copy_text", "open_https_url")
+        require(capabilityList.isNotEmpty() && capabilityList.size <= allowedCapabilities.size &&
+            capabilityList.distinct().size == capabilityList.size &&
+            capabilityList.all { it in allowedCapabilities }) { "Plugin capabilities are invalid or unsupported." }
+        val capabilities = capabilityList.toSet()
         val action = response.optJSONObject("action") ?: error("Authorized action is missing.")
         val type = action.optString("type")
         require(type in setOf("create_note", "show_notification", "copy_text", "open_https_url")) { "Plugin action is not allowlisted." }
@@ -66,15 +73,35 @@ object PluginActionPolicy {
                 require("open_https_url" in capabilities) { "Plugin did not declare open_https_url capability." }
                 require(title.isNotBlank() && title.length <= 80 && url != null && url.length <= 2048) { "Plugin URL action is invalid." }
                 val uri = java.net.URI(url)
-                val host = uri.host?.lowercase().orEmpty()
+                val host = uri.host?.lowercase().orEmpty().removeSuffix(".")
                 val ipv4 = Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$").matches(host)
-                require(uri.scheme.equals("https", true) && host.contains('.') && host != "localhost" && !host.endsWith(".local") && !ipv4 && uri.rawUserInfo == null && uri.rawFragment == null) { "Plugin URL must be a public HTTPS address." }
+                val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
+                    .any(host::endsWith)
+                val sensitiveQueryKeys = setOf(
+                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                    "authorization", "session", "sessionid", "signature", "sig"
+                )
+                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
+                    runCatching {
+                        java.net.URLDecoder.decode(part.substringBefore("="), Charsets.UTF_8.name())
+                            .lowercase(java.util.Locale.ROOT)
+                    }.getOrDefault("")
+                }
+                require(uri.scheme.equals("https", true) && host.contains('.') &&
+                    host != "localhost" && !blockedLocalSuffix && !ipv4 && !host.contains(':') &&
+                    uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawFragment == null &&
+                    queryKeys.none { it in sensitiveQueryKeys }) {
+                    "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
+                }
                 require(fields == setOf("type", "title", "url")) { "Plugin URL action has unsupported fields." }
             }
         }
         val index = response.optInt("actionIndex", -1)
-        require(index >= 0) { "Plugin action index is invalid." }
-        return AuthorizedPluginAction(pluginId, response.optString("pluginName"), index, capabilities, type, title, body, url)
+        require(index >= 0 && (expectedActionIndex == null || index == expectedActionIndex)) {
+            "Gateway authorized a different action than the one the user selected."
+        }
+        return AuthorizedPluginAction(pluginId, pluginName, index, capabilities, type, title, body, url)
     }
 }
 
