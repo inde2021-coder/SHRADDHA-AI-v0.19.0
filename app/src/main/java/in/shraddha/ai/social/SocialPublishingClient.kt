@@ -191,7 +191,7 @@ object SocialPublishingClient {
 
     /** Upload a file already copied into the private share inbox to the owner's Firebase Storage. */
     suspend fun uploadSharedMediaFile(context: Context, file: File, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before uploading social media.")
+        val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
         require(file.isFile && file.length() in 1L..MAX_SOCIAL_MEDIA_BYTES) { "Shared media must be between 1 byte and 100 MiB." }
         val mime = mimeTypeForSharedFile(file)
