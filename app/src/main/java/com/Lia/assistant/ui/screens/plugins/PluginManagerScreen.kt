@@ -227,10 +227,22 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { PluginGatewayClient.verify(context, parsed) } }
             result.onSuccess { response ->
-                manifest = parsed
-                plugin = response.optJSONObject("plugin")
-                status = "Signature verified. Only the listed local actions can be approved; no plugin code is downloaded."
-            }.onFailure { status = it.message ?: "Plugin verification failed." }
+                runCatching { PluginActionPolicy.verifyManifest(response, parsed) }
+                    .onSuccess { verifiedPlugin ->
+                        manifest = parsed
+                        plugin = verifiedPlugin
+                        status = "Signature verified. Only the exact signed local actions can be approved; no plugin code is downloaded."
+                    }
+                    .onFailure { error ->
+                        manifest = null
+                        plugin = null
+                        status = "Plugin verification response rejected: ${error.message ?: "manifest mismatch"}"
+                    }
+            }.onFailure {
+                manifest = null
+                plugin = null
+                status = it.message ?: "Plugin verification failed."
+            }
             busy = false
         }
     }
