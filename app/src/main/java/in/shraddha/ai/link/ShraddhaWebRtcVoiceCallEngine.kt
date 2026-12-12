@@ -76,7 +76,7 @@ class ShraddhaWebRtcVoiceCallEngine(
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private var inviteTimeout: Runnable? = null
     private val pendingIceCandidates = mutableListOf<IceCandidate>()
-    private var iceRestartAttempts = 0
+    @Volatile private var iceRestartAttempts = 0
     private var iceRestartRunnable: Runnable? = null
     private var iceRestartTimeout: Runnable? = null
     private val maxIceRestartAttempts = 2
@@ -420,6 +420,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         override fun onTrack(transceiver: RtpTransceiver) = Unit
     }
 
+    @Synchronized
     private fun flushPendingIceCandidates() {
         val pc = peerConnection ?: return
         pendingIceCandidates.toList().forEach { pc.addIceCandidate(it) }
