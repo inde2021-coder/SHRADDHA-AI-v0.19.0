@@ -39,7 +39,9 @@ import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -48,7 +50,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val assistantName = NovaPreferences.getString(context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME).trim().ifBlank { AssistantBrand.FULL_NAME }
     val scope = rememberCoroutineScope()
-    val savedGateway = remember { VoiceGatewaySettings.get(context) }
+    var savedGateway by remember { mutableStateOf(VoiceGatewaySettings.get(context)) }
     var loading by remember { mutableStateOf(false) }
     var resultText by remember {
         mutableStateOf(savedGateway.readError ?: "Backend readiness has not been checked yet.")
@@ -143,6 +145,18 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     color = colors.textSecondary, fontSize = 12.sp
                 )
                 Text("Backend: ${savedGateway.baseUrl}", color = colors.textSecondary, fontSize = 11.sp)
+                NovaButton(
+                    text = "Refresh Password Session",
+                    onClick = {
+                        if (!loading) scope.launch {
+                            loading = true
+                            savedGateway = withContext(Dispatchers.IO) { VoiceGatewaySettings.get(context) }
+                            loading = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
             }
         }
 
