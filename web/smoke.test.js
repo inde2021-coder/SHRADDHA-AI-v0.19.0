@@ -12,8 +12,10 @@ test('every ID-addressable interactive control has an app handler', () => {
   for (const id of ids) assert.ok(app.includes("$('" + '#' + id + "')"), 'Missing handler reference for button #' + id);
   assert.ok(app.includes("querySelectorAll('.nav')"));
   assert.ok(app.includes("querySelectorAll('[data-prompt]')"));
-  assert.ok(app.includes("querySelectorAll('[data-agent]')"));
-  assert.ok(app.includes("querySelectorAll('[data-download-agent]')"));
+  assert.ok(app.includes("$('#agentSearch').addEventListener('input', renderAgentLibrary)"));
+  assert.ok(app.includes("$('#agentCategory').addEventListener('change', renderAgentLibrary)"));
+  assert.ok(app.includes('function renderAgentLibrary()'));
+  assert.ok(app.includes('function selectAgent(key)'));
   assert.ok(app.includes("$('#chatForm').addEventListener('submit'"));
   assert.ok(app.includes("$('#prompt').addEventListener('keydown'"));
 });
@@ -51,10 +53,17 @@ test('relay password login verifies credentials and signs bounded sessions', () 
 
 test('Agent Library downloads profiles and calls authenticated expert endpoint', () => {
   assert.ok(html.includes('id="agentLibrary"'));
-  assert.ok(html.includes('data-download-agent="creator"'));
+  assert.ok(html.includes('id="agentSearch"'));
+  assert.ok(html.includes('id="agentCategory"'));
+  assert.ok(app.includes('const agentProfiles = {'));
+  assert.ok(app.includes("creator: { name: 'लेखन एवं क्रिएटिव एजेंट'"));
+  assert.ok(app.includes("business: { name: 'व्यवसाय एवं योजना एजेंट'"));
+  assert.ok(app.includes("downloadAgentProfile(key)"));
+  assert.ok(app.includes("URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)]"));
+  assert.ok(app.includes("actions.append(use, download)"));
+  assert.ok(app.includes("use.addEventListener('click', () => selectAgent(key))"));
   assert.ok(html.includes('id="expertForm"'));
   assert.ok(app.includes("'/api/expert/assist'"));
   assert.ok(app.includes("'Authorization': 'Bearer ' + sessionToken"));
-  assert.ok(app.includes('URL.createObjectURL(new Blob([payload]'));
   assert.ok(backend.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
 });

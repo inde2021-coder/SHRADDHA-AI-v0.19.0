@@ -101,7 +101,8 @@ fun VoiceScreen(
     var isDownloadingPriyamvada by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
-    var showOfflinePanel by remember { mutableStateOf(!hasKey) }
+    // Surface the offline voice library and download controls immediately; online voice remains one tap away.
+    var showOfflinePanel by remember { mutableStateOf(true) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
