@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 import `in`.shraddha.ai.operator.OperatorActionType
 import `in`.shraddha.ai.operator.PlannedOperatorAction
 import `in`.shraddha.ai.operator.TaskPlannerOperatorBridge
@@ -61,10 +63,10 @@ class MainBrain(
             val council = AgentCouncil.plan(goal)
             val actions = council.roles.mapIndexed { index, role ->
                 ShraddhaIntegrationHub.Action(
-                    id = role.name.lowercase().replace(Regex("[^a-z0-9_-]"), "_"),
+                    id = role.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "_"),
                     title = role.responsibility,
                     dependsOn = if (index == 0) emptySet() else setOf(
-                        council.roles[index - 1].name.lowercase().replace(Regex("[^a-z0-9_-]"), "_")
+                        council.roles[index - 1].name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "_")
                     ),
                     priority = if (role.name == "Verifier" || role.name == "Critic") 1 else 2,
                     estimatedMinutes = 10
@@ -119,7 +121,7 @@ class MainBrain(
             }
 
             fun recordResult(result: JSONObject): JSONObject {
-                val status = result.optString("status", "unknown").lowercase()
+                val status = result.optString("status", "unknown").lowercase(Locale.ROOT)
                 val state = when (status) {
                     "success" -> `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
                     // Queue acceptance is not proof that the external job completed.
@@ -273,7 +275,7 @@ class MainBrain(
                 context = context.applicationContext,
                 goal = goal,
                 language = language,
-                preferredProviders = provider.split(',').map { it.trim().uppercase() }.filter { it.isNotBlank() },
+                preferredProviders = provider.split(',').map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() },
                 specialistCount = specialistCount,
                 shouldContinue = shouldContinue,
                 onProgress = onProgress,
@@ -851,7 +853,7 @@ class MainBrain(
                 }
                 if (entry.state !in setOf("EXECUTING", "FAILED")) return@mapNotNull null
                 val recovery = journal.reconcileInterrupted(snapshot.task.id)
-                audit("operator_recovery", recovery.name.lowercase(),
+                audit("operator_recovery", recovery.name.lowercase(Locale.ROOT),
                     "workflow=" + snapshot.task.id + "; step=" + entry.stepId + "; action=" + entry.action)
                 InterruptedWorkflowReview(snapshot.task.id, snapshot.task.title,
                     entry.stepId, entry.action, entry.packageName, recovery)

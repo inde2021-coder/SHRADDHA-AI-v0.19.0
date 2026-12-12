@@ -15,9 +15,10 @@ class CouncilEvidenceStore(context: Context) {
     private val store = EncryptedFeatureStore(context.applicationContext)
 
     private fun taskToken(taskId: String): String {
-        val safe = taskId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
-        require(safe.isNotBlank()) { "A valid council task ID is required." }
-        return safe
+        require(taskId.matches(Regex("[A-Za-z0-9_-]{1,48}"))) {
+            "Council task ID must contain only 1-48 letters, digits, underscores or hyphens."
+        }
+        return taskId
     }
 
     private fun prefix(taskId: String): String = "council_" + taskToken(taskId) + "_"
@@ -29,12 +30,16 @@ class CouncilEvidenceStore(context: Context) {
         provider: String,
         output: String,
         attempt: Int = 0,
-        completedAt: Long = System.currentTimeMillis()
+        completedAt: Long = System.currentTimeMillis(),
+        inputFingerprint: String? = null
     ): Result<Unit> = runCatching {
         require(attempt in 0..99) { "Council attempt is out of range." }
         val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
         require(roleToken.isNotBlank()) { "Council role is missing." }
         require(output.isNotBlank() && output.length <= 9_000) { "Council stage output is empty or too large." }
+        require(inputFingerprint == null || inputFingerprint.matches(Regex("(?i)[a-f0-9]{64}"))) {
+            "Council stage input fingerprint is invalid."
+        }
         val record = JSONObject()
             .put("schemaVersion", 1)
             .put("taskId", taskToken(taskId))
@@ -43,6 +48,7 @@ class CouncilEvidenceStore(context: Context) {
             .put("provider", provider.uppercase().take(24))
             .put("output", output)
             .put("status", "COMPLETED")
+        if (inputFingerprint != null) record.put("inputFingerprint", inputFingerprint.lowercase())
             .put("completedAt", completedAt)
         store.put(prefix(taskId) + roleToken + "_a" + attempt, record.put("attempt", attempt).toString()).getOrThrow()
     }
@@ -98,14 +104,20 @@ class CouncilEvidenceStore(context: Context) {
 
     /** Exports encrypted local council evidence for a user-protected backup. */
     fun exportForBackup(): Result<Map<String, String>> = runCatching {
-        store.getAllWithPrefixes(setOf("council_")).getOrThrow().also {
-            require(it.size <= 1_000) { "Council evidence exceeds the backup record limit." }
-            it.forEach { (key, value) -> validateBackupRecord(key, value) }
+        store.getAllWithPrefixes(setOf("council_")).getOrThrow().also { records ->
+            require(records.size <= 1_000) { "Council evidence exceeds the backup record limit." }
+            require(records.entries.sumOf { it.key.length.toLong() + it.value.length.toLong() } <= MAX_BACKUP_CHARS) {
+                "Council evidence exceeds the total backup size limit."
+            }
+            records.forEach { (key, value) -> validateBackupRecord(key, value) }
         }
     }
 
     fun validateBackupRecords(records: Map<String, String>): Result<Unit> = runCatching {
         require(records.size <= 1_000) { "Backup contains too many council evidence records." }
+        require(records.entries.sumOf { it.key.length.toLong() + it.value.length.toLong() } <= MAX_BACKUP_CHARS) {
+            "Council evidence backup exceeds the total size limit."
+        }
         records.forEach { (key, value) -> validateBackupRecord(key, value) }
     }
 
@@ -135,12 +147,21 @@ class CouncilEvidenceStore(context: Context) {
         require(raw.isNotBlank() && raw.length <= 100_000)
         val record = JSONObject(raw)
         require(record.optInt("schemaVersion") == 1)
-        require(record.optString("taskId").matches(Regex("[A-Za-z0-9_-]{1,48}")))
+        val recordTaskId = record.optString("taskId")
+        require(recordTaskId.matches(Regex("[A-Za-z0-9_-]{1,48}")) &&
+            key.startsWith("council_${recordTaskId}_")) {
+            "Council evidence key does not match its recorded task ID."
+        }
         if (key.endsWith("_status")) {
-            require(record.optString("status") in setOf("QUEUED", "RUNNING", "RETRY_PENDING", "COMPLETED", "FAILED", "CANCELLED"))
+            require(record.optString("status") in setOf("QUEUED", "RUNNING", "RETRY_PENDING", "COMPLETED", "NEEDS_REVIEW", "FAILED", "CANCELLED"))
         } else {
             require(record.optString("status") == "COMPLETED")
             require(record.optString("output").isNotBlank())
+            if (record.has("inputFingerprint")) {
+                require(record.optString("inputFingerprint").matches(Regex("(?i)[a-f0-9]{64}"))) {
+                    "Council stage fingerprint is malformed."
+                }
+            }
         }
     }
 
@@ -150,5 +171,6 @@ class CouncilEvidenceStore(context: Context) {
         const val MAX_FINAL_ANSWER_CHARS = 9_000
         // Enough for all nine bounded provider responses plus JSON metadata.
         const val MAX_PROVIDER_USAGE_CHARS = 6_000
+        const val MAX_BACKUP_CHARS = 20L * 1024L * 1024L
     }
 }

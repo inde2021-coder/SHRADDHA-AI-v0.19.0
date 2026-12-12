@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
@@ -61,7 +63,7 @@ object BackgroundTaskQueue {
         require(budget.maxCallsPerProvider in 1..9) { "Per-provider call budget must be between one and nine." }
         require(budget.maxDurationMs in 10_000..600_000) { "Council time budget must be between 10 seconds and 10 minutes." }
         require(budget.maxOutputCharactersPerStage in 1_000..9_000) { "Stage output limit must be between 1,000 and 9,000 characters." }
-        val providers = provider.split(',').map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+        val providers = provider.split(',').map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() }.distinct()
         require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         }) { "Choose between one and five supported AI providers (comma-separated)" }
@@ -197,9 +199,34 @@ object BackgroundTaskQueue {
         return runCatching { UUID.fromString(canonical) }.getOrNull()
     }
 
+    /** Cancel every queued/running background council task for a privacy emergency stop. */
+    fun cancelAll(context: Context) {
+        val appContext = context.applicationContext
+        runCatching { WorkManager.getInstance(appContext).cancelAllWorkByTag(TAG) }
+            .onFailure { error -> Log.e(LOG_TAG, "WorkManager cancellation failed during privacy stop", error) }
+        runCatching { MainBrainSchedulerRuntime.get(appContext) }
+            .onSuccess { scheduler ->
+                scheduler.snapshot()
+                    .filter { snapshot ->
+                        snapshot.state == SharedTaskScheduler.State.PENDING ||
+                            snapshot.state == SharedTaskScheduler.State.RUNNING
+                    }
+                    .filter { snapshot ->
+                        runCatching { JSONObject(snapshot.task.payload).optString("kind") == "background_council" }
+                            .getOrDefault(false)
+                    }
+                    .forEach { snapshot ->
+                        runCatching { scheduler.cancel(snapshot.task.id) }
+                            .onFailure { error -> Log.w(LOG_TAG, "Emergency cancellation raced for ${snapshot.task.id}", error) }
+                    }
+            }
+            .onFailure { error -> Log.e(LOG_TAG, "Could not update background task state during emergency stop", error) }
+    }
+
     fun cancel(context: Context, id: UUID) {
         val taskId = schedulerTaskId(id)
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId))
+        runCatching { WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId)) }
+            .onFailure { error -> Log.w(LOG_TAG, "WorkManager cancellation failed for $taskId", error) }
         val scheduler = runCatching {
             MainBrainSchedulerRuntime.get(context.applicationContext)
         }.getOrElse { error ->

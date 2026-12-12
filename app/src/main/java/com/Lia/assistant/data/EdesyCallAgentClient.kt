@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -13,6 +14,8 @@ import java.util.concurrent.TimeUnit
 /** Authenticated client for the backend's Edesy inbound-call readiness and history APIs. */
 object EdesyCallAgentClient {
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
@@ -28,6 +31,32 @@ object EdesyCallAgentClient {
         post(baseUrl, gatewayToken, "/api/telephony/edesy/preflight",
             JSONObject().put("sample_rate", 16000).put("seconds", 2))
 
+    private suspend fun passwordSession(context: Context): Pair<String, String> = withContext(Dispatchers.IO) {
+        val config = VoiceGatewaySettings.get(context.applicationContext)
+        require(config.readError == null) {
+            config.readError ?: "Secure backend settings could not be read."
+        }
+        require(config.baseUrl.startsWith("https://") && config.gatewayToken.length >= 20) {
+            "पहले Settings → Secure Voice Backend में username और password से login करें।"
+        }
+        config.baseUrl to config.gatewayToken
+    }
+
+    suspend fun status(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return status(baseUrl, token)
+    }
+
+    suspend fun calls(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return calls(baseUrl, token)
+    }
+
+    suspend fun preflight(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return preflight(baseUrl, token)
+    }
+
     private suspend fun get(baseUrl: String, token: String, path: String): JSONObject =
         execute(Request.Builder().url(endpoint(baseUrl, path))
             .header("Authorization", "Bearer ${validatedToken(token)}").get().build())
@@ -40,7 +69,7 @@ object EdesyCallAgentClient {
     private fun validatedToken(token: String): String {
         val clean = token.trim()
         require(clean.length in 20..512 && clean == token) {
-            "Backend gateway token must contain 20-512 characters without surrounding whitespace."
+            "Password session token must contain 20-512 characters without surrounding whitespace."
         }
         return clean
     }

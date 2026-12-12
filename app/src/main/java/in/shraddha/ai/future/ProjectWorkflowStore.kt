@@ -23,33 +23,58 @@ class ProjectWorkflowStore(context: Context) {
     @Synchronized fun load(projectId: String): Result<ProjectWorkflowSnapshot?> = runCatching {
         validateId(projectId)
         val raw = store.get(key(projectId)).getOrThrow()
-        if (raw.isBlank()) return@runCatching null
-        decode(raw).let { snapshot ->
-            if (snapshot.state == ProjectWorkflowState.RUNNING) {
-                snapshot.copy(state = ProjectWorkflowState.PAUSED, updatedAt = System.currentTimeMillis(),
-                    message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
-                    revision = snapshot.revision + 1).also { save(it).getOrThrow() }
-            } else snapshot
+        if (raw.isBlank()) null else decode(raw)
+    }
+
+    /** Recover each project at most once per process; returning to the screen must not pause live work. */
+    @Synchronized fun recoverInterrupted(projectId: String): Result<ProjectWorkflowSnapshot?> = synchronized(recoveryLock) {
+        if (projectId in recoveredProjectIds) return@synchronized load(projectId)
+        val result = runCatching {
+            validateId(projectId)
+            val raw = store.get(key(projectId)).getOrThrow()
+            if (raw.isBlank()) return@runCatching null
+            decode(raw).let { snapshot ->
+                if (snapshot.state == ProjectWorkflowState.RUNNING) {
+                    snapshot.copy(
+                        state = ProjectWorkflowState.PAUSED,
+                        updatedAt = System.currentTimeMillis(),
+                        message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
+                        revision = snapshot.revision + 1
+                    ).also { save(it).getOrThrow() }
+                } else snapshot
+            }
         }
+        if (result.isSuccess) recoveredProjectIds.add(projectId)
+        result
+    }
+
+    @Synchronized fun recoverInterrupted(plan: ProjectPlan): Result<ProjectWorkflowSnapshot?> = runCatching {
+        validatePlan(plan)
+        recoverInterrupted(plan.id).getOrThrow()?.also { validateSnapshotForPlan(plan, it) }
     }
 
     /** Exports every durable workflow checkpoint without replaying interrupted work. */
     @Synchronized
     fun exportForBackup(): Result<List<ProjectWorkflowSnapshot>> = runCatching {
-        val snapshots = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow()
-            .toSortedMap()
-            .values
-            .filter { it.isNotBlank() }
-            .also { require(it.size <= 20) { "Project workflow history exceeds the portable backup limit; archive or remove old projects first." } }
-            .map { decode(it) }
-            .map { snapshot ->
-                if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
-                    state = ProjectWorkflowState.PAUSED,
-                    updatedAt = System.currentTimeMillis(),
-                    message = "Recovered from backup. Review the last checkpoint before resuming; no action was replayed.",
-                    revision = snapshot.revision + 1
-                ) else snapshot
+        val records = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().toSortedMap()
+        require(records.size <= 20) {
+            "Project workflow history exceeds the portable backup limit; archive or remove old projects first."
+        }
+        val snapshots = records.map { (recordKey, raw) ->
+            require(raw.isNotBlank()) { "A workflow index references an empty encrypted checkpoint." }
+            decode(raw).also { snapshot ->
+                require(recordKey == key(snapshot.projectId)) {
+                    "Workflow index does not match its encrypted project checkpoint."
+                }
             }
+        }.map { snapshot ->
+            if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
+                state = ProjectWorkflowState.PAUSED,
+                updatedAt = System.currentTimeMillis(),
+                message = "Recovered from backup. Review the last checkpoint before resuming; no action was replayed.",
+                revision = snapshot.revision + 1
+            ) else snapshot
+        }
         validateBackupSnapshots(snapshots).getOrThrow()
         snapshots
     }
@@ -62,8 +87,11 @@ class ProjectWorkflowStore(context: Context) {
         }
         snapshots.forEach { snapshot ->
             validateId(snapshot.projectId)
-            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L && snapshot.message.length <= 1000)
-            require(snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
+            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L &&
+                (snapshot.state != ProjectWorkflowState.RUNNING || snapshot.revision < Long.MAX_VALUE) &&
+                snapshot.message.length <= 1000)
+            require(snapshot.completedMilestoneIds.size <= 30 &&
+                snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
                 snapshot.completedMilestoneIds.all { it.matches(MILESTONE_ID) })
             require(snapshot.currentMilestoneId == null || snapshot.currentMilestoneId.matches(MILESTONE_ID))
         }
@@ -76,7 +104,9 @@ class ProjectWorkflowStore(context: Context) {
         val safeSnapshots = snapshots.map { snapshot ->
             if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
                 state = ProjectWorkflowState.PAUSED,
-                message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed."
+                updatedAt = System.currentTimeMillis(),
+                message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed.",
+                revision = snapshot.revision + 1
             ) else snapshot
         }
         val values = linkedMapOf<String, String>()
@@ -97,8 +127,9 @@ class ProjectWorkflowStore(context: Context) {
     @Synchronized fun start(plan: ProjectPlan): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val previous = load(plan.id).getOrThrow()
-        require(previous == null || previous.state in setOf(ProjectWorkflowState.IDLE, ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED, ProjectWorkflowState.COMPLETED)) {
-            "This project workflow is already running."
+        if (previous != null) validateSnapshotForPlan(plan, previous)
+        require(previous == null || previous.state in setOf(ProjectWorkflowState.IDLE, ProjectWorkflowState.COMPLETED)) {
+            "This project workflow is paused or failed; resume it from its last checkpoint instead of restarting."
         }
         val done = plan.milestones.filter { it.state == MilestoneState.DONE }.map { it.id }
         val next = plan.milestones.firstOrNull { it.id !in done && it.dependsOn.all(done::contains) }
@@ -109,29 +140,74 @@ class ProjectWorkflowStore(context: Context) {
         save(snapshot).getOrThrow(); snapshot
     }
 
-    @Synchronized fun checkpoint(plan: ProjectPlan, milestoneId: String, message: String): Result<ProjectWorkflowSnapshot> = runCatching {
+    /** Prepare a checkpoint without writing so the plan and journal can commit atomically together. */
+    @Synchronized fun prepareCheckpoint(
+        plan: ProjectPlan,
+        milestoneId: String,
+        message: String
+    ): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("Start the workflow before recording a checkpoint.")
+        validateSnapshotForPlan(plan, current)
         require(current.state == ProjectWorkflowState.RUNNING) { "Workflow is not running." }
         val milestone = plan.milestones.firstOrNull { it.id == milestoneId } ?: error("Milestone does not exist.")
+        require(current.currentMilestoneId == milestoneId) { "Only the current workflow milestone can be checkpointed." }
         require(milestone.dependsOn.all(current.completedMilestoneIds::contains)) { "Milestone dependencies are not complete." }
         require(message.isNotBlank() && message.length <= 1000) { "Checkpoint message must contain 1-1000 characters." }
         val done = (current.completedMilestoneIds + milestoneId).distinct()
         val next = plan.milestones.firstOrNull { it.id !in done && it.dependsOn.all(done::contains) }
-        val updated = current.copy(state = if (next == null) ProjectWorkflowState.COMPLETED else ProjectWorkflowState.RUNNING,
-            currentMilestoneId = next?.id, completedMilestoneIds = done, updatedAt = System.currentTimeMillis(),
-            message = message.trim(), revision = current.revision + 1)
-        save(updated).getOrThrow(); updated
+        current.copy(
+            state = if (next == null) ProjectWorkflowState.COMPLETED else ProjectWorkflowState.RUNNING,
+            currentMilestoneId = next?.id,
+            completedMilestoneIds = done,
+            updatedAt = System.currentTimeMillis(),
+            message = message.trim(),
+            revision = current.revision + 1
+        )
+    }
+
+    @Synchronized fun checkpoint(
+        plan: ProjectPlan,
+        milestoneId: String,
+        message: String
+    ): Result<ProjectWorkflowSnapshot> = runCatching {
+        prepareCheckpoint(plan, milestoneId, message).getOrThrow().also { save(it).getOrThrow() }
     }
 
     @Synchronized fun pause(projectId: String, reason: String = "Paused by user."): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.PAUSED, reason)
-    @Synchronized fun resume(projectId: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED), ProjectWorkflowState.RUNNING, "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.")
+
+    @Synchronized fun resume(plan: ProjectPlan): Result<ProjectWorkflowSnapshot> = runCatching {
+        validatePlan(plan)
+        val current = load(plan.id).getOrThrow() ?: error("No workflow exists for this project.")
+        validateSnapshotForPlan(plan, current)
+        require(current.state in setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED)) {
+            "Cannot resume workflow from ${current.state}."
+        }
+        val currentId = current.currentMilestoneId ?: error("No pending milestone is available to resume.")
+        val currentMilestone = plan.milestones.firstOrNull { it.id == currentId }
+            ?: error("The saved workflow points to a milestone that no longer exists in this project.")
+        require(currentMilestone.dependsOn.all(current.completedMilestoneIds::contains)) {
+            "The saved workflow checkpoint does not satisfy the current milestone dependencies."
+        }
+        current.copy(
+            state = ProjectWorkflowState.RUNNING,
+            updatedAt = System.currentTimeMillis(),
+            message = "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.",
+            revision = current.revision + 1
+        ).also { save(it).getOrThrow() }
+    }
+
+    @Synchronized fun resume(projectId: String): Result<ProjectWorkflowSnapshot> =
+        transition(projectId, setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED), ProjectWorkflowState.RUNNING, "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.")
     @Synchronized fun fail(projectId: String, reason: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.FAILED, reason)
 
-    /** Roll back workflow progress to the last completed checkpoint, reopening later milestones in the plan. */
-    @Synchronized fun rollbackLastCheckpoint(plan: ProjectPlan): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
+    /** Prepare a rollback without writing so plan and journal changes can commit atomically. */
+    @Synchronized fun prepareRollbackLastCheckpoint(
+        plan: ProjectPlan
+    ): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("No workflow history exists for this project.")
+        validateSnapshotForPlan(plan, current)
         require(current.state != ProjectWorkflowState.RUNNING) { "Pause the workflow before rollback." }
         require(current.completedMilestoneIds.isNotEmpty()) { "There is no completed checkpoint to roll back." }
         val removed = current.completedMilestoneIds.last()
@@ -148,16 +224,31 @@ class ProjectWorkflowStore(context: Context) {
             if (milestone.id in resetIds) milestone.copy(state = MilestoneState.TODO, note = "") else milestone
         })
         val next = updatedPlan.milestones.firstOrNull { it.id !in remaining && it.dependsOn.all(remaining::contains) }
-        val snapshot = current.copy(state = ProjectWorkflowState.PAUSED, currentMilestoneId = next?.id,
-            completedMilestoneIds = remaining, updatedAt = System.currentTimeMillis(),
-            message = "Rolled back checkpoint $removed. Review the project plan before resuming.", revision = current.revision + 1)
-        save(snapshot).getOrThrow(); updatedPlan to snapshot
+        val snapshot = current.copy(
+            state = ProjectWorkflowState.PAUSED,
+            currentMilestoneId = next?.id,
+            completedMilestoneIds = remaining,
+            updatedAt = System.currentTimeMillis(),
+            message = "Rolled back checkpoint $removed. Review the project plan before resuming.",
+            revision = current.revision + 1
+        )
+        updatedPlan to snapshot
+    }
+
+    /** Backwards-compatible journal-only rollback; Project Lab uses the atomic plan+workflow store operation. */
+    @Synchronized fun rollbackLastCheckpoint(
+        plan: ProjectPlan
+    ): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
+        prepareRollbackLastCheckpoint(plan).getOrThrow().also { (_, snapshot) -> save(snapshot).getOrThrow() }
     }
 
     private fun transition(id: String, allowed: Set<ProjectWorkflowState>, target: ProjectWorkflowState, message: String): Result<ProjectWorkflowSnapshot> = runCatching {
         validateId(id)
         val current = load(id).getOrThrow() ?: error("No workflow exists for this project.")
         require(current.state in allowed) { "Cannot change workflow from ${current.state} to $target." }
+        if (target == ProjectWorkflowState.RUNNING) {
+            require(current.currentMilestoneId != null) { "No pending milestone is available to resume." }
+        }
         current.copy(state = target, updatedAt = System.currentTimeMillis(), message = message.take(1000), revision = current.revision + 1)
             .also { save(it).getOrThrow() }
     }
@@ -173,20 +264,77 @@ class ProjectWorkflowStore(context: Context) {
         require(json.getInt("schema") == 1) { "Unsupported project workflow journal version." }
         val completed = json.getJSONArray("completed")
         val ids = (0 until completed.length()).map { completed.getString(it) }
-        require(ids.distinct().size == ids.size && ids.all { it.matches(MILESTONE_ID) }) { "Workflow checkpoint list is invalid." }
-        return ProjectWorkflowSnapshot(json.getString("projectId"), ProjectWorkflowState.valueOf(json.getString("state")),
+        require(ids.size <= 30 && ids.distinct().size == ids.size && ids.all { it.matches(MILESTONE_ID) }) {
+            "Workflow checkpoint list is invalid."
+        }
+        val state = ProjectWorkflowState.valueOf(json.getString("state"))
+        val revision = json.getLong("revision")
+        return ProjectWorkflowSnapshot(json.getString("projectId"), state,
             json.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" }, ids,
-            json.getLong("updatedAt"), json.optString("message").take(1000), json.getLong("revision"))
-            .also { validateId(it.projectId); require(it.updatedAt > 0 && it.revision >= 1) }
+            json.getLong("updatedAt"), json.optString("message").take(1000), revision)
+            .also {
+                validateId(it.projectId)
+                require(it.updatedAt > 0 && it.revision >= 1 &&
+                    (it.state != ProjectWorkflowState.RUNNING || it.revision < Long.MAX_VALUE))
+            }
+    }
+
+    private fun validateSnapshotForPlan(plan: ProjectPlan, snapshot: ProjectWorkflowSnapshot) {
+        require(snapshot.projectId == plan.id) { "Workflow snapshot belongs to a different project." }
+        val ids = plan.milestones.map { it.id }.toSet()
+        val completed = snapshot.completedMilestoneIds.toSet()
+        val planCompleted = plan.milestones.filter { it.state == MilestoneState.DONE }.map { it.id }.toSet()
+        require(snapshot.state == ProjectWorkflowState.IDLE || completed == planCompleted) {
+            "Workflow checkpoints do not match completed project milestones."
+        }
+        require(completed.size == snapshot.completedMilestoneIds.size && completed.all { it in ids }) {
+            "Workflow snapshot contains unknown or duplicate completed milestones."
+        }
+        val current = snapshot.currentMilestoneId?.let { currentId ->
+            plan.milestones.firstOrNull { it.id == currentId }
+                ?: error("Workflow snapshot points to an unknown current milestone.")
+        }
+        require(current == null || (current.id !in completed && current.dependsOn.all(completed::contains))) {
+            "Workflow snapshot current milestone is inconsistent with its completed checkpoints."
+        }
+        require(snapshot.state != ProjectWorkflowState.RUNNING || current != null) {
+            "A running workflow must identify its current milestone."
+        }
+        require(snapshot.state != ProjectWorkflowState.COMPLETED || completed.containsAll(ids)) {
+            "A completed workflow must include every milestone checkpoint."
+        }
     }
 
     private fun validatePlan(plan: ProjectPlan) {
         validateId(plan.id)
+        require(plan.title.isNotBlank() && plan.title.length <= 160)
         require(plan.milestones.isNotEmpty() && plan.milestones.size <= 30)
-        require(plan.milestones.map { it.id }.distinct().size == plan.milestones.size)
-        require(plan.milestones.all { it.id.matches(MILESTONE_ID) && it.dependsOn.all { dep -> plan.milestones.any { it.id == dep } } })
+        val ids = plan.milestones.map { it.id }
+        require(ids.distinct().size == ids.size && ids.all { it.matches(MILESTONE_ID) })
+        val byId = plan.milestones.associateBy { it.id }
+        plan.milestones.forEach { milestone ->
+            require(milestone.title.isNotBlank() && milestone.title.length <= 160 && milestone.note.length <= 500)
+            require(milestone.dependsOn.distinct().size == milestone.dependsOn.size)
+            require(milestone.dependsOn.all { it in byId && it != milestone.id })
+            require(milestone.state != MilestoneState.DONE ||
+                milestone.dependsOn.all { byId[it]?.state == MilestoneState.DONE })
+        }
+        val visiting = mutableSetOf<String>()
+        val visited = mutableSetOf<String>()
+        fun visit(id: String) {
+            if (id in visited) return
+            require(visiting.add(id)) { "Project milestone dependencies contain a cycle." }
+            byId.getValue(id).dependsOn.forEach(::visit)
+            visiting.remove(id)
+            visited.add(id)
+        }
+        ids.forEach(::visit)
     }
     private fun validateId(id: String) { require(id.matches(Regex("p-[A-Za-z0-9_-]{1,48}"))) { "Invalid project ID." } }
     private fun key(id: String) = "project_workflow_$id"
-    private companion object { val MILESTONE_ID = Regex("[A-Za-z0-9_-]{1,40}") }
+    private companion object {
+        val MILESTONE_ID = Regex("[A-Za-z0-9_-]{1,40}")
+        private val recoveryLock = Any()
+        private val recoveredProjectIds = mutableSetOf<String>()
+    }
 }

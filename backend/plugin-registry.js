@@ -64,9 +64,22 @@ export function validatePluginManifest(manifest) {
       if (Object.keys(action).some(key => !['type', 'title', 'url'].includes(key)) || typeof action.title !== 'string' || !action.title.trim() || action.title.length > 80 || typeof action.url !== 'string' || action.url.length > 2048) throw new Error('Plugin URL action is invalid');
       let url;
       try { url = new URL(action.url); } catch { throw new Error('Plugin URL action is invalid'); }
-      const host = url.hostname.toLowerCase();
+      const host = url.hostname.toLowerCase().replace(/\.$/, '');
       const ipv4 = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(host);
-      if (url.protocol !== 'https:' || url.username || url.password || url.hash || host === 'localhost' || host.endsWith('.local') || !host.includes('.') || ipv4 || host.startsWith('[')) throw new Error('Plugin URL must be a public HTTPS address');
+      const blockedLocalSuffix = ['.local', '.localhost', '.internal', '.lan', '.home', '.test', '.invalid', '.example']
+        .some(suffix => host.endsWith(suffix));
+      const sensitiveQueryKeys = new Set([
+        'token', 'access_token', 'refresh_token', 'id_token', 'api_key', 'apikey',
+        'client_secret', 'secret', 'password', 'passcode', 'otp', 'code', 'auth',
+        'authorization', 'session', 'sessionid', 'session_token', 'auth_token', 'state', 'nonce', 'ticket', 'jwt', 'signature', 'sig'
+      ]);
+      const queryKeys = [...url.searchParams.keys()].map(key => key.toLowerCase());
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
+          (url.port && url.port !== '443') || host === 'localhost' || blockedLocalSuffix ||
+          !host.includes('.') || ipv4 || host.startsWith('[') ||
+          queryKeys.some(key => sensitiveQueryKeys.has(key))) {
+        throw new Error('Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters');
+      }
     }
   }
   if (typeof manifest.keyId !== 'string' || !ID.test(manifest.keyId)) throw new Error('Plugin signing key id is invalid');

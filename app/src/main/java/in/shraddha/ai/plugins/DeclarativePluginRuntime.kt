@@ -29,16 +29,74 @@ data class AuthorizedPluginAction(
 )
 
 object PluginActionPolicy {
-    fun parse(response: JSONObject): AuthorizedPluginAction {
+    /** Verifies that the gateway's displayable manifest is exactly the signed manifest supplied by the user. */
+    fun verifyManifest(response: JSONObject, signedManifest: JSONObject): JSONObject {
+        require(response.optBoolean("ok")) { "Plugin gateway did not confirm verification." }
+        val verified = response.optJSONObject("plugin") ?: error("Verified plugin details are missing.")
+        require(verified.optBoolean("verified") &&
+            verified.optString("execution") == "declarative-allowlisted-only") {
+            "Gateway did not return a verified declarative plugin."
+        }
+        require(verified.optString("id") == signedManifest.optString("id") &&
+            verified.optString("name") == signedManifest.optString("name").trim() &&
+            verified.optString("version") == signedManifest.optString("version") &&
+            verified.optString("keyId") == signedManifest.optString("keyId")) {
+            "Verified plugin identity does not match the signed manifest."
+        }
+        val expectedCapabilities = signedManifest.optJSONArray("capabilities")
+            ?: error("Signed manifest capabilities are missing.")
+        val actualCapabilities = verified.optJSONArray("capabilities")
+            ?: error("Verified plugin capabilities are missing.")
+        val expectedCapabilityList = (0 until expectedCapabilities.length()).map { expectedCapabilities.getString(it) }
+        val actualCapabilityList = (0 until actualCapabilities.length()).map { actualCapabilities.getString(it) }
+        require(expectedCapabilityList.distinct().size == expectedCapabilityList.size &&
+            actualCapabilityList.distinct().size == actualCapabilityList.size &&
+            expectedCapabilityList.toSet() == actualCapabilityList.toSet()) {
+            "Verified plugin capabilities differ from the signed manifest."
+        }
+        val expectedActions = signedManifest.optJSONArray("actions") ?: error("Signed manifest actions are missing.")
+        val actualActions = verified.optJSONArray("actions") ?: error("Verified plugin actions are missing.")
+        require(expectedActions.length() == actualActions.length()) {
+            "Verified plugin action list differs from the signed manifest."
+        }
+        for (index in 0 until expectedActions.length()) {
+            val expected = expectedActions.optJSONObject(index) ?: error("Signed manifest action is malformed.")
+            val actual = actualActions.optJSONObject(index) ?: error("Verified plugin action is malformed.")
+            val expectedKeys = expected.keys().asSequence().toSet()
+            val actualKeys = actual.keys().asSequence().toSet()
+            require(expectedKeys == actualKeys && expectedKeys.all { key ->
+                expected.opt(key)?.toString() == actual.opt(key)?.toString()
+            }) { "Verified plugin action $index differs from the signed manifest." }
+        }
+        return verified
+    }
+
+    fun parse(
+        response: JSONObject,
+        expectedActionIndex: Int? = null,
+        expectedPluginId: String? = null,
+        expectedVersion: String? = null
+    ): AuthorizedPluginAction {
         require(response.optBoolean("ok") && response.optBoolean("verified")) { "Plugin action was not verified by the trusted gateway." }
         require(response.optString("execution") == "client-local-allowlisted" && !response.optBoolean("codeExecution", true)) {
             "Executable plugin content is not permitted."
         }
         require(response.optBoolean("requiresLocalExecution")) { "Plugin response is not a local action authorization." }
         val pluginId = response.optString("pluginId")
-        require(pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}"))) { "Plugin identity is invalid." }
+        val pluginName = response.optString("pluginName").trim()
+        val version = response.optString("version")
+        require(pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}")) &&
+            (expectedPluginId == null || pluginId == expectedPluginId)) { "Plugin identity does not match the signed manifest." }
+        require(pluginName.isNotBlank() && pluginName.length <= 120) { "Plugin name is invalid." }
+        require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) &&
+            (expectedVersion == null || version == expectedVersion)) { "Plugin version does not match the signed manifest." }
         val capabilitiesJson = response.optJSONArray("capabilities") ?: error("Plugin capabilities are missing.")
-        val capabilities = (0 until capabilitiesJson.length()).map { capabilitiesJson.getString(it) }.toSet()
+        val capabilityList = (0 until capabilitiesJson.length()).map { capabilitiesJson.getString(it) }
+        val allowedCapabilities = setOf("create_note", "show_notification", "copy_text", "open_https_url")
+        require(capabilityList.isNotEmpty() && capabilityList.size <= allowedCapabilities.size &&
+            capabilityList.distinct().size == capabilityList.size &&
+            capabilityList.all { it in allowedCapabilities }) { "Plugin capabilities are invalid or unsupported." }
+        val capabilities = capabilityList.toSet()
         val action = response.optJSONObject("action") ?: error("Authorized action is missing.")
         val type = action.optString("type")
         require(type in setOf("create_note", "show_notification", "copy_text", "open_https_url")) { "Plugin action is not allowlisted." }
@@ -66,15 +124,35 @@ object PluginActionPolicy {
                 require("open_https_url" in capabilities) { "Plugin did not declare open_https_url capability." }
                 require(title.isNotBlank() && title.length <= 80 && url != null && url.length <= 2048) { "Plugin URL action is invalid." }
                 val uri = java.net.URI(url)
-                val host = uri.host?.lowercase().orEmpty()
+                val host = uri.host?.lowercase().orEmpty().removeSuffix(".")
                 val ipv4 = Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$").matches(host)
-                require(uri.scheme.equals("https", true) && host.contains('.') && host != "localhost" && !host.endsWith(".local") && !ipv4 && uri.rawUserInfo == null && uri.rawFragment == null) { "Plugin URL must be a public HTTPS address." }
+                val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
+                    .any(host::endsWith)
+                val sensitiveQueryKeys = setOf(
+                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                    "authorization", "session", "sessionid", "session_token", "auth_token", "state", "nonce", "ticket", "jwt", "signature", "sig"
+                )
+                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
+                    runCatching {
+                        java.net.URLDecoder.decode(part.substringBefore("="), Charsets.UTF_8.name())
+                            .lowercase(java.util.Locale.ROOT)
+                    }.getOrDefault("")
+                }
+                require(uri.scheme.equals("https", true) && host.contains('.') &&
+                    host != "localhost" && !blockedLocalSuffix && !ipv4 && !host.contains(':') &&
+                    uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawFragment == null &&
+                    queryKeys.none { it in sensitiveQueryKeys }) {
+                    "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
+                }
                 require(fields == setOf("type", "title", "url")) { "Plugin URL action has unsupported fields." }
             }
         }
         val index = response.optInt("actionIndex", -1)
-        require(index >= 0) { "Plugin action index is invalid." }
-        return AuthorizedPluginAction(pluginId, response.optString("pluginName"), index, capabilities, type, title, body, url)
+        require(index >= 0 && (expectedActionIndex == null || index == expectedActionIndex)) {
+            "Gateway authorized a different action than the one the user selected."
+        }
+        return AuthorizedPluginAction(pluginId, pluginName, index, capabilities, type, title, body, url)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.Lia.assistant.voice
 
+import java.util.Locale
 import android.content.Context
 import com.Lia.assistant.data.ProviderKeyStore
 import com.Lia.assistant.data.BoundedHttpResponse
@@ -18,6 +19,9 @@ import java.util.concurrent.TimeUnit
  */
 object MultiProviderChatClient {
     private val http = OkHttpClient.Builder()
+        // Provider API keys must not be forwarded if a provider endpoint redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -31,7 +35,7 @@ object MultiProviderChatClient {
         val perplexityAgent: Boolean = false
     )
 
-    private fun config(provider: String): Config? = when (provider.uppercase()) {
+    private fun config(provider: String): Config? = when (provider.uppercase(Locale.ROOT)) {
         "OPENAI" -> Config("https://api.openai.com/v1/chat/completions", "gpt-4.1-mini")
         // Groq retired llama-3.3-70b-versatile for developer-tier traffic in August 2026.
         "GROQ" -> Config("https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b")
@@ -49,7 +53,7 @@ object MultiProviderChatClient {
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
             return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
         }
-        val selected = provider.uppercase()
+        val selected = provider.uppercase(Locale.ROOT)
         val cfg = config(selected) ?: return ChatReplyResult.Error("Unsupported AI provider.")
         runCatching {
             `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(

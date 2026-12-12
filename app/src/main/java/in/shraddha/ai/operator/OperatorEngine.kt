@@ -195,6 +195,22 @@ class OperatorEngine(
             record("operator_action", "target_missing_or_ambiguous", step, before)
             return false
         }
+        if (step.action == OperatorActionType.TYPE_TEXT && beforeField != null) {
+            // Re-check the live field's own labels, not only the planner's target string.
+            // OTP/code fields are not consistently exposed as Android password fields.
+            val liveFieldLabel = listOf(
+                beforeField.id, beforeField.text, beforeField.description, beforeField.hintText
+            ).filter { it.isNotBlank() }.joinToString(" ")
+            val fieldSafety = OperatorSafetyPolicy.assess(
+                step.action.name, liveFieldLabel, step.value, step.expectedVisibleText
+            )
+            if (fieldSafety.risk == OperatorSafetyPolicy.Risk.BLOCK) {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "संवेदनशील input field पहचाना गया; कोई text नहीं लिखा गया। ${fieldSafety.reason}", before))
+                record("operator_action", "sensitive_live_input_field_blocked", step, before)
+                return false
+            }
+        }
         if (step.action in setOf(
                 OperatorActionType.CLICK_TEXT,
                 OperatorActionType.LONG_CLICK,

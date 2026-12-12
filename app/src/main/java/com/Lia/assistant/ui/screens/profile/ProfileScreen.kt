@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.Lia.assistant.data.AssistantAvatarStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.R
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.AssistantBrand
@@ -52,18 +57,42 @@ fun ProfileScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val assistantName = appState.assistantName.ifBlank { AssistantBrand.FULL_NAME }
     var nameInput by remember { mutableStateOf(appState.userName) }
+    var isAvatarSaving by remember { mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            try {
+        if (uri != null && !isAvatarSaving) {
+            isAvatarSaving = true
+            val persisted = runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-            } catch (_: SecurityException) {
-                // The selected image remains usable for this session if the provider disallows persistence.
+            }.isSuccess
+            if (persisted) {
+                appState.applyAssistantAvatar(context, uri)
+                isAvatarSaving = false
+            } else {
+                // Some document providers do not grant persistable access. Copy those
+                // assets into private app storage so the exact image/GIF/video survives
+                // app restarts instead of saving an expiring content:// URI.
+                scope.launch {
+                    val copied = withContext(Dispatchers.IO) {
+                        AssistantAvatarStore.copyToPrivateStorage(context.applicationContext, uri)
+                    }
+                    copied.onSuccess { privateUri ->
+                        appState.applyAssistantAvatar(context, privateUri)
+                        android.widget.Toast.makeText(
+                            context, "Avatar media सुरक्षित private storage में save हो गया।", android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure { error ->
+                        android.widget.Toast.makeText(
+                            context, error.localizedMessage ?: "Avatar media save नहीं हो सका।", android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    isAvatarSaving = false
+                }
             }
-            appState.applyAssistantAvatar(context, uri)
         }
     }
 
@@ -100,7 +129,10 @@ fun ProfileScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NovaButton(text = "Change Avatar (Image / GIF / Video)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) })
+        NovaButton(
+            text = if (isAvatarSaving) "Saving Avatar Media…" else "Change Avatar (Image / GIF / Video)",
+            onClick = { if (!isAvatarSaving) avatarPicker.launch(arrayOf("image/*", "video/*")) }
+        )
         NovaButton(
             text = "Use Default $assistantName Image",
             onClick = { appState.applyAssistantAvatar(context, null) },

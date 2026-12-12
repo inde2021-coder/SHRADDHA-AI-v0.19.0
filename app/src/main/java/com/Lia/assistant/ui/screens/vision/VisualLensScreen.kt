@@ -61,7 +61,9 @@ import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.future.OnlineAiConsent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -121,9 +123,11 @@ fun VisualLensScreen(navController: NavController) {
     }
     LaunchedEffect(context) {
         while (true) {
-            val state = LiveEyesCameraService.getState(context)
+            val (state, translation) = withContext(Dispatchers.IO) {
+                LiveEyesCameraService.getState(context) to LiveEyesCameraService.getLatestTranslation(context)
+            }
             backgroundEyes = state == LiveEyesCameraService.STATE_ACTIVE || state == LiveEyesCameraService.STATE_STARTING
-            liveTranslationText = LiveEyesCameraService.getLatestTranslation(context)
+            liveTranslationText = translation
             delay(700)
         }
     }
@@ -131,6 +135,10 @@ fun VisualLensScreen(navController: NavController) {
     fun captureAndAsk() {
         if (!cameraGranted) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
+            return
+        }
+        if (!OnlineAiConsent.isAllowed(context)) {
+            answer = "Visual Lens AI analysis के लिए Settings > Connections में Allow Online AI चालू करें। बिना अनुमति तस्वीर backend पर नहीं भेजी जाएगी।"
             return
         }
         val prompt = question.trim().ifBlank { "इस तस्वीर में क्या दिखाई दे रहा है? महत्वपूर्ण वस्तुएँ, लिखावट और उपयोगी जानकारी हिंदी में बताओ।" }
@@ -152,6 +160,7 @@ fun VisualLensScreen(navController: NavController) {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                 var sourceBytes: ByteArray? = null
                 var bitmap: Bitmap? = null
+                var compressedForCleanup: ByteArray? = null
                 try {
                     sourceBytes = file.readBytes()
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -164,6 +173,7 @@ fun VisualLensScreen(navController: NavController) {
                         bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)
                         stream.toByteArray()
                     }
+                    compressedForCleanup = compressed
                     bitmap.recycle()
                     bitmap = null
                     sourceBytes.fill(0)
@@ -177,6 +187,7 @@ fun VisualLensScreen(navController: NavController) {
                         config.baseUrl, config.gatewayToken, provider, prompt, compressed, "general"
                     ) { result ->
                         compressed.fill(0)
+                        compressedForCleanup = null
                         mainHandler.post {
                             answer = result.fold(
                                 onSuccess = { it },
@@ -187,6 +198,8 @@ fun VisualLensScreen(navController: NavController) {
                     }
                 } catch (error: Exception) {
                     sourceBytes?.fill(0)
+                    compressedForCleanup?.fill(0)
+                    compressedForCleanup = null
                     bitmap?.recycle()
                     mainHandler.post {
                         answer = "तस्वीर का विश्लेषण शुरू नहीं हो पाया: ${error.message ?: "अनजान त्रुटि"}"
@@ -330,7 +343,9 @@ fun VisualLensScreen(navController: NavController) {
                 onCheckedChange = { enabled ->
                     if (enabled) {
                         val config = VoiceGatewaySettings.get(context)
-                        if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
+                        if (!OnlineAiConsent.isAllowed(context)) {
+                            answer = "पहले Settings > Connections में Allow Online AI चालू करें।"
+                        } else if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
                             answer = "Cloud analysis चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
                         } else {
                             cloudAnalysisConsent = true

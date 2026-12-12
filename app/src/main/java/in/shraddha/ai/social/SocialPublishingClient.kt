@@ -2,6 +2,7 @@ package `in`.shraddha.ai.social
 
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.Lia.assistant.data.BoundedHttpResponse
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
@@ -14,6 +15,8 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -62,12 +65,62 @@ internal class BoundedMediaInputStream(input: InputStream, private val maxBytes:
 
 
 object SocialPublishingClient {
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS).callTimeout(75, TimeUnit.SECONDS).build()
+    private val firebaseSessionMutex = Mutex()
+    private val http = OkHttpClient.Builder()
+        // Social requests carry the short-lived password session. Reject redirects rather
+        // than forwarding that credential to a different origin.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(75, TimeUnit.SECONDS)
+        .build()
 
-    /** Uploads selected media to the signed-in user's private Storage folder and returns its tokenized HTTPS URL for Meta fetch. */
+    /**
+     * Exchanges the app's short-lived password session for a Firebase custom token.
+     * This is a service identity bridge, not Google/Gmail sign-in; the UID is derived
+     * server-side from the authenticated Shraddha password account.
+     */
+    private suspend fun ensurePasswordLinkedFirebaseUser(context: Context) = firebaseSessionMutex.withLock {
+        val config = VoiceGatewaySettings.get(context)
+        require(config.readError == null) { config.readError ?: "Encrypted backend settings could not be read." }
+        require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+            "Sign in to the Shraddha AI backend with the app username and password first."
+        }
+        val request = Request.Builder()
+            .url(config.baseUrl.trimEnd('/') + "/api/auth/firebase-custom-token")
+            .header("Authorization", "Bearer " + config.gatewayToken)
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        val tokenResponse = withContext(Dispatchers.IO) {
+            http.newCall(request).execute().use { response ->
+                val raw = BoundedHttpResponse.read(response.body)
+                if (!response.isSuccessful) {
+                    val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                    throw IllegalStateException(message.ifBlank { "Secure media account setup failed (HTTP ${response.code})." })
+                }
+                JSONObject(raw).let { body ->
+                    val token = body.getString("customToken")
+                    val expectedUid = body.getString("uid")
+                    require(token.length in 32..4096 && expectedUid.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
+                        "Backend returned an invalid password-linked media identity."
+                    }
+                    token to expectedUid
+                }
+            }
+        }
+        val user = FirebaseAuth.getInstance().signInWithCustomToken(tokenResponse.first).await().user
+            ?: error("The password-linked media account could not be opened.")
+        if (user.uid != tokenResponse.second) {
+            FirebaseAuth.getInstance().signOut()
+            error("The password-linked media identity did not match the authenticated account.")
+        }
+        user
+    }
+
+    /** Uploads selected media to the password-linked private Storage folder and returns its HTTPS URL for Meta fetch. */
     suspend fun uploadMedia(context: Context, uri: Uri, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before uploading social media.")
+        val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Media URL upload is supported only for Instagram and Facebook Pages." }
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: error("The selected file has no recognized MIME type.")
         val video = mediaKind in setOf("video", "reel", "story_video")
@@ -149,7 +202,7 @@ object SocialPublishingClient {
 
     /** Upload a file already copied into the private share inbox to the owner's Firebase Storage. */
     suspend fun uploadSharedMediaFile(context: Context, file: File, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before uploading social media.")
+        val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
         require(file.isFile && file.length() in 1L..MAX_SOCIAL_MEDIA_BYTES) { "Shared media must be between 1 byte and 100 MiB." }
         val mime = mimeTypeForSharedFile(file)
@@ -265,8 +318,6 @@ object SocialPublishingClient {
     }
 
     suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String? = null): JSONObject {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with the authorized Firebase owner account before publishing.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
             val stableRequestId = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
                 ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
@@ -275,7 +326,7 @@ object SocialPublishingClient {
                 .put("confirmed", true).put("requestId", stableRequestId)
             if (platform == "instagram" || platform == "facebook") body.put("mediaKind", mediaKind).put("mediaUrl", mediaUrl)
             if (!mediaBase64.isNullOrBlank()) body.put("mediaKind", mediaKind).put("mediaBase64", mediaBase64).put("mimeType", mimeType).put("fileName", fileName)
-            val result = request(context, "/api/social/publish", body, idToken)
+            val result = request(context, "/api/social/publish", body)
             if (result.optString("replayState").isBlank()) clearStablePublishRequestId(context, stableRequestId)
             result
         }
@@ -327,15 +378,13 @@ object SocialPublishingClient {
         require(idempotencyKey == null || idempotencyKey.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
             "Scheduled-post idempotency key is invalid."
         }
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before scheduling posts.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
             val stableId = idempotencyKey
                 ?: stableScheduleIdempotencyKey(context, platform, text, scheduledAt, mediaKind, mediaUrl)
             val result = request(context, "/api/social/schedule", JSONObject()
                 .put("platform", platform).put("text", text).put("preview", text).put("confirmed", true)
                 .put("scheduledAt", scheduledAt).put("idempotencyKey", stableId)
-                .apply { if (platform == "instagram" || platform == "facebook") { put("mediaKind", mediaKind); put("mediaUrl", mediaUrl) } }, idToken)
+                .apply { if (platform == "instagram" || platform == "facebook") { put("mediaKind", mediaKind); put("mediaUrl", mediaUrl) } })
             // The backend has durably accepted the idempotent schedule request.
             // Clear only this local replay key after that acknowledgement.
             val fingerprint = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
@@ -352,26 +401,20 @@ object SocialPublishingClient {
     }
 
     suspend fun list(context: Context): JSONObject {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to view scheduled posts.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/schedule/list", JSONObject(), idToken, methodGet = true)
+            request(context, "/api/social/schedule/list", JSONObject(), methodGet = true)
         }
     }
 
     suspend fun cancel(context: Context, id: String): JSONObject {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before cancelling scheduled posts.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/schedule/cancel", JSONObject().put("id", id), idToken)
+            request(context, "/api/social/schedule/cancel", JSONObject().put("id", id))
         }
     }
 
     suspend fun startXOAuth(context: Context): String {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before connecting X.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            val result = request(context, "/api/social/x/oauth/start", JSONObject(), idToken)
+            val result = request(context, "/api/social/x/oauth/start", JSONObject())
             result.getString("authorizationUrl").also { url ->
                 require(url.startsWith("https://twitter.com/i/oauth2/authorize?") || url.startsWith("https://x.com/i/oauth2/authorize?")) {
                     "The gateway returned an unexpected X authorization URL."
@@ -381,17 +424,13 @@ object SocialPublishingClient {
     }
 
     suspend fun xOAuthStatus(context: Context): Boolean {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to check the X connection.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/x/oauth/status", JSONObject(), idToken).optBoolean("connected")
+            request(context, "/api/social/x/oauth/status", JSONObject()).optBoolean("connected")
         }
     }
 
     suspend fun disconnectXOAuth(context: Context) {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before disconnecting X.")
-        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
-        withContext(Dispatchers.IO) { request(context, "/api/social/x/oauth/disconnect", JSONObject(), idToken) }
+        withContext(Dispatchers.IO) { request(context, "/api/social/x/oauth/disconnect", JSONObject()) }
     }
 
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
@@ -405,7 +444,7 @@ object SocialPublishingClient {
         if (methodGet) builder.get() else builder.post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         if (!firebaseIdToken.isNullOrBlank()) builder.header("X-Firebase-ID-Token", firebaseIdToken)
         http.newCall(builder.build()).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body, 1_048_576)
             val json = runCatching { JSONObject(raw) }.getOrElse { error("Social gateway returned invalid JSON.") }
             if (!response.isSuccessful) {
                 throw SocialPublishRequestException(

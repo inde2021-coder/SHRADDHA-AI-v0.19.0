@@ -35,9 +35,19 @@ class OperatorConfirmation private constructor(
         )
 
         private fun fingerprint(step: OperatorStep): String {
+            // Bind consent to every field that can change the side effect or its
+            // evidence. In particular, a Send approval must not survive a recipient,
+            // message, platform, or explicit-authorization change.
             val canonical = listOf(
-                step.action.name, step.target, step.value,
-                step.expectedVisibleText, step.requiresConfirmation.toString()
+                step.action.name,
+                step.target,
+                step.value,
+                step.expectedVisibleText,
+                step.requiresConfirmation.toString(),
+                step.explicitlyAuthorizedByUser.toString(),
+                step.requiredContextText,
+                step.expectedMessageText,
+                step.preferredPlatform?.name.orEmpty()
             ).joinToString("\u0000")
             return MessageDigest.getInstance("SHA-256")
                 .digest(canonical.toByteArray(Charsets.UTF_8))

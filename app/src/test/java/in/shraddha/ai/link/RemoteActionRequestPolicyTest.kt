@@ -101,6 +101,15 @@ class RemoteActionRequestPolicyTest {
         }
     }
 
+    @Test fun blocksRemoteBrowserFillForFinancialAndNationalIdentifierFields() {
+        listOf("Bank account number", "UPI ID", "Card number", "Wallet", "IFSC code", "Aadhaar number", "PAN number").forEach { label ->
+            assertFalse("Sensitive field label must be rejected: $label",
+                RemoteActionRequestPolicy.isValid(
+                    mapOf("kind" to "browser_fill", "label" to label, "value" to "example")
+                ))
+        }
+    }
+
     @Test fun clickTextRemainsAllowedForFindingSensitiveLabelsWithoutTypingThem() {
         assertTrue(RemoteActionRequestPolicy.isValid(
             mapOf("kind" to "click_text", "text" to "Password")

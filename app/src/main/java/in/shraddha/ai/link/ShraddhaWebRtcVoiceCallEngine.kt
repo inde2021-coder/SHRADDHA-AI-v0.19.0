@@ -36,7 +36,14 @@ class ShraddhaWebRtcVoiceCallEngine(
     private val onState: (String) -> Unit
 ) {
     companion object {
+        private const val MAX_PENDING_ICE_CANDIDATES = 256
+        private val activeEngine = java.util.concurrent.atomic.AtomicReference<ShraddhaWebRtcVoiceCallEngine?>(null)
         private val factoryInitLock = Any()
+
+        /** Privacy emergency-stop hook for the single active paired-device call engine. */
+        fun emergencyStop() {
+            activeEngine.getAndSet(null)?.dispose()
+        }
         private var factoryInitialized = false
 
         private fun ensureFactoryInitialized(context: Context) {
@@ -74,6 +81,13 @@ class ShraddhaWebRtcVoiceCallEngine(
     private var iceRestartTimeout: Runnable? = null
     private val maxIceRestartAttempts = 2
 
+    init {
+        // There is one microphone call engine per app process. Replacing an old
+        // screen/session must tear down its media and audio focus before this one starts.
+        val previous = activeEngine.getAndSet(this)
+        if (previous != null && previous !== this) previous.dispose()
+    }
+
     @Synchronized
     fun startOutgoing(peerId: String): String? {
         if (closed.get() || peerId.isBlank() || !DeviceLinkManager.isE2ETrusted(peerId) ||
@@ -103,14 +117,27 @@ class ShraddhaWebRtcVoiceCallEngine(
     fun acceptIncoming(peerId: String, callId: String): Boolean {
         if (closed.get() || peerId.isBlank() ||
             !callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
-            activeCallId != null || !DeviceLinkManager.isE2ETrusted(peerId)) return false
-        activePeerId = peerId
-        activeCallId = callId
-        isCaller = false
+            !DeviceLinkManager.isE2ETrusted(peerId)) return false
+
+        // onSignal() reserves the incoming call before the UI displays its accept/reject
+        // controls. Accept that exact pending invitation instead of rejecting it merely
+        // because activeCallId is already populated.
+        val reservedCallId = activeCallId
+        if (reservedCallId != null) {
+            if (activePeerId != peerId || reservedCallId != callId || isCaller || peerConnection != null) {
+                return false
+            }
+        } else {
+            activePeerId = peerId
+            activeCallId = callId
+            isCaller = false
+        }
         if (!prepareMedia()) {
             resetSession()
             return false
         }
+        inviteTimeout?.let(timeoutHandler::removeCallbacks)
+        inviteTimeout = null
         if (!DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_accept", callId)) {
             resetSession()
             onState("कॉल स्वीकार नहीं हो सकी")
@@ -122,8 +149,14 @@ class ShraddhaWebRtcVoiceCallEngine(
 
     @Synchronized
     fun rejectIncoming(peerId: String, callId: String): Boolean {
-        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || peerId.isBlank()) return false
-        return DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_reject", callId)
+        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || peerId.isBlank() ||
+            activePeerId != peerId || activeCallId != callId || isCaller || peerConnection != null) return false
+        val sent = DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_reject", callId)
+        // Releasing the reserved invite is essential: otherwise the rejected call keeps
+        // activeCallId occupied and blocks every subsequent outgoing/incoming call.
+        resetSession()
+        onState(if (sent) "कॉल अस्वीकार की गई" else "कॉल अस्वीकार नहीं भेजी जा सकी")
+        return sent
     }
 
     /** Route all authenticated call signals received from DeviceLinkManager here. */
@@ -137,14 +170,22 @@ class ShraddhaWebRtcVoiceCallEngine(
             val createdAt = payload.optLong("createdAt", 0L)
             val incomingCallId = payload.optString("callId", callId)
             if (createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..45_000L ||
-                !incomingCallId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) return
+                !incomingCallId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || callId != incomingCallId) return
             activePeerId = peerId
             activeCallId = incomingCallId
             isCaller = false
+            val incomingTimeout = Runnable {
+                if (activeCallId == incomingCallId && !isCaller && peerConnection == null) {
+                    finishLocal("मिस्ड कॉल — आमंत्रण समाप्त", notifyPeer = false)
+                }
+            }
+            inviteTimeout = incomingTimeout
+            timeoutHandler.postDelayed(incomingTimeout, 45_000L)
             onState("INCOMING_CALL")
             return
         }
-        if (expectedId == null || activePeerId != peerId) return
+        // Correlate every signal to the exact active call, not just the paired peer.
+        if (expectedId == null || activePeerId != peerId || callId != expectedId) return
         val currentCallId = expectedId
         when (kind) {
             "voice_call_accept" -> {
@@ -156,8 +197,8 @@ class ShraddhaWebRtcVoiceCallEngine(
                 }
                 createOffer(currentCallId)
             }
-            "voice_call_reject" -> finishLocal("कॉल अस्वीकार की गई")
-            "voice_call_busy" -> finishLocal("दूसरा फोन व्यस्त है")
+            "voice_call_reject" -> finishLocal("कॉल अस्वीकार की गई", notifyPeer = false)
+            "voice_call_busy" -> finishLocal("दूसरा फोन व्यस्त है", notifyPeer = false)
             "voice_call_offer" -> {
                 if (isCaller || peerConnection == null) return
                 val sdp = payload.optString("sdp")
@@ -195,11 +236,21 @@ class ShraddhaWebRtcVoiceCallEngine(
                 val line = payload.optString("sdpMLineIndex").toIntOrNull() ?: return
                 if (candidate.isNotBlank() && candidate.length <= 4096 && line in 0..65535) {
                     val parsed = IceCandidate(mid, line, candidate)
-                    if (peerConnection?.remoteDescription != null) peerConnection?.addIceCandidate(parsed)
-                    else pendingIceCandidates.add(parsed)
+                    if (peerConnection?.remoteDescription != null) {
+                        peerConnection?.addIceCandidate(parsed)
+                    } else {
+                        if (pendingIceCandidates.size >= MAX_PENDING_ICE_CANDIDATES) {
+                            finishLocal("कॉल नेटवर्क संदेश सीमा पार कर गई")
+                            return
+                        }
+                        if (pendingIceCandidates.none { it.sdp == parsed.sdp && it.sdpMid == parsed.sdpMid &&
+                                it.sdpMLineIndex == parsed.sdpMLineIndex }) {
+                            pendingIceCandidates.add(parsed)
+                        }
+                    }
                 }
             }
-            "voice_call_end" -> finishLocal("कॉल समाप्त")
+            "voice_call_end" -> finishLocal("कॉल समाप्त", notifyPeer = false)
         }
     }
 
@@ -221,7 +272,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         if (peer != null && call != null) {
             DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
         }
-        finishLocal("कॉल समाप्त")
+        finishLocal("कॉल समाप्त", notifyPeer = false)
     }
 
     @Synchronized
@@ -232,6 +283,7 @@ class ShraddhaWebRtcVoiceCallEngine(
             DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
         }
         if (!closed.compareAndSet(false, true)) return
+        activeEngine.compareAndSet(this, null)
         resetSession()
         runCatching { peerConnectionFactory?.dispose() }
         peerConnectionFactory = null
@@ -362,6 +414,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         pendingIceCandidates.clear()
     }
 
+    @Synchronized
     private fun scheduleIceRestart(delayMs: Long) {
         if (!isCaller || activeCallId == null || closed.get() || iceRestartRunnable != null || iceRestartTimeout != null) return
         val callId = activeCallId ?: return
@@ -391,6 +444,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         timeoutHandler.postDelayed(retry, delayMs)
     }
 
+    @Synchronized
     private fun cancelIceRestartTimers() {
         iceRestartRunnable?.let(timeoutHandler::removeCallbacks)
         iceRestartTimeout?.let(timeoutHandler::removeCallbacks)
@@ -441,16 +495,18 @@ class ShraddhaWebRtcVoiceCallEngine(
         }, MediaConstraints())
     }
 
-    private fun finishLocal(message: String) {
+    @Synchronized
+    private fun finishLocal(message: String, notifyPeer: Boolean = true) {
         val peer = activePeerId
         val call = activeCallId
-        if (peer != null && call != null) {
+        if (notifyPeer && peer != null && call != null) {
             DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
         }
         resetSession()
         onState(message)
     }
 
+    @Synchronized
     private fun resetSession() {
         cancelIceRestartTimers()
         iceRestartAttempts = 0

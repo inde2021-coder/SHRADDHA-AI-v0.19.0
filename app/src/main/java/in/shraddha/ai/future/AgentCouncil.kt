@@ -1,5 +1,8 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+import java.security.MessageDigest
+
 import android.content.Context
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
@@ -17,7 +20,7 @@ import kotlinx.coroutines.sync.withPermit
 data class CouncilRole(val name: String, val responsibility: String, val output: String)
 data class CouncilPlan(val goal: String, val roles: List<CouncilRole>, val guardrails: List<String>)
 data class CouncilStageResult(val role: String, val output: String)
-data class CouncilSavedStage(val provider: String, val output: String)
+data class CouncilSavedStage(val provider: String, val output: String, val inputFingerprint: String = "")
 data class CouncilProviderUsage(val provider: String, val calls: Int)
 data class CouncilExecutionBudget(
     val maxProviderCalls: Int = 9,
@@ -128,7 +131,7 @@ object AgentCouncil {
         }
         val final = outputs.last().output
         val (completed, finalAnswer) = applyFinalQualityGate(localAnalysis, final)
-        CouncilExecutionReport(plan.goal, provider.uppercase(), outputs.toList(), completed, finalAnswer)
+        CouncilExecutionReport(plan.goal, provider.uppercase(Locale.ROOT), outputs.toList(), completed, finalAnswer)
     }
 
 
@@ -150,11 +153,12 @@ object AgentCouncil {
         resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
         budget: CouncilExecutionBudget = CouncilExecutionBudget(),
         onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> },
-        maxConcurrentProviderCalls: Int = 9
+        maxConcurrentProviderCalls: Int = 9,
+        onStageFingerprintCompleted: (role: String, provider: String, output: String, inputFingerprint: String) -> Unit = { _, _, _, _ -> }
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
         require(maxConcurrentProviderCalls in 1..9) { "Provider concurrency must be between one and nine calls." }
-        val providers = providerNames.map { it.uppercase() }.distinct()
+        val providers = providerNames.map { it.uppercase(Locale.ROOT) }.distinct()
         require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         }) { "Configure between one and five supported providers" }
@@ -236,8 +240,11 @@ object AgentCouncil {
         suspend fun runStage(role: CouncilRole, prior: List<CouncilStageResult>): CouncilStageResult {
             if (!shouldContinue()) throw CancellationException("Council cancelled before " + role.name)
             val provider = assignments.getValue(role.name)
+            val stagePrompt = promptFor(role, prior)
+            val inputFingerprint = stageInputFingerprint(role.name, provider, system, stagePrompt)
             val saved = resumeStages[role.name]
-            if (saved != null && saved.provider.equals(provider, ignoreCase = true) && saved.output.isNotBlank()) {
+            if (saved != null && saved.provider.equals(provider, ignoreCase = true) &&
+                saved.output.isNotBlank() && saved.inputFingerprint.equals(inputFingerprint, ignoreCase = true)) {
                 onProgress(role.name, progressIndex.incrementAndGet(), total)
                 return CouncilStageResult(role.name, saved.output.take(budget.maxOutputCharactersPerStage))
             }
@@ -255,13 +262,14 @@ object AgentCouncil {
             if (remainingMs <= 0L) throw IllegalStateException("Council time budget exceeded before " + role.name)
             val raw = withTimeoutOrNull(remainingMs) {
                 providerCallSemaphore.withPermit {
-                    executor(role, provider, system, promptFor(role, prior))
+                    executor(role, provider, system, stagePrompt)
                 }
             } ?: throw IllegalStateException("Council time budget exceeded during " + role.name)
             val answer = raw.trim()
             require(answer.isNotBlank()) { role.name + " returned an empty result" }
             val bounded = answer.take(budget.maxOutputCharactersPerStage)
             onStageCompleted(role.name, provider, bounded)
+            onStageFingerprintCompleted(role.name, provider, bounded, inputFingerprint)
             return CouncilStageResult(role.name, bounded)
         }
 
@@ -302,6 +310,13 @@ object AgentCouncil {
         }
     }
 
+    private fun stageInputFingerprint(role: String, provider: String, system: String, prompt: String): String {
+        val canonical = listOf(role, provider.uppercase(Locale.ROOT), system, prompt).joinToString("\u0000")
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
     /** Configured-provider adapter; synchronous network calls are kept off the UI dispatcher. */
     suspend fun executeParallelWithConfiguredProviders(
         context: Context,
@@ -315,7 +330,8 @@ object AgentCouncil {
         resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
         budget: CouncilExecutionBudget = CouncilExecutionBudget(),
         onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> },
-        onTokenUsage: (com.Lia.assistant.voice.ProviderTokenUsage) -> Unit = { }
+        onTokenUsage: (com.Lia.assistant.voice.ProviderTokenUsage) -> Unit = { },
+        onStageFingerprintCompleted: (role: String, provider: String, output: String, inputFingerprint: String) -> Unit = { _, _, _, _ -> }
     ): Result<CouncilExecutionReport> {
         val configured = runCatching { MainBrainProviderGateway.configuredProviders(context) }
             .getOrElse { error ->
@@ -324,7 +340,7 @@ object AgentCouncil {
                     error
                 ))
             }
-        val selected = preferredProviders.map { it.uppercase() }.distinct().filter { it in configured }
+        val selected = preferredProviders.map { it.uppercase(Locale.ROOT) }.distinct().filter { it in configured }
         if (selected.isEmpty()) return Result.failure(IllegalStateException("No selected AI provider API key is configured. Add provider keys in Settings."))
         val assistantName = getAssistantName(context)
         val capturedUsage = java.util.Collections.synchronizedList(mutableListOf<com.Lia.assistant.voice.ProviderTokenUsage>())
@@ -353,7 +369,7 @@ object AgentCouncil {
                 }
             },
             onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages,
-            budget, onProviderCall, maxConcurrency
+            budget, onProviderCall, maxConcurrency, onStageFingerprintCompleted
         )
         return execution.map { report -> report.copy(tokenUsage = capturedUsage.toList()) }
     }
@@ -425,7 +441,7 @@ object AgentCouncil {
         onProgress: (role: String, index: Int, total: Int) -> Unit = { _, _, _ -> },
         shouldContinue: () -> Boolean = { true }
     ): Result<CouncilExecutionReport> {
-        val provider = providerName.uppercase()
+        val provider = providerName.uppercase(Locale.ROOT)
         return execute(goal, language, provider, { _, system, prompt ->
             MainBrainProviderGateway.complete(context, provider, system, prompt)
         }, onProgress, shouldContinue, getAssistantName(context))

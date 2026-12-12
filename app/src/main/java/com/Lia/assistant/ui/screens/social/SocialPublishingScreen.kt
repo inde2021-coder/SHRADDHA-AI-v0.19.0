@@ -106,7 +106,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
-                        status = "Media uploaded to your Firebase storage. Meta receives its URL only when you confirm publishing."
+                        status = "Media uploaded to your private password-linked storage. Meta receives its URL only when you confirm publishing."
                     } else {
                         val payload = SocialPublishingClient.encodeBinaryMedia(context, uri, selectedPlatform, selectedMediaKind)
                         mediaBase64 = payload.getString("mediaBase64")
@@ -305,7 +305,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             status = "Could not open media picker: ${it.message ?: "unknown error"}"
                         }
                 }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-                Text("Maximum 100 MiB. Files are stored under your Firebase account; the download URL is shared with the selected social provider only when you publish or schedule.", color = colors.textSecondary)
+                Text("Maximum 100 MiB. Files are stored under your private Shraddha AI account; the download URL is shared with the selected social provider only when you publish or schedule.", color = colors.textSecondary)
                 Text("Meta must be able to fetch this public HTTPS URL. Instagram supports Feed, Reel and Story; Facebook Pages support image and video posts. Credentials stay on the backend.", color = colors.textSecondary)
             }
         }
@@ -377,7 +377,7 @@ fun SocialPublishingScreen(navController: NavController) {
         NovaGlassCard {
             Text("DURABLE SCHEDULE", color = colors.accent)
             OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, label = { Text("ISO-8601 date/time with timezone") }, modifier = Modifier.fillMaxWidth())
-            Text("Use ISO-8601 with a timezone. Instagram Feed/Reel/Story and Facebook Page image/video scheduling use the selected media type and a public HTTPS media URL. Telegram and Mastodon currently schedule text-only posts; attached binary media must be published immediately. Scheduling requires Firebase sign-in and backend Firebase Admin credentials. Ambiguous provider outcomes are not blindly retried.", color = colors.textSecondary)
+            Text("Use ISO-8601 with a timezone. Instagram Feed/Reel/Story and Facebook Page image/video scheduling use the selected media type and a public HTTPS media URL. Telegram and Mastodon currently schedule text-only posts; attached binary media must be published immediately. Scheduling uses your Shraddha AI password session and requires backend Firebase Admin credentials. Ambiguous provider outcomes are not blindly retried.", color = colors.textSecondary)
         }
         NovaGlassCard {
             Text(status, color = colors.textSecondary)

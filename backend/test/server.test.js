@@ -5,8 +5,10 @@ import net from 'node:net';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { validRemoteAction } from '../relay-policy.js';
+import { issuePasswordSession } from '../password-auth.js';
 
 const TOKEN = 'shraddha-ci-test-token';
+const SESSION_SECRET = 'shraddha-password-session-test-secret-123456';
 let child;
 let baseUrl;
 
@@ -73,7 +75,32 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['server.js'], {
     cwd: new URL('..', import.meta.url),
-    env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '', TURN_SHARED_SECRET: 't'.repeat(40), TURN_URLS: 'turn:turn.example.com:3478?transport=udp', TURN_CREDENTIAL_TTL_SECONDS: '600' },
+    env: {
+      ...process.env,
+      TRUST_PROXY: 'true',
+      PORT: String(port),
+      GATEWAY_TOKEN: TOKEN,
+      WEB_SESSION_SECRET: SESSION_SECRET,
+      EDESY_STREAM_TOKEN: 'e'.repeat(40),
+      GEMINI_API_KEY: 'AIzaSyTestGeminiLiveKey0123456789',
+      OPENAI_API_KEY: 'sk-test-openai-key-1234567890',
+      EDESY_API_KEY: 'sk_test_edesy_voice_key_0123456789',
+      EDESY_STREAM_URL: `wss://127.0.0.1:${port}/ws/telephony/edesy?token=${'e'.repeat(40)}`,
+      PUBLIC_ORIGIN: `https://127.0.0.1:${port}`,
+      EDESY_STREAM_TEST_VERIFIED: 'false',
+      CALL_TRANSCRIPTS_ENABLED: 'false',
+      SHRADDHA_CALL_AGENT_NAME: '',
+      FIREBASE_SERVICE_ACCOUNT_JSON: '',
+      FIREBASE_SERVICE_ACCOUNT_BASE64: '',
+      CALL_HISTORY_ENCRYPTION_KEY: '',
+      TWILIO_ACCOUNT_SID: '',
+      TWILIO_AUTH_TOKEN: '',
+      TWILIO_SMS_FROM: '',
+      TWILIO_WHATSAPP_FROM: '',
+      TURN_SHARED_SECRET: 't'.repeat(40),
+      TURN_URLS: 'turn:turn.example.com:3478?transport=udp',
+      TURN_CREDENTIAL_TTL_SECONDS: '600'
+    },
     stdio: 'ignore'
   });
   const deadline = Date.now() + 10_000;
@@ -122,7 +149,7 @@ test('provider catalog exposes only safe configuration, model and capability met
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.providers.openai, true);
-  assert.equal(body.providers.gemini, false);
+  assert.equal(body.providers.gemini, true);
   assert.equal(body.keysRemainServerSide, true);
   assert.equal(body.autoRouting.available, true);
   assert.equal(body.catalog.find(item => item.name === 'openai').model, 'gpt-4.1-mini');
@@ -155,7 +182,7 @@ test('SMS and WhatsApp relay validates intent before requiring Firebase owner id
   assert.equal(validButUnauthenticated.status, 401);
   assert.match((await validButUnauthenticated.json()).error, /Firebase user ID token/i);
 });
-test('Edesy call bridge readiness is private and reports missing external provisioning honestly', async () => {
+test('Edesy call bridge readiness is private and separates backend config from external stream verification', async () => {
   const denied = await fetch(`${baseUrl}/api/telephony/edesy/status`);
   assert.equal(denied.status, 401);
   const response = await fetch(`${baseUrl}/api/telephony/edesy/status`, {
@@ -166,17 +193,16 @@ test('Edesy call bridge readiness is private and reports missing external provis
   assert.equal(body.provider, 'edesy');
   assert.equal(body.agentName, 'Shraddha AI');
   assert.equal(body.configured, true);
-  assert.equal(body.preflightReady, false);
+  assert.equal(body.preflightReady, true);
+  assert.equal(body.externalStreamTestVerified, false);
   assert.equal(body.capabilities.inboundWebSocketAudio, true);
   assert.equal(body.capabilities.liveBidirectionalAiAudio, true);
   assert.equal(body.capabilities.persistentCallRecording, false);
   assert.equal(body.callHistory.durable, false);
   assert.ok(body.callHistory.missing.includes('CALL_HISTORY_ENCRYPTION_KEY (base64-encoded 32-byte key)'));
   assert.ok(body.required.includes('EDESY_STREAM_TOKEN'));
-  assert.ok(body.required.includes('OPENAI_API_KEY'));
-  assert.ok(body.missing.includes('EDESY_API_KEY (sk_... Voice API key)'));
-  assert.ok(body.missing.includes('EDESY_STREAM_URL'));
-  assert.ok(body.missing.includes('PUBLIC_ORIGIN'));
+  assert.ok(body.required.includes('GEMINI_API_KEY'));
+  assert.deepEqual(body.missing, []);
 });
 
 test('Edesy preflight WebSocket echoes bounded PCM without opening an AI call', async () => {
@@ -199,17 +225,25 @@ test('Edesy preflight WebSocket echoes bounded PCM without opening an AI call', 
   assert.deepEqual((await history.json()).calls, []);
 });
 
-test('Edesy preflight requires gateway auth and server-side provider configuration', async () => {
+test('Edesy preflight accepts the app password session and reports backend configuration', async () => {
   const denied = await fetch(`${baseUrl}/api/telephony/edesy/preflight`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({})
   });
   assert.equal(denied.status, 401);
-  const unavailable = await fetch(`${baseUrl}/api/telephony/edesy/preflight`, {
+  const ready = await fetch(`${baseUrl}/api/telephony/edesy/preflight`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${issuePasswordSession('shraddha-admin', SESSION_SECRET).token}`
+    },
     body: JSON.stringify({ sample_rate: 16000, seconds: 2 })
   });
-  assert.equal(unavailable.status, 503);
+  assert.equal(ready.status, 200);
+  const body = await ready.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.backendReady, true);
+  assert.equal(body.externalStreamTestVerified, false);
+  assert.match(body.note, /real inbound two-way audio call/);
 });
 
 test('Edesy call history requires gateway authentication', async () => {

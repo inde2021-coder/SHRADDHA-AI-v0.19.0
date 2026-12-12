@@ -34,8 +34,13 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
+import com.Lia.assistant.voice.MobileSpeechOutput
+import `in`.shraddha.ai.future.OnlineAiRequestRegistry
+import `in`.shraddha.ai.future.BackgroundTaskQueue
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.ShraddhaWebRtcVoiceCallEngine
+import com.Lia.assistant.phone.PeerCallForegroundService
 import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.RemoteCameraService
@@ -51,18 +56,36 @@ fun PrivacyScreen(
     var actionStatus by remember { mutableStateOf("") }
 
     fun stopAllLocalSessions() {
-        VoiceSessionManager.stop()
-        context.stopService(Intent(context, VoiceForegroundService::class.java))
-        context.stopService(Intent(context, LiveEyesCameraService::class.java))
-        context.stopService(Intent(context, RemoteCameraService::class.java))
-        context.stopService(Intent(context, ScreenShareService::class.java))
-        DeviceLinkManager.disconnect()
-        LocalAuditTrail(context).append(
-            "emergency_stop",
-            "completed",
-            "Stopped local voice, live camera, remote camera, screen-share services and disconnected the device relay."
-        )
-        actionStatus = "स्थानीय voice, camera, screen-share और device relay sessions रोकने का अनुरोध पूरा हुआ। Paired device records revoke नहीं हुए; उन्हें Device Center में अलग से revoke करें।"
+        val failures = mutableListOf<String>()
+        fun stop(label: String, action: () -> Unit) {
+            runCatching(action).onFailure { failures += label }
+        }
+        // An exception in one subsystem must never prevent the remaining emergency-stop
+        // actions from running.
+        stop("voice session") { VoiceSessionManager.stop() }
+        stop("speech output") { MobileSpeechOutput.stop() }
+        stop("online AI requests") { OnlineAiRequestRegistry.cancelAll() }
+        stop("background agents") { BackgroundTaskQueue.cancelAll(context) }
+        stop("voice service") { context.stopService(Intent(context, VoiceForegroundService::class.java)) }
+        stop("Live Eyes camera") { context.stopService(Intent(context, LiveEyesCameraService::class.java)) }
+        stop("remote camera") { context.stopService(Intent(context, RemoteCameraService::class.java)) }
+        stop("screen sharing") { context.stopService(Intent(context, ScreenShareService::class.java)) }
+        // Tear down WebRTC media before disconnecting its encrypted signaling channel.
+        stop("paired-device call") { ShraddhaWebRtcVoiceCallEngine.emergencyStop() }
+        stop("call foreground service") { PeerCallForegroundService.stop(context) }
+        stop("device relay") { DeviceLinkManager.disconnect() }
+        stop("privacy audit") {
+            LocalAuditTrail(context).append(
+                "emergency_stop",
+                if (failures.isEmpty()) "completed" else "partial",
+                "Emergency stop attempted for voice, AI, camera, call, screen-share and device relay sessions."
+            )
+        }
+        actionStatus = if (failures.isEmpty()) {
+            "स्थानीय voice, AI, camera, call, screen-share और device relay sessions रोकने का अनुरोध पूरा हुआ। Paired device records revoke नहीं हुए; उन्हें Device Center में अलग से revoke करें।"
+        } else {
+            "Emergency stop चलाया गया, लेकिन कुछ सेवाओं में stop error आया: ${failures.joinToString()}। संबंधित सेवा की स्थिति अलग से जाँचें।"
+        }
     }
 
     Column(

@@ -74,6 +74,7 @@ class VoiceForegroundService : Service() {
                     return START_NOT_STICKY
                 }
                 if (VoiceSessionManager.isActiveNow()) VoiceSessionManager.stop()
+                MobileSpeechOutput.stop()
                 OverlayEdgeGlowController.stop(this)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
                 else {
@@ -179,6 +180,7 @@ class VoiceForegroundService : Service() {
 
     override fun onDestroy() {
         if (VoiceSessionManager.isActiveNow()) VoiceSessionManager.stop()
+        MobileSpeechOutput.stop()
         OverlayEdgeGlowController.stop(this)
         super.onDestroy()
     }

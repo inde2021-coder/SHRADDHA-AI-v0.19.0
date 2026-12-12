@@ -32,6 +32,16 @@ class OperatorActionJournalRecoveryTest {
         }
     }
 
+    @Test fun MarathiSendShareAndPaymentActionsAlwaysRequireManualInspection() {
+        listOf("पाठवा", "सामायिक करा", "पेमेंट", "भरणा", "खरेदी", "हटवा", "मिटवा").forEach { target ->
+            assertEquals(
+                "target=$target",
+                OperatorActionJournal.Recovery.REVIEW_REQUIRED,
+                assess(target)
+            )
+        }
+    }
+
     @Test fun ordinaryNavigationCanStillUseConservativeScreenRecovery() {
         assertEquals(
             OperatorActionJournal.Recovery.VERIFIED_COMPLETE,

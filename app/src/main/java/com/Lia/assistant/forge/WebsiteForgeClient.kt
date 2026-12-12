@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.Lia.assistant.MainActivity
 import `in`.shraddha.ai.R
 import `in`.shraddha.ai.future.MainBrainProviderGateway
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -38,6 +39,7 @@ object WebsiteForgeClient {
 
         while (attempt < 2 && !success) {
             attempt++
+            ForgeController.resetPartialHtml(if (isEdit) initialHtml else null)
             try {
                 val ok = executeStream(
                     context = context,
@@ -50,6 +52,8 @@ object WebsiteForgeClient {
                     delay(4000)
                     currentPromptToSend = "$systemPrompt\n\nNote: Write completely original markup, copy and code; finish the whole page completely from <!DOCTYPE html> to </html>."
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 if (attempt >= 2) {
                     ForgeController.updateState {

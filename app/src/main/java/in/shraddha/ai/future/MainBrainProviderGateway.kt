@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 import android.content.Context
 import com.Lia.assistant.data.ApiKeyStore
 import com.Lia.assistant.data.NovaPreferences
@@ -30,7 +32,7 @@ object MainBrainProviderGateway {
         if (!OnlineAiConsent.isAllowed(context)) return emptyList()
         val preferred = (preferredProvider
             ?: NovaPreferences.getString(context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI"))
-            .uppercase()
+            .uppercase(Locale.ROOT)
         require(preferred in supportedProviders) { "Unsupported preferred AI provider: $preferred" }
         // Keep fallback order stable across devices and runtime implementations.
         // Cloud-only keys are valid routes; provider secrets remain on the HTTPS backend.
@@ -78,6 +80,28 @@ object MainBrainProviderGateway {
     ): StreamingTextResult {
         if (!OnlineAiConsent.isAllowed(context)) return StreamingTextResult(403, "Online AI is disabled by the user.", null)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Streaming Gemini generation")
+        // Prefer the already-authenticated server-side Gemini key for normal Forge briefs.
+        // This keeps provider secrets on the backend and avoids requiring a second local key.
+        if (systemPrompt.length <= 10_000) {
+            val cloud = runCatching {
+                VoiceGatewaySettings.executeAgent(
+                    context.applicationContext,
+                    "GEMINI",
+                    "Website Forge",
+                    "Create a complete, original, responsive standalone HTML website. Return only the full HTML document without markdown fences.",
+                    systemPrompt
+                )
+            }.getOrElse {
+                return StreamingTextResult(502, "", null)
+            }
+            if (cloud != null) {
+                val answer = cloud.text
+                if (answer.isBlank()) return StreamingTextResult(502, "", null)
+                if (answer.length > 1_900_000) return StreamingTextResult(413, "", "OUTPUT_LIMIT")
+                answer.chunked(512).forEach(onChunk)
+                return StreamingTextResult(200, answer, "STOP")
+            }
+        }
         val apiKey = runCatching { ApiKeyStore.getKey(context.applicationContext) }
             .getOrElse { return StreamingTextResult(423, "Unlock the API-key vault in Settings before using the local GEMINI key.", null) }
         if (apiKey.isBlank()) return StreamingTextResult(400, "GEMINI API key is missing.", null)
@@ -145,7 +169,7 @@ object MainBrainProviderGateway {
         systemInstruction: String,
         history: List<ChatTurn>
     ): ChatReplyResult {
-        val requested = providerName.trim().uppercase()
+        val requested = providerName.trim().uppercase(Locale.ROOT)
         val eligible = freeFailoverProviders(context)
         val ordered = orderFreeProviderCandidates(requested, eligible)
         if (ordered.size > 1) {
@@ -161,7 +185,7 @@ object MainBrainProviderGateway {
         history: List<ChatTurn>
     ): ChatReplyResult {
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
-        val provider = providerName.trim().uppercase()
+        val provider = providerName.trim().uppercase(Locale.ROOT)
         if (provider !in supportedProviders) return ChatReplyResult.Error("Unsupported AI provider: $provider")
         if (history.isEmpty()) return ChatReplyResult.Error("No conversation history provided.")
         runCatching { CouncilCostBudget.ensureBudgetAllowsCall(context, provider) }
@@ -221,17 +245,17 @@ object MainBrainProviderGateway {
         currentProvider: String,
         selectedProviders: List<String>
     ): Boolean {
-        val selected = selectedProviders.map { it.trim().uppercase() }.filter { it in supportedProviders }.toSet()
-        return currentProvider.trim().uppercase() in selected
+        val selected = selectedProviders.map { it.trim().uppercase(Locale.ROOT) }.filter { it in supportedProviders }.toSet()
+        return currentProvider.trim().uppercase(Locale.ROOT) in selected
     }
 
     internal fun orderFreeProviderCandidates(
         requestedProvider: String,
         eligibleFreeProviders: List<String>
     ): List<String> {
-        val selected = eligibleFreeProviders.map { it.trim().uppercase() }
+        val selected = eligibleFreeProviders.map { it.trim().uppercase(Locale.ROOT) }
             .filter { it in supportedProviders }.toSet()
-        val requested = requestedProvider.trim().uppercase()
+        val requested = requestedProvider.trim().uppercase(Locale.ROOT)
         if (requested !in selected) return emptyList()
         return listOf(requested) + providerOrder.filter { it in selected && it != requested }
     }
@@ -241,7 +265,7 @@ object MainBrainProviderGateway {
 
     /** Persist only providers the user has personally verified as free-tier eligible. */
     fun setFreeFailoverProviders(context: Context, providers: List<String>): Boolean {
-        val normalized = providers.map { it.trim().uppercase() }.distinct()
+        val normalized = providers.map { it.trim().uppercase(Locale.ROOT) }.distinct()
         require(normalized.all { it in supportedProviders }) { "Unsupported provider in free-tier selection." }
         return context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
             .edit().putStringSet(FREE_PROVIDER_KEY, normalized.toSet()).commit()
@@ -253,7 +277,7 @@ object MainBrainProviderGateway {
             .getStringSet(FREE_PROVIDER_KEY, emptySet()).orEmpty()
         val currentProvider = NovaPreferences.getString(
             context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI"
-        ).trim().uppercase()
+        ).trim().uppercase(Locale.ROOT)
         // Keep Settings' promise consistent across Chat and Agent Council: failover stays
         // completely disabled unless the app's current provider is in the verified allow-list.
         if (!isCurrentProviderSelected(currentProvider, selected.toList())) return emptyList()
@@ -292,7 +316,7 @@ object MainBrainProviderGateway {
         val configured = runCatching { configuredProviders(context).toSet() }.getOrElse {
             return ChatReplyResult.Error("Could not read configured AI providers: ${it.message ?: "secure storage unavailable"}")
         }
-        val candidates = eligibleFreeProviders.map { it.trim().uppercase() }
+        val candidates = eligibleFreeProviders.map { it.trim().uppercase(Locale.ROOT) }
             .filter { it in supportedProviders && it in configured }
             .distinct()
             .take(5)
@@ -320,7 +344,7 @@ object MainBrainProviderGateway {
     }
 
     internal fun isTransientProviderFailure(message: String): Boolean {
-        val value = message.lowercase()
+        val value = message.lowercase(Locale.ROOT)
         if (listOf(
                 "401", "403", "400", "402", "invalid api key", "api key not valid", "api_key_invalid",
                 "invalid credential", "authentication failed", "unauthorized", "forbidden", "permission denied",

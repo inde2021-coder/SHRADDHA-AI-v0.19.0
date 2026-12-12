@@ -11,10 +11,12 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.delay
 import java.util.LinkedList
+import java.util.Locale
 
 class NovaAccessibilityService : AccessibilityService() {
 
     companion object {
+        private const val MAX_ACCESSIBILITY_NODES = 1_000
         @Volatile
         var instance: NovaAccessibilityService? = null
             private set
@@ -51,17 +53,19 @@ class NovaAccessibilityService : AccessibilityService() {
 
     fun readScreen(maxElements: Int = 40, maxLabelLength: Int = 40): List<String> {
         val root = rootInActiveWindow ?: return emptyList()
+        val outputLimit = maxElements.coerceIn(1, 100)
+        val labelLimit = maxLabelLength.coerceIn(1, 160)
         val elements = mutableListOf<String>()
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-
         val seen = mutableSetOf<String>()
-
-        while (queue.isNotEmpty() && elements.size < maxElements) {
+        var visited = 0
+        while (queue.isNotEmpty() && elements.size < outputLimit && visited < MAX_ACCESSIBILITY_NODES) {
+            visited++
             val node = queue.poll() ?: continue
-
+            if (!node.isVisibleToUser) continue
             val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
-            if (text.isNotEmpty() && text.length <= maxLabelLength) {
+            if (text.isNotEmpty() && text.length <= labelLimit) {
                 val type = when {
                     node.isEditable -> "[input]"
                     node.isClickable -> "[button]"
@@ -69,62 +73,53 @@ class NovaAccessibilityService : AccessibilityService() {
                     else -> "[text]"
                 }
                 val line = "$type $text"
-                if (seen.add(line)) {
-                    elements.add(line)
-                }
+                if (seen.add(line)) elements.add(line)
             }
-
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
-            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         return elements
     }
 
     fun tapText(targetText: String): String {
         val root = rootInActiveWindow ?: return "element_not_found"
-        val q = targetText.lowercase().trim()
-        val node = findNodeMatchingText(root, q) ?: return "element_not_found"
-
-        // Attempt accessibility click on the node or its clickable parents
-        var curr: AccessibilityNodeInfo? = node
-        while (curr != null) {
-            if (curr.isClickable) {
-                val clicked = curr.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                if (clicked) return "tapped"
-            }
-            curr = curr.parent
+        val query = targetText.trim().lowercase(Locale.ROOT)
+        if (query.isBlank() || query.length > 100) return "invalid_target"
+        val node = findNodeMatchingText(root, query) ?: return "element_not_found"
+        if (!node.isEnabled || !node.isVisibleToUser) return "target_not_actionable"
+        var current: AccessibilityNodeInfo? = node
+        var parentDepth = 0
+        while (current != null && parentDepth++ < 12) {
+            if (current.isClickable && current.isEnabled &&
+                current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "tapped"
+            current = current.parent
         }
-
-        // Gesture tap fallback on node bounds
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
+        if (bounds.isEmpty) return "target_not_actionable"
         val x = bounds.centerX().toFloat()
         val y = bounds.centerY().toFloat()
         return if (gestureTap(x, y)) "tapped" else "failed"
     }
 
-    /**
-     * Sets text only on the editable node whose current screen bounds match the
-     * previously observed target. Unlike typeText(), this never falls back to
-     * whichever input happens to be focused or first in the view tree.
-     */
+    /** Sets text only on the editable node whose current screen bounds match the observed target. */
     fun typeTextAtBounds(targetBounds: Rect, text: String): String {
+        if (text.length > 4_000 || targetBounds.isEmpty) return "invalid_text_or_bounds"
         val root = rootInActiveWindow ?: return "no_active_window"
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
         var match: AccessibilityNodeInfo? = null
         val nodeBounds = Rect()
-        while (queue.isNotEmpty()) {
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            node.getBoundsInScreen(nodeBounds)
-            if (node.isEditable && nodeBounds == targetBounds) {
-                match = node
-                break
+            if (node.isVisibleToUser) {
+                node.getBoundsInScreen(nodeBounds)
+                if (node.isEditable && node.isEnabled && nodeBounds == targetBounds) {
+                    match = node
+                    break
+                }
             }
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
-            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         val target = match ?: return "target_field_not_found"
         val args = Bundle().apply {
@@ -133,82 +128,85 @@ class NovaAccessibilityService : AccessibilityService() {
         return if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "failed"
     }
 
+    /** Never guesses an input: text is entered only into the actual focused editable node. */
     fun typeText(text: String): String {
+        if (text.length > 4_000) return "text_too_long"
         val root = rootInActiveWindow ?: return "no_focused_field"
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            ?: findFirstEditable(root)
             ?: return "no_focused_field"
-
+        if (!focused.isEditable || !focused.isEnabled || !focused.isVisibleToUser) return "no_focused_field"
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        val typed = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        return if (typed) "typed" else "failed"
+        return if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "failed"
     }
 
     fun scroll(direction: String): String {
+        val normalized = direction.trim().lowercase(Locale.ROOT)
+        val action = when (normalized) {
+            "backward", "up" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            "forward", "down" -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else -> return "invalid_direction"
+        }
         val root = rootInActiveWindow ?: return "nothing_scrollable"
         val scrollableNode = findFirstScrollable(root) ?: return "nothing_scrollable"
-        val action = if (direction.equals("backward", ignoreCase = true) || direction.equals("up", ignoreCase = true)) {
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        } else {
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        }
-        val scrolled = scrollableNode.performAction(action)
-        return if (scrolled) "scrolled" else "failed"
+        return if (scrollableNode.performAction(action)) "scrolled" else "failed"
     }
 
-    fun performBack(): String {
-        val ok = performGlobalAction(GLOBAL_ACTION_BACK)
-        return if (ok) "done" else "failed"
-    }
+    fun performBack(): String =
+        if (performGlobalAction(GLOBAL_ACTION_BACK)) "done" else "failed"
 
-    fun performHome(): String {
-        val ok = performGlobalAction(GLOBAL_ACTION_HOME)
-        return if (ok) "done" else "failed"
-    }
+    fun performHome(): String =
+        if (performGlobalAction(GLOBAL_ACTION_HOME)) "done" else "failed"
 
     fun gestureTap(x: Float, y: Float): Boolean {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
+        val metrics = resources.displayMetrics
+        if (!x.isFinite() || !y.isFinite() || x < 0f || y < 0f ||
+            x >= metrics.widthPixels.toFloat() || y >= metrics.heightPixels.toFloat()) return false
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 50)
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        var completed = false
-        dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                completed = true
-            }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .build()
+        return dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) = Unit
+            override fun onCancelled(gestureDescription: GestureDescription?) = Unit
         }, null)
-        return true
     }
 
     /**
-     * Sends only when WhatsApp is foregrounded, the intended recipient is visibly
-     * identified, and the exact dictated message is present in an editable field.
-     * If any check fails, it refuses to tap Send.
+     * Sends only when WhatsApp is foregrounded, the exact phone number is visible,
+     * the optional contact name also matches, and the exact dictated text is in an
+     * editable field. A generic/ambiguous Send control is never activated.
      */
     suspend fun sendWhatsAppMessage(lookupName: String, expectedNumber: String, message: String): String {
         val digits = expectedNumber.filter { it.isDigit() }
-        val expectedName = lookupName.trim().lowercase()
+        val expectedName = lookupName.trim().lowercase(Locale.ROOT)
+        if (digits.length !in 10..15 || expectedName.length > 100 || message.isBlank() || message.length > 4_096) {
+            return "invalid_recipient_or_message"
+        }
         for (attempt in 0 until 15) {
             delay(400)
             val root = rootInActiveWindow ?: continue
             val packageName = root.packageName?.toString().orEmpty()
             if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") continue
-
-            val screenText = collectVisibleText(root).joinToString(" ").lowercase()
-            val recipientVisible = (expectedName.isNotBlank() && screenText.contains(expectedName)) ||
-                (digits.length >= 7 && screenText.filter { it.isDigit() }.contains(digits.takeLast(7)))
-            if (!recipientVisible) continue
-
-            val messageVisible = findExactEditableText(root, message)
-            if (!messageVisible) continue
-
-            val sendNode = findNodeMatchingText(root, "send") ?: continue
+            // Recipient evidence must come from the chat header, not an old message body
+            // that happens to mention the same phone number.
+            val headerText = collectHeaderText(root).joinToString(" ").lowercase(Locale.ROOT)
+            val headerDigits = headerText.filter { it.isDigit() }
+            // Seven-digit suffix matching can select the wrong person. Require the full
+            // national number (last ten digits) to be visible in the chat header.
+            val numberMatches = headerDigits.contains(digits.takeLast(10))
+            val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
+            if (!numberMatches || !nameMatches) continue
+            if (!findExactEditableText(root, message)) continue
+            val sendNode = findExactSendNode(root) ?: continue
+            if (!sendNode.isEnabled || !sendNode.isVisibleToUser) continue
             var clickable: AccessibilityNodeInfo? = sendNode
             var clicked = false
-            while (clickable != null) {
-                if (clickable.isClickable) {
+            var parentDepth = 0
+            while (clickable != null && parentDepth++ < 12) {
+                if (clickable.isClickable && clickable.isEnabled) {
                     clicked = clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (clicked) break
                 }
@@ -219,14 +217,22 @@ class NovaAccessibilityService : AccessibilityService() {
         return "whatsapp_recipient_not_verified"
     }
 
-    private fun collectVisibleText(root: AccessibilityNodeInfo): List<String> {
+    private fun collectHeaderText(root: AccessibilityNodeInfo): List<String> {
         val result = mutableListOf<String>()
         val queue = LinkedList<AccessibilityNodeInfo>()
+        val bounds = Rect()
+        val headerLimit = (resources.displayMetrics.heightPixels * 0.25f).toInt()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visited = 0
+        while (queue.isNotEmpty() && result.size < 30 && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
-            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
+            if (node.isVisibleToUser) {
+                node.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty && bounds.top in 0..headerLimit) {
+                    node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+                    node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+                }
+            }
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         return result
@@ -235,52 +241,68 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var matches = 0
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            if (node.isEditable && node.text?.toString()?.trim() == expected.trim()) return true
+            if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                node.text?.toString()?.trim() == expected.trim()) matches++
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
-        return false
+        return matches == 1
+    }
+
+    private fun findExactSendNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val allowedLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
+        val queue = LinkedList<AccessibilityNodeInfo>()
+        val matches = mutableListOf<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+            val node = queue.poll() ?: continue
+            if (node.isVisibleToUser && node.isEnabled) {
+                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                    .map { it.trim().lowercase(Locale.ROOT) }
+                if (labels.any { it in allowedLabels }) matches.add(node)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return matches.singleOrNull()
     }
 
     private fun findNodeMatchingText(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
+        val exact = mutableListOf<AccessibilityNodeInfo>()
+        val partial = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").lowercase()
-            if (text.contains(query)) {
-                return node
+            val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+                .trim().lowercase(Locale.ROOT)
+            if (node.isVisibleToUser && text.isNotBlank()) {
+                if (text == query) exact.add(node)
+                else if (text.contains(query)) partial.add(node)
             }
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
-            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
-        return null
-    }
-
-    private fun findFirstEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(root)
-        while (queue.isNotEmpty()) {
-            val node = queue.poll() ?: continue
-            if (node.isEditable) return node
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
-            }
+        // Never click the first of several similarly named controls. Ambiguity is a refusal.
+        return when {
+            exact.size == 1 -> exact.single()
+            exact.size > 1 -> null
+            partial.size == 1 -> partial.single()
+            else -> null
         }
-        return null
     }
 
     private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            if (node.isScrollable) return node
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
-            }
+            if (node.isVisibleToUser && node.isScrollable && node.isEnabled) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         return null
     }

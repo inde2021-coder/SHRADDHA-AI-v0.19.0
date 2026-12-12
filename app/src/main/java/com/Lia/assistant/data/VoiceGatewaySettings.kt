@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import java.util.Locale
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -41,13 +42,13 @@ object VoiceGatewaySettings {
         val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
         val supported = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         val providers = supported.filter { provider ->
-            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase())
+            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase(Locale.ROOT))
         }.toSet()
         val models = linkedMapOf<String, String>()
         val catalog = root.optJSONArray("catalog") ?: JSONArray()
         for (index in 0 until minOf(catalog.length(), 10)) {
             val item = catalog.optJSONObject(index) ?: continue
-            val name = item.optString("name").trim().lowercase()
+            val name = item.optString("name").trim().lowercase(Locale.ROOT)
             val model = item.optString("model").trim()
             if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
                 model.isNotBlank() && model.length <= 160) models[name] = model
@@ -61,6 +62,9 @@ object VoiceGatewaySettings {
             .joinToString("") { "%02x".format(it) }
 
     private val http = OkHttpClient.Builder()
+        // Login passwords and bearer sessions must never be forwarded to redirect targets.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
@@ -175,8 +179,9 @@ object VoiceGatewaySettings {
         val body = JSONObject().put("username", user).put("password", password)
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url("$url/api/auth/login").post(body).build()
-        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
+        // Password authentication is not an AI request and must remain available even
+        // when the user has disabled cloud-AI consent. Callers run this blocking request on IO.
+        http.newCall(request).execute().use { response ->
             val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
@@ -185,7 +190,7 @@ object VoiceGatewaySettings {
             val token = JSONObject(raw).optString("token")
             require(token.length in 32..2048) { "Backend returned an invalid login session." }
             save(context, url, token).getOrThrow()
-        } }
+        }
     }
 
     fun clear(context: Context) {
@@ -193,6 +198,9 @@ object VoiceGatewaySettings {
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()) {
             "Could not clear the stored Voice Gateway settings."
         }
+        // Also revoke the password-linked Firebase custom session used only for private
+        // social-media storage. This does not require or create a Google/Gmail sign-in.
+        runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() }
     }
 
 
@@ -202,7 +210,7 @@ object VoiceGatewaySettings {
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Saved backend settings could not be read." }
         require(config.baseUrl.isNotBlank()) { "Backend URL is missing. Enter the HTTPS backend URL." }
-        require(config.gatewayToken.isNotBlank()) { "Gateway token is missing. Enter the server GATEWAY_TOKEN." }
+        require(config.gatewayToken.isNotBlank()) { "Password session is missing. Sign in with the backend username and password first." }
         val base = config.baseUrl.trimEnd('/')
         val healthRequest = Request.Builder().url("$base/health").get().build()
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(healthRequest)) { activeCall -> activeCall.execute().use { response ->
@@ -269,14 +277,14 @@ object VoiceGatewaySettings {
 
     /** Exact model selected by the authenticated gateway for a configured provider. */
     fun configuredModel(context: Context, provider: String): String? {
-        val normalized = provider.trim().uppercase()
+        val normalized = provider.trim().uppercase(Locale.ROOT)
         if (normalized !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) return null
         val configured = configuredProviders(context) ?: return null
         if (normalized !in configured) return null
         val config = get(context)
         val cache = providerCache ?: return null
         if (cache.baseUrl != config.baseUrl || cache.tokenFingerprint != tokenFingerprint(config.gatewayToken)) return null
-        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase(Locale.ROOT)
         return cache.models[key]
     }
 
@@ -299,7 +307,7 @@ object VoiceGatewaySettings {
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
-        val normalized = provider.uppercase()
+        val normalized = provider.uppercase(Locale.ROOT)
         if (normalized !in configuredProviders(context).orEmpty()) return null
         val model = configuredModel(context, normalized)
         if (`in`.shraddha.ai.future.CouncilCostBudget.settings(context).monthlyLimitUsd > 0.0) {
@@ -308,7 +316,7 @@ object VoiceGatewaySettings {
             }
         }
         `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, normalized, model)
-        val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase(Locale.ROOT)
         val combinedPrompt = "You are the " + role.take(40) + " agent in Shraddha AI.\n" +
             systemInstruction.take(1800) + "\n\n" + prompt.take(10_000)
         require(combinedPrompt.length <= 12_000) { "Cloud agent prompt exceeds the gateway limit." }
@@ -320,7 +328,7 @@ object VoiceGatewaySettings {
             .post(body).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = BoundedHttpResponse.read(response.body)
+            val raw = BoundedHttpResponse.read(response.body, 2 * 1024 * 1024)
             if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                 throw IllegalStateException("Online AI consent was revoked while the cloud request was running. The response was discarded.")
             }

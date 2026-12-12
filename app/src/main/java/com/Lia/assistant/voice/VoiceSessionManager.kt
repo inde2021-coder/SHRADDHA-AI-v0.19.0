@@ -278,7 +278,7 @@ object VoiceSessionManager {
                 }
             )
             offlineVoiceSession = session
-            runCatching { session.start(application, language) }.onFailure { error ->
+            runCatching { session.start(application, language, verifiedStatus = status) }.onFailure { error ->
                 if (sessionEpoch.get() == startupEpoch) {
                     _lastError.value = error.localizedMessage ?: "Offline voice could not start."
                     _statusText.value = _lastError.value.orEmpty()
@@ -436,16 +436,18 @@ object VoiceSessionManager {
 
             override fun onInputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
+                val cleanTranscript = text.trim().take(3000)
+                if (cleanTranscript.isBlank()) return
                 VoiceLatencyTracker.markUserTurnStart()
-                latestUserTranscript = text.take(3000)
-                ConversationMemory.recordTurn(MemoryRole.USER, text)
+                latestUserTranscript = cleanTranscript
+                ConversationMemory.recordTurn(MemoryRole.USER, cleanTranscript)
                 scope.launch {
-                    val saved = PersistentChatMemory.record(currentContext, "User", text)
+                    val saved = PersistentChatMemory.record(currentContext, "User", cleanTranscript)
                     if (saved.isFailure && PersistentChatMemory.isEnabled(currentContext)) {
                         _statusText.value = "Encrypted conversation memory is unavailable; this turn was not saved."
                     }
                 }
-                val detected = LanguageDetector.detect(text)
+                val detected = LanguageDetector.detect(cleanTranscript)
                 if (detected != "UNKNOWN") {
                     _detectedLanguage.value = detected
                 }
@@ -454,12 +456,23 @@ object VoiceSessionManager {
             override fun onOutputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
                 synchronized(pendingTextLock) {
-                    if (pendingAssistantText.length < 6000) pendingAssistantText.append(text).append(' ')
+                    val remaining = (6000 - pendingAssistantText.length).coerceAtLeast(0)
+                    if (remaining > 0) pendingAssistantText.append(text.take(remaining)).append(' ')
                 }
             }
 
             override fun onToolCall(id: String, name: String, args: JSONObject) {
                 if (sessionEpoch.get() != currentEpoch) return
+                if (id.isBlank() || id.length > 128 || name.isBlank() || name.length > 120 ||
+                    args.toString().length > 32 * 1024) {
+                    if (id.isNotBlank() && id.length <= 128 && name.isNotBlank() && name.length <= 120) {
+                        client?.sendToolResponse(
+                            id, name,
+                            JSONObject().put("status", "error").put("message", "Voice tool request exceeded the safe size limit.")
+                        )
+                    }
+                    return
+                }
                 _state.value = NovaOrbState.THINKING
                 _statusText.value = "Working on it..."
 
@@ -680,20 +693,27 @@ object VoiceSessionManager {
             if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
             result.onSuccess { pcm ->
                 scope.launch {
-                    if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
-                    isTurnActive = true
-                    EchoGuard.notifyPlaybackStarted()
-                    _state.value = NovaOrbState.SPEAKING
-                    _statusText.value = assistantName + " is speaking..."
-                    _amplitude.value = audioIO?.playChunk(pcm) ?: 0f
-                    val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
-                    delay(durationMs + 180L)
-                    if (sessionEpoch.get() == epoch && isTurnActive) {
-                        isTurnActive = false
-                        EchoGuard.notifyPlaybackStopped()
-                        _state.value = NovaOrbState.LISTENING
-                        _statusText.value = "Listening..."
-                        _amplitude.value = 0f
+                    try {
+                        if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
+                        isTurnActive = true
+                        EchoGuard.notifyPlaybackStarted()
+                        _state.value = NovaOrbState.SPEAKING
+                        _statusText.value = assistantName + " is speaking..."
+                        val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
+                        // LiveAudioIO writes PCM synchronously into AudioTrack's internal buffer.
+                        // The response byte array can be wiped immediately after that copy.
+                        _amplitude.value = audioIO?.playChunk(pcm) ?: 0f
+                        pcm.fill(0)
+                        delay(durationMs + 180L)
+                        if (sessionEpoch.get() == epoch && isTurnActive) {
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            _state.value = NovaOrbState.LISTENING
+                            _statusText.value = "Listening..."
+                            _amplitude.value = 0f
+                        }
+                    } finally {
+                        pcm.fill(0)
                     }
                 }
             }.onFailure { error ->

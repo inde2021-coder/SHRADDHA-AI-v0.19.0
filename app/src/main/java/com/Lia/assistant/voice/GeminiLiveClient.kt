@@ -32,9 +32,18 @@ class GeminiLiveClient(
     companion object {
         const val MODEL = "models/gemini-3.1-flash-live-preview"
         const val BASE_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained"
+        private const val MAX_AUDIO_FRAME_BYTES = 64 * 1024
+        private const val MAX_OUTBOUND_QUEUE_BYTES = 2L * 1024L * 1024L
+        private const val MAX_TOOL_RESPONSE_CHARS = 32 * 1024
+        private const val MAX_SERVER_MESSAGE_CHARS = 1_000_000
+        private const val MAX_AUDIO_RESPONSE_BYTES = 512 * 1024
+        private const val MAX_AUDIO_RESPONSE_BASE64_CHARS = 700 * 1024
     }
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        // Gemini Live uses an ephemeral credential in the WebSocket URL; never follow redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .connectTimeout(20, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
@@ -123,6 +132,10 @@ class GeminiLiveClient(
     fun sendAudio(pcmBytes: ByteArray) {
         val ws = webSocket ?: return
         if (!isConnected.get() || pcmBytes.isEmpty()) return
+        if (pcmBytes.size > MAX_AUDIO_FRAME_BYTES || pcmBytes.size % 2 != 0) {
+            failConnection(ws, "Microphone produced an invalid PCM frame; reconnecting safely.")
+            return
+        }
 
         val base64Audio = Base64.encodeToString(pcmBytes, Base64.NO_WRAP)
         val root = JSONObject()
@@ -132,8 +145,7 @@ class GeminiLiveClient(
         audio.put("data", base64Audio)
         realtimeInput.put("audio", audio)
         root.put("realtimeInput", realtimeInput)
-
-        ws.send(root.toString())
+        sendBounded(ws, root.toString(), MAX_AUDIO_FRAME_BYTES * 2)
     }
 
     /** Injects fresh camera context into the current voice conversation without sending a camera frame. */
@@ -145,28 +157,58 @@ class GeminiLiveClient(
         val parts = JSONArray().put(part)
         val turn = JSONObject().put("role", "user").put("parts", parts)
         val clientContent = JSONObject().put("turns", JSONArray().put(turn)).put("turnComplete", true)
-        ws.send(JSONObject().put("clientContent", clientContent).toString())
+        sendBounded(ws, JSONObject().put("clientContent", clientContent).toString(), 8 * 1024)
     }
 
     fun sendToolResponse(id: String, name: String, resultJson: JSONObject) {
         val ws = webSocket ?: return
         if (!isConnected.get()) return
 
+        if (id.isBlank() || id.length > 128 || name.isBlank() || name.length > 120) return
+        val safeResponse = if (resultJson.toString().length <= MAX_TOOL_RESPONSE_CHARS) {
+            resultJson
+        } else {
+            JSONObject().put("status", "error").put("message", "Tool response exceeded the safe size limit.")
+        }
         val root = JSONObject()
         val toolResponse = JSONObject()
         val functionResponses = JSONArray()
         val singleResponse = JSONObject()
         singleResponse.put("id", id)
         singleResponse.put("name", name)
-        singleResponse.put("response", resultJson)
+        singleResponse.put("response", safeResponse)
         functionResponses.put(singleResponse)
         toolResponse.put("functionResponses", functionResponses)
         root.put("toolResponse", toolResponse)
 
-        ws.send(root.toString())
+        sendBounded(ws, root.toString(), MAX_TOOL_RESPONSE_CHARS + 2 * 1024)
+    }
+
+    private fun sendBounded(ws: WebSocket, payload: String, maxChars: Int): Boolean {
+        if (!isConnected.get()) return false
+        if (payload.length > maxChars || ws.queueSize() > MAX_OUTBOUND_QUEUE_BYTES) {
+            failConnection(ws, "Gemini Live upload queue exceeded its safety limit; reconnecting.")
+            return false
+        }
+        if (!ws.send(payload)) {
+            failConnection(ws, "Gemini Live could not queue an outbound frame; reconnecting.")
+            return false
+        }
+        return true
+    }
+
+    private fun failConnection(ws: WebSocket, reason: String) {
+        if (isConnected.compareAndSet(true, false)) {
+            listener.onError(reason)
+            ws.close(1013, "Client upload backpressure")
+        }
     }
 
     private fun handleServerMessage(message: String) {
+        if (message.length > MAX_SERVER_MESSAGE_CHARS) {
+            webSocket?.let { failConnection(it, "Gemini Live returned an oversized message; reconnecting safely.") }
+            return
+        }
         try {
             val json = JSONObject(message)
 
@@ -227,8 +269,22 @@ class GeminiLiveClient(
                                 val inlineData = part.getJSONObject("inlineData")
                                 val data = inlineData.optString("data", "")
                                 if (data.isNotEmpty()) {
+                                    if (data.length > MAX_AUDIO_RESPONSE_BASE64_CHARS) {
+                                        webSocket?.let { failConnection(it, "Gemini Live audio chunk exceeded its safety limit.") }
+                                        return
+                                    }
                                     val audioBytes = Base64.decode(data, Base64.NO_WRAP)
-                                    listener.onAudioChunk(audioBytes)
+                                    if (audioBytes.size !in 2..MAX_AUDIO_RESPONSE_BYTES || audioBytes.size % 2 != 0) {
+                                        audioBytes.fill(0)
+                                        webSocket?.let { failConnection(it, "Gemini Live returned an invalid PCM audio chunk.") }
+                                        return
+                                    }
+                                    try {
+                                        listener.onAudioChunk(audioBytes)
+                                    } finally {
+                                        // VoiceSessionManager transfers the chunk synchronously into AudioTrack.
+                                        audioBytes.fill(0)
+                                    }
                                 }
                             }
                         }

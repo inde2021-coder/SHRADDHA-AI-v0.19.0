@@ -78,8 +78,10 @@ class RemoteCameraService : Service() {
 
     private fun startCamera(facing: String, targetDeviceId: String) {
         if (targetDeviceId.isBlank()) { stopAndClear(); return }
-        thread = HandlerThread("ShraddhaRemoteCamera").also { it.start() }
-        val handler = Handler(thread!!.looper)
+        val cameraThread = HandlerThread("ShraddhaRemoteCamera")
+        thread = cameraThread
+        cameraThread.start()
+        val handler = Handler(cameraThread.looper)
         try {
             val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val wantedFacing = if (facing == "front") CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK

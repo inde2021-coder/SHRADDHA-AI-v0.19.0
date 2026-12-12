@@ -154,7 +154,7 @@ export function assertSocialPublisherOwner(uid, configuredOwnerUid) {
     throw error;
   }
   if (typeof uid !== 'string' || !uid || uid !== ownerUid) {
-    const error = new Error('This Firebase account is not authorized to publish to the configured social accounts');
+    const error = new Error('This account is not authorized to publish to the configured social accounts');
     error.statusCode = 403;
     throw error;
   }

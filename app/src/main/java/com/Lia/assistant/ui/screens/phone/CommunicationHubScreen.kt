@@ -105,7 +105,7 @@ fun CommunicationHubScreen(navController: NavController) {
                 )
                 Text(status, color = colors.textSecondary)
                 Text(
-                    "Final review uses one-time approval and the Firebase-authenticated provider gateway. Delivery depends on configured Twilio credentials and, for WhatsApp, approved templates and the recipient messaging window.",
+                    "Final review uses one-time approval and the password-authenticated provider gateway. Delivery depends on configured Twilio credentials and, for WhatsApp, approved templates and the recipient messaging window.",
                     color = colors.textSecondary
                 )
             }

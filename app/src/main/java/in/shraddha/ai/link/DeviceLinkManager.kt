@@ -8,6 +8,7 @@ import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.future.ProactiveReturnConsent
 
 import android.content.Context
+import com.Lia.assistant.data.BoundedHttpResponse
 import android.util.Base64
 import android.os.Handler
 import android.net.Uri
@@ -29,7 +30,12 @@ import java.util.concurrent.atomic.AtomicLong
 /** Authenticated relay client. Deploy behind HTTPS/WSS; never use an untrusted relay. */
 object DeviceLinkManager {
     // Keep the long-lived WebSocket separate from bounded REST calls.
-    private val client = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder()
+        // Paired-device and vision requests carry session credentials; reject cross-origin redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .pingInterval(25, TimeUnit.SECONDS)
+        .build()
     private val requestClient = client.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
@@ -84,15 +90,18 @@ object DeviceLinkManager {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    response.use {
-                        val raw = it.body?.string().orEmpty()
-                        synchronized(aiCallLock) {
-                            activeAiCalls.remove(call)
-                            if (!onlineAiAllowed()) {
-                                done(Result.failure(IllegalStateException("Online AI permission was revoked while the request was running. The response was discarded.")))
-                            } else {
-                                done(parse(it, raw))
-                            }
+                    val parsed = response.use { received ->
+                        runCatching {
+                            val raw = BoundedHttpResponse.read(received.body, 2 * 1024 * 1024)
+                            parse(received, raw)
+                        }.getOrElse { Result.failure(it) }
+                    }
+                    synchronized(aiCallLock) {
+                        activeAiCalls.remove(call)
+                        if (!onlineAiAllowed()) {
+                            done(Result.failure(IllegalStateException("Online AI permission was revoked while the request was running. The response was discarded.")))
+                        } else {
+                            done(parsed)
                         }
                     }
                 }

@@ -32,15 +32,16 @@ import androidx.navigation.NavController
 import com.Lia.assistant.data.EdesyCallAgentClient
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.AssistantBrand
-import com.Lia.assistant.data.TelephonyGatewayStore
+import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
-import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -49,9 +50,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val assistantName = NovaPreferences.getString(context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME).trim().ifBlank { AssistantBrand.FULL_NAME }
     val scope = rememberCoroutineScope()
-    val savedGateway = remember { TelephonyGatewayStore.get(context) }
-    var backendUrl by remember { mutableStateOf(savedGateway.baseUrl) }
-    var gatewayToken by remember { mutableStateOf(savedGateway.token) }
+    var savedGateway by remember { mutableStateOf(VoiceGatewaySettings.get(context)) }
     var loading by remember { mutableStateOf(false) }
     var resultText by remember {
         mutableStateOf(savedGateway.readError ?: "Backend readiness has not been checked yet.")
@@ -110,7 +109,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     Text("$assistantName Phone Agent", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text("LIVE CALL CONTROL CENTER", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(
-                        if (savedGateway.baseUrl.isNotBlank() && savedGateway.token.isNotBlank()) "Secure gateway details saved on this phone"
+                        if (savedGateway.baseUrl.isNotBlank() && savedGateway.gatewayToken.isNotBlank()) "Password-only backend session is available"
                         else "Secure gateway setup required",
                         color = colors.textSecondary,
                         fontSize = 11.sp
@@ -138,34 +137,26 @@ fun PhoneCallAgentScreen(navController: NavController) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("01  •  SECURE GATEWAY", color = colors.textPrimary, fontWeight = FontWeight.Bold)
-                NovaTextField(value = backendUrl, onValueChange = { backendUrl = it },
-                    modifier = Modifier.fillMaxWidth(), placeholder = TelephonyGatewayStore.get(context).baseUrl.ifBlank { com.Lia.assistant.data.VoiceGatewaySettings.DEFAULT_BASE_URL })
-                NovaTextField(value = gatewayToken, onValueChange = { gatewayToken = it },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "Backend GATEWAY_TOKEN", secret = true)
+                Text("01  •  PASSWORD-ONLY BACKEND SESSION", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                 Text(
-                    "URL और gateway token इस फोन पर Android Keystore-backed encrypted storage में रखे जाते हैं.",
+                    if (savedGateway.readError != null) savedGateway.readError
+                    else if (savedGateway.gatewayToken.isNotBlank()) "Secure Voice Backend password session is available."
+                    else "पहले Settings → Secure Voice Backend में username और password से login करें। Gmail login या अलग gateway token की जरूरत नहीं है।",
                     color = colors.textSecondary, fontSize = 12.sp
                 )
-                NovaButton(text = "Save Secure Connection", onClick = {
-                    try {
-                        TelephonyGatewayStore.save(context, backendUrl, gatewayToken)
-                        resultText = "Backend connection saved securely."
-                    } catch (error: Exception) {
-                        resultText = error.message ?: "Could not save backend connection."
-                    }
-                }, modifier = Modifier.fillMaxWidth())
-                NovaButton(text = "Clear Saved Connection", onClick = {
-                    try {
-                        TelephonyGatewayStore.clear(context)
-                        backendUrl = ""
-                        gatewayToken = ""
-                        callRows = emptyList()
-                        resultText = "Saved backend URL and gateway token were cleared."
-                    } catch (error: Exception) {
-                        resultText = error.message ?: "Could not clear saved backend connection."
-                    }
-                }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                Text("Backend: ${savedGateway.baseUrl}", color = colors.textSecondary, fontSize = 11.sp)
+                NovaButton(
+                    text = "Refresh Password Session",
+                    onClick = {
+                        if (!loading) scope.launch {
+                            loading = true
+                            savedGateway = withContext(Dispatchers.IO) { VoiceGatewaySettings.get(context) }
+                            loading = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
             }
         }
 
@@ -175,12 +166,13 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 Text(resultText, color = colors.textSecondary, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NovaButton(text = "Check Readiness", onClick = {
-                        runRequest({ EdesyCallAgentClient.status(backendUrl, gatewayToken) }) { body ->
+                        runRequest({ EdesyCallAgentClient.status(context) }) { body ->
                             val missing = body.optJSONArray("missing")
                             val missingText = (0 until (missing?.length() ?: 0)).mapNotNull { missing?.optString(it) }
                             resultText = buildString {
                                 append("Provider configured: ").append(body.optBoolean("configured"))
-                                append("\nPreflight ready: ").append(body.optBoolean("preflightReady"))
+                                append("\nBackend configuration ready: ").append(body.optBoolean("preflightReady"))
+                                append("\nExternal Edesy stream test verified: ").append(body.optBoolean("externalStreamTestVerified"))
                                 append("\nAI name: ").append(assistantName)
                                 val history = body.optJSONObject("callHistory")
                                 append("\nEncrypted durable call history: ").append(if (history?.optBoolean("durable") == true) "READY" else "not configured")
@@ -194,18 +186,23 @@ fun PhoneCallAgentScreen(navController: NavController) {
                         }
                     }, modifier = Modifier.weight(1f), enabled = !loading)
                     NovaButton(text = "Run Preflight", onClick = {
-                        runRequest({ EdesyCallAgentClient.preflight(backendUrl, gatewayToken) }) { body ->
-                            val steps = body.optJSONArray("steps")
-                            val details = (0 until (steps?.length() ?: 0)).mapNotNull { index ->
-                                val step = steps?.optJSONObject(index) ?: return@mapNotNull null
-                                "${step.optString("step")}: ${if (step.optBoolean("ok")) "PASS" else "FAIL"} — ${step.optString("detail")}"
+                        runRequest({ EdesyCallAgentClient.preflight(context) }) { body ->
+                            resultText = buildString {
+                                append("Backend configuration preflight: ")
+                                    .append(if (body.optBoolean("ok")) "PASS" else "NOT READY")
+                                append("\nExternal Edesy stream test verified: ")
+                                    .append(body.optBoolean("externalStreamTestVerified"))
+                                append("\n").append(body.optString("note"))
+                                val missing = body.optJSONArray("missing")
+                                if (missing != null && missing.length() > 0) {
+                                    append("\nMissing: ").append((0 until missing.length()).joinToString(", ") { missing.optString(it) })
+                                }
                             }
-                            resultText = "Edesy audio preflight: ${if (body.optBoolean("ok")) "PASS" else "NOT READY"}\n" + details.joinToString("\n")
                         }
                     }, modifier = Modifier.weight(1f), enabled = !loading)
                 }
                 NovaButton(text = "Refresh Call History", onClick = {
-                    runRequest({ EdesyCallAgentClient.calls(backendUrl, gatewayToken) }) { body ->
+                    runRequest({ EdesyCallAgentClient.calls(context) }) { body ->
                         val calls = body.optJSONArray("calls")
                         callRows = (0 until (calls?.length() ?: 0)).mapNotNull { index ->
                             val item = calls?.optJSONObject(index) ?: return@mapNotNull null

@@ -17,13 +17,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.Lia.assistant.ui.components.NovaButton
@@ -53,7 +58,9 @@ private data class OfficialLibrary(
     val permissionsInfo: String = "No permission is granted by opening/downloading this page; review the runtime permissions required by the selected integration.",
     val integrityInfo: String = "Verify the publisher's SHA-256 checksum or signature when provided; no third-party binary is auto-executed.",
     val installState: String = "Not downloaded or installed by SHRADDHA AI; user-managed."
-)
+) {
+    val id: String get() = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+}
 
 
 private data class BuiltInAgent(
@@ -220,10 +227,22 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { PluginGatewayClient.verify(context, parsed) } }
             result.onSuccess { response ->
-                manifest = parsed
-                plugin = response.optJSONObject("plugin")
-                status = "Signature verified. Only the listed local actions can be approved; no plugin code is downloaded."
-            }.onFailure { status = it.message ?: "Plugin verification failed." }
+                runCatching { PluginActionPolicy.verifyManifest(response, parsed) }
+                    .onSuccess { verifiedPlugin ->
+                        manifest = parsed
+                        plugin = verifiedPlugin
+                        status = "Signature verified. Only the exact signed local actions can be approved; no plugin code is downloaded."
+                    }
+                    .onFailure { error ->
+                        manifest = null
+                        plugin = null
+                        status = "Plugin verification response rejected: ${error.message ?: "manifest mismatch"}"
+                    }
+            }.onFailure {
+                manifest = null
+                plugin = null
+                status = it.message ?: "Plugin verification failed."
+            }
             busy = false
         }
     }
@@ -236,7 +255,12 @@ fun PluginManagerScreen(navController: NavController) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val authorization = PluginGatewayClient.authorize(context, signedManifest, index)
-                    val action = PluginActionPolicy.parse(authorization)
+                    val action = PluginActionPolicy.parse(
+                        authorization,
+                        expectedActionIndex = index,
+                        expectedPluginId = signedManifest.optString("id"),
+                        expectedVersion = signedManifest.optString("version")
+                    )
                     DeclarativePluginRuntime.execute(context, action, userConfirmed = true).getOrThrow()
                 }
             }
@@ -244,6 +268,24 @@ fun PluginManagerScreen(navController: NavController) {
             busy = false
             pendingIndex = null
         }
+    }
+
+    val libraryDownloadStates = remember { mutableStateMapOf<String, String>() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        fun refreshDownloadStates() {
+            officialLibraries.forEach { library ->
+                libraryDownloadStates[library.id] =
+                    OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
+            }
+        }
+        // Populate immediately when this screen is composed, even if the host is already resumed.
+        refreshDownloadStates()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshDownloadStates()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Column(
@@ -262,6 +304,19 @@ fun PluginManagerScreen(navController: NavController) {
                 Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
             }
         }
+        NovaButton(
+            text = "OPEN DOWNLOAD HISTORY",
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(context, OfficialLibraryDownloadActivity::class.java)
+                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
+                    )
+                }.onFailure { status = "Download history नहीं खुली: ${it.message}" }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            type = NovaButtonType.SECONDARY
+        )
         OutlinedTextField(
             value = libraryQuery,
             onValueChange = { libraryQuery = it.take(80) },
@@ -296,6 +351,13 @@ fun PluginManagerScreen(navController: NavController) {
             }
         }
         Text("OFFICIAL LIBRARY & MODEL DOWNLOADS", color = colors.accent)
+        val downloadedLibraryCount = officialLibraries.count { library ->
+            libraryDownloadStates[library.id]?.startsWith("Downloaded") == true
+        }
+        Text(
+            "Download status: $downloadedLibraryCount / ${officialLibraries.size} catalog entries have a recorded download. Downloaded files are not automatically installed.",
+            color = colors.textSecondary
+        )
         val visibleLibraries = officialLibraries.filter { library ->
             query.isBlank() || listOf(
                 library.name, library.category, library.platforms, library.purpose, library.installNote
@@ -311,13 +373,14 @@ fun PluginManagerScreen(navController: NavController) {
                 Text(library.name, color = colors.textPrimary)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
-                Text("Install: ${library.installNote}", color = colors.textSecondary)
+                Text("Setup note: ${library.installNote}", color = colors.textSecondary)
                 Text("Version: ${library.versionInfo}", color = colors.textSecondary)
                 Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
                 Text("License: ${library.licenseInfo}", color = colors.textSecondary)
                 Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
                 Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
-                Text("State: ${library.installState}", color = colors.textSecondary)
+                Text("Install status: ${library.installState}", color = colors.textSecondary)
+                Text("Download: ${libraryDownloadStates[library.id] ?: "Not downloaded in SHRADDHA AI"}", color = colors.textSecondary)
                 NovaButton(
                     text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
                     onClick = {
@@ -326,6 +389,7 @@ fun PluginManagerScreen(navController: NavController) {
                                 Intent(context, OfficialLibraryDownloadActivity::class.java)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
+                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID, library.id)
                             )
                         }.onFailure { status = "Official page नहीं खुला: ${it.message}" }
                     },
@@ -353,7 +417,15 @@ fun PluginManagerScreen(navController: NavController) {
             Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
             Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
             OutlinedTextField(
-                value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
+                value = rawManifest,
+                onValueChange = {
+                    rawManifest = it.take(32_000)
+                    manifest = null
+                    plugin = null
+                    pendingIndex = null
+                    status = "Manifest changed. Verify its signature again before approving any action."
+                },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
                 label = { Text("Signed plugin manifest JSON") }
             )

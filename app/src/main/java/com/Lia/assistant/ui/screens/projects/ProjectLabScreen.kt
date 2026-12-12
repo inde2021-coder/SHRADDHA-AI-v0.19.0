@@ -61,6 +61,9 @@ fun ProjectLabScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
+    // Reuse one store instance so its synchronized read/modify/write operations serialize.
+    val projectStore = remember(context) { ProjectPlanStore(context.applicationContext) }
+    val workflowStore = remember(context) { ProjectWorkflowStore(context.applicationContext) }
     var title by remember { mutableStateOf("") }
     var milestoneText by remember { mutableStateOf("") }
     var sequentialDependencies by remember { mutableStateOf(true) }
@@ -100,12 +103,27 @@ fun ProjectLabScreen(navController: NavController) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("Could not open the selected backup.")
                         val raw = input.use { readBoundedText(it, 1_000_000) }
-                        ProjectPlanStore(context).importJson(raw).getOrThrow()
+                        val restoredPlans = projectStore.importJson(raw).getOrThrow()
+                        val restoredWorkflows = linkedMapOf<String, ProjectWorkflowSnapshot>()
+                        val workflowFailures = mutableListOf<String>()
+                        restoredPlans.forEach { plan ->
+                            val workflowResult = workflowStore.load(plan.id)
+                            workflowResult.onSuccess { snapshot -> if (snapshot != null) restoredWorkflows[plan.id] = snapshot }
+                                .onFailure { workflowFailures += plan.title }
+                        }
+                        Triple(restoredPlans, restoredWorkflows, workflowFailures)
                     }
                 }
-                result.onSuccess {
-                    plans = it
-                    status = "Backup restored. Existing projects were preserved."
+                result.onSuccess { (restoredPlans, restoredWorkflows, workflowFailures) ->
+                    plans = restoredPlans
+                    workflowSnapshots = restoredWorkflows
+                    status = if (workflowFailures.isNotEmpty()) {
+                        "Project backup imported; some workflow checkpoints could not be opened: ${workflowFailures.take(3).joinToString()}."
+                    } else if (restoredWorkflows.isEmpty()) {
+                        "Project backup imported. Existing projects were preserved; this backup contains no workflow checkpoints."
+                    } else {
+                        "Backup restored with workflow checkpoints. Existing projects were preserved."
+                    }
                 }.onFailure {
                     status = "Backup import failed: ${it.message ?: "invalid backup"}"
                 }
@@ -116,26 +134,30 @@ fun ProjectLabScreen(navController: NavController) {
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
-            ProjectPlanStore(context).loadAll()
+            projectStore.loadAll()
         }
-        result.onSuccess {
-            plans = it
-            status = ""
-        }.onFailure {
-            // An unreadable encrypted vault is not an empty project list.
-            status = "Project vault could not be opened: ${it.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
-        }
-    }
-
-    LaunchedEffect(plans) {
-        if (plans.isNotEmpty()) {
-            val store = ProjectWorkflowStore(context)
-            val restored = withContext(Dispatchers.IO) {
-                plans.mapNotNull { plan ->
-                    store.load(plan.id).getOrNull()?.let { plan.id to it }
-                }.toMap()
+        if (result.isSuccess) {
+            val loadedPlans = result.getOrThrow()
+            plans = loadedPlans
+            // Recover RUNNING journals only once during initial screen restoration.
+            // Ordinary plan edits and list refreshes must not pause a live workflow.
+            val recovery = withContext(Dispatchers.IO) {
+                val snapshots = linkedMapOf<String, ProjectWorkflowSnapshot>()
+                val failures = mutableListOf<String>()
+                loadedPlans.forEach { plan ->
+                    val result = workflowStore.recoverInterrupted(plan)
+                    result.onSuccess { snapshot -> if (snapshot != null) snapshots[plan.id] = snapshot }
+                        .onFailure { failures += "${plan.title}: ${it.localizedMessage ?: "workflow checkpoint unavailable"}" }
+                }
+                snapshots to failures
             }
-            workflowSnapshots = restored
+            workflowSnapshots = recovery.first
+            status = if (recovery.second.isEmpty()) "" else
+                "Some workflow checkpoints could not be opened; project plans were preserved. " +
+                    recovery.second.take(3).joinToString("; ")
+        } else {
+            // An unreadable encrypted vault is not an empty project list.
+            status = "Project vault could not be opened: ${result.exceptionOrNull()?.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
         }
     }
 
@@ -154,7 +176,7 @@ fun ProjectLabScreen(navController: NavController) {
     fun persist(plan: ProjectPlan) {
         scope.launch {
             isSaving = true
-            val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(plan) }
+            val result = withContext(Dispatchers.IO) { projectStore.save(plan) }
             result.onSuccess {
                 plans = it
                 status = "Project plan saved securely."
@@ -243,13 +265,13 @@ fun ProjectLabScreen(navController: NavController) {
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
             Text("Project backup", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Export a portable JSON copy or restore one. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
+            Text("Export a portable JSON backup with project plans and workflow checkpoints. The backup file itself is not encrypted; keep it private. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "Export backup",
                     onClick = {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).exportJson() }
+                            val result = withContext(Dispatchers.IO) { projectStore.exportJson() }
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
@@ -286,12 +308,11 @@ fun ProjectLabScreen(navController: NavController) {
                             Text(plan.title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text("${ProjectWorkspace.progress(plan)}% complete • ${plan.milestones.size} milestones", color = colors.textSecondary, fontSize = 10.sp)
                         }
-                        TextButton(onClick = { pendingDelete = plan }) {
+                        TextButton(onClick = { pendingDelete = plan }, enabled = !isSaving) {
                             Text("Delete", color = Color(0xFFFF9A9A))
                         }
                     }
                     val workflow = workflowSnapshots[plan.id]
-                    val workflowStore = remember(plan.id) { ProjectWorkflowStore(context) }
                     Text(
                         "Workflow: ${workflow?.state?.name ?: "NOT STARTED"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} checkpoints",
                         color = colors.textSecondary, fontSize = 10.sp
@@ -305,7 +326,7 @@ fun ProjectLabScreen(navController: NavController) {
                             onClick = {
                                 if (workflow == null || workflow.state == ProjectWorkflowState.IDLE || workflow.state == ProjectWorkflowState.COMPLETED) {
                                     updateWorkflow(plan) { workflowStore.start(plan) }
-                                } else updateWorkflow(plan) { workflowStore.resume(plan.id) }
+                                } else updateWorkflow(plan) { workflowStore.resume(plan) }
                             },
                             modifier = Modifier.weight(1f),
                             enabled = !isSaving && workflow?.state != ProjectWorkflowState.RUNNING
@@ -324,14 +345,17 @@ fun ProjectLabScreen(navController: NavController) {
                             onClick = {
                                 scope.launch {
                                     isSaving = true
-                                    val result = withContext(Dispatchers.IO) { workflowStore.rollbackLastCheckpoint(plan) }
-                                    result.onSuccess { (revisedPlan, snapshot) ->
-                                        val saved = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(revisedPlan) }
-                                        saved.onSuccess {
-                                            plans = it
-                                            workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
-                                            status = snapshot.message
-                                        }.onFailure { status = it.message ?: "Rollback plan save failed." }
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val (revisedPlan, snapshot) = workflowStore.prepareRollbackLastCheckpoint(plan).getOrThrow()
+                                            val savedPlans = projectStore.saveWithWorkflow(revisedPlan, snapshot).getOrThrow()
+                                            savedPlans to snapshot
+                                        }
+                                    }
+                                    result.onSuccess { (savedPlans, snapshot) ->
+                                        plans = savedPlans
+                                        workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
+                                        status = snapshot.message
                                     }.onFailure { status = it.message ?: "Rollback failed." }
                                     isSaving = false
                                 }
@@ -361,13 +385,13 @@ fun ProjectLabScreen(navController: NavController) {
                                             val result = withContext(Dispatchers.IO) {
                                                 runCatching {
                                                     val updatedPlan = ProjectWorkspace.update(plan, milestone.id, MilestoneState.DONE, "Checkpoint confirmed by user at ${System.currentTimeMillis()}.")
-                                                    val snapshot = workflowStore.checkpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
-                                                    ProjectPlanStore(context).save(updatedPlan).getOrThrow()
-                                                    updatedPlan to snapshot
+                                                    val snapshot = workflowStore.prepareCheckpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
+                                                    val savedPlans = projectStore.saveWithWorkflow(updatedPlan, snapshot).getOrThrow()
+                                                    savedPlans to snapshot
                                                 }
                                             }
-                                            result.onSuccess { (updatedPlan, snapshot) ->
-                                                plans = ProjectPlanStore(context).loadAll().getOrElse { plans }
+                                            result.onSuccess { (savedPlans, snapshot) ->
+                                                plans = savedPlans
                                                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                                 status = snapshot.message
                                             }.onFailure { status = it.message ?: "Checkpoint could not be saved." }
@@ -395,7 +419,7 @@ fun ProjectLabScreen(navController: NavController) {
                                                 .onFailure { status = it.message ?: "Milestone update failed." }
                                         },
                                         label = { Text(label, fontSize = 9.sp) },
-                                        enabled = !isSaving
+                                        enabled = !isSaving && (workflow == null || workflow.state == ProjectWorkflowState.IDLE)
                                     )
                                 }
                             }
@@ -415,11 +439,16 @@ fun ProjectLabScreen(navController: NavController) {
             text = { Text("This permanently deletes ‘${plan.title}’ and its saved milestones from this device.") },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
-                        result.onSuccess { plans = it; status = "Project deleted." }
-                            .onFailure { status = it.message ?: "Could not delete project." }
+                    if (!isSaving) scope.launch {
+                        isSaving = true
+                        val result = withContext(Dispatchers.IO) { projectStore.delete(plan.id) }
+                        result.onSuccess {
+                            plans = it
+                            workflowSnapshots = workflowSnapshots - plan.id
+                            status = "Project and its workflow history deleted."
+                        }.onFailure { status = it.message ?: "Could not delete project." }
                         pendingDelete = null
+                        isSaving = false
                     }
                 }) { Text("Delete") }
             },

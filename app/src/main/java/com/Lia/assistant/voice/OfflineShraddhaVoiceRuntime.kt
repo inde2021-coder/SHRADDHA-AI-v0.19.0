@@ -44,6 +44,18 @@ object OfflineShraddhaVoiceRuntime {
     private fun directory(context: Context, language: Language) =
         File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}")
 
+    /** Restore a previous verified pack before any new install can remove its backup. */
+    private fun recoverVoiceBackup(destination: File, backup: File) {
+        if (!backup.exists()) return
+        if (destination.exists()) {
+            check(backup.deleteRecursively()) { "Could not clear a stale voice backup." }
+        } else {
+            check(backup.renameTo(destination)) {
+                "The previous voice pack could not be restored; its backup remains preserved."
+            }
+        }
+    }
+
     fun status(context: Context, language: Language): Status {
         val dir = directory(context, language)
         val model = File(dir, "model.onnx")
@@ -64,7 +76,13 @@ object OfflineShraddhaVoiceRuntime {
         if (importedDigest.isNullOrBlank()) {
             return Status(false, "Local voice pack fingerprint is missing. Import the voice pack again.")
         }
-        return Status(true, "Local ${language.name.lowercase()} voice pack is installed. Its complete pack fingerprint is checked before synthesis; voice identity/license still depends on the supplied model.")
+        val actualDigest = runCatching { packSha256(dir) }.getOrElse {
+            return Status(false, "Local voice pack integrity could not be checked: ${it.localizedMessage ?: "file read failed"}")
+        }
+        if (!actualDigest.equals(importedDigest, ignoreCase = true)) {
+            return Status(false, "Local voice pack fingerprint mismatch. Re-import the voice pack before playback.")
+        }
+        return Status(true, "Local ${language.name.lowercase()} voice pack is installed and its complete fingerprint is verified. Voice identity/license still depends on the supplied model.")
     }
 
     /**
@@ -72,6 +90,7 @@ object OfflineShraddhaVoiceRuntime {
      * Expected root entries: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/, voice-pack.json and LICENSE.
      * This checks file structure and records a digest; it does not verify publisher identity or licensing.
      */
+    @Synchronized
     fun installFromTree(context: Context, treeUri: Uri, language: Language): Result<Status> = runCatching {
         val root = requireNotNull(DocumentFile.fromTreeUri(context, treeUri)) {
             "Selected voice folder could not be opened."
@@ -80,9 +99,12 @@ object OfflineShraddhaVoiceRuntime {
         val staging = File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}.importing")
         val destination = directory(context, language)
         val backup = File(destination.parentFile, destination.name + ".backup")
+        recoverVoiceBackup(destination, backup)
         staging.deleteRecursively()
         check(staging.mkdirs()) { "Could not create private voice model storage." }
         try {
+            val copiedEntries = intArrayOf(0)
+            val copiedBytes = longArrayOf(0L)
             listOf("model.onnx", "model.onnx.json", "tokens.txt", "espeak-ng-data", "voice-pack.json", "LICENSE").forEach { name ->
                 val source = root.findFile(name) ?: error("Voice pack is missing $name.")
                 copyDocument(context, source, File(staging, name), when (name) {
@@ -90,7 +112,7 @@ object OfflineShraddhaVoiceRuntime {
                     "LICENSE" -> 1L * 1024L * 1024L
                     "voice-pack.json" -> 64L * 1024L
                     else -> 350L * 1024L * 1024L
-                })
+                }, entryCounter = copiedEntries, byteCounter = copiedBytes)
             }
             check(File(staging, "model.onnx").length() in 1..350L * 1024L * 1024L) {
                 "Voice model must be between 1 byte and 350 MB."
@@ -136,7 +158,9 @@ object OfflineShraddhaVoiceRuntime {
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear old voice backup." }
             if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve previous voice pack." }
             if (!staging.renameTo(destination)) {
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists()) check(backup.renameTo(destination)) {
+                    "The previous voice pack could not be restored; its backup remains preserved."
+                }
                 error("Could not activate the imported voice pack.")
             }
             try {
@@ -146,7 +170,12 @@ object OfflineShraddhaVoiceRuntime {
                 }
             } catch (failure: Throwable) {
                 destination.deleteRecursively()
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists() && !backup.renameTo(destination)) {
+                    throw IllegalStateException(
+                        "The new voice fingerprint could not be saved and the previous pack remains in its backup.",
+                        failure
+                    )
+                }
                 throw failure
             }
             backup.deleteRecursively()
@@ -163,6 +192,7 @@ object OfflineShraddhaVoiceRuntime {
      * The upstream dataset is marked CC BY-NC-SA 4.0; the ONNX weight license is not independently
      * verified, so installation is gated behind an explicit private/non-commercial-use attestation.
      */
+    @Synchronized
     fun downloadAndInstallPriyamvadaHindi(
         context: Context,
         authorizedPrivateNonCommercialUse: Boolean,
@@ -178,6 +208,7 @@ object OfflineShraddhaVoiceRuntime {
         val staging = File(app.filesDir, "shraddha_voice/hi.downloading")
         val destination = directory(app, Language.HINDI)
         val backup = File(destination.parentFile, destination.name + ".backup")
+        recoverVoiceBackup(destination, backup)
         workRoot.deleteRecursively()
         staging.deleteRecursively()
         check(workRoot.mkdirs() && extracted.mkdirs()) { "Hindi voice download temporary storage could not be created." }
@@ -367,7 +398,9 @@ object OfflineShraddhaVoiceRuntime {
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear the previous Hindi voice backup." }
             if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve the previous Hindi voice pack." }
             if (!staging.renameTo(destination)) {
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists()) check(backup.renameTo(destination)) {
+                    "The previous Hindi voice pack could not be restored; its backup remains preserved."
+                }
                 error("Could not activate the downloaded Hindi voice pack.")
             }
             try {
@@ -377,7 +410,12 @@ object OfflineShraddhaVoiceRuntime {
                 }
             } catch (failure: Throwable) {
                 destination.deleteRecursively()
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists() && !backup.renameTo(destination)) {
+                    throw IllegalStateException(
+                        "The new Hindi voice fingerprint could not be saved and the previous pack remains in its backup.",
+                        failure
+                    )
+                }
                 throw failure
             }
             backup.deleteRecursively()
@@ -396,8 +434,14 @@ object OfflineShraddhaVoiceRuntime {
         source: DocumentFile,
         target: File,
         maxBytes: Long,
-        depth: Int = 0
+        depth: Int = 0,
+        entryCounter: IntArray,
+        byteCounter: LongArray
     ) {
+        entryCounter[0] += 1
+        require(entryCounter[0] <= MAX_VOICE_PACK_ENTRIES) {
+            "Voice pack contains too many files or directories."
+        }
         require(depth <= 8) { "Voice pack folder nesting is too deep." }
         if (source.isDirectory) {
             check(target.exists() || target.mkdirs()) { "Could not create voice data folder." }
@@ -405,10 +449,11 @@ object OfflineShraddhaVoiceRuntime {
             check(children.size <= 2000) { "Voice pack folder contains too many entries." }
             children.forEach { child ->
                 val name = child.name
-                require(!name.isNullOrBlank() && name != "." && name != ".." && !name.contains('/')) {
+                require(!name.isNullOrBlank() && name != "." && name != ".." &&
+                    !name.contains('/') && name.none { it.isISOControl() }) {
                     "Voice pack contains an invalid file name."
                 }
-                copyDocument(context, child, File(target, name), maxBytes, depth + 1)
+                copyDocument(context, child, File(target, name), maxBytes, depth + 1, entryCounter, byteCounter)
             }
             val totalBytes = target.walkTopDown().filter { it.isFile }.sumOf { it.length() }
             check(totalBytes <= maxBytes) { "Voice pack folder exceeded its aggregate size limit." }
@@ -427,7 +472,11 @@ object OfflineShraddhaVoiceRuntime {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
+                        byteCounter[0] += count.toLong()
                         check(total <= maxBytes) { "Voice pack file exceeded its size limit." }
+                        check(byteCounter[0] <= MAX_VOICE_PACK_TOTAL_BYTES) {
+                            "Complete voice pack exceeded the 475 MB total storage limit."
+                        }
                         output.write(buffer, 0, count)
                     }
                     check(total > 0L) { "Voice pack file is empty: ${source.name}" }
@@ -469,11 +518,7 @@ object OfflineShraddhaVoiceRuntime {
             val status = status(context, language)
             check(status.ready) { status.detail }
             val dir = directory(context, language)
-            val expectedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
-                .getString("${language.folder}_pack_sha256", null)
-            check(!expectedDigest.isNullOrBlank() && packSha256(dir).equals(expectedDigest, true)) {
-                "Local voice pack fingerprint changed. Re-import the voice pack."
-            }
+            // status() has just verified the complete installed pack fingerprint on this IO thread.
             // Respect the voice author's Piper synthesis profile instead of forcing
             // one generic prosody/noise configuration onto every imported language voice.
             val profile = PiperVoiceProfile.fromJson(
@@ -527,6 +572,8 @@ object OfflineShraddhaVoiceRuntime {
         "https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/priyamvada/medium"
     private val HINDI_VOICE_ALLOWED_HOSTS =
         setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+    private const val MAX_VOICE_PACK_ENTRIES = 5_500
+    private const val MAX_VOICE_PACK_TOTAL_BYTES = 475L * 1024L * 1024L
     private const val MAX_HINDI_ARCHIVE_BYTES = 90L * 1024L * 1024L
     private const val MAX_HINDI_EXTRACTED_BYTES = 475L * 1024L * 1024L
 

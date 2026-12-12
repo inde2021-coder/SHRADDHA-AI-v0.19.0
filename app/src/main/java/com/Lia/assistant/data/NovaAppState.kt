@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import `in`.shraddha.ai.brain.ChatHistoryStore
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -9,6 +10,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class ConversationItem(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -18,6 +21,7 @@ data class ConversationItem(
 )
 
 class NovaAppState(context: Context) {
+    private val appContext = context.applicationContext
     private val ioScope = CoroutineScope(Dispatchers.IO)
 
     var themeMode by mutableStateOf(
@@ -69,8 +73,11 @@ class NovaAppState(context: Context) {
         private set
 
     fun applyAssistantAvatar(context: Context, uri: android.net.Uri?) {
-        assistantAvatarUri = uri?.toString()
-        NovaPreferences.putString(context, NovaPreferences.Keys.ASSISTANT_AVATAR_URI, uri?.toString().orEmpty())
+        val previous = assistantAvatarUri
+        val next = uri?.toString()
+        assistantAvatarUri = next
+        NovaPreferences.putString(context, NovaPreferences.Keys.ASSISTANT_AVATAR_URI, next.orEmpty())
+        if (previous != next) AssistantAvatarStore.deleteOwnedCopy(context, previous)
     }
 
     var userName by mutableStateOf(
@@ -84,12 +91,12 @@ class NovaAppState(context: Context) {
 
     var aiProvider by mutableStateOf(
         NovaPreferences.getString(context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI")
-            .uppercase().takeIf { it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY") } ?: "GEMINI"
+            .uppercase(Locale.ROOT).takeIf { it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY") } ?: "GEMINI"
     )
         private set
 
     fun applyAiProvider(context: Context, provider: String) {
-        val normalized = provider.uppercase()
+        val normalized = provider.uppercase(Locale.ROOT)
         require(normalized in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY"))
         aiProvider = normalized
         NovaPreferences.putString(context, NovaPreferences.Keys.AI_PROVIDER, normalized)
@@ -134,6 +141,53 @@ class NovaAppState(context: Context) {
         private set
 
     val conversations = mutableStateListOf<ConversationItem>()
+    var selectedConversationId by mutableStateOf<String?>(null)
+        private set
+    private val deletedConversationIds = mutableSetOf<String>()
+    private var conversationHistoryClearedBeforeLoad = false
+
+    init {
+        ioScope.launch {
+            ChatHistoryStore(appContext).loadAll().onSuccess { saved ->
+                withContext(Dispatchers.Main) {
+                    // A conversation may be created/deleted while encrypted history is loading.
+                    // Merge without resurrecting records explicitly removed in this process.
+                    val currentIds = conversations.map { it.id }.toSet()
+                    val restored = if (conversationHistoryClearedBeforeLoad) emptyList() else saved
+                        .filterNot { it.id in currentIds || it.id in deletedConversationIds }
+                        .map { ConversationItem(id = it.id, title = it.title, preview = it.preview, timestamp = it.updatedAt) }
+                    val merged = (conversations.toList() + restored)
+                        .sortedByDescending { it.timestamp }
+                        .take(50)
+                    conversations.clear()
+                    conversations.addAll(merged)
+                }
+            }
+        }
+    }
+
+    fun openConversation(id: String) {
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,80}")))
+        selectedConversationId = id
+    }
+
+    fun startNewConversation() {
+        selectedConversationId = null
+    }
+
+    fun deleteConversation(id: String) {
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,80}")))
+        deletedConversationIds.add(id)
+        conversations.removeAll { it.id == id }
+        if (selectedConversationId == id) selectedConversationId = null
+        ioScope.launch { ChatHistoryStore(appContext).delete(id) }
+    }
+
+    fun upsertConversation(item: ConversationItem) {
+        conversations.removeAll { it.id == item.id }
+        conversations.add(0, item)
+        while (conversations.size > 50) conversations.removeAt(conversations.lastIndex)
+    }
 
     fun applyThemeMode(context: Context, mode: String) {
         themeMode = mode
@@ -209,11 +263,13 @@ class NovaAppState(context: Context) {
         NovaPreferences.putFloat(context, NovaPreferences.Keys.VOICE_VOLUME, clamped)
     }
 
-    fun addConversation(item: ConversationItem) {
-        conversations.add(0, item)
-    }
+    fun addConversation(item: ConversationItem) = upsertConversation(item)
 
     fun clearConversations() {
+        conversationHistoryClearedBeforeLoad = true
+        deletedConversationIds.addAll(conversations.map { it.id })
         conversations.clear()
+        selectedConversationId = null
+        ioScope.launch { ChatHistoryStore(appContext).deleteAll() }
     }
 }

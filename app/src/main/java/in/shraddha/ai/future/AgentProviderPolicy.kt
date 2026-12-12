@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 enum class AgentTransport { CLOUD_GATEWAY_HTTPS, DEVICE_KEY_HTTPS }
 data class AgentProviderRoute(val provider: String, val transport: AgentTransport)
 
@@ -15,7 +17,7 @@ object AgentProviderPolicy {
 
     fun assign(roles: List<CouncilRole>, providers: List<String>): Map<String, String> {
         require(roles.isNotEmpty()) { "At least one agent role is required" }
-        val available = providers.map { it.uppercase() }.distinct()
+        val available = providers.map { it.uppercase(Locale.ROOT) }.distinct()
         require(available.isNotEmpty() && available.size <= 5 && available.all { it in supportedProviders }) {
             "Configure between one and five supported providers"
         }
@@ -39,7 +41,7 @@ object AgentProviderPolicy {
     }
 
     fun route(provider: String, cloudGatewayHasProvider: Boolean): AgentProviderRoute {
-        val normalized = provider.uppercase()
+        val normalized = provider.uppercase(Locale.ROOT)
         require(normalized in supportedProviders) { "Unsupported AI provider: $normalized" }
         return AgentProviderRoute(normalized, if (cloudGatewayHasProvider) AgentTransport.CLOUD_GATEWAY_HTTPS else AgentTransport.DEVICE_KEY_HTTPS)
     }

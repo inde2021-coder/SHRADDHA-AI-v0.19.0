@@ -65,6 +65,7 @@ class LiveAudioIO(
         synchronized(recordingLock) {
             if (!isRecording.compareAndSet(false, true)) return
             recordingErrorReported.set(false)
+            val generation = recordingGeneration.begin()
             var createdRecord: AudioRecord? = null
             try {
                 val minBuf = AudioRecord.getMinBufferSize(
@@ -112,22 +113,32 @@ class LiveAudioIO(
                 recordThread = Thread({
                     val buffer = ByteArray(MIC_CHUNK_SIZE)
                     try {
-                        while (isRecording.get() && !Thread.currentThread().isInterrupted) {
+                        while (isRecording.get() && recordingGeneration.isCurrent(generation) &&
+                            !Thread.currentThread().isInterrupted) {
                             val read = record.read(buffer, 0, MIC_CHUNK_SIZE)
-                            if (read > 0) {
+                            if (read > 0 && recordingGeneration.isCurrent(generation) && isRecording.get()) {
                                 val chunk = if (read == MIC_CHUNK_SIZE) buffer.clone() else buffer.copyOf(read)
                                 try {
-                                    onMicAmplitude(calculateRms(chunk))
-                                    onMicChunk(chunk)
+                                    if (recordingGeneration.isCurrent(generation) && isRecording.get()) {
+                                        onMicAmplitude(calculateRms(chunk))
+                                        if (recordingGeneration.isCurrent(generation) && isRecording.get()) {
+                                            onMicChunk(chunk)
+                                        }
+                                    }
                                 } finally {
                                     chunk.fill(0)
                                 }
-                            } else if (read < 0 && isRecording.get()) {
+                            } else if (read < 0 && isRecording.get() && recordingGeneration.isCurrent(generation)) {
                                 throw IllegalStateException("Microphone read failed (AudioRecord code $read).")
                             }
                         }
                     } catch (error: Exception) {
-                        if (isRecording.compareAndSet(true, false)) {
+                        val shouldReport = synchronized(recordingLock) {
+                            recordingGeneration.isCurrent(generation) &&
+                                isRecording.compareAndSet(true, false) &&
+                                recordingGeneration.finish(generation)
+                        }
+                        if (shouldReport) {
                             reportRecordingError(error.localizedMessage ?: "Microphone recording stopped unexpectedly.")
                         }
                     } finally {
@@ -135,19 +146,29 @@ class LiveAudioIO(
                     }
                 }, "LiveAudioIO-MicThread").apply { start() }
             } catch (error: Exception) {
-                isRecording.set(false)
+                val shouldReport = synchronized(recordingLock) {
+                    val current = recordingGeneration.isCurrent(generation)
+                    if (current) recordingGeneration.finish(generation)
+                    if (current) isRecording.set(false)
+                    current
+                }
                 audioRecord = null
                 recordThread = null
                 releaseEffects()
                 runCatching { createdRecord?.stop() }
                 runCatching { createdRecord?.release() }
-                reportRecordingError(error.localizedMessage ?: "Unable to start microphone recording.")
+                if (shouldReport) {
+                    reportRecordingError(error.localizedMessage ?: "Unable to start microphone recording.")
+                }
             }
         }
     }
 
     fun stopRecording() {
         synchronized(recordingLock) {
+            // Invalidate this capture before releasing AudioRecord. A late read from an old
+            // thread can no longer publish audio or mark a newer recording as failed.
+            recordingGeneration.invalidate()
             isRecording.set(false)
             val threadToStop = recordThread
             val recordToStop = audioRecord

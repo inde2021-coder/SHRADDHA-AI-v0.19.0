@@ -9,9 +9,56 @@ class PluginActionPolicyTest {
     private fun response(type: String = "create_note") = JSONObject()
         .put("ok", true).put("verified", true).put("execution", "client-local-allowlisted")
         .put("codeExecution", false).put("requiresLocalExecution", true)
-        .put("pluginId", "sample.notes").put("pluginName", "Sample Notes")
+         .put("pluginId", "sample.notes").put("pluginName", "Sample Notes").put("version", "1.0.0")
         .put("actionIndex", 0).put("capabilities", JSONArray().put(type))
         .put("action", JSONObject().put("type", type).put("title", "Hello").put("body", "Safe body"))
+
+    private fun signedManifest() = JSONObject()
+        .put("id", "sample.notes")
+        .put("name", "Sample Notes")
+        .put("version", "1.0.0")
+        .put("keyId", "shraddha.core")
+        .put("capabilities", JSONArray().put("create_note"))
+        .put("actions", JSONArray().put(
+            JSONObject().put("type", "create_note").put("title", "Hello").put("body", "Safe body")
+        ))
+
+    private fun verificationResponse(manifest: JSONObject): JSONObject {
+        val plugin = JSONObject()
+            .put("id", manifest.optString("id"))
+            .put("name", manifest.optString("name"))
+            .put("version", manifest.optString("version"))
+            .put("keyId", manifest.optString("keyId"))
+            .put("verified", true)
+            .put("execution", "declarative-allowlisted-only")
+            .put("capabilities", JSONArray(manifest.optJSONArray("capabilities")?.toString() ?: "[]"))
+            .put("actions", JSONArray(manifest.optJSONArray("actions")?.toString() ?: "[]"))
+        return JSONObject().put("ok", true).put("plugin", plugin)
+    }
+
+    @Test fun verifyResponseMustExactlyMatchTheSignedManifest() {
+        val manifest = signedManifest()
+        assertEquals(
+            "sample.notes",
+            PluginActionPolicy.verifyManifest(verificationResponse(manifest), manifest).optString("id")
+        )
+        val changedAction = verificationResponse(manifest)
+        changedAction.getJSONObject("plugin").getJSONArray("actions")
+            .getJSONObject(0).put("body", "Different action")
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(changedAction, manifest)
+        }
+        val changedIdentity = verificationResponse(manifest)
+        changedIdentity.getJSONObject("plugin").put("id", "other.plugin")
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(changedIdentity, manifest)
+        }
+        val changedCapabilities = verificationResponse(manifest)
+        changedCapabilities.getJSONObject("plugin").put("capabilities", JSONArray().put("copy_text"))
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(changedCapabilities, manifest)
+        }
+    }
 
     @Test fun acceptsOnlyVerifiedAllowlistedActionsWithDeclaredCapability() {
         assertEquals("create_note", PluginActionPolicy.parse(response()).type)
@@ -33,6 +80,56 @@ class PluginActionPolicyTest {
         for (url in listOf("http://example.com", "https://localhost", "https://127.0.0.1", "https://user:pass@example.com")) {
             val bad = response("open_https_url").put("action", JSONObject().put("type", "open_https_url").put("title", "Bad").put("url", url))
             assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(bad) }
+        }
+    }
+
+    @Test fun bindsGatewayAuthorizationToTheExactUserSelectedAction() {
+        assertEquals(0, PluginActionPolicy.parse(response(), expectedActionIndex = 0).actionIndex)
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.parse(response().put("actionIndex", 1), expectedActionIndex = 0)
+        }
+    }
+
+    @Test fun bindsAuthorizationToTheSignedPluginIdentityAndVersion() {
+        assertEquals(
+            "create_note",
+            PluginActionPolicy.parse(
+                response(), expectedPluginId = "sample.notes", expectedVersion = "1.0.0"
+            ).type
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.parse(response(), expectedPluginId = "other.plugin")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.parse(response(), expectedVersion = "2.0.0")
+        }
+    }
+
+    @Test fun rejectsUnknownDuplicateAndOversizedCapabilitySets() {
+        val unknown = response().put("capabilities", JSONArray().put("create_note").put("shell"))
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(unknown) }
+        val duplicate = response().put("capabilities", JSONArray().put("create_note").put("create_note"))
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(duplicate) }
+    }
+
+    @Test fun rejectsPluginUrlsWithSecretQueriesLocalHostsOrNonstandardPorts() {
+        val blockedUrls = listOf(
+            "https://docs.example.com:8443/page",
+            "https://service.internal/page",
+            "https://docs.example.com/page?access_token=abc",
+            "https://docs.example.com/page?api_key=abc",
+            "https://docs.example.com/page?session=abc",
+            "https://docs.example.com/page?state=abc",
+            "https://docs.example.com/page?nonce=abc",
+            "https://docs.example.com/page?jwt=abc"
+        )
+        blockedUrls.forEach { url ->
+            val response = response("open_https_url").put(
+                "action", JSONObject().put("type", "open_https_url").put("title", "Docs").put("url", url)
+            )
+            assertThrows("Must reject $url", IllegalArgumentException::class.java) {
+                PluginActionPolicy.parse(response)
+            }
         }
     }
 

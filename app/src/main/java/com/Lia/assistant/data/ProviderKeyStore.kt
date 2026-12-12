@@ -1,12 +1,13 @@
 package com.Lia.assistant.data
 
+import java.util.Locale
 import android.content.Context
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 
 /** Provider credentials are encrypted with the app's Android Keystore-backed vault. */
 object ProviderKeyStore {
     private fun key(provider: String): String {
-        val id = provider.uppercase()
+        val id = provider.uppercase(Locale.ROOT)
         require(id in setOf("OPENAI", "GROQ", "CLAUDE", "PERPLEXITY"))
         return "ai_provider_api_key_$id"
     }

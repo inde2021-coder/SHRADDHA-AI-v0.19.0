@@ -42,7 +42,33 @@ const councilAttempts = new Map();
 const apiAttempts = new Map();
 const loginAttempts = new Map();
 const edesyCalls = new Map();
-const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.OPENAI_API_KEY);
+const edesyConfigured = () => edesyMissingConfig().length === 0;
+
+function edesyMissingConfig() {
+  const missing = [];
+  const streamToken = process.env.EDESY_STREAM_TOKEN || '';
+  if (streamToken.length < 32 || streamToken.length > 256) missing.push('EDESY_STREAM_TOKEN (32-256 random characters)');
+  if (typeof process.env.GEMINI_API_KEY !== 'string' || process.env.GEMINI_API_KEY.length < 20 || process.env.GEMINI_API_KEY.length > 512) missing.push('GEMINI_API_KEY (20-512 characters)');
+  if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20 || process.env.EDESY_API_KEY.length > 512) {
+    missing.push('EDESY_API_KEY (sk_... Voice API key)');
+  }
+  let streamUrl;
+  let publicUrl;
+  try { streamUrl = new URL(process.env.EDESY_STREAM_URL || ''); } catch {}
+  try { publicUrl = new URL(process.env.PUBLIC_ORIGIN || ''); } catch {}
+  if (!streamUrl || streamUrl.protocol !== 'wss:' || streamUrl.pathname !== '/ws/telephony/edesy' ||
+      streamUrl.username || streamUrl.password || streamUrl.hash ||
+      streamUrl.searchParams.get('token') !== streamToken ||
+      [...streamUrl.searchParams.keys()].some(name => name !== 'token')) {
+    missing.push('EDESY_STREAM_URL (wss:// backend /ws/telephony/edesy with matching token)');
+  }
+  if (!publicUrl || publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/' ||
+      publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash ||
+      (streamUrl && publicUrl.host !== streamUrl.host)) {
+    missing.push('PUBLIC_ORIGIN (HTTPS origin matching the Edesy stream host)');
+  }
+  return [...new Set(missing)];
+}
 
 const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/messages/status','/api/form/extract']);
 const gatewayAuthorized = req => Boolean(process.env.GATEWAY_TOKEN) && safeEqual(extractBearerToken(req.headers.authorization), process.env.GATEWAY_TOKEN);
@@ -91,12 +117,43 @@ async function authenticatedFirebaseUid(req) {
   return claims.sub;
 }
 
+function passwordSessionOwnerUid(req) {
+  const token = extractBearerToken(req.headers.authorization);
+  const secret = process.env.WEB_SESSION_SECRET || '';
+  if (!verifyPasswordSession(token, secret)) return null;
+  try {
+    const payload = token.split('.')[0];
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (typeof claims.sub !== 'string' || !claims.sub.trim()) return null;
+    // One password-authenticated owner identity, stable across sessions and devices.
+    // This avoids requiring a separate Google/Firebase sign-in for the app's sole admin.
+    return 'password_' + createHmac('sha256', secret).update(claims.sub).digest('hex').slice(0, 40);
+  } catch {
+    return null;
+  }
+}
+
+function passwordSessionOrGatewayAuthorized(req) {
+  return gatewayAuthorized(req) || passwordSessionOwnerUid(req) !== null;
+}
+
 async function authorizedSocialPublisherUid(req) {
+  const passwordOwner = passwordSessionOwnerUid(req);
+  if (passwordOwner) {
+    const configuredPasswordOwner = process.env.PASSWORD_SOCIAL_PUBLISHER_OWNER_UID || passwordOwner;
+    return assertSocialPublisherOwner(passwordOwner, configuredPasswordOwner);
+  }
   const uid = await authenticatedFirebaseUid(req);
   return assertSocialPublisherOwner(uid, process.env.SOCIAL_PUBLISHER_OWNER_UID || '');
 }
 
 async function authorizedMessageSenderUid(req) {
+  const passwordOwner = passwordSessionOwnerUid(req);
+  if (passwordOwner) {
+    const configuredPasswordOwner = process.env.PASSWORD_MESSAGE_SENDER_OWNER_UID ||
+      process.env.PASSWORD_SOCIAL_PUBLISHER_OWNER_UID || passwordOwner;
+    return assertSocialPublisherOwner(passwordOwner, configuredPasswordOwner);
+  }
   const uid = await authenticatedFirebaseUid(req);
   const configuredOwner = process.env.MESSAGE_SENDER_OWNER_UID || process.env.SOCIAL_PUBLISHER_OWNER_UID || '';
   return assertSocialPublisherOwner(uid, configuredOwner);
@@ -372,6 +429,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && routePath === '/api/auth/login') {
     const ip = clientIp(req);
     const now = Date.now();
+    // Bound the per-IP login limiter so spoofed/high-cardinality source addresses
+    // cannot grow this in-memory map without limit.
+    if (loginAttempts.size > 1_000) {
+      for (const [key, value] of loginAttempts) {
+        if (!value || value.resetAt <= now) loginAttempts.delete(key);
+      }
+    }
+    if (!loginAttempts.has(ip) && loginAttempts.size >= 10_000) {
+      return json(res, 503, { error: 'Login protection is temporarily busy. Try again shortly.' });
+    }
     const attempt = loginAttempts.get(ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
     if (attempt.resetAt <= now) { attempt.count = 0; attempt.resetAt = now + 10 * 60 * 1000; }
     attempt.count += 1;
@@ -396,7 +463,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
   let passwordChatSession = false;
-  if (routePath === '/api/chat' || routePath === '/api/ai/providers' || routePath === '/api/ai/gemini-live-token') {
+  if (AI_ROUTES.has(routePath) || routePath.startsWith('/api/social/') ||
+      routePath.startsWith('/api/telephony/edesy/')) {
     passwordChatSession = verifyPasswordSession(
       extractBearerToken(req.headers.authorization),
       process.env.WEB_SESSION_SECRET || ''
@@ -539,14 +607,14 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, revoked: targetId });
     }
     if (req.method === 'POST' && req.url === '/api/messages/send') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 16 * 1024);
       let intent;
       try { intent = validateMessageSendIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
-      // Validate the bounded, non-sensitive request shape before requiring Firebase
+      // Validate the bounded, non-sensitive request shape before requiring owner
       // identity. Invalid requests get a deterministic 400; valid sends still require
-      // a verified owner identity before any durable claim or provider operation.
+      // a verified password or Firebase owner identity before any provider operation.
       try { await authorizedMessageSenderUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       let messageReplayGuard;
@@ -619,7 +687,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/messages/status') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       try { await authorizedMessageSenderUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       const body = await readBody(req, 4096);
@@ -636,7 +704,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/verify') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       let trustedKeys;
       try {
@@ -649,7 +717,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/execute') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       try {
         const trustedKeys = JSON.parse(process.env.PLUGIN_TRUSTED_PUBLIC_KEYS || '{}');
@@ -660,8 +728,26 @@ const server = http.createServer(async (req, res) => {
         return json(res, 400, { error: String(error?.message || 'Plugin action authorization failed').slice(0, 240) });
       }
     }
+    if (req.method === 'POST' && req.url === '/api/auth/firebase-custom-token') {
+      const ownerUid = passwordSessionOwnerUid(req);
+      if (!ownerUid) return json(res, 401, { error: 'A valid password session is required.' });
+      const ip = clientIp(req);
+      const now = Date.now();
+      const usage = apiAttempts.get('firebase-token:' + ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
+      if (usage.resetAt <= now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
+      usage.count += 1;
+      apiAttempts.set('firebase-token:' + ip, usage);
+      if (usage.count > 20) return json(res, 429, { error: 'Too many secure account-token requests. Try again later.' });
+      try {
+        const { auth } = getSocialAdmin();
+        const customToken = await auth.createCustomToken(ownerUid);
+        return json(res, 200, { ok: true, customToken, uid: ownerUid });
+      } catch (error) {
+        return json(res, error.statusCode || 503, { error: String(error.message || 'Could not create the password-linked Firebase session.').slice(0, 200) });
+      }
+    }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/start') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -669,7 +755,7 @@ const server = http.createServer(async (req, res) => {
       catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth could not start').slice(0, 240) }); }
     }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/status') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -677,7 +763,7 @@ const server = http.createServer(async (req, res) => {
       catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth status unavailable').slice(0, 240) }); }
     }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/disconnect') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -696,7 +782,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/publish') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let socialOwnerUid;
       try { socialOwnerUid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -758,7 +844,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/schedule') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 24 * 1024);
       try {
         const uid = await authorizedSocialPublisherUid(req);
@@ -769,7 +855,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'GET' && req.url === '/api/social/schedule/list') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       try {
         const uid = await authorizedSocialPublisherUid(req);
         return json(res, 200, { ok: true, posts: await socialScheduler().list(uid, 50) });
@@ -778,7 +864,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/schedule/cancel') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 8 * 1024);
       try {
         const uid = await authorizedSocialPublisherUid(req);
@@ -800,30 +886,33 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/telephony/edesy/preflight') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
-      const missing = [];
-      if (!edesyConfigured()) missing.push('EDESY_STREAM_TOKEN / OPENAI_API_KEY');
-      if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
-      if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
-      if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
-      if (missing.length) return json(res, 503, { error: 'Edesy preflight requires complete provider and public endpoint configuration.', missing });
-      return json(res, 503, { error: 'Edesy provider preflight is not available until the external provider is provisioned.' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
+      const requestBody = await readBody(req, 8 * 1024);
+      if (!requestBody || Number(requestBody.sample_rate) !== 16000 || Number(requestBody.seconds) !== 2) {
+        return json(res, 400, { ok: false, error: 'Preflight must request a 2-second 16 kHz audio configuration check.' });
+      }
+      const missing = edesyMissingConfig();
+      if (missing.length) return json(res, 503, { ok: false, error: 'Edesy backend configuration is incomplete.', missing });
+      return json(res, 200, {
+        ok: true,
+        backendReady: true,
+        externalStreamTestVerified: process.env.EDESY_STREAM_TEST_VERIFIED === 'true',
+        note: 'Backend credentials and endpoint configuration are present. Complete Edesy POST /v1/stream-test and a real inbound two-way audio call before enabling SIM forwarding.'
+      });
     }
     if (req.method === 'GET' && req.url === '/api/telephony/edesy/status') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
-      const missing = [];
-      if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
-      if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
-      if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
+      const missing = edesyMissingConfig();
       const agentName = String(process.env.SHRADDHA_CALL_AGENT_NAME || 'Shraddha AI').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40) || 'Shraddha AI';
       return json(res, 200, {
-        provider: 'edesy', agentName, configured: edesyConfigured(), preflightReady: false,
+        provider: 'edesy', agentName, configured: edesyConfigured(), preflightReady: missing.length === 0 && edesyConfigured(),
         capabilities: {
           inboundWebSocketAudio: edesyConfigured(), liveBidirectionalAiAudio: edesyConfigured(),
           liveTranscripts: edesyConfigured() && process.env.CALL_TRANSCRIPTS_ENABLED === 'true',
           aiCallSummaries: edesyConfigured() && process.env.CALL_TRANSCRIPTS_ENABLED === 'true',
           persistentCallRecording: false, whatsappDelivery: false
         },
+        externalStreamTestVerified: process.env.EDESY_STREAM_TEST_VERIFIED === 'true',
         callHistory: (() => {
           const missingHistory = [];
           if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON) missingHistory.push('FIREBASE_SERVICE_ACCOUNT_JSON');
@@ -831,12 +920,12 @@ const server = http.createServer(async (req, res) => {
           catch { missingHistory.push('CALL_HISTORY_ENCRYPTION_KEY (base64-encoded 32-byte key)'); }
           return { durable: missingHistory.length === 0, missing: missingHistory };
         })(),
-        required: ['EDESY_STREAM_TOKEN', 'OPENAI_API_KEY'], missing,
+        required: ['EDESY_STREAM_TOKEN', 'GEMINI_API_KEY'], missing,
         note: 'Requires a provisioned Edesy DID and configured inbound Media Stream. Audio is not recorded.'
       });
     }
     if (req.method === 'GET' && req.url === '/api/telephony/edesy/calls') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       try {
         const { collection, key } = callHistoryStore();
         try {
@@ -852,7 +941,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/vision') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 5 * 1024 * 1024);
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 4000) return json(res, 400, { error: 'prompt must be 1-4000 characters' });
       if (typeof body.imageBase64 !== 'string' || body.imageBase64.length > 4_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.imageBase64)) return json(res, 400, { error: 'imageBase64 is missing or too large' });
@@ -863,7 +952,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, mode: analysis.mode, answer: result.answer, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/form/extract') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 5 * 1024 * 1024);
       if (body.cloudProcessingConsent !== true) return json(res, 403, { error: 'Explicit cloud-processing consent is required before sending form images to an AI provider.' });
       if (typeof body.imageBase64 !== 'string' || body.imageBase64.length > 4_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.imageBase64)) return json(res, 400, { error: 'imageBase64 is missing or too large' });
@@ -886,7 +975,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/voice/synthesize') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 16 * 1024);
       const pcm = await synthesizeShraddhaPcm(body);
       res.writeHead(200, {
@@ -942,7 +1031,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/ai/summarize') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 24 * 1024);
       if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 18000) return json(res, 400, { error: 'text must be 1-18000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
@@ -959,7 +1048,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, answer: result.answer, usage: result.usage || null, model: result.model || null, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/agent/plan') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       if (typeof body.goal !== 'string' || !body.goal.trim() || body.goal.length > 3000) return json(res, 400, { error: 'goal must be 1-3000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
@@ -974,7 +1063,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: providerResult.provider, requestedProvider: provider, summary: String(parsed.summary || 'Plan तैयार है।').slice(0,800), steps, userApprovalRequired: true, executionMode: 'proposal_only', routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/studio/work') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 24 * 1024);
       const workspaces = ['university','electronics','electrical','mechanical','cad3d','circuit_pcb','civil_building','medical_education','agriculture','law','repair','creator','software','research','data_science','robotics','drone','gis','smart_home','business'];
       const tasks = ['teach','course','quiz','solve','design','diagnose','research','create','estimate','review'];
@@ -1103,7 +1192,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/agents/council') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const caller = clientIp(req);
       const now = Date.now(); const usage = councilAttempts.get(caller) || { count: 0, resetAt: now + 10 * 60 * 1000 };
       if (usage.resetAt < now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
@@ -1141,7 +1230,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { mode: 'live_multi_provider_council', goal, roles: roleResults, successfulRoles: successful.length, synthesisProvider: synthesizer, synthesis, execution: 'advice_only_no_actions_executed', generatedAt: new Date().toISOString() });
     }
     if (req.method === 'POST' && req.url === '/api/ai/compare') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 16 * 1024);
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 4000) return json(res, 400, { error: 'prompt must be 1-4000 characters' });
       const providers = [...new Set((Array.isArray(body.providers) ? body.providers : []).filter(x => ['openai','gemini','anthropic','groq','perplexity'].includes(x)))].slice(0,3);
@@ -1183,13 +1272,36 @@ telephonyWss.on('connection', (carrier, context = {}) => {
   let metadataSeen = false;
   let callRecord = null;
   let edesySampleRate = 16000;
+  let setupTimer = null;
   const pendingAudio = [];
   let pendingAudioBytes = 0;
   const maxPendingAudioBytes = 64 * 1024;
+  const flushPendingAudio = () => {
+    if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) return;
+    while (pendingAudio.length && live.readyState === WebSocket.OPEN) {
+      const queued = pendingAudio.shift();
+      pendingAudioBytes -= queued.length;
+      sendAudioToLive(queued);
+      queued.fill(0);
+    }
+  };
   const sendAudioToLive = pcm16 => {
-    if (!live || live.readyState !== WebSocket.OPEN) return;
-    const pcm24 = resamplePcm16(pcm16, edesySampleRate, 24000);
-    live.send(JSON.stringify({ type: 'session.input_audio.append', audio: pcm24.toString('base64') }));
+    if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN ||
+        live.bufferedAmount > 512 * 1024 ||
+        !Buffer.isBuffer(pcm16) || pcm16.length === 0 || pcm16.length % 2 !== 0) return;
+    let pcm16k;
+    try {
+      pcm16k = resamplePcm16(pcm16, edesySampleRate, 16000);
+      live.send(JSON.stringify({
+        realtimeInput: {
+          audio: { mimeType: 'audio/pcm;rate=16000', data: pcm16k.toString('base64') }
+        }
+      }));
+    } catch (error) {
+      console.error('Gemini Live input audio frame rejected:', String(error?.message || 'invalid PCM frame').slice(0, 120));
+    } finally {
+      pcm16k?.fill(0);
+    }
   };
 
   const finalize = () => {
@@ -1215,7 +1327,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       }
     };
     if (maySummarize) {
-      askProvider('openai', 'Summarize this phone call in Hindi. Return caller intent, key details, commitments and next actions. Do not invent facts.\\n\\n' + transcriptText)
+      askProvider('gemini', 'Summarize this phone call in Hindi. Return caller intent, key details, commitments and next actions. Do not invent facts.\\n\\n' + transcriptText)
         .then(summary => { callRecord.summary = String(summary).slice(0, 6000); callRecord.summaryStatus = 'ready'; })
         .catch(error => { callRecord.summaryStatus = 'failed'; callRecord.summaryError = String(error.message || 'Summary unavailable').slice(0, 180); })
         .finally(persistFinal);
@@ -1228,75 +1340,131 @@ telephonyWss.on('connection', (carrier, context = {}) => {
     if (closed) return;
     closed = true;
     finalize();
+    pendingAudio.forEach(frame => frame.fill(0));
     pendingAudio.length = 0;
     pendingAudioBytes = 0;
+    if (setupTimer) clearTimeout(setupTimer);
     if (live && live.readyState === WebSocket.OPEN) {
-      live.send(JSON.stringify({ type: 'session.close' }));
+      try { live.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch {}
       const closeTimer = setTimeout(() => {
-        if (live.readyState === WebSocket.OPEN) live.close();
-      }, 1500);
+        if (live.readyState === WebSocket.OPEN) live.close(1000, 'Carrier call ended');
+      }, 250);
       live.once('close', () => clearTimeout(closeTimer));
     }
     if (carrier.readyState === WebSocket.OPEN) carrier.close();
   };
 
   if (!edesyConfigured()) return shutdown();
-  live = new WebSocket('wss://api.openai.com/v1/live/sessions', {
-    headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY }
+  const liveUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+  live = new WebSocket(liveUrl, {
+    headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    maxPayload: 2 * 1024 * 1024
+  });
+  setupTimer = setTimeout(() => {
+    if (!ready) shutdown();
+  }, 15_000);
+
+  live.on('open', () => {
+    if (closed) { live.close(1000, 'Carrier call already ended'); return; }
+    const instructions = process.env.SHRADDHA_CALL_INSTRUCTIONS ||
+      'You are Shraddha AI, a disclosed AI call assistant. Tell the caller you are an AI assistant. Speak naturally in Hindi or English, ask one question at a time, understand the reason for the call, take a concise message, and never claim you performed an action you cannot perform.';
+    live.send(JSON.stringify({
+      setup: {
+        model: process.env.GEMINI_LIVE_MODEL || 'models/gemini-3.1-flash-live-preview',
+        systemInstruction: { parts: [{ text: instructions }] },
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: process.env.GEMINI_LIVE_VOICE || 'Kore' }
+            }
+          }
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
+      }
+    }));
   });
 
-  live.on('open', () => live.send(JSON.stringify({
-    type: 'session.start',
-    session: {
-      model: process.env.OPENAI_LIVE_MODEL || 'gpt-live-1',
-      instructions: process.env.SHRADDHA_CALL_INSTRUCTIONS || 'You are Shraddha AI, a disclosed AI call assistant. Tell the caller you are an AI assistant. Speak naturally in Hindi or English, ask one question at a time, understand the reason for the call, take a concise message, and never claim you performed an action you cannot perform.',
-      audio: { format: { type: 'audio/pcm', rate: 24000 }, output: { voice: process.env.OPENAI_LIVE_VOICE || 'marin' } },
-      delegation: { type: 'client' }
-    }
-  })));
-
   live.on('message', raw => {
+    if (closed) return;
     let event;
     try { event = JSON.parse(raw.toString()); } catch { return; }
-    if (event.type === 'session.closed') { live.close(); return; }
-    if (event.type === 'session.started') {
-      ready = true;
-      while (pendingAudio.length && live.readyState === WebSocket.OPEN) {
-        const queued = pendingAudio.shift();
-        pendingAudioBytes -= queued.length;
-        sendAudioToLive(queued);
-      }
+    if (event.error) {
+      console.error('Gemini Live voice error:', String(event.error?.message || 'unknown').slice(0, 180));
+      return shutdown();
     }
-    if (event.type === 'session.input_audio.speech_started' && carrier.readyState === WebSocket.OPEN) {
+    if (event.setupComplete) {
+      ready = true;
+      if (setupTimer) clearTimeout(setupTimer);
+      setupTimer = null;
+      flushPendingAudio();
+    }
+    if (event.goAway) {
+      console.warn('Gemini Live session is closing; ending the carrier call safely.');
+      return shutdown();
+    }
+    const serverContent = event.serverContent || event.server_content;
+    if (!serverContent) return;
+    if (serverContent.interrupted && carrier.readyState === WebSocket.OPEN) {
       carrier.send(JSON.stringify({ type: 'killAudio' }));
     }
     if (callRecord && callRecord.transcriptConsent === true &&
-        process.env.CALL_TRANSCRIPTS_ENABLED === 'true' && typeof event.delta === 'string') {
-      const speaker = event.type === 'session.input_transcript.delta' ? 'caller'
-        : event.type === 'session.output_transcript.delta' ? 'assistant' : null;
-      if (speaker) appendCallTranscript(callRecord, speaker, event.delta);
+        process.env.CALL_TRANSCRIPTS_ENABLED === 'true') {
+      const inputText = serverContent.inputTranscription?.text || serverContent.input_transcription?.text;
+      const outputText = serverContent.outputTranscription?.text || serverContent.output_transcription?.text;
+      if (typeof inputText === 'string') appendCallTranscript(callRecord, 'caller', inputText);
+      if (typeof outputText === 'string') appendCallTranscript(callRecord, 'assistant', outputText);
     }
-    if (event.type === 'session.output_audio.delta' && typeof event.delta === 'string' && carrier.readyState === WebSocket.OPEN) {
-      carrier.send(resamplePcm16(Buffer.from(event.delta, 'base64'), 24000, edesySampleRate), { binary: true });
+    const parts = serverContent.modelTurn?.parts || serverContent.model_turn?.parts || [];
+    for (const part of parts) {
+      const inline = part.inlineData || part.inline_data;
+      const mimeType = inline?.mimeType || inline?.mime_type || '';
+      if (typeof inline?.data !== 'string' || !/^audio\/pcm(?:;|$)/i.test(mimeType)) continue;
+      if (carrier.readyState !== WebSocket.OPEN) break;
+      if (carrier.bufferedAmount > 512 * 1024) continue;
+      let pcm24;
+      let carrierPcm;
+      try {
+        pcm24 = Buffer.from(inline.data, 'base64');
+        if (pcm24.length === 0 || pcm24.length > 512 * 1024 || pcm24.length % 2 !== 0) {
+          pcm24.fill(0);
+          continue;
+        }
+        carrierPcm = resamplePcm16(pcm24, 24000, edesySampleRate);
+        carrier.send(carrierPcm, { binary: true }, () => {
+          pcm24.fill(0);
+          carrierPcm.fill(0);
+        });
+      } catch (error) {
+        pcm24?.fill(0);
+        carrierPcm?.fill(0);
+        console.error('Gemini Live audio frame rejected:', String(error?.message || 'invalid audio frame').slice(0, 120));
+      }
     }
-    if (event.type === 'error') console.error('Live voice error:', String(event.error?.message || 'unknown').slice(0, 180));
   });
 
-  live.on('error', shutdown);
+  live.on('error', error => {
+    console.error('Gemini Live WebSocket error:', String(error?.message || 'connection failed').slice(0, 180));
+    shutdown();
+  });
   live.on('close', shutdown);
 
   carrier.on('message', (data, binary) => {
     if (binary) {
-      if (data.length === 0 || data.length > 65536) return;
+      if (data.length === 0 || data.length > 65536 || data.length % 2 !== 0) return;
       const pcm16 = Buffer.from(data);
-      if (!ready || !live || live.readyState !== WebSocket.OPEN) {
+      if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) {
         if (pendingAudioBytes + pcm16.length <= maxPendingAudioBytes) {
           pendingAudio.push(pcm16);
           pendingAudioBytes += pcm16.length;
+        } else {
+          pcm16.fill(0);
         }
         return;
       }
       sendAudioToLive(pcm16);
+      pcm16.fill(0);
       return;
     }
     let message;
@@ -1326,6 +1494,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       };
       edesyCalls.set(callRecord.id, callRecord);
       while (edesyCalls.size > 100) edesyCalls.delete(edesyCalls.keys().next().value);
+      flushPendingAudio();
       return;
     }
     if (message.type === 'disconnect') return shutdown();
