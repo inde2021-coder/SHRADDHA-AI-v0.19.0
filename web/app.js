@@ -484,10 +484,19 @@ $('#voiceSelect').addEventListener('change', () => {
   const voice = availableSpeechVoices().find(item => item.name === $('#voiceSelect').value);
   $('#voiceStatus').textContent = voice ? 'चुनी गई आवाज़: ' + voice.name + ' · ' + voice.lang : voiceSupportText;
 });
+const savedAutoSpeak = localStorage.getItem(AUTO_SPEAK_STORAGE_KEY) === 'true';
+$('#autoSpeakToggle').checked = savedAutoSpeak;
+if (savedAutoSpeak) $('#voiceStatus').textContent = 'AI के जवाब अपने-आप बोले जाएँगे।';
 $('#autoSpeakToggle').addEventListener('change', event => {
-  localStorage.setItem(AUTO_SPEAK_STORAGE_KEY, String(event.target.checked));
+  const enabled = Boolean(event.target.checked);
+  try { localStorage.setItem(AUTO_SPEAK_STORAGE_KEY, String(enabled)); }
+  catch { $('#voiceStatus').textContent = 'Browser preference सेव नहीं कर पाया; यह सेटिंग इस session तक लागू रहेगी।'; }
   voiceReplyEnabled = false;
-  $('#voiceStatus').textContent = event.target.checked ? 'AI के जवाब अपने-आप बोले जाएँगे।' : 'Auto voice बंद है।';
+  if (enabled) $('#voiceStatus').textContent = 'AI के जवाब अपने-आप बोले जाएँगे।';
+  else {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    $('#voiceStatus').textContent = 'Auto voice बंद है।';
+  }
 });
 $('#voicePreviewBtn').addEventListener('click', () => {
   const sample = 'नमस्ते! मैं श्रद्धा हूँ। आपकी सहायता के लिए तैयार हूँ।';
