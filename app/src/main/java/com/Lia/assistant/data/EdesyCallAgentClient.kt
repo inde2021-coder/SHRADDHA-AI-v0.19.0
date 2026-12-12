@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 /** Authenticated client for the backend's Edesy inbound-call readiness and history APIs. */
 object EdesyCallAgentClient {
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
@@ -40,7 +42,7 @@ object EdesyCallAgentClient {
     private fun validatedToken(token: String): String {
         val clean = token.trim()
         require(clean.length in 20..512 && clean == token) {
-            "Backend gateway token must contain 20-512 characters without surrounding whitespace."
+            "Password session token must contain 20-512 characters without surrounding whitespace."
         }
         return clean
     }
