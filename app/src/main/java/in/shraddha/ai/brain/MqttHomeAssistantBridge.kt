@@ -41,7 +41,7 @@ class MqttHomeAssistantBridge(context: Context) {
         }
     }
 
-    fun connect(onStatus: (String) -> Unit): Result<Unit> = runCatching {
+    fun connect(onStatus: (String) -> Unit): Result<Unit> = synchronized(connectionLock) { runCatching {
         val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
         disconnect()
         val client = MqttAsyncClient(config.brokerUrl, "shraddha-${UUID.randomUUID()}", MemoryPersistence())
@@ -95,7 +95,7 @@ class MqttHomeAssistantBridge(context: Context) {
             runCatching { client.close() }
             throw error
         }
-    }
+    } }
 
     fun subscribeStateTopics(onStatus: (String) -> Unit): Result<Unit> = runCatching {
         val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
@@ -122,10 +122,11 @@ class MqttHomeAssistantBridge(context: Context) {
             })
     }
 
-    fun disconnect() {
-        val client = clientRef.getAndSet(null) ?: return
-        runCatching { client.disconnectForcibly(1_000L, 1_000L) }
-        runCatching { client.close() }
+    fun disconnect() = synchronized(connectionLock) {
+        clientRef.getAndSet(null)?.let { client ->
+            runCatching { client.disconnectForcibly(1_000L, 1_000L) }
+            runCatching { client.close() }
+        }
     }
     fun clearConfig(): Result<Unit> = runCatching { disconnect(); check(store.remove(CONFIG_KEY)) { "Could not clear MQTT settings." } }
 
@@ -138,6 +139,8 @@ class MqttHomeAssistantBridge(context: Context) {
 
     companion object {
         private const val CONFIG_KEY = "mqtt_home_assistant_config_v1"
+        // Serialize concurrent connect/disconnect requests from different screens.
+        private val connectionLock = Any()
         // One process-wide connection so the privacy emergency stop can close it from any screen.
         private val clientRef = AtomicReference<MqttAsyncClient?>(null)
     }
