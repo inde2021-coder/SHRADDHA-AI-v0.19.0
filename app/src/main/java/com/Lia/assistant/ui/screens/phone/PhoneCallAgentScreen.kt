@@ -142,9 +142,9 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 NovaTextField(value = backendUrl, onValueChange = { backendUrl = it },
                     modifier = Modifier.fillMaxWidth(), placeholder = TelephonyGatewayStore.get(context).baseUrl.ifBlank { com.Lia.assistant.data.VoiceGatewaySettings.DEFAULT_BASE_URL })
                 NovaTextField(value = gatewayToken, onValueChange = { gatewayToken = it },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "Backend GATEWAY_TOKEN", secret = true)
+                    modifier = Modifier.fillMaxWidth(), placeholder = "Password session token from Secure Voice Backend", secret = true)
                 Text(
-                    "URL और gateway token इस फोन पर Android Keystore-backed encrypted storage में रखे जाते हैं.",
+                    "HTTPS URL और password session token इस फोन पर Android Keystore-backed encrypted storage में रखे जाते हैं.",
                     color = colors.textSecondary, fontSize = 12.sp
                 )
                 NovaButton(text = "Save Secure Connection", onClick = {
