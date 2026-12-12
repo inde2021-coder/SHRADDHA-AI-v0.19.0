@@ -263,7 +263,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         if (peer != null && call != null) {
             DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
         }
-        finishLocal("कॉल समाप्त")
+        finishLocal("कॉल समाप्त", notifyPeer = false)
     }
 
     @Synchronized
