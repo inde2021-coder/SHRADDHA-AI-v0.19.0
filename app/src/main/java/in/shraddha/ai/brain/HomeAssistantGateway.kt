@@ -22,6 +22,10 @@ class HomeAssistantGateway(context: Context) {
 
     private val store = EncryptedFeatureStore(context.applicationContext)
     private val client = OkHttpClient.Builder()
+        // Never forward a bearer token through an HTTP redirect to another host or scheme.
+        // Home Assistant API endpoints must respond directly on the configured HTTPS origin.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
@@ -85,6 +89,8 @@ class HomeAssistantGateway(context: Context) {
         val failure = AtomicReference<Throwable?>(null)
         val found = AtomicReference<List<Entity>>(emptyList())
         val clientForSocket = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
