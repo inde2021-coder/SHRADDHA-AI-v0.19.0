@@ -39,6 +39,7 @@ import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +64,8 @@ fun PhoneCallAgentScreen(navController: NavController) {
             loading = true
             try {
                 onSuccess(request())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 resultText = error.message ?: "Phone Call Agent request failed."
             } finally {
@@ -150,8 +153,16 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     onClick = {
                         if (!loading) scope.launch {
                             loading = true
-                            savedGateway = withContext(Dispatchers.IO) { VoiceGatewaySettings.get(context) }
-                            loading = false
+                            try {
+                                savedGateway = withContext(Dispatchers.IO) { VoiceGatewaySettings.get(context) }
+                                resultText = savedGateway.readError ?: "Password session settings refreshed."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                resultText = error.message ?: "Secure backend settings could not be refreshed."
+                            } finally {
+                                loading = false
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
