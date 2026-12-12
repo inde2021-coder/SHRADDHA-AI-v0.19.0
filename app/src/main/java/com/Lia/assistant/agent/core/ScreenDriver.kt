@@ -42,7 +42,8 @@ class AccessibilityScreenDriver : ScreenDriver {
                     val text = node.text?.toString() ?: ""
                     val desc = node.contentDescription?.toString() ?: ""
                     val cls = node.className?.toString() ?: ""
-                    if (!bounds.isEmpty && (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable)) {
+                    if (!bounds.isEmpty && !node.isPassword &&
+                (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || (node.isEditable && !node.isPassword))) {
                         elements.add(
                             UiElement(
                                 id = node.viewIdResourceName ?: UUID.randomUUID().toString(),
