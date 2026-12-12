@@ -68,6 +68,7 @@ object ShraddhaSpeechClient {
                     }.fold(
                         onSuccess = { done(Result.success(Unit)) },
                         onFailure = { error ->
+                            pcm.fill(0)
                             stopPlayback()
                             done(Result.failure(error))
                         }
