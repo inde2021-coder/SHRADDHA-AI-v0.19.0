@@ -86,13 +86,52 @@ $('#newChat').addEventListener('click', () => {
   lastReply = '';
   showView('chat');
 });
-function speakReply() {
-  if (!('speechSynthesis' in window)) return;
-  if (!lastReply) return;
-  const utterance = new SpeechSynthesisUtterance(lastReply);
-  utterance.lang = 'hi-IN';
+function availableSpeechVoices() {
+  return 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
+}
+function populateVoiceOptions() {
+  const select = $('#voiceSelect');
+  if (!select) return;
+  const voices = availableSpeechVoices();
+  const previous = select.value;
+  select.replaceChildren();
+  const hindi = voices.filter(voice => /^hi(?:-|$)/i.test(voice.lang));
+  const choices = hindi.length ? hindi : voices;
+  if (!choices.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'इस browser में आवाज़ उपलब्ध नहीं';
+    select.append(option);
+    return;
+  }
+  choices.forEach((voice, index) => {
+    const option = document.createElement('option');
+    option.value = voice.name;
+    option.textContent = voice.name + ' · ' + voice.lang;
+    select.append(option);
+    if (voice.name === previous) select.value = previous;
+  });
+}
+function speakText(text) {
+  if (!('speechSynthesis' in window)) {
+    $('#transcript').textContent = 'इस browser में बोलने की सुविधा उपलब्ध नहीं है।';
+    return false;
+  }
+  if (!String(text || '').trim()) return false;
+  const utterance = new SpeechSynthesisUtterance(String(text));
+  const chosen = availableSpeechVoices().find(voice => voice.name === $('#voiceSelect').value);
+  utterance.voice = chosen || availableSpeechVoices().find(voice => /^hi(?:-|$)/i.test(voice.lang)) || null;
+  utterance.lang = chosen?.lang || 'hi-IN';
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
+  return true;
+}
+function speakReply() {
+  if (!lastReply) {
+    $('#transcript').textContent = 'पहले बातचीत में AI जवाब प्राप्त करें।';
+    return;
+  }
+  speakText(lastReply);
 }
 async function send(prompt) {
   const value = String(prompt || '').trim();
@@ -125,7 +164,7 @@ async function send(prompt) {
     pending.remove();
     addMessage(lastReply, 'assistant');
     $('#chatStatus').textContent = 'AI सेवा उत्तर दे रही है';
-    if (voiceReplyEnabled) speakReply();
+    if (voiceReplyEnabled || $('#autoSpeakToggle').checked) speakReply();
   } catch (error) {
     pending.remove();
     const message = error instanceof TypeError ? 'Relay तक browser connection नहीं बन पाया। CORS और network जाँचें।' : friendlyError(error);
@@ -245,6 +284,22 @@ $('#listenBtn').addEventListener('click', () => {
 });
 $('#voiceShortcut').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
 $('#speakNowBtn').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
+$('#voiceSelect').addEventListener('change', () => {
+  const voice = availableSpeechVoices().find(item => item.name === $('#voiceSelect').value);
+  $('#voiceStatus').textContent = voice ? 'चुनी गई आवाज़: ' + voice.name + ' · ' + voice.lang : voiceSupportText;
+});
+$('#autoSpeakToggle').addEventListener('change', event => {
+  voiceReplyEnabled = false;
+  $('#voiceStatus').textContent = event.target.checked ? 'AI के जवाब अपने-आप बोले जाएँगे।' : 'Auto voice बंद है।';
+});
+$('#voicePreviewBtn').addEventListener('click', () => {
+  const sample = 'नमस्ते! मैं श्रद्धा हूँ। आपकी सहायता के लिए तैयार हूँ।';
+  if (speakText(sample)) $('#voiceStatus').textContent = 'आवाज़ का नमूना चल रहा है।';
+});
+if ('speechSynthesis' in window) {
+  populateVoiceOptions();
+  speechSynthesis.addEventListener?.('voiceschanged', populateVoiceOptions);
+}
 $('#speakBtn').addEventListener('click', () => {
   if (!('speechSynthesis' in window)) { $('#transcript').textContent = 'इस browser में आवाज़ उपलब्ध नहीं है।'; return; }
   if (!lastReply) { $('#transcript').textContent = 'पहले बातचीत में AI जवाब प्राप्त करें।'; return; }
