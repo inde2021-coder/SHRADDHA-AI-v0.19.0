@@ -274,9 +274,13 @@ fun PluginManagerScreen(navController: NavController) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         fun refreshDownloadStates() {
-            officialLibraries.forEach { library ->
-                libraryDownloadStates[library.id] =
-                    OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
+            scope.launch {
+                val latestStates = withContext(Dispatchers.IO) {
+                    officialLibraries.associate { library ->
+                        library.id to OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
+                    }
+                }
+                libraryDownloadStates.putAll(latestStates)
             }
         }
         // Populate immediately when this screen is composed, even if the host is already resumed.
