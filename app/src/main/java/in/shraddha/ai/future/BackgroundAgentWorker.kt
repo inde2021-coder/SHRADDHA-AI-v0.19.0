@@ -360,15 +360,20 @@ class BackgroundAgentWorker(
         return try {
             result.fold(
             onSuccess = { report ->
-                val providerUsage = JSONObject()
-                    .put("calls", report.providerUsage.joinToString(",") { "${it.provider}:${it.calls}" })
-                    .put("tokens", JSONArray(tokenUsageRecords.map { usage ->
-                        JSONObject()
-                            .put("provider", usage.provider)
-                            .put("model", usage.model)
-                            .put("inputTokens", usage.inputTokens)
-                            .put("outputTokens", usage.outputTokens)
-                    })).toString()
+                // Persist cumulative usage across WorkManager retries and resumed stages.
+                // The execution report contains only calls from this attempt; usageCounts and
+                // tokenUsageRecords also include the securely restored evidence from prior attempts.
+                val providerUsage = synchronized(usageLock) {
+                    JSONObject()
+                        .put("calls", usageCounts.toSortedMap().entries.joinToString(",") { "${it.key}:${it.value}" })
+                        .put("tokens", JSONArray(tokenUsageRecords.toList().map { usage ->
+                            JSONObject()
+                                .put("provider", usage.provider)
+                                .put("model", usage.model)
+                                .put("inputTokens", usage.inputTokens)
+                                .put("outputTokens", usage.outputTokens)
+                        })).toString()
+                }
                 if (!report.completed) {
                     val message = "Local verification gate rejected the final answer. The task is not complete; review the saved report and evidence before continuing."
                     val saved = evidence.saveStatus(
