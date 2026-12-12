@@ -350,7 +350,7 @@ fun VoiceScreen(
                                     pendingVoicePackLanguage = voiceLanguage
                                     voicePackLauncher.launch(null)
                                 },
-                                enabled = !isActive && !isPreviewingShraddhaVoice,
+                                enabled = !isActive && !isPreviewingShraddhaVoice && !isDownloadingPriyamvada,
                                 type = NovaButtonType.SECONDARY
                             )
                             NovaButton(
@@ -379,7 +379,8 @@ fun VoiceScreen(
                                         )
                                     }
                                 },
-                                enabled = localVoiceStatus?.ready == true && !isActive && !isPreviewingShraddhaVoice,
+                                enabled = localVoiceStatus?.ready == true && !isActive && !isPreviewingShraddhaVoice &&
+                                    !isDownloadingPriyamvada && !isDownloadingOfflineModel,
                                 modifier = Modifier.fillMaxWidth(),
                                 type = NovaButtonType.SECONDARY
                             )
