@@ -1284,6 +1284,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
   };
   const sendAudioToLive = pcm16 => {
     if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN ||
+        live.bufferedAmount > 512 * 1024 ||
         !Buffer.isBuffer(pcm16) || pcm16.length === 0 || pcm16.length % 2 !== 0) return;
     let pcm16k;
     try {
@@ -1416,6 +1417,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       const mimeType = inline?.mimeType || inline?.mime_type || '';
       if (typeof inline?.data !== 'string' || !/^audio\/pcm(?:;|$)/i.test(mimeType)) continue;
       if (carrier.readyState !== WebSocket.OPEN) break;
+      if (carrier.bufferedAmount > 512 * 1024) continue;
       let pcm24;
       let carrierPcm;
       try {
