@@ -290,7 +290,7 @@ fun ProjectLabScreen(navController: NavController) {
                             Text(plan.title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text("${ProjectWorkspace.progress(plan)}% complete • ${plan.milestones.size} milestones", color = colors.textSecondary, fontSize = 10.sp)
                         }
-                        TextButton(onClick = { pendingDelete = plan }) {
+                        TextButton(onClick = { pendingDelete = plan }, enabled = !isSaving) {
                             Text("Delete", color = Color(0xFFFF9A9A))
                         }
                     }
@@ -418,7 +418,8 @@ fun ProjectLabScreen(navController: NavController) {
             text = { Text("This permanently deletes ‘${plan.title}’ and its saved milestones from this device.") },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch {
+                    if (!isSaving) scope.launch {
+                        isSaving = true
                         val result = withContext(Dispatchers.IO) { projectStore.delete(plan.id) }
                         result.onSuccess {
                             plans = it
@@ -426,6 +427,7 @@ fun ProjectLabScreen(navController: NavController) {
                             status = "Project and its workflow history deleted."
                         }.onFailure { status = it.message ?: "Could not delete project." }
                         pendingDelete = null
+                        isSaving = false
                     }
                 }) { Text("Delete") }
             },
