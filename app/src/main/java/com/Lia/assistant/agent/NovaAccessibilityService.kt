@@ -282,66 +282,92 @@ class NovaAccessibilityService : AccessibilityService() {
         for (attempt in 0 until 15) {
             delay(400)
             val root = rootInActiveWindow ?: continue
-            val packageName = root.packageName?.toString().orEmpty()
-            if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") continue
-            // Recipient evidence must come from the chat header, not an old message body
-            // that happens to mention the same phone number.
-            val headerLabels = collectHeaderText(root)
-            val headerText = headerLabels.joinToString(" ").lowercase(Locale.ROOT)
-            // Match one complete header label, never a number assembled from separate
-            // accessibility nodes. An optional country prefix is accepted only when the
-            // requested value is a ten-digit national number; shorter suffix matches are
-            // deliberately rejected to avoid sending to a similarly numbered contact.
-            val numberMatches = headerLabels.any { label ->
-                val visibleDigits = label.filter { it.isDigit() }
-                visibleDigits == digits ||
-                    (digits.length == 10 && visibleDigits.length in 11..13 && visibleDigits.endsWith(digits))
-            }
-            val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
-            if (!numberMatches || !nameMatches) continue
-            if (!findExactEditableText(root, message)) continue
-            val previousVisibleCopies = countExactVisibleMessageNodes(root, message)
-            val sendNode = findExactSendNode(root) ?: continue
-            if (!sendNode.isEnabled || !sendNode.isVisibleToUser) continue
-            var clickable: AccessibilityNodeInfo? = sendNode
-            var clicked = false
-            var parentDepth = 0
-            while (clickable != null && parentDepth++ < 12) {
-                if (clickable.isClickable && clickable.isEnabled) {
-                    clicked = clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    if (clicked) break
+            try {
+                val packageName = root.packageName?.toString().orEmpty()
+                if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") continue
+                val headerLabels = collectHeaderText(root)
+                val headerText = headerLabels.joinToString(" ").lowercase(Locale.ROOT)
+                val numberMatches = headerLabels.any { label ->
+                    val visibleDigits = label.filter { it.isDigit() }
+                    visibleDigits == digits ||
+                        (digits.length == 10 && visibleDigits.length in 11..13 && visibleDigits.endsWith(digits))
                 }
-                clickable = clickable.parent
-            }
-            if (clicked) {
-                // Accessibility accepting ACTION_CLICK is not proof that WhatsApp sent
-                // the message. Confirm that the composer cleared and a new exact message
-                // bubble appeared while the same recipient remains in the chat header.
-                repeat(15) {
-                    delay(400)
-                    val afterRoot = rootInActiveWindow ?: return@repeat
-                    val afterPackage = afterRoot.packageName?.toString().orEmpty()
-                    if (afterPackage != "com.whatsapp" && afterPackage != "com.whatsapp.w4b") {
-                        return "whatsapp_send_unconfirmed"
+                val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
+                if (!numberMatches || !nameMatches) continue
+                if (!findExactEditableText(root, message)) continue
+                val previousVisibleCopies = countExactVisibleMessageNodes(root, message)
+                val sendNode = findExactSendNode(root) ?: continue
+                val clicked = try {
+                    if (!sendNode.isEnabled || !sendNode.isVisibleToUser) {
+                        false
+                    } else {
+                        var current: AccessibilityNodeInfo? = sendNode
+                        var currentOwned = false
+                        var didClick = false
+                        var parentDepth = 0
+                        try {
+                            while (current != null && parentDepth++ < 12) {
+                                val candidate = current
+                                if (candidate.isClickable && candidate.isEnabled &&
+                                    candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                                    didClick = true
+                                    break
+                                }
+                                val next = candidate.parent
+                                if (currentOwned) {
+                                    @Suppress("DEPRECATION")
+                                    candidate.recycle()
+                                }
+                                current = next
+                                currentOwned = true
+                            }
+                        } finally {
+                            if (currentOwned) {
+                                @Suppress("DEPRECATION")
+                                current?.recycle()
+                            }
+                        }
+                        didClick
                     }
-                    val afterHeaders = collectHeaderText(afterRoot)
-                    val afterHeaderText = afterHeaders.joinToString(" ").lowercase(Locale.ROOT)
-                    val afterNumberMatches = afterHeaders.any { label ->
-                        val visibleDigits = label.filter { it.isDigit() }
-                        visibleDigits == digits ||
-                            (digits.length == 10 && visibleDigits.length in 11..13 && visibleDigits.endsWith(digits))
-                    }
-                    if (!afterNumberMatches ||
-                        (expectedName.isNotBlank() && !afterHeaderText.contains(expectedName))) {
-                        return "whatsapp_recipient_changed"
-                    }
-                    val composerStillContainsMessage = findExactEditableText(afterRoot, message)
-                    val visibleCopies = countExactVisibleMessageNodes(afterRoot, message)
-                    if (!composerStillContainsMessage && visibleCopies > previousVisibleCopies) {
-                        return "whatsapp_sent"
-                    }
+                } finally {
+                    @Suppress("DEPRECATION")
+                    sendNode.recycle()
                 }
-                return "whatsapp_send_unconfirmed"
+                if (clicked) {
+                    repeat(15) {
+                        delay(400)
+                        val afterRoot = rootInActiveWindow ?: return@repeat
+                        try {
+                            val afterPackage = afterRoot.packageName?.toString().orEmpty()
+                            if (afterPackage != "com.whatsapp" && afterPackage != "com.whatsapp.w4b") {
+                                return "whatsapp_send_unconfirmed"
+                            }
+                            val afterHeaders = collectHeaderText(afterRoot)
+                            val afterHeaderText = afterHeaders.joinToString(" ").lowercase(Locale.ROOT)
+                            val afterNumberMatches = afterHeaders.any { label ->
+                                val visibleDigits = label.filter { it.isDigit() }
+                                visibleDigits == digits ||
+                                    (digits.length == 10 && visibleDigits.length in 11..13 && visibleDigits.endsWith(digits))
+                            }
+                            if (!afterNumberMatches ||
+                                (expectedName.isNotBlank() && !afterHeaderText.contains(expectedName))) {
+                                return "whatsapp_recipient_changed"
+                            }
+                            val composerStillContainsMessage = findExactEditableText(afterRoot, message)
+                            val visibleCopies = countExactVisibleMessageNodes(afterRoot, message)
+                            if (!composerStillContainsMessage && visibleCopies > previousVisibleCopies) {
+                                return "whatsapp_sent"
+                            }
+                        } finally {
+                            @Suppress("DEPRECATION")
+                            afterRoot.recycle()
+                        }
+                    }
+                    return "whatsapp_send_unconfirmed"
+                }
+            } finally {
+                @Suppress("DEPRECATION")
+                root.recycle()
             }
         }
         return "whatsapp_recipient_not_verified"
