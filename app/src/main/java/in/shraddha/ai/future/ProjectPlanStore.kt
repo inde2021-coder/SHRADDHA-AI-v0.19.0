@@ -149,25 +149,19 @@ class ProjectPlanStore(context: Context) {
 
     /** Portable, versioned backup. Exported JSON contains project data; keep the file private. */
     @Synchronized
-    fun exportJson(workflowSnapshots: List<ProjectWorkflowSnapshot> = emptyList()): Result<String> = runCatching {
+    fun exportJson(): Result<String> = runCatching {
         val plans = loadAll().getOrThrow()
         val planIds = plans.map { it.id }.toSet()
-        val includedWorkflows = workflowSnapshots.filter { it.projectId in planIds }
+        // Read the durable workflow journal, not a potentially stale UI snapshot.
+        val storedWorkflows = ProjectWorkflowStore(appContext).exportForBackup().getOrThrow()
+        val includedWorkflows = storedWorkflows.filter { it.projectId in planIds }
         validateWorkflowsForPlans(plans, includedWorkflows)
-        val safeWorkflows = includedWorkflows.map { snapshot ->
-            if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
-                state = ProjectWorkflowState.PAUSED,
-                updatedAt = System.currentTimeMillis(),
-                message = "Paused in backup. Review the last checkpoint before resuming; no action was replayed.",
-                revision = snapshot.revision + 1
-            ) else snapshot
-        }
         JSONObject()
             .put("format", "shraddha-project-backup")
             .put("version", BACKUP_VERSION)
             .put("exportedAt", System.currentTimeMillis())
             .put("plans", JSONArray().apply { plans.forEach { put(JSONObject(encode(it))) } })
-            .put("workflows", JSONArray().apply { safeWorkflows.forEach { put(encodeWorkflowJson(it)) } })
+             .put("workflows", JSONArray().apply { includedWorkflows.forEach { put(encodeWorkflowJson(it)) } })
             .toString(2)
     }
 
