@@ -1,26 +1,10 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-
-const firebaseConfig = {
-  ...(window.SHRADDHA_FIREBASE_CONFIG || {}),
-  apiKey: window.SHRADDHA_FIREBASE_CONFIG?.apiKey || '',
-  authDomain: 'shraddha-ai-1d3bf.firebaseapp.com',
-  databaseURL: 'https://shraddha-ai-1d3bf-default-rtdb.firebaseio.com',
-  projectId: 'shraddha-ai-1d3bf',
-  storageBucket: 'shraddha-ai-1d3bf.firebasestorage.app',
-  messagingSenderId: '478972450737',
-  appId: '1:478972450737:web:50e2832157a531b23ccf90',
-  measurementId: 'G-N4S5LETW33'
-};
-
 const RELAY_URL = 'https://shraddha-ai-secure-relay-2bvz.onrender.com';
+const SESSION_KEY = 'shraddha_password_session';
 const $ = selector => document.querySelector(selector);
 const views = { chat: $('#chatView'), voice: $('#voiceView'), tools: $('#toolsView'), about: $('#aboutView') };
 let lastReply = '';
-let currentUser = null;
+let sessionToken = sessionStorage.getItem(SESSION_KEY) || '';
 let busy = false;
-let auth;
-let authReady = false;
 
 function showView(name) {
   Object.entries(views).forEach(([key, view]) => view.classList.toggle('active', key === name));
@@ -36,51 +20,52 @@ function addMessage(text, who) {
   $('#welcome').style.display = 'none';
   element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function setAuthUi(user) {
-  currentUser = user;
-  $('#authStatus').textContent = user ? (user.displayName || user.email || 'साइन इन') : 'साइन इन नहीं';
-  $('#authBtn').textContent = user ? 'साइन आउट' : 'Google से साइन इन';
-  $('#firebaseStatus').textContent = user ? 'साइन इन सफल' : (authReady ? 'साइन इन आवश्यक' : 'कॉन्फ़िगरेशन त्रुटि');
-  $('#chatStatus').textContent = user ? 'साइन इन; AI सेवा जाँचें' : 'साइन इन आवश्यक';
+function setAuthUi(signedIn) {
+  $('#authStatus').textContent = signedIn ? 'पासवर्ड से साइन इन' : 'साइन इन नहीं';
+  $('#authBtn').textContent = signedIn ? 'साइन आउट' : 'पासवर्ड से लॉगिन';
+  $('#passwordStatus').textContent = signedIn ? 'Password Login सक्रिय' : 'Password Login आवश्यक';
+  $('#chatStatus').textContent = signedIn ? 'साइन इन; AI सेवा तैयार' : 'साइन इन आवश्यक';
 }
-function friendlyError(error) {
-  const code = String(error?.code || '');
-  if (code.includes('unauthorized-domain')) return 'यह Web domain Firebase Authorized domains में जोड़ना होगा।';
-  if (code.includes('popup-blocked')) return 'ब्राउज़र ने Google login popup रोका। Popup अनुमति देकर फिर प्रयास करें।';
-  if (code.includes('popup-closed')) return 'Google login popup बंद हो गया। फिर प्रयास करें।';
-  if (code.includes('operation-not-allowed')) return 'Firebase Console में Google sign-in provider सक्षम करें।';
-  if (code.includes('network-request-failed')) return 'नेटवर्क उपलब्ध नहीं है। इंटरनेट जाँचकर फिर प्रयास करें।';
-  return String(error?.message || 'अनुरोध पूरा नहीं हुआ।').slice(0, 220);
+function showLoginError(message) {
+  $('#loginError').textContent = String(message || 'लॉगिन नहीं हो सका।').slice(0, 220);
 }
-
-try {
-  if (!firebaseConfig.apiKey) throw new Error('Firebase Web API key is not configured. Set window.SHRADDHA_FIREBASE_CONFIG.apiKey in firebase-config.js.');
-  const app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  authReady = true;
-  onAuthStateChanged(auth, setAuthUi, error => {
-    $('#firebaseStatus').textContent = friendlyError(error);
-    $('#authStatus').textContent = 'Login जाँच विफल';
-  });
-} catch (error) {
-  $('#firebaseStatus').textContent = friendlyError(error);
-  $('#authBtn').disabled = true;
-}
-
-$('#authBtn').addEventListener('click', async () => {
-  if (!auth) return;
-  $('#authBtn').disabled = true;
+setAuthUi(Boolean(sessionToken));
+$('#authBtn').addEventListener('click', () => {
+  if (sessionToken) {
+    sessionStorage.removeItem(SESSION_KEY);
+    sessionToken = '';
+    setAuthUi(false);
+    addMessage('आप साइन आउट हो गए हैं।', 'assistant');
+    return;
+  }
+  showLoginError('');
+  $('#loginDialog').showModal();
+  $('#loginUsername').focus();
+});
+$('#cancelLogin').addEventListener('click', () => $('#loginDialog').close());
+$('#loginForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = $('#loginSubmit');
+  button.disabled = true;
+  showLoginError('');
   try {
-    if (currentUser) await signOut(auth);
-    else {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      await signInWithPopup(auth, provider);
-    }
+    const response = await fetch(RELAY_URL + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('#loginUsername').value.trim(), password: $('#loginPassword').value })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.token) throw new Error(data.error || 'यूज़रनेम या पासवर्ड गलत है।');
+    sessionToken = String(data.token);
+    sessionStorage.setItem(SESSION_KEY, sessionToken);
+    $('#loginPassword').value = '';
+    $('#loginDialog').close();
+    setAuthUi(true);
+    addMessage('लॉगिन सफल। अब आप श्रद्धा AI से बातचीत कर सकते हैं।', 'assistant');
   } catch (error) {
-    addMessage('साइन इन त्रुटि: ' + friendlyError(error), 'assistant');
+    showLoginError(error instanceof TypeError ? 'Backend से कनेक्शन नहीं बन पाया। इंटरनेट जाँचें।' : error.message);
   } finally {
-    $('#authBtn').disabled = false;
+    button.disabled = false;
   }
 });
 
@@ -95,8 +80,9 @@ $('#newChat').addEventListener('click', () => {
 async function send(prompt) {
   const value = String(prompt || '').trim();
   if (!value || busy) return;
-  if (!currentUser) {
-    addMessage('बातचीत शुरू करने से पहले ऊपर Google से साइन इन करें।', 'assistant');
+  if (!sessionToken) {
+    addMessage('बातचीत शुरू करने से पहले ऊपर Password Login करें।', 'assistant');
+    $('#authBtn').click();
     return;
   }
   addMessage(value, 'user');
@@ -108,13 +94,13 @@ async function send(prompt) {
   pending.textContent = 'श्रद्धा सोच रही है…';
   $('#messages').append(pending);
   try {
-    const idToken = await currentUser.getIdToken();
     const response = await fetch(RELAY_URL + '/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Firebase-ID-Token': idToken },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sessionToken },
       body: JSON.stringify({ prompt: value, provider: 'auto' })
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 401) { sessionStorage.removeItem(SESSION_KEY); sessionToken = ''; setAuthUi(false); }
     if (!response.ok) throw new Error(data.error || ('AI सेवा त्रुटि (' + response.status + ')'));
     lastReply = String(data.answer || '').trim();
     if (!lastReply) throw new Error('AI सेवा से खाली जवाब मिला।');
