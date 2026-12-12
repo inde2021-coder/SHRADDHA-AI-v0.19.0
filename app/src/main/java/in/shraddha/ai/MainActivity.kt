@@ -3261,15 +3261,19 @@ class MainActivity : AppCompatActivity() {
                                 val removed = (beforeVisible - afterVisible).take(12).joinToString(" | ").take(700)
                                 val packageChanged = before != null && after != null && before.packageName != after.packageName
                                 val verification = when {
-                                    before == null || after == null -> "OUTCOME_UNVERIFIED: before/after screen capture unavailable"
-                                    packageChanged || added.isNotBlank() || removed.isNotBlank() -> "VISIBLE_UI_CHANGE_DETECTED"
-                                    else -> "NO_VISIBLE_UI_CHANGE_DETECTED: action outcome is not proven"
+                                    before == null || after == null -> "REVIEW_REQUIRED: before/after screen capture unavailable"
+                                    packageChanged || added.isNotBlank() || removed.isNotBlank() ->
+                                        "REVIEW_REQUIRED: visible UI changed, but no action-specific postcondition was supplied"
+                                    else -> "REVIEW_REQUIRED: no visible UI change was detected"
                                 }
                                 val evidence = if (before != null && after != null) {
                                     "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before.packageName.take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
-                                } else "OUTCOME_UNVERIFIED: both before and after screen observations are required; accessibility dispatch was accepted but the actual UI result is unknown."
+                                } else "REVIEW_REQUIRED: both before and after screen observations are required; accessibility dispatch was accepted but the actual UI result is unknown."
+                                // A changed screen is not proof that the requested remote action
+                                // succeeded. Until the protocol carries an action-specific
+                                // postcondition, never send a success acknowledgement.
                                 DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence,
-                                    ok = verification == "VISIBLE_UI_CHANGE_DETECTED")
+                                    ok = false)
                                 status.text = "Remote $kind: $verification."
                                 runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_result_observed", "kind=$kind; source_device_redacted; screen_observed=${after != null}") }
                             }, 900L)
