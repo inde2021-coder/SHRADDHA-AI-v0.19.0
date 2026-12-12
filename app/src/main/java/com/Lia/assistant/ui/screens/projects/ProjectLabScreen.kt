@@ -131,12 +131,20 @@ fun ProjectLabScreen(navController: NavController) {
             plans = loadedPlans
             // Recover RUNNING journals only once during initial screen restoration.
             // Ordinary plan edits and list refreshes must not pause a live workflow.
-            workflowSnapshots = withContext(Dispatchers.IO) {
-                loadedPlans.mapNotNull { plan ->
-                    workflowStore.recoverInterrupted(plan.id).getOrNull()?.let { plan.id to it }
-                }.toMap()
+            val recovery = withContext(Dispatchers.IO) {
+                val snapshots = linkedMapOf<String, ProjectWorkflowSnapshot>()
+                val failures = mutableListOf<String>()
+                loadedPlans.forEach { plan ->
+                    val result = workflowStore.recoverInterrupted(plan.id)
+                    result.onSuccess { snapshot -> if (snapshot != null) snapshots[plan.id] = snapshot }
+                        .onFailure { failures += "${plan.title}: ${it.localizedMessage ?: "workflow checkpoint unavailable"}" }
+                }
+                snapshots to failures
             }
-            status = ""
+            workflowSnapshots = recovery.first
+            status = if (recovery.second.isEmpty()) "" else
+                "Some workflow checkpoints could not be opened; project plans were preserved. " +
+                    recovery.second.take(3).joinToString("; ")
         } else {
             // An unreadable encrypted vault is not an empty project list.
             status = "Project vault could not be opened: ${result.exceptionOrNull()?.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
