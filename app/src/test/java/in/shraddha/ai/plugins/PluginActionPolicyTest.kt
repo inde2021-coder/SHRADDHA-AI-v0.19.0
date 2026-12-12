@@ -31,8 +31,8 @@ class PluginActionPolicyTest {
             .put("keyId", manifest.optString("keyId"))
             .put("verified", true)
             .put("execution", "declarative-allowlisted-only")
-            .put("capabilities", manifest.optJSONArray("capabilities"))
-            .put("actions", manifest.optJSONArray("actions"))
+            .put("capabilities", JSONArray(manifest.optJSONArray("capabilities")?.toString() ?: "[]"))
+            .put("actions", JSONArray(manifest.optJSONArray("actions")?.toString() ?: "[]"))
         return JSONObject().put("ok", true).put("plugin", plugin)
     }
 
