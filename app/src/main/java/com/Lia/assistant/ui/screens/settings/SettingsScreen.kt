@@ -1025,13 +1025,13 @@ private fun SettingsScreenContent(
                     Spacer(modifier = Modifier.height(12.dp))
                     NovaTextField(
                         value = gatewayUrlInput,
-                        onValueChange = { gatewayUrlInput = it },
+                        onValueChange = { gatewayUrlInput = it.take(500) },
                         placeholder = VoiceGatewaySettings.DEFAULT_BASE_URL
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = gatewayUsernameInput,
-                        onValueChange = { gatewayUsernameInput = it },
+                        onValueChange = { gatewayUsernameInput = it.take(80) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Login username") },
                         singleLine = true
@@ -1039,7 +1039,7 @@ private fun SettingsScreenContent(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = gatewayPasswordInput,
-                        onValueChange = { gatewayPasswordInput = it },
+                        onValueChange = { gatewayPasswordInput = it.take(256) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Login password") },
                         singleLine = true,
