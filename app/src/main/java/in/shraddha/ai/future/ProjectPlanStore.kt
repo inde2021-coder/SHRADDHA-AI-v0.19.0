@@ -123,8 +123,10 @@ class ProjectPlanStore(context: Context) {
     @Synchronized
     fun exportJson(workflowSnapshots: List<ProjectWorkflowSnapshot> = emptyList()): Result<String> = runCatching {
         val plans = loadAll().getOrThrow()
-        validateWorkflowsForPlans(plans, workflowSnapshots)
-        val safeWorkflows = workflowSnapshots.map { snapshot ->
+        val planIds = plans.map { it.id }.toSet()
+        val includedWorkflows = workflowSnapshots.filter { it.projectId in planIds }
+        validateWorkflowsForPlans(plans, includedWorkflows)
+        val safeWorkflows = includedWorkflows.map { snapshot ->
             if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
                 state = ProjectWorkflowState.PAUSED,
                 updatedAt = System.currentTimeMillis(),
@@ -196,9 +198,14 @@ class ProjectPlanStore(context: Context) {
 
     private fun decodeWorkflowBackup(json: JSONObject): ProjectWorkflowSnapshot {
         val completed = json.optJSONArray("completed") ?: JSONArray()
+        require(completed.length() <= MAX_MILESTONES) { "Workflow backup contains too many completed milestones." }
         val completedIds = (0 until completed.length()).map { completed.getString(it) }
         val rawState = ProjectWorkflowState.valueOf(json.getString("state"))
         val wasRunning = rawState == ProjectWorkflowState.RUNNING
+        val message = json.optString("message")
+        require(message.length <= 1000) { "Workflow backup message is too long." }
+        val revision = json.getLong("revision")
+        require(revision >= 1L && (!wasRunning || revision < Long.MAX_VALUE)) { "Workflow backup revision is invalid." }
         return ProjectWorkflowSnapshot(
             projectId = json.getString("projectId"),
             state = if (wasRunning) ProjectWorkflowState.PAUSED else rawState,
@@ -206,8 +213,8 @@ class ProjectPlanStore(context: Context) {
             completedMilestoneIds = completedIds,
             updatedAt = json.getLong("updatedAt"),
             message = if (wasRunning) "Restored from backup in PAUSED state. Review the last checkpoint before resuming; no action was replayed."
-                else json.optString("message").take(1000),
-            revision = json.getLong("revision") + if (wasRunning) 1L else 0L
+                else message,
+            revision = revision + if (wasRunning) 1L else 0L
         )
     }
 
