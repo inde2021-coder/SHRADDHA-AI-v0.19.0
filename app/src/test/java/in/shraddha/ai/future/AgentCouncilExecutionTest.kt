@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
@@ -93,6 +94,16 @@ class AgentCouncilExecutionTest {
             AgentCouncil.assignProviders(roles, listOf("UNSUPPORTED"))
             throw AssertionError("Unknown provider must be rejected")
         } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun synchronousExecutePropagatesCoroutineCancellationFromProviderExecutor() {
+        assertThrows(CancellationException::class.java) {
+            AgentCouncil.execute(
+                goal = "Build a safe task automation workflow",
+                provider = "GEMINI",
+                executor = { _, _, _ -> throw CancellationException("provider call cancelled") }
+            )
+        }
     }
 
     @Test fun cancellationStopsBeforeTheNextRole() {
