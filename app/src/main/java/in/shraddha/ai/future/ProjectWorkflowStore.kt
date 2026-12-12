@@ -125,7 +125,12 @@ class ProjectWorkflowStore(context: Context) {
         save(snapshot).getOrThrow(); snapshot
     }
 
-    @Synchronized fun checkpoint(plan: ProjectPlan, milestoneId: String, message: String): Result<ProjectWorkflowSnapshot> = runCatching {
+    /** Prepare a checkpoint without writing so the plan and journal can commit atomically together. */
+    @Synchronized fun prepareCheckpoint(
+        plan: ProjectPlan,
+        milestoneId: String,
+        message: String
+    ): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("Start the workflow before recording a checkpoint.")
         require(current.state == ProjectWorkflowState.RUNNING) { "Workflow is not running." }
@@ -134,18 +139,32 @@ class ProjectWorkflowStore(context: Context) {
         require(message.isNotBlank() && message.length <= 1000) { "Checkpoint message must contain 1-1000 characters." }
         val done = (current.completedMilestoneIds + milestoneId).distinct()
         val next = plan.milestones.firstOrNull { it.id !in done && it.dependsOn.all(done::contains) }
-        val updated = current.copy(state = if (next == null) ProjectWorkflowState.COMPLETED else ProjectWorkflowState.RUNNING,
-            currentMilestoneId = next?.id, completedMilestoneIds = done, updatedAt = System.currentTimeMillis(),
-            message = message.trim(), revision = current.revision + 1)
-        save(updated).getOrThrow(); updated
+        current.copy(
+            state = if (next == null) ProjectWorkflowState.COMPLETED else ProjectWorkflowState.RUNNING,
+            currentMilestoneId = next?.id,
+            completedMilestoneIds = done,
+            updatedAt = System.currentTimeMillis(),
+            message = message.trim(),
+            revision = current.revision + 1
+        )
+    }
+
+    @Synchronized fun checkpoint(
+        plan: ProjectPlan,
+        milestoneId: String,
+        message: String
+    ): Result<ProjectWorkflowSnapshot> = runCatching {
+        prepareCheckpoint(plan, milestoneId, message).getOrThrow().also { save(it).getOrThrow() }
     }
 
     @Synchronized fun pause(projectId: String, reason: String = "Paused by user."): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.PAUSED, reason)
     @Synchronized fun resume(projectId: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED), ProjectWorkflowState.RUNNING, "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.")
     @Synchronized fun fail(projectId: String, reason: String): Result<ProjectWorkflowSnapshot> = transition(projectId, setOf(ProjectWorkflowState.RUNNING), ProjectWorkflowState.FAILED, reason)
 
-    /** Roll back workflow progress to the last completed checkpoint, reopening later milestones in the plan. */
-    @Synchronized fun rollbackLastCheckpoint(plan: ProjectPlan): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
+    /** Prepare a rollback without writing so plan and journal changes can commit atomically. */
+    @Synchronized fun prepareRollbackLastCheckpoint(
+        plan: ProjectPlan
+    ): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("No workflow history exists for this project.")
         require(current.state != ProjectWorkflowState.RUNNING) { "Pause the workflow before rollback." }
@@ -164,10 +183,22 @@ class ProjectWorkflowStore(context: Context) {
             if (milestone.id in resetIds) milestone.copy(state = MilestoneState.TODO, note = "") else milestone
         })
         val next = updatedPlan.milestones.firstOrNull { it.id !in remaining && it.dependsOn.all(remaining::contains) }
-        val snapshot = current.copy(state = ProjectWorkflowState.PAUSED, currentMilestoneId = next?.id,
-            completedMilestoneIds = remaining, updatedAt = System.currentTimeMillis(),
-            message = "Rolled back checkpoint $removed. Review the project plan before resuming.", revision = current.revision + 1)
-        save(snapshot).getOrThrow(); updatedPlan to snapshot
+        val snapshot = current.copy(
+            state = ProjectWorkflowState.PAUSED,
+            currentMilestoneId = next?.id,
+            completedMilestoneIds = remaining,
+            updatedAt = System.currentTimeMillis(),
+            message = "Rolled back checkpoint $removed. Review the project plan before resuming.",
+            revision = current.revision + 1
+        )
+        updatedPlan to snapshot
+    }
+
+    /** Backwards-compatible journal-only rollback; Project Lab uses the atomic plan+workflow store operation. */
+    @Synchronized fun rollbackLastCheckpoint(
+        plan: ProjectPlan
+    ): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
+        prepareRollbackLastCheckpoint(plan).getOrThrow().also { (_, snapshot) -> save(snapshot).getOrThrow() }
     }
 
     private fun transition(id: String, allowed: Set<ProjectWorkflowState>, target: ProjectWorkflowState, message: String): Result<ProjectWorkflowSnapshot> = runCatching {
