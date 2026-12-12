@@ -37,8 +37,13 @@ class CouncilEvidenceStore(context: Context) {
         require(attempt in 0..99) { "Council attempt is out of range." }
         require(completedAt > 0L) { "Council stage completion timestamp is invalid." }
         require(goal.isNotBlank() && goal.length <= 4_000) { "Council stage goal is empty or too large." }
-        require(role.isNotBlank() && role.length <= 40) { "Council role is empty or too large." }
-        require(provider.isNotBlank() && provider.length <= 24) { "Council provider is empty or too large." }
+        require(role in setOf("Planner", "Researcher", "Specialist 1", "Specialist 2", "Specialist 3", "Specialist 4", "Specialist 5", "Critic", "Verifier")) {
+            "Council stage role is not part of the supported execution plan."
+        }
+        val normalizedProvider = provider.uppercase()
+        require(normalizedProvider in AgentProviderPolicy.supportedProviders) {
+            "Council stage provider is not supported."
+        }
         val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
         require(roleToken.isNotBlank()) { "Council role is missing." }
         require(output.isNotBlank() && output.length <= 9_000) { "Council stage output is empty or too large." }
@@ -50,7 +55,7 @@ class CouncilEvidenceStore(context: Context) {
             .put("taskId", taskToken(taskId))
             .put("goal", goal.take(4_000))
             .put("role", role.take(40))
-            .put("provider", provider.uppercase().take(24))
+            .put("provider", normalizedProvider)
             .put("output", output)
             .put("status", "COMPLETED")
         if (inputFingerprint != null) record.put("inputFingerprint", inputFingerprint.lowercase())
