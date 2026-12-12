@@ -562,8 +562,15 @@ class OfficialLibraryDownloadActivity : Activity() {
             val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
                 .format(java.util.Date(item.optLong("completedAt")))
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
-            val digest = item.optString("sha256").ifBlank { "SHA-256 unavailable" }
-            val integrity = if (item.optBoolean("integrityVerified", false)) "Verified at download time" else "Not verified (legacy download)"
+            val storedDigest = item.optString("sha256")
+            val digest = storedDigest.takeIf(OfficialLibraryDownloadPolicy::isValidSha256)
+                ?: "SHA-256 unavailable or invalid"
+            val integrity = if (item.optBoolean("integrityVerified", false) &&
+                OfficialLibraryDownloadPolicy.isValidSha256(storedDigest)) {
+                "Verified at download time"
+            } else {
+                "Not verified (legacy or invalid history entry)"
+            }
             val name = item.optString("name").ifBlank { "Unknown file" }
             "$name • ${formatBytes(item.optLong("bytes"))}\n$library • $date\n$integrity • SHA-256: ${digest.take(16)}… • ${item.optString("host")}"
         }
@@ -714,10 +721,11 @@ class OfficialLibraryDownloadActivity : Activity() {
                     val fileName = item.optString("name").ifBlank { "File saved" }
                     val bytes = item.optLong("bytes")
                     val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
-                    return if (item.optBoolean("integrityVerified", false)) {
+                    val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
+                    return if (item.optBoolean("integrityVerified", false) && digestValid) {
                         "Downloaded • $fileName • $size • SHA-256 verified at save time"
                     } else {
-                        "Downloaded • $fileName • $size • integrity not verified (legacy entry)"
+                        "Downloaded • $fileName • $size • integrity not verified"
                     }
                 }
             }
