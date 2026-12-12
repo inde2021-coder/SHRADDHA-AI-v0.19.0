@@ -180,7 +180,8 @@ fun PhoneCallAgentScreen(navController: NavController) {
                             val missingText = (0 until (missing?.length() ?: 0)).mapNotNull { missing?.optString(it) }
                             resultText = buildString {
                                 append("Provider configured: ").append(body.optBoolean("configured"))
-                                append("\nPreflight ready: ").append(body.optBoolean("preflightReady"))
+                                append("\nBackend configuration ready: ").append(body.optBoolean("preflightReady"))
+                                append("\nExternal Edesy stream test verified: ").append(body.optBoolean("externalStreamTestVerified"))
                                 append("\nAI name: ").append(assistantName)
                                 val history = body.optJSONObject("callHistory")
                                 append("\nEncrypted durable call history: ").append(if (history?.optBoolean("durable") == true) "READY" else "not configured")
@@ -195,12 +196,17 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     }, modifier = Modifier.weight(1f), enabled = !loading)
                     NovaButton(text = "Run Preflight", onClick = {
                         runRequest({ EdesyCallAgentClient.preflight(backendUrl, gatewayToken) }) { body ->
-                            val steps = body.optJSONArray("steps")
-                            val details = (0 until (steps?.length() ?: 0)).mapNotNull { index ->
-                                val step = steps?.optJSONObject(index) ?: return@mapNotNull null
-                                "${step.optString("step")}: ${if (step.optBoolean("ok")) "PASS" else "FAIL"} — ${step.optString("detail")}"
+                            resultText = buildString {
+                                append("Backend configuration preflight: ")
+                                    .append(if (body.optBoolean("ok")) "PASS" else "NOT READY")
+                                append("\nExternal Edesy stream test verified: ")
+                                    .append(body.optBoolean("externalStreamTestVerified"))
+                                append("\n").append(body.optString("note"))
+                                val missing = body.optJSONArray("missing")
+                                if (missing != null && missing.length() > 0) {
+                                    append("\nMissing: ").append((0 until missing.length()).joinToString(", ") { missing.optString(it) })
+                                }
                             }
-                            resultText = "Edesy audio preflight: ${if (body.optBoolean("ok")) "PASS" else "NOT READY"}\n" + details.joinToString("\n")
                         }
                     }, modifier = Modifier.weight(1f), enabled = !loading)
                 }
