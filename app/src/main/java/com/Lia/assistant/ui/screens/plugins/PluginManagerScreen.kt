@@ -219,6 +219,12 @@ fun PluginManagerScreen(navController: NavController) {
 
     fun verify() {
         if (busy) return
+        if (rawManifest.isBlank() || rawManifest.toByteArray(Charsets.UTF_8).size > 24 * 1024) {
+            status = "Signed plugin manifest must be between 1 byte and 24 KiB."
+            manifest = null
+            plugin = null
+            return
+        }
         val parsed = runCatching { JSONObject(rawManifest) }.getOrElse {
             status = "Manifest JSON is invalid: ${it.message}"
             return
@@ -423,7 +429,7 @@ fun PluginManagerScreen(navController: NavController) {
             OutlinedTextField(
                 value = rawManifest,
                 onValueChange = {
-                    rawManifest = it.take(32_000)
+                    rawManifest = it.take(24 * 1024)
                     manifest = null
                     plugin = null
                     pendingIndex = null
