@@ -80,7 +80,8 @@ object AgentCouncil {
         onProgress: (role: String, index: Int, total: Int) -> Unit = { _, _, _ -> },
         shouldContinue: () -> Boolean = { true },
         assistantName: String = AssistantBrand.FULL_NAME
-    ): Result<CouncilExecutionReport> = runCatching {
+    ): Result<CouncilExecutionReport> {
+        return try {
         val plan = plan(goal)
         val localAnalysis = IndependentReasoningEngine.analyze(plan.goal)
         require(localAnalysis.decision != IndependentDecision.REFUSE) {
@@ -131,7 +132,14 @@ object AgentCouncil {
         }
         val final = outputs.last().output
         val (completed, finalAnswer) = applyFinalQualityGate(localAnalysis, final)
-        CouncilExecutionReport(plan.goal, provider.uppercase(Locale.ROOT), outputs.toList(), completed, finalAnswer)
+        Result.success(CouncilExecutionReport(plan.goal, provider.uppercase(Locale.ROOT), outputs.toList(), completed, finalAnswer))
+        } catch (cancelled: CancellationException) {
+            // Never convert coroutine cancellation into an ordinary failed Result.
+            // Propagation lets parent jobs stop promptly and prevents stale UI/work commits.
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
 
