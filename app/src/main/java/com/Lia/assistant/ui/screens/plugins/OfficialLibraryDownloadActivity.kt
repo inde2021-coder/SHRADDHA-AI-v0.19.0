@@ -354,18 +354,20 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
-                runCatching { contentResolver.delete(destination, null, null) }
+                // ACTION_CREATE_DOCUMENT may have returned an existing document after the
+                // user approved replacement. Never delete that URI on failure: it could
+                // destroy the user's previous file. Report the partial destination instead.
                 val cancelled = cancelRequested || Thread.currentThread().isInterrupted || error is InterruptedException
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         downloadProgress.isIndeterminate = false
                         downloadStatus.text = if (cancelled) {
-                            "Download cancelled • incomplete file cleanup requested"
+                            "Download cancelled • destination may contain partial data; check the saved file"
                         } else {
-                            "Download failed • incomplete file cleanup requested"
+                            "Download failed • destination may contain partial data; check the saved file"
                         }
                         cancelDownloadButton.isEnabled = false
-                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; selected destination सुरक्षित रखने के लिए delete नहीं की गई; file जाँचें।", Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
