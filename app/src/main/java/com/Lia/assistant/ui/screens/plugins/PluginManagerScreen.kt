@@ -417,7 +417,15 @@ fun PluginManagerScreen(navController: NavController) {
             Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
             Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
             OutlinedTextField(
-                value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
+                value = rawManifest,
+                onValueChange = {
+                    rawManifest = it.take(32_000)
+                    manifest = null
+                    plugin = null
+                    pendingIndex = null
+                    status = "Manifest changed. Verify its signature again before approving any action."
+                },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
                 label = { Text("Signed plugin manifest JSON") }
             )
