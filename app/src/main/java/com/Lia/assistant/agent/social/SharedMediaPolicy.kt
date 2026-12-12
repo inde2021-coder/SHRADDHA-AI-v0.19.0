@@ -6,9 +6,14 @@ internal object SharedMediaPolicy {
     const val MAX_ITEMS = 10
     const val MAX_BATCH_BYTES = 100L * 1024L * 1024L
 
+    private val allowedMimeTypes = setOf(
+        "image/jpeg", "image/png", "image/webp", "image/gif",
+        "video/mp4", "video/webm", "video/quicktime"
+    )
+
     fun supports(mimeType: String?): Boolean {
         val mime = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-        return mime.startsWith("image/") || mime.startsWith("video/")
+        return mime in allowedMimeTypes
     }
 
     fun extensionFor(mimeType: String): String {
@@ -20,7 +25,7 @@ internal object SharedMediaPolicy {
             "video/mp4" -> ".mp4"
             "video/webm" -> ".webm"
             "video/quicktime" -> ".mov"
-            else -> if (mimeType.startsWith("image/", ignoreCase = true)) ".img" else ".video"
+            else -> throw IllegalArgumentException("Unsupported shared media MIME type")
         }
     }
 
