@@ -72,12 +72,20 @@ class NovaAppState(context: Context) {
     )
         private set
 
-    fun applyAssistantAvatar(context: Context, uri: android.net.Uri?) {
+    fun applyAssistantAvatar(context: Context, uri: android.net.Uri?): Boolean {
         val previous = assistantAvatarUri
-        val next = uri?.toString()
-        assistantAvatarUri = next
-        NovaPreferences.putString(context, NovaPreferences.Keys.ASSISTANT_AVATAR_URI, next.orEmpty())
+        val next = uri?.toString().orEmpty()
+        // Commit the new reference before deleting the old private copy. SharedPreferences.apply()
+        // is asynchronous and could lose the URI update if the process dies immediately.
+        val saved = context.applicationContext
+            .getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString(NovaPreferences.Keys.ASSISTANT_AVATAR_URI, next)
+            .commit()
+        if (!saved) return false
+        assistantAvatarUri = next.takeIf { it.isNotBlank() }
         if (previous != next) AssistantAvatarStore.deleteOwnedCopy(context, previous)
+        return true
     }
 
     var userName by mutableStateOf(
