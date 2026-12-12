@@ -9,7 +9,13 @@ import android.os.Looper
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.FileOutputStream
+import java.io.BufferedInputStream
+import java.io.FileInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.json.JSONObject
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -103,7 +109,7 @@ object OfflineShraddhaVoiceRuntime {
                 "Voice pack LICENSE file is missing or empty."
             }
             val manifest = JSONObject(File(staging, "voice-pack.json").readText(Charsets.UTF_8))
-            check(manifest.optString("voice_name").equals("Shraddha", true) &&
+            check(manifest.optString("voice_name").lowercase() in setOf("shraddha", "priyamvada") &&
                 manifest.optString("language") == language.folder &&
                 manifest.optBoolean("authorized_use") &&
                 manifest.optString("license").isNotBlank()) {
@@ -148,6 +154,234 @@ object OfflineShraddhaVoiceRuntime {
         } catch (failure: Throwable) {
             staging.deleteRecursively()
             throw failure
+        }
+    }
+
+    /**
+     * Downloads the pinned sherpa-onnx Priyamvada Hindi Piper model, verifies the publisher's
+     * SHA-256 for the archive, safely extracts the expected payload and installs it privately.
+     * The upstream dataset is marked CC BY-NC-SA 4.0; the ONNX weight license is not independently
+     * verified, so installation is gated behind an explicit private/non-commercial-use attestation.
+     */
+    fun downloadAndInstallPriyamvadaHindi(
+        context: Context,
+        authorizedPrivateNonCommercialUse: Boolean,
+        onProgress: (String) -> Unit = {}
+    ): Result<Status> = runCatching {
+        require(authorizedPrivateNonCommercialUse) {
+            "पहले model की licensing शर्तें पढ़कर private, non-commercial use की पुष्टि करें।"
+        }
+        val app = context.applicationContext
+        val workRoot = File(app.cacheDir, "shraddha-priyamvada-download")
+        val archive = File(workRoot, "voice.tar.bz2")
+        val extracted = File(workRoot, "extracted")
+        val staging = File(app.filesDir, "shraddha_voice/hi.downloading")
+        val destination = directory(app, Language.HINDI)
+        val backup = File(destination.parentFile, destination.name + ".backup")
+        workRoot.deleteRecursively()
+        staging.deleteRecursively()
+        check(workRoot.mkdirs() && extracted.mkdirs()) { "Hindi voice download temporary storage could not be created." }
+        try {
+            var current = URL(HINDI_VOICE_ARCHIVE_URL)
+            var redirects = 0
+            var connection: HttpURLConnection? = null
+            try {
+                while (true) {
+                    require(current.protocol.equals("https", true) &&
+                        current.host.lowercase() in HINDI_VOICE_ALLOWED_HOSTS) {
+                        "Hindi voice download redirect was outside the trusted HTTPS hosts."
+                    }
+                    connection = (current.openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 20_000
+                        readTimeout = 30_000
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "ShraddhaAI-OfflineVoice/1")
+                        setRequestProperty("Accept", "application/octet-stream")
+                    }
+                    val response = connection.responseCode
+                    if (response in setOf(301, 302, 303, 307, 308)) {
+                        require(++redirects <= 5) { "Hindi voice download exceeded the redirect limit." }
+                        val location = connection.getHeaderField("Location")
+                            ?: error("Hindi voice download redirect did not include a destination.")
+                        current = URL(current, location)
+                        connection.disconnect()
+                        connection = null
+                        continue
+                    }
+                    require(response == HttpURLConnection.HTTP_OK) {
+                        "Hindi voice publisher returned HTTP " + response + "."
+                    }
+                    val expectedLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+                    require(expectedLength in -1L..MAX_HINDI_ARCHIVE_BYTES) {
+                        "Hindi voice archive exceeds the 90 MB download limit."
+                    }
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var received = 0L
+                    connection.inputStream.use { input ->
+                        FileOutputStream(archive).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            try {
+                                while (true) {
+                                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Hindi voice download cancelled.")
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    received += count.toLong()
+                                    require(received <= MAX_HINDI_ARCHIVE_BYTES) {
+                                        "Hindi voice archive exceeded the 90 MB download limit."
+                                    }
+                                    output.write(buffer, 0, count)
+                                    digest.update(buffer, 0, count)
+                                    onProgress("Hindi voice archive डाउनलोड हो रहा है: " + received / (1024 * 1024) + " MB")
+                                }
+                            } finally {
+                                buffer.fill(0)
+                            }
+                        }
+                    }
+                    require(expectedLength < 0L || received == expectedLength) {
+                        "Hindi voice archive size did not match the publisher response."
+                    }
+                    val actualDigest = digest.digest().joinToString("") { "%02x".format(it) }
+                    require(actualDigest.equals(HINDI_VOICE_ARCHIVE_SHA256, true)) {
+                        "Hindi voice archive SHA-256 verification failed; model was not installed."
+                    }
+                    break
+                }
+            } finally {
+                connection?.disconnect()
+            }
+
+            onProgress("Verified archive. सुरक्षित रूप से extract किया जा रहा है…")
+            var extractedBytes = 0L
+            var entryCount = 0
+            TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(archive)), true)).use { tar ->
+                while (true) {
+                    val entry = tar.nextTarEntry ?: break
+                    entryCount++
+                    require(entryCount <= 5_500) { "Hindi voice archive contains too many entries." }
+                    require(!entry.isSymbolicLink && !entry.isLink) { "Hindi voice archive contains a link entry." }
+                    val relative = entry.name.replace('\\', '/')
+                    val segments = relative.split('/')
+                    require(relative.isNotBlank() && !relative.startsWith("/") &&
+                        segments.none { it == ".." || it == "." || it.isBlank() }) {
+                        "Hindi voice archive contains an unsafe file path."
+                    }
+                    val target = File(extracted, relative)
+                    require(target.canonicalPath.startsWith(extracted.canonicalPath + File.separator)) {
+                        "Hindi voice archive attempted to write outside its extraction folder."
+                    }
+                    if (entry.isDirectory) {
+                        check(target.exists() || target.mkdirs()) { "Could not create a Hindi voice data folder." }
+                    } else {
+                        require(entry.isFile) { "Hindi voice archive contains an unsupported entry." }
+                        require(entry.size in 1L..MAX_HINDI_EXTRACTED_BYTES) {
+                            "Hindi voice archive contains an empty or oversized file."
+                        }
+                        check(target.parentFile?.exists() == true || target.parentFile?.mkdirs() == true) {
+                            "Could not create a Hindi voice extraction folder."
+                        }
+                        var entryBytes = 0L
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            try {
+                                while (true) {
+                                    val count = tar.read(buffer)
+                                    if (count < 0) break
+                                    entryBytes += count.toLong()
+                                    extractedBytes += count.toLong()
+                                    require(entryBytes <= MAX_HINDI_EXTRACTED_BYTES &&
+                                        extractedBytes <= MAX_HINDI_EXTRACTED_BYTES) {
+                                        "Hindi voice extraction exceeded the 475 MB safety limit."
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                            } finally {
+                                buffer.fill(0)
+                            }
+                        }
+                        require(entryBytes == entry.size) { "Hindi voice archive contains a truncated file." }
+                    }
+                }
+            }
+
+            val model = extracted.walkTopDown().firstOrNull {
+                it.isFile && it.name == "hi_IN-priyamvada-medium.onnx"
+            } ?: error("Verified Hindi voice archive did not contain the expected Priyamvada model.")
+            val modelDir = model.parentFile ?: error("Hindi voice model folder is missing.")
+            val metadata = File(modelDir, "hi_IN-priyamvada-medium.onnx.json")
+            val tokens = File(modelDir, "tokens.txt")
+            val espeak = File(modelDir, "espeak-ng-data")
+            require(metadata.isFile && tokens.isFile && espeak.isDirectory &&
+                espeak.listFiles()?.isNotEmpty() == true) {
+                "Hindi voice archive is incomplete: model metadata, tokens or eSpeak data is missing."
+            }
+            require(model.length() in 1L..350L * 1024L * 1024L &&
+                tokens.length() in 1L..20L * 1024L * 1024L) {
+                "Hindi voice model or tokenizer is outside the supported size."
+            }
+
+            check(staging.mkdirs()) { "Could not create private Hindi voice installation folder." }
+            model.copyTo(File(staging, "model.onnx"), overwrite = true)
+            metadata.copyTo(File(staging, "model.onnx.json"), overwrite = true)
+            tokens.copyTo(File(staging, "tokens.txt"), overwrite = true)
+            espeak.copyRecursively(File(staging, "espeak-ng-data"), overwrite = true)
+            File(staging, "LICENSE").writeText(
+                "Priyamvada Hindi Piper voice model provenance. Source: " + HINDI_VOICE_MODEL_CARD_URL +
+                    "\nThe upstream model card identifies the training dataset license as CC BY-NC-SA 4.0. " +
+                    "This does not independently establish the trained ONNX weights license, speaker consent, " +
+                    "or generated-audio terms. Private non-commercial evaluation only; do not redistribute " +
+                    "or use commercially unless all applicable rights are independently confirmed.\n",
+                Charsets.UTF_8
+            )
+            val declaredFiles = JSONObject()
+            staging.walkTopDown().filter { it.isFile }.sortedBy {
+                it.relativeTo(staging).invariantSeparatorsPath
+            }.forEach { file ->
+                declaredFiles.put(
+                    file.relativeTo(staging).invariantSeparatorsPath,
+                    VoicePackIntegrity.sha256(file)
+                )
+            }
+            VoicePackIntegrity.verify(staging, declaredFiles.keys().asSequence().associateWith {
+                declaredFiles.getString(it)
+            }).getOrThrow()
+            val manifest = JSONObject()
+                .put("voice_name", "Priyamvada")
+                .put("language", "hi")
+                .put("authorized_use", true)
+                .put("license", "CC-BY-NC-SA-4.0 dataset provenance; ONNX weight license not independently verified; private non-commercial evaluation only")
+                .put("source", HINDI_VOICE_ARCHIVE_URL)
+                .put("files", declaredFiles)
+            File(staging, "voice-pack.json").writeText(manifest.toString(), Charsets.UTF_8)
+            val packDigest = packSha256(staging)
+            check(destination.parentFile?.exists() == true || destination.parentFile?.mkdirs() == true) {
+                "Could not create private Hindi voice storage."
+            }
+            if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear the previous Hindi voice backup." }
+            if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve the previous Hindi voice pack." }
+            if (!staging.renameTo(destination)) {
+                if (backup.exists()) backup.renameTo(destination)
+                error("Could not activate the downloaded Hindi voice pack.")
+            }
+            try {
+                check(app.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+                    .edit().putString("hi_pack_sha256", packDigest).commit()) {
+                    "Could not save the Hindi voice pack fingerprint."
+                }
+            } catch (failure: Throwable) {
+                destination.deleteRecursively()
+                if (backup.exists()) backup.renameTo(destination)
+                throw failure
+            }
+            backup.deleteRecursively()
+            onProgress("Priyamvada Hindi offline voice installed and verified.")
+            status(app, Language.HINDI)
+        } catch (failure: Throwable) {
+            staging.deleteRecursively()
+            throw failure
+        } finally {
+            workRoot.deleteRecursively()
         }
     }
 
@@ -278,6 +512,17 @@ object OfflineShraddhaVoiceRuntime {
             speaking.set(false)
         }
     }
+
+    private const val HINDI_VOICE_ARCHIVE_URL =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-priyamvada-medium.tar.bz2"
+    private const val HINDI_VOICE_ARCHIVE_SHA256 =
+        "399d91cc97eb288725633261f26b715f9a971e3bf7ec4fa1d7910cd0080d37eb"
+    private const val HINDI_VOICE_MODEL_CARD_URL =
+        "https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/priyamvada/medium"
+    private val HINDI_VOICE_ALLOWED_HOSTS =
+        setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+    private const val MAX_HINDI_ARCHIVE_BYTES = 90L * 1024L * 1024L
+    private const val MAX_HINDI_EXTRACTED_BYTES = 475L * 1024L * 1024L
 
     private fun playPcm(
         samples: ShortArray,
