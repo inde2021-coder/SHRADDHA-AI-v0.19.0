@@ -61,7 +61,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val labelLimit = maxLabelLength.coerceIn(1, 160)
         val elements = mutableListOf<String>()
         val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         val seen = mutableSetOf<String>()
         var visited = 0
         try {
@@ -99,23 +99,39 @@ class NovaAccessibilityService : AccessibilityService() {
 
     suspend fun tapText(targetText: String): String {
         val root = rootInActiveWindow ?: return "element_not_found"
-        val query = targetText.trim().lowercase(Locale.ROOT)
-        if (query.isBlank() || query.length > 100) return "invalid_target"
-        val node = findNodeMatchingText(root, query) ?: return "element_not_found"
-        if (!node.isEnabled || !node.isVisibleToUser) return "target_not_actionable"
-        var current: AccessibilityNodeInfo? = node
-        var parentDepth = 0
-        while (current != null && parentDepth++ < 12) {
-            if (current.isClickable && current.isEnabled &&
-                current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "tapped"
-            current = current.parent
+        try {
+            val query = targetText.trim().lowercase(Locale.ROOT)
+            if (query.isBlank() || query.length > 100) return "invalid_target"
+            val node = findNodeMatchingText(root, query) ?: return "element_not_found"
+            try {
+                if (!node.isEnabled || !node.isVisibleToUser) return "target_not_actionable"
+                var current: AccessibilityNodeInfo? = node
+                var parentDepth = 0
+                while (current != null && parentDepth++ < 12) {
+                    val parent = if (current === node) current else current
+                    if (parent.isClickable && parent.isEnabled &&
+                        parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "tapped"
+                    val next = parent.parent
+                    if (parent !== node) {
+                        @Suppress("DEPRECATION")
+                        parent.recycle()
+                    }
+                    current = next
+                }
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                if (bounds.isEmpty) return "target_not_actionable"
+                val x = bounds.centerX().toFloat()
+                val y = bounds.centerY().toFloat()
+                return if (gestureTapAwait(x, y)) "tapped" else "failed"
+            } finally {
+                @Suppress("DEPRECATION")
+                node.recycle()
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
         }
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds.isEmpty) return "target_not_actionable"
-        val x = bounds.centerX().toFloat()
-        val y = bounds.centerY().toFloat()
-        return if (gestureTapAwait(x, y)) "tapped" else "failed"
     }
 
     /** Sets text only on the editable node whose current screen bounds match the observed target. */
@@ -124,7 +140,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "no_active_window"
         var target: AccessibilityNodeInfo? = null
         val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         val nodeBounds = Rect()
         var visited = 0
         try {
@@ -145,8 +161,6 @@ class NovaAccessibilityService : AccessibilityService() {
                 }
             }
         } finally {
-            @Suppress("DEPRECATION")
-            root.recycle()
             while (queue.isNotEmpty()) {
                 @Suppress("DEPRECATION")
                 queue.removeFirst().recycle()
@@ -185,8 +199,16 @@ class NovaAccessibilityService : AccessibilityService() {
             else -> return "invalid_direction"
         }
         val root = rootInActiveWindow ?: return "nothing_scrollable"
-        val scrollableNode = findFirstScrollable(root) ?: return "nothing_scrollable"
-        return if (scrollableNode.performAction(action)) "scrolled" else "failed"
+        val scrollableNode = try { findFirstScrollable(root) } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
+        } ?: return "nothing_scrollable"
+        return try {
+            if (scrollableNode.performAction(action)) "scrolled" else "failed"
+        } finally {
+            @Suppress("DEPRECATION")
+            scrollableNode.recycle()
+        }
     }
 
     fun performBack(): String =
@@ -319,7 +341,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val queue = LinkedList<AccessibilityNodeInfo>()
         val bounds = Rect()
         val headerLimit = (resources.displayMetrics.heightPixels * 0.25f).toInt()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         try {
             while (queue.isNotEmpty() && result.size < 30 && visited++ < MAX_ACCESSIBILITY_NODES) {
@@ -351,7 +373,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val queue = LinkedList<AccessibilityNodeInfo>()
         val bounds = Rect()
         val seen = mutableSetOf<String>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         try {
             while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
@@ -379,7 +401,7 @@ class NovaAccessibilityService : AccessibilityService() {
 
         private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
         val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var matches = 0
         var visited = 0
         try {
@@ -407,7 +429,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val allowedLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         val queue = LinkedList<AccessibilityNodeInfo>()
         val matches = mutableListOf<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         try {
             while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
@@ -448,7 +470,7 @@ class NovaAccessibilityService : AccessibilityService() {
         val queue = LinkedList<AccessibilityNodeInfo>()
         val exact = mutableListOf<AccessibilityNodeInfo>()
         val partial = mutableListOf<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         try {
             while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
@@ -482,9 +504,9 @@ class NovaAccessibilityService : AccessibilityService() {
         return selected
     }
 
-        private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var selected: AccessibilityNodeInfo? = null
         var visited = 0
         try {
@@ -508,10 +530,5 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
         return selected
-    }
-
-    }
-        }
-        return null
     }
 }
