@@ -26,6 +26,9 @@ object ProviderMessageClient {
     }
 
     private val client = OkHttpClient.Builder()
+        // Message send and status requests carry the owner's short-lived password session.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
