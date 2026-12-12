@@ -19,6 +19,7 @@ import { createSocialScheduler } from './social-scheduler.js';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { verifyFirebaseIdToken } from './firebase-id-token.js';
 import { verifyPluginManifest, authorizePluginAction } from './plugin-registry.js';
 import { buildVisionPrompt } from './vision-analysis.js';
 import { buildFormExtractionPrompt, normalizeFormExtraction } from './form-autofill.js';
@@ -69,13 +70,23 @@ function getSocialAdmin() {
 async function authenticatedFirebaseUid(req) {
   const idToken = String(req.headers['x-firebase-id-token'] || '');
   if (!idToken || idToken.length > 8192) {
-    const error = new Error('Firebase user ID token is required for scheduled post ownership');
+    const error = new Error('Firebase user ID token is required');
     error.statusCode = 401;
     throw error;
   }
-  const { auth } = getSocialAdmin();
-  const decoded = await auth.verifyIdToken(idToken);
-  return decoded.uid;
+  // Firebase ID tokens can be verified using Google's rotating public signing
+  // certificates. This keeps ordinary Web chat independent of a privileged
+  // service-account key; Admin SDK credentials remain required for Firestore
+  // writes and other durable owner-scoped services.
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    const { auth } = getSocialAdmin();
+    const decoded = await auth.verifyIdToken(idToken);
+    return decoded.uid;
+  }
+  const claims = await verifyFirebaseIdToken(idToken, {
+    projectId: process.env.FIREBASE_PROJECT_ID || 'shraddha-ai-1d3bf'
+  });
+  return claims.sub;
 }
 
 async function authorizedSocialPublisherUid(req) {
