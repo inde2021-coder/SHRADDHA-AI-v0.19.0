@@ -193,13 +193,25 @@ class NovaAccessibilityService : AccessibilityService() {
     fun typeText(text: String): String {
         if (text.length > 4_000) return "text_too_long"
         val root = rootInActiveWindow ?: return "no_focused_field"
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            ?: return "no_focused_field"
-        if (!focused.isEditable || focused.isPassword || !focused.isEnabled || !focused.isVisibleToUser) return "no_focused_field"
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        try {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?: return "no_focused_field"
+            try {
+                if (!focused.isEditable || focused.isPassword || !focused.isEnabled || !focused.isVisibleToUser) {
+                    return "no_focused_field"
+                }
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                }
+                return if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "failed"
+            } finally {
+                @Suppress("DEPRECATION")
+                focused.recycle()
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
         }
-        return if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "failed"
     }
 
     fun scroll(direction: String): String {
