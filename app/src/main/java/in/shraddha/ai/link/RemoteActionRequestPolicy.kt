@@ -31,10 +31,10 @@ object RemoteActionRequestPolicy {
     )
 
     private val sensitiveText = Regex(
-        "(?i)(password|passcode|one[- ]time\\s*(password|code|pin)|\\botp\\b|\\bpin\\b|cvv|cvc|verification code|security code|captcha|recovery phrase|secret key|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)"
+        "(?i)(password|passcode|one[- ]time\\s*(password|code|pin)|\\botp\\b|\\bpin\\b|cvv|cvc|verification code|security code|captcha|recovery phrase|secret key|account number|bank account|payment account|card number|credit card|debit card|wallet|\\bupi\\b|\\bifsc\\b|aadhaar|\\bpan\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|खाता संख्या|बँक|बैंक|कार्ड नंबर|वॉलेट|यूपीआई|आधार)"
     )
     private val compactSensitiveText = Regex(
-        "(?i)(password|passcode|onetimepassword|onetimecode|otp|verificationcode|securitycode|secretkey|recoveryphrase|recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+        "(?i)(password|passcode|onetimepassword|onetimecode|otp|verificationcode|securitycode|secretkey|recoveryphrase|recoverycode|captcha|cvv|cvc|upipin|bankpin|accountnumber|bankaccount|paymentaccount|cardnumber|creditcard|debitcard|wallet|ifsc|aadhaar)"
     )
     private val asciiTokens = Regex("[a-z]+|[0-9]+")
 
