@@ -31,6 +31,8 @@ import java.util.concurrent.atomic.AtomicLong
 object VoiceSessionManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sessionMutex = Mutex()
+    // Voice-session-only hidden mode; never persisted and reset whenever voice stops.
+    private val adultModePolicy = AdultModeCommandPolicy()
     private val clientLock = Any()
     private val toolJobsLock = Any()
     private val toolJobs = mutableSetOf<Job>()
@@ -91,9 +93,11 @@ object VoiceSessionManager {
 
     fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
     fun isActiveNow(): Boolean = _isActive.value
+    fun isAdultModeEnabled(): Boolean = adultModePolicy.state == AdultModeCommandPolicy.State.ON
 
     fun start(context: Context) {
         if (_isActive.value) return
+        adultModePolicy.reset()
         latestUserTranscript = null
         offlineVoiceSession?.release()
         offlineVoiceSession = null
@@ -197,6 +201,7 @@ object VoiceSessionManager {
     @Synchronized
     fun startOffline(context: Context, language: IndicConformerRuntime.Language) {
         stop()
+        adultModePolicy.reset()
         val application = context.applicationContext
         if (ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             _lastError.value = "Microphone permission is required for offline voice."
@@ -249,6 +254,7 @@ object VoiceSessionManager {
                     if (_isActive.value && sessionEpoch.get() == startupEpoch) {
                         _statusText.value = message
                         if (message.contains("stopped", true)) {
+                            adultModePolicy.reset()
                             _isActive.value = false
                             _state.value = NovaOrbState.IDLE
                         } else {
@@ -266,8 +272,21 @@ object VoiceSessionManager {
                 onBrainResponse = { text ->
                     if (_isActive.value && sessionEpoch.get() == startupEpoch) _offlineBrainResponse.value = text
                 },
+                onAdultModeControl = { transcript ->
+                    when (adultModePolicy.accept(transcript)) {
+                        AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED ->
+                            "Adult Mode चालू करने से पहले उम्र की पुष्टि ज़रूरी है। कृपया स्पष्ट बोलें: मैं 18 वर्ष या उससे अधिक उम्र का या की हूँ।"
+                        AdultModeCommandPolicy.Event.ENABLED ->
+                            "Adult Mode इस सक्रिय voice session के लिए चालू है। परिपक्व विषयों पर सीधे और बिना अनावश्यक झिझक के बात होगी; सभी बातचीत सहमति-आधारित और सुरक्षित रहेगी।"
+                        AdultModeCommandPolicy.Event.DISABLED ->
+                            "Adult Mode बंद कर दिया गया है। अब सामान्य mode सक्रिय है।"
+                        AdultModeCommandPolicy.Event.NONE -> null
+                    }
+                },
+                adultModeEnabled = { adultModePolicy.state == AdultModeCommandPolicy.State.ON },
                 onError = { message ->
                     if (sessionEpoch.get() == startupEpoch) {
+                        adultModePolicy.reset()
                         _isActive.value = false
                         _muted.value = true
                         _lastError.value = message
@@ -382,7 +401,8 @@ object VoiceSessionManager {
             language = language,
             detectedLanguage = _detectedLanguage.value,
             recap = combinedRecap,
-            assistantName = assistantName
+            assistantName = assistantName,
+            adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON
         )
 
         val liveListener = object : GeminiLiveClient.Listener {
@@ -436,6 +456,32 @@ object VoiceSessionManager {
 
             override fun onInputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
+                when (adultModePolicy.accept(text)) {
+                    AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED -> {
+                        client?.sendText(
+                            "[HIDDEN MODE CONTROL] The user explicitly requested Adult Mode. It is NOT active yet. " +
+                                "Ask them to say exactly that they are 18 years old or older. Do not enter the mode until that confirmation."
+                        )
+                        return
+                    }
+                    AdultModeCommandPolicy.Event.ENABLED -> {
+                        client?.sendText(
+                            "[HIDDEN MODE CONTROL] Adult Mode is now enabled for this current voice session only. " +
+                                "The user has explicitly requested it and confirmed they are at least 18. " +
+                                "Keep all interaction consensual and respectful. Never involve minors, exploitation, coercion or non-consensual sexual content. " +
+                                "Acknowledge briefly by voice. This mode automatically resets to OFF when the voice session stops."
+                        )
+                        return
+                    }
+                    AdultModeCommandPolicy.Event.DISABLED -> {
+                        client?.sendText(
+                            "[HIDDEN MODE CONTROL] Adult Mode has been turned OFF by the user's voice command. " +
+                                "Immediately return to the standard assistant tone and standard safety policy. Acknowledge briefly by voice."
+                        )
+                        return
+                    }
+                    AdultModeCommandPolicy.Event.NONE -> Unit
+                }
                 VoiceLatencyTracker.markUserTurnStart()
                 latestUserTranscript = text.take(3000)
                 ConversationMemory.recordTurn(MemoryRole.USER, text)
@@ -768,6 +814,7 @@ object VoiceSessionManager {
     }
 
     fun stop() {
+        adultModePolicy.reset()
         val preserveError = _state.value == NovaOrbState.ERROR
         val previousError = _lastError.value
         val previousStatus = _statusText.value

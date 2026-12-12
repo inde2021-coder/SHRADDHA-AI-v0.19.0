@@ -29,8 +29,8 @@ object LanguageModelCapabilityCatalog {
             "Marathi ASR model and token SHA-256 pins are source-controlled. Local Piper/VITS TTS requires a licensed imported pack with per-file SHA-256 verification. Device recognition and pronunciation quality still require validation."),
         LanguageCapability("pav", "Pawari/Powari", "No verified district-variety model", State.COMMUNITY_DATA_REQUIRED,
             "No consented community voice model", State.COMMUNITY_DATA_REQUIRED,
-            "No reviewed parallel corpus", State.COMMUNITY_DATA_REQUIRED,
-            "Balaghat, Seoni, Gondia and Bhandara remain separate collection profiles. No Pawari capability is claimed until community data and native-speaker review pass.")
+            "LDC-IL Mother Tongue Parallel Text Corpus of India Vol. I — Pawari/Powari component (catalogue 1501; terms and regional fit pending)", State.COMMUNITY_DATA_REQUIRED,
+            "A Pawari/Powari text-corpus component is listed by LDC-IL, but its exact licence, dialect provenance and commercial-training permissions are not yet verified. It is not a speech dataset. Balaghat, Seoni, Gondia and Bhandara remain separate profiles; ASR/TTS/translation stay blocked until licensed text, consented speech data and native-speaker review pass.")
     )
     fun get(code: String): LanguageCapability? = languages.firstOrNull { it.code.equals(code, true) }
 }

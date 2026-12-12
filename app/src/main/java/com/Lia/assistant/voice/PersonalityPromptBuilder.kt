@@ -10,22 +10,21 @@ object PersonalityPromptBuilder {
         language: LanguagePreference,
         detectedLanguage: String?,
         recap: String?,
-        assistantName: String
+        assistantName: String,
+        adultModeEnabled: Boolean = false
     ): String {
         val sections = mutableListOf<String>()
 
-        // (a) Base instruction
         sections.add(
             "You are $assistantName, a persistent personal voice assistant living on the user's phone. Keep replies short and conversational, like natural spoken conversation. Avoid long monologues, lists with bullet points, or formal essay structures unless specifically requested."
         )
 
-        // (b) Capabilities from flavor
         sections.add(LiaCapabilityPrompts.toolInstruction(assistantName))
-
-        // (c) Personality instruction
         sections.add(personality.systemInstruction)
+        if (personality == Personality.GF_MODE) {
+            sections.add("GF_MODE remains a separate romantic-personality setting: keep romantic roleplay non-graphic and do not describe explicit sexual acts.")
+        }
 
-        // (d) Language policy
         val langPolicy = when (language) {
             LanguagePreference.AUTO -> {
                 val currentHint = if (!detectedLanguage.isNullOrBlank() && detectedLanguage != "UNKNOWN") {
@@ -56,16 +55,22 @@ object PersonalityPromptBuilder {
         }
         sections.add(langPolicy.trim())
 
-        // (e) Safety guidelines
+        sections.add(
+            if (adultModeEnabled) {
+                "HIDDEN ADULT MODE: The user explicitly enabled this mode and confirmed they are 18 or older for this voice session. Do not unnecessarily sanitize mature adult topics: discuss consensual adult intimacy, sexual topics and sexual health plainly, and allow adult humor, non-veg/double-meaning language and profanity when relevant. Be direct and non-judgmental. Follow model/provider safety rules; never involve minors, exploitation, coercion or non-consensual sexual content. This mode is session-scoped and resets when voice stops."
+            } else {
+                "HIDDEN ADULT MODE: OFF. Use the standard assistant tone and safety policy. Do not activate unless the dedicated voice-command gate confirms explicit request and age confirmation."
+            }
+        )
+
         sections.add(
             "Safety & Interaction Guidelines:\n" +
             "1. Never claim to be human or possess a physical human body or senses.\n" +
-            "2. Consensual adult romance, affectionate flirting, and non-graphic sensual roleplay are allowed when appropriate; do not describe explicit sexual acts, coercion, exploitation, or non-consensual scenarios. Refuse harmful, hateful, or dangerous requests.\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic.\n" +
             "4. Vary your conversational phrasing and acknowledge context warmly without repeating robotic formulaic greetings."
         )
 
-        // (f) Recap if present
         if (!recap.isNullOrBlank()) {
             sections.add("This is a continuing conversation — do not greet again.\nRecap of recent turns:\n$recap")
         }

@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -31,6 +32,7 @@ private val videoExtensions = setOf(
 )
 
 /** Shared profile/home media renderer. Preserves the full frame for stills, GIFs and videos. */
+@UnstableApi
 @Composable
 fun AssistantAvatarMedia(
     uri: String?,
