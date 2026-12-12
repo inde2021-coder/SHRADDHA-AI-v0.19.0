@@ -3,9 +3,16 @@ package com.Lia.assistant.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceGatewaySettingsCatalogTest {
+    @Test
+    fun defaultGatewayUrlPointsToTheSharedProductionRelayOverHttps() {
+        assertEquals("https://shraddha-ai-secure-relay-2bvz.onrender.com", VoiceGatewaySettings.DEFAULT_BASE_URL)
+        assertTrue(VoiceGatewaySettings.DEFAULT_BASE_URL.startsWith("https://"))
+    }
+
     @Test
     fun parsesConfiguredProvidersAndExactServerModelNames() {
         val catalog = VoiceGatewaySettings.parseProviderCatalog(
