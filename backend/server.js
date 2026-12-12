@@ -867,12 +867,19 @@ const server = http.createServer(async (req, res) => {
       if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
       if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
       if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
-      if (missing.length) return json(res, 503, { error: 'Edesy preflight requires complete provider and public endpoint configuration.', missing });
-      return json(res, 503, { error: 'Edesy provider preflight is not available until the external provider is provisioned.' });
+      if (missing.length) return json(res, 503, { ok: false, error: 'Edesy backend configuration is incomplete.', missing });
+      return json(res, 200, {
+        ok: true,
+        backendReady: true,
+        externalStreamTestVerified: process.env.EDESY_STREAM_TEST_VERIFIED === 'true',
+        note: 'Backend credentials and endpoint configuration are present. Complete Edesy POST /v1/stream-test and a real inbound two-way audio call before enabling SIM forwarding.'
+      });
     }
     if (req.method === 'GET' && req.url === '/api/telephony/edesy/status') {
       if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const missing = [];
+      if (!process.env.EDESY_STREAM_TOKEN) missing.push('EDESY_STREAM_TOKEN');
+      if (!process.env.GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
       if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
       if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
       if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
@@ -885,6 +892,7 @@ const server = http.createServer(async (req, res) => {
           aiCallSummaries: edesyConfigured() && process.env.CALL_TRANSCRIPTS_ENABLED === 'true',
           persistentCallRecording: false, whatsappDelivery: false
         },
+        externalStreamTestVerified: process.env.EDESY_STREAM_TEST_VERIFIED === 'true',
         callHistory: (() => {
           const missingHistory = [];
           if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON) missingHistory.push('FIREBASE_SERVICE_ACCOUNT_JSON');
