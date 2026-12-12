@@ -53,17 +53,21 @@ class NovaAccessibilityService : AccessibilityService() {
 
     fun readScreen(maxElements: Int = 40, maxLabelLength: Int = 40): List<String> {
         val root = rootInActiveWindow ?: return emptyList()
+        val outputLimit = maxElements.coerceIn(1, 100)
+        val labelLimit = maxLabelLength.coerceIn(1, 160)
         val elements = mutableListOf<String>()
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
 
         val seen = mutableSetOf<String>()
+        var visitedNodes = 0
 
-        while (queue.isNotEmpty() && elements.size < maxElements) {
+        while (queue.isNotEmpty() && elements.size < outputLimit && visitedNodes < MAX_ACCESSIBILITY_NODES) {
+            visitedNodes++
             val node = queue.poll() ?: continue
 
             val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
-            if (text.isNotEmpty() && text.length <= maxLabelLength) {
+            if (text.isNotEmpty() && text.length <= labelLimit) {
                 val type = when {
                     node.isEditable -> "[input]"
                     node.isClickable -> "[button]"
@@ -235,8 +239,8 @@ class NovaAccessibilityService : AccessibilityService() {
         while (queue.isNotEmpty() && visitedNodes < MAX_ACCESSIBILITY_NODES) {
             visitedNodes++
             val node = queue.poll() ?: continue
-            node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
-            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it) }
+            node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         return result
