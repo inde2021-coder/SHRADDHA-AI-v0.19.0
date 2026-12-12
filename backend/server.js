@@ -372,6 +372,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && routePath === '/api/auth/login') {
     const ip = clientIp(req);
     const now = Date.now();
+    // Bound the per-IP login limiter so spoofed/high-cardinality source addresses
+    // cannot grow this in-memory map without limit.
+    if (loginAttempts.size > 1_000) {
+      for (const [key, value] of loginAttempts) {
+        if (!value || value.resetAt <= now) loginAttempts.delete(key);
+      }
+    }
+    if (!loginAttempts.has(ip) && loginAttempts.size >= 10_000) {
+      return json(res, 503, { error: 'Login protection is temporarily busy. Try again shortly.' });
+    }
     const attempt = loginAttempts.get(ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
     if (attempt.resetAt <= now) { attempt.count = 0; attempt.resetAt = now + 10 * 60 * 1000; }
     attempt.count += 1;
@@ -396,7 +406,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
   let passwordChatSession = false;
-  if (routePath === '/api/chat' || routePath === '/api/ai/providers' || routePath === '/api/ai/gemini-live-token') {
+  if (routePath === '/api/chat' || routePath === '/api/ai/providers' ||
+      routePath === '/api/ai/gemini-live-token' || routePath === '/api/expert/assist') {
     passwordChatSession = verifyPasswordSession(
       extractBearerToken(req.headers.authorization),
       process.env.WEB_SESSION_SECRET || ''
