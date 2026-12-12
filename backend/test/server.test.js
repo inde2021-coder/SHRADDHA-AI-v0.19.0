@@ -5,8 +5,10 @@ import net from 'node:net';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { validRemoteAction } from '../relay-policy.js';
+import { issuePasswordSession } from '../password-auth.js';
 
 const TOKEN = 'shraddha-ci-test-token';
+const SESSION_SECRET = 'shraddha-password-session-test-secret-123456';
 let child;
 let baseUrl;
 
@@ -78,6 +80,7 @@ before(async () => {
       TRUST_PROXY: 'true',
       PORT: String(port),
       GATEWAY_TOKEN: TOKEN,
+      WEB_SESSION_SECRET: SESSION_SECRET,
       EDESY_STREAM_TOKEN: 'e'.repeat(40),
       GEMINI_API_KEY: 'AIzaSyTestGeminiLiveKey0123456789',
       OPENAI_API_KEY: 'sk-test-openai-key-1234567890',
@@ -179,7 +182,7 @@ test('SMS and WhatsApp relay validates intent before requiring Firebase owner id
   assert.equal(validButUnauthenticated.status, 401);
   assert.match((await validButUnauthenticated.json()).error, /Firebase user ID token/i);
 });
-test('Edesy call bridge readiness is private and reports missing external provisioning honestly', async () => {
+test('Edesy call bridge readiness is private and separates backend config from external stream verification', async () => {
   const denied = await fetch(`${baseUrl}/api/telephony/edesy/status`);
   assert.equal(denied.status, 401);
   const response = await fetch(`${baseUrl}/api/telephony/edesy/status`, {
@@ -222,14 +225,17 @@ test('Edesy preflight WebSocket echoes bounded PCM without opening an AI call', 
   assert.deepEqual((await history.json()).calls, []);
 });
 
-test('Edesy preflight requires password-session authentication and reports backend configuration', async () => {
+test('Edesy preflight accepts the app password session and reports backend configuration', async () => {
   const denied = await fetch(`${baseUrl}/api/telephony/edesy/preflight`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({})
   });
   assert.equal(denied.status, 401);
   const ready = await fetch(`${baseUrl}/api/telephony/edesy/preflight`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${issuePasswordSession('shraddha-admin', SESSION_SECRET).token}`
+    },
     body: JSON.stringify({ sample_rate: 16000, seconds: 2 })
   });
   assert.equal(ready.status, 200);
