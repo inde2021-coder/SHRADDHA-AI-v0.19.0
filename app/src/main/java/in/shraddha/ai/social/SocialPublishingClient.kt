@@ -92,20 +92,30 @@ object SocialPublishingClient {
             .header("Authorization", "Bearer " + config.gatewayToken)
             .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        val customToken = withContext(Dispatchers.IO) {
+        val tokenResponse = withContext(Dispatchers.IO) {
             http.newCall(request).execute().use { response ->
                 val raw = BoundedHttpResponse.read(response.body)
                 if (!response.isSuccessful) {
                     val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                     throw IllegalStateException(message.ifBlank { "Secure media account setup failed (HTTP ${response.code})." })
                 }
-                JSONObject(raw).getString("customToken").also {
-                    require(it.length in 32..4096) { "Backend returned an invalid media account token." }
+                JSONObject(raw).let { body ->
+                    val token = body.getString("customToken")
+                    val expectedUid = body.getString("uid")
+                    require(token.length in 32..4096 && expectedUid.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
+                        "Backend returned an invalid password-linked media identity."
+                    }
+                    token to expectedUid
                 }
             }
         }
-        FirebaseAuth.getInstance().signInWithCustomToken(customToken).await().user
+        val user = FirebaseAuth.getInstance().signInWithCustomToken(tokenResponse.first).await().user
             ?: error("The password-linked media account could not be opened.")
+        if (user.uid != tokenResponse.second) {
+            FirebaseAuth.getInstance().signOut()
+            error("The password-linked media identity did not match the authenticated account.")
+        }
+        user
     }
 
     /** Uploads selected media to the password-linked private Storage folder and returns its HTTPS URL for Meta fetch. */
