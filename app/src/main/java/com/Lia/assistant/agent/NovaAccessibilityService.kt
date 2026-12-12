@@ -122,30 +122,49 @@ class NovaAccessibilityService : AccessibilityService() {
     fun typeTextAtBounds(targetBounds: Rect, text: String): String {
         if (text.length > 4_000 || targetBounds.isEmpty) return "invalid_text_or_bounds"
         val root = rootInActiveWindow ?: return "no_active_window"
+        var target: AccessibilityNodeInfo? = null
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
-        var match: AccessibilityNodeInfo? = null
         val nodeBounds = Rect()
         var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser) {
-                node.getBoundsInScreen(nodeBounds)
-                if (node.isEditable && !node.isPassword && node.isEnabled && nodeBounds == targetBounds) {
-                    match = node
-                    break
+        try {
+            while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    if (node.isVisibleToUser) {
+                        node.getBoundsInScreen(nodeBounds)
+                        if (node.isEditable && !node.isPassword && node.isEnabled && nodeBounds == targetBounds) {
+                            target = AccessibilityNodeInfo.obtain(node)
+                            break
+                        }
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
                 }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
-        val target = match ?: return "target_field_not_found"
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        val editable = target ?: return "target_field_not_found"
+        return try {
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+            }
+            if (editable.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "failed"
+        } finally {
+            @Suppress("DEPRECATION")
+            editable.recycle()
         }
-        return if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "failed"
     }
 
-    /** Never guesses an input: text is entered only into the actual focused editable node. */
+        /** Never guesses an input: text is entered only into the actual focused editable node. */
     fun typeText(text: String): String {
         if (text.length > 4_000) return "text_too_long"
         val root = rootInActiveWindow ?: return "no_focused_field"
@@ -302,104 +321,196 @@ class NovaAccessibilityService : AccessibilityService() {
         val headerLimit = (resources.displayMetrics.heightPixels * 0.25f).toInt()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && result.size < 30 && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser) {
-                node.getBoundsInScreen(bounds)
-                if (!bounds.isEmpty && bounds.top in 0..headerLimit) {
-                    node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
-                    node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+        try {
+            while (queue.isNotEmpty() && result.size < 30 && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    if (node.isVisibleToUser) {
+                        node.getBoundsInScreen(bounds)
+                        if (!bounds.isEmpty && bounds.top in 0..headerLimit) {
+                            node.text?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+                            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { result.add(it.take(160)) }
+                        }
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
                 }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
         return result
     }
 
-    private fun countExactVisibleMessageNodes(root: AccessibilityNodeInfo, expected: String): Int {
+        private fun countExactVisibleMessageNodes(root: AccessibilityNodeInfo, expected: String): Int {
         val queue = LinkedList<AccessibilityNodeInfo>()
         val bounds = Rect()
         val seen = mutableSetOf<String>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser && !node.isEditable &&
-                node.text?.toString()?.trim() == expected.trim()) {
-                node.getBoundsInScreen(bounds)
-                if (!bounds.isEmpty) seen.add("${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}")
+        try {
+            while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    if (node.isVisibleToUser && !node.isEditable &&
+                        node.text?.toString()?.trim() == expected.trim()) {
+                        node.getBoundsInScreen(bounds)
+                        if (!bounds.isEmpty) seen.add("${bounds.left}:${bounds.top}:${bounds.right}:${bounds.bottom}")
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
         return seen.size
     }
 
-    private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
+        private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
         var matches = 0
         var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser && node.isEnabled && node.isEditable && !node.isPassword &&
-                node.text?.toString()?.trim() == expected.trim()) matches++
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        try {
+            while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    if (node.isVisibleToUser && node.isEnabled && node.isEditable && !node.isPassword &&
+                        node.text?.toString()?.trim() == expected.trim()) matches++
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
+            }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
         return matches == 1
     }
 
-    private fun findExactSendNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        private fun findExactSendNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val allowedLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         val queue = LinkedList<AccessibilityNodeInfo>()
         val matches = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser && node.isEnabled) {
-                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
-                    .map { it.trim().lowercase(Locale.ROOT) }
-                if (labels.any { it in allowedLabels }) matches.add(node)
+        try {
+            while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    if (node.isVisibleToUser && node.isEnabled) {
+                        val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                            .map { it.trim().lowercase(Locale.ROOT) }
+                        if (labels.any { it in allowedLabels }) matches.add(AccessibilityNodeInfo.obtain(node))
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
-        return matches.singleOrNull()
+        return matches.singleOrNull()?.also { selected ->
+            matches.filterNot { it === selected }.forEach {
+                @Suppress("DEPRECATION")
+                it.recycle()
+            }
+        } ?: run {
+            matches.forEach {
+                @Suppress("DEPRECATION")
+                it.recycle()
+            }
+            null
+        }
     }
 
-    private fun findNodeMatchingText(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
+        private fun findNodeMatchingText(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
         val exact = mutableListOf<AccessibilityNodeInfo>()
         val partial = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            val text = if (node.isPassword) "" else
-                (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
-                    .trim().lowercase(Locale.ROOT)
-            if (node.isVisibleToUser && text.isNotBlank()) {
-                if (text == query) exact.add(node)
-                else if (text.contains(query)) partial.add(node)
+        try {
+            while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    val text = if (node.isPassword) "" else
+                        (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+                            .trim().lowercase(Locale.ROOT)
+                    if (node.isVisibleToUser && text.isNotBlank()) {
+                        if (text == query) exact.add(AccessibilityNodeInfo.obtain(node))
+                        else if (text.contains(query)) partial.add(AccessibilityNodeInfo.obtain(node))
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
-        // Never click the first of several similarly named controls. Ambiguity is a refusal.
-        return when {
-            exact.size == 1 -> exact.single()
-            exact.size > 1 -> null
-            partial.size == 1 -> partial.single()
-            else -> null
+        val candidates = if (exact.isNotEmpty()) exact else partial
+        val selected = candidates.singleOrNull()
+        (exact + partial).filterNot { it === selected }.forEach {
+            @Suppress("DEPRECATION")
+            it.recycle()
         }
+        return selected
     }
 
-    private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
+        var selected: AccessibilityNodeInfo? = null
         var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
-            val node = queue.poll() ?: continue
-            if (node.isVisibleToUser && node.isScrollable && node.isEnabled) return node
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        try {
+            while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
+                val node = queue.removeFirst()
+                try {
+                    if (node.isVisibleToUser && node.isScrollable && node.isEnabled) {
+                        selected = AccessibilityNodeInfo.obtain(node)
+                        break
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
+            }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
+        }
+        return selected
+    }
+
+    }
         }
         return null
     }
