@@ -57,11 +57,14 @@ function edesyMissingConfig() {
   try { streamUrl = new URL(process.env.EDESY_STREAM_URL || ''); } catch {}
   try { publicUrl = new URL(process.env.PUBLIC_ORIGIN || ''); } catch {}
   if (!streamUrl || streamUrl.protocol !== 'wss:' || streamUrl.pathname !== '/ws/telephony/edesy' ||
-      streamUrl.searchParams.get('token') !== streamToken) {
+      streamUrl.username || streamUrl.password || streamUrl.hash ||
+      streamUrl.searchParams.get('token') !== streamToken ||
+      [...streamUrl.searchParams.keys()].some(name => name !== 'token')) {
     missing.push('EDESY_STREAM_URL (wss:// backend /ws/telephony/edesy with matching token)');
   }
   if (!publicUrl || publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/' ||
-      publicUrl.search || publicUrl.hash || (streamUrl && publicUrl.host !== streamUrl.host)) {
+      publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash ||
+      (streamUrl && publicUrl.host !== streamUrl.host)) {
     missing.push('PUBLIC_ORIGIN (HTTPS origin matching the Edesy stream host)');
   }
   return [...new Set(missing)];
