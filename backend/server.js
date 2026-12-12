@@ -46,7 +46,7 @@ const edesyCalls = new Map();
 const edesyConfigured = () => edesyMissingConfig().length === 0;
 
 function isPublicEdesyHostname(hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/\\.$/, '');
+  const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
   if (!host || isIP(host) !== 0 || !host.includes('.') ||
       host === 'localhost' || host.endsWith('.localhost') ||
       host.endsWith('.local') || host.endsWith('.internal') ||
