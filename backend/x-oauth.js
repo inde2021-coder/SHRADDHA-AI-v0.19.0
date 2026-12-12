@@ -147,11 +147,16 @@ export function createXOAuthManager({
       const refreshed = await response.json().catch(() => ({}));
       const refreshedScopes = new Set(String(refreshed.scope || tokens.scope || '').split(/\s+/).filter(Boolean));
       if (!response.ok || typeof refreshed.access_token !== 'string' ||
+          refreshed.access_token.length < 20 || refreshed.access_token.length > 4096 ||
+          (refreshed.refresh_token !== undefined &&
+            (typeof refreshed.refresh_token !== 'string' || refreshed.refresh_token.length < 20 || refreshed.refresh_token.length > 4096)) ||
           !['tweet.write', 'media.write'].every(scope => refreshedScopes.has(scope))) {
         fail(401, 'X OAuth session expired or required tweet.write/media.write permissions are missing. Reconnect your X account.');
       }
       const expiresIn = Number(refreshed.expires_in);
-      if (!Number.isFinite(expiresIn) || expiresIn < 60) fail(502, 'X returned an invalid refreshed token lifetime');
+      if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 365 * 24 * 60 * 60) {
+        fail(502, 'X returned an invalid refreshed token lifetime');
+      }
       const next = {
         accessToken: refreshed.access_token,
         refreshToken: typeof refreshed.refresh_token === 'string' ? refreshed.refresh_token : tokens.refreshToken,
