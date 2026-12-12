@@ -7,7 +7,8 @@ import org.json.JSONObject
 
 /** Encrypted local-first storage for Project Lab milestone plans. */
 class ProjectPlanStore(context: Context) {
-    private val store = EncryptedFeatureStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val store = EncryptedFeatureStore(appContext)
 
     @Synchronized
     fun loadAll(): Result<List<ProjectPlan>> = runCatching {
@@ -34,6 +35,9 @@ class ProjectPlanStore(context: Context) {
         val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
         require(plans.map { it.id }.distinct().size == plans.size) { "Backup contains duplicate Project Lab plan IDs." }
         plans.forEach(::validate)
+        val workflowArray = root.optJSONArray("workflows") ?: JSONArray()
+        val workflows = (0 until workflowArray.length()).map { decodeWorkflowBackup(workflowArray.getJSONObject(it)) }
+        validateWorkflowsForPlans(plans, workflows)
     }
 
     @Synchronized
@@ -50,22 +54,31 @@ class ProjectPlanStore(context: Context) {
         val root = JSONObject(raw)
         val array = root.getJSONArray("plans")
         val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
-        restoreFromBackup(plans).getOrThrow()
+        val workflowArray = root.optJSONArray("workflows") ?: JSONArray()
+        val workflows = (0 until workflowArray.length()).map { decodeWorkflowBackup(workflowArray.getJSONObject(it)) }
+        restoreCompleteFromBackup(plans, workflows).getOrThrow()
     }
 
     @Synchronized
-    fun restoreFromBackup(plans: List<ProjectPlan>): Result<Unit> = runCatching {
+    fun restoreFromBackup(plans: List<ProjectPlan>): Result<Unit> =
+        restoreCompleteFromBackup(plans, emptyList())
+
+    @Synchronized
+    private fun restoreCompleteFromBackup(
+        plans: List<ProjectPlan>,
+        workflows: List<ProjectWorkflowSnapshot>
+    ): Result<Unit> = runCatching {
         require(plans.size <= MAX_PLANS) { "Backup contains too many Project Lab plans." }
         require(plans.map { it.id }.distinct().size == plans.size) { "Backup contains duplicate Project Lab plan IDs." }
         plans.forEach(::validate)
+        validateWorkflowsForPlans(plans, workflows)
         val values = linkedMapOf<String, String>()
         plans.forEach { values[key(it.id)] = encode(it) }
+        workflows.forEach { values["project_workflow_${it.projectId}"] = encodeWorkflow(it) }
         values[INDEX_KEY] = JSONArray(plans.sortedByDescending { it.createdAt }.map { it.id }).toString()
         val oldPlanKeys = store.getAllWithPrefixes(setOf("project_plan_")).getOrThrow().keys - INDEX_KEY
         val oldWorkflowKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
-        // The portable backup currently contains plans only, not workflow journals.
-        // Clear old checkpoints atomically so no stale milestone IDs attach to restored plans.
-        val obsoleteKeys = (oldPlanKeys - values.keys) + oldWorkflowKeys
+        val obsoleteKeys = (oldPlanKeys - values.keys) + (oldWorkflowKeys - values.keys)
         store.putAllAndRemove(values, obsoleteKeys).getOrThrow()
     }
 
@@ -108,13 +121,23 @@ class ProjectPlanStore(context: Context) {
 
     /** Portable, versioned backup. Exported JSON contains project data; keep the file private. */
     @Synchronized
-    fun exportJson(): Result<String> = runCatching {
+    fun exportJson(workflowSnapshots: List<ProjectWorkflowSnapshot> = emptyList()): Result<String> = runCatching {
         val plans = loadAll().getOrThrow()
+        validateWorkflowsForPlans(plans, workflowSnapshots)
+        val safeWorkflows = workflowSnapshots.map { snapshot ->
+            if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
+                state = ProjectWorkflowState.PAUSED,
+                updatedAt = System.currentTimeMillis(),
+                message = "Paused in backup. Review the last checkpoint before resuming; no action was replayed.",
+                revision = snapshot.revision + 1
+            ) else snapshot
+        }
         JSONObject()
             .put("format", "shraddha-project-backup")
             .put("version", BACKUP_VERSION)
             .put("exportedAt", System.currentTimeMillis())
             .put("plans", JSONArray().apply { plans.forEach { put(JSONObject(encode(it))) } })
+            .put("workflows", JSONArray().apply { safeWorkflows.forEach { put(encodeWorkflowJson(it)) } })
             .toString(2)
     }
 
@@ -132,17 +155,72 @@ class ProjectPlanStore(context: Context) {
         require(array.length() in 1..MAX_PLANS) { "Backup must contain 1-$MAX_PLANS projects." }
         val imported = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
         require(imported.map { it.id }.distinct().size == imported.size) { "Backup contains duplicate project IDs." }
+        val workflowArray = root.optJSONArray("workflows") ?: JSONArray()
+        val importedWorkflows = (0 until workflowArray.length()).map {
+            decodeWorkflowBackup(workflowArray.getJSONObject(it))
+        }
+        validateWorkflowsForPlans(imported, importedWorkflows)
         val existing = loadAll().getOrThrow()
         val existingIds = existing.map { it.id }.toSet()
         require(imported.none { it.id in existingIds }) { "A project with the same ID already exists. Nothing was imported." }
         require(existing.size + imported.size <= MAX_PLANS) { "Import would exceed the $MAX_PLANS project limit." }
+        val existingWorkflowKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
+        require(importedWorkflows.none { "project_workflow_${it.projectId}" in existingWorkflowKeys }) {
+            "A workflow with the same project ID already exists. Nothing was imported."
+        }
         val combined = (imported + existing).sortedByDescending { it.createdAt }
         val values = linkedMapOf<String, String>()
         combined.forEach { values[key(it.id)] = encode(it) }
+        importedWorkflows.forEach { values["project_workflow_${it.projectId}"] = encodeWorkflow(it) }
         values[INDEX_KEY] = JSONArray(combined.map { it.id }).toString()
         store.putAllAndRemove(values, emptySet()).getOrThrow()
         combined
     }
+
+    private fun validateWorkflowsForPlans(
+        plans: List<ProjectPlan>,
+        workflows: List<ProjectWorkflowSnapshot>
+    ) {
+        ProjectWorkflowStore(appContext).validateBackupSnapshots(workflows).getOrThrow()
+        val byProject = plans.associateBy { it.id }
+        workflows.forEach { snapshot ->
+            val plan = byProject[snapshot.projectId]
+                ?: error("Workflow backup references a project that is not included in this backup.")
+            val milestoneIds = plan.milestones.map { it.id }.toSet()
+            require(snapshot.completedMilestoneIds.all { it in milestoneIds } &&
+                (snapshot.currentMilestoneId == null || snapshot.currentMilestoneId in milestoneIds)) {
+                "Workflow backup references a milestone that does not exist in its project."
+            }
+        }
+    }
+
+    private fun decodeWorkflowBackup(json: JSONObject): ProjectWorkflowSnapshot {
+        val completed = json.optJSONArray("completed") ?: JSONArray()
+        val completedIds = (0 until completed.length()).map { completed.getString(it) }
+        val rawState = ProjectWorkflowState.valueOf(json.getString("state"))
+        val wasRunning = rawState == ProjectWorkflowState.RUNNING
+        return ProjectWorkflowSnapshot(
+            projectId = json.getString("projectId"),
+            state = if (wasRunning) ProjectWorkflowState.PAUSED else rawState,
+            currentMilestoneId = json.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" },
+            completedMilestoneIds = completedIds,
+            updatedAt = json.getLong("updatedAt"),
+            message = if (wasRunning) "Restored from backup in PAUSED state. Review the last checkpoint before resuming; no action was replayed."
+                else json.optString("message").take(1000),
+            revision = json.getLong("revision") + if (wasRunning) 1L else 0L
+        )
+    }
+
+    private fun encodeWorkflow(snapshot: ProjectWorkflowSnapshot): String = encodeWorkflowJson(snapshot).toString()
+
+    private fun encodeWorkflowJson(snapshot: ProjectWorkflowSnapshot): JSONObject = JSONObject()
+        .put("projectId", snapshot.projectId)
+        .put("state", snapshot.state.name)
+        .put("currentMilestoneId", snapshot.currentMilestoneId ?: JSONObject.NULL)
+        .put("completed", JSONArray(snapshot.completedMilestoneIds))
+        .put("updatedAt", snapshot.updatedAt)
+        .put("message", snapshot.message.take(1000))
+        .put("revision", snapshot.revision)
 
     private fun readIndex(): List<String> {
         val raw = store.get(INDEX_KEY).getOrThrow()
