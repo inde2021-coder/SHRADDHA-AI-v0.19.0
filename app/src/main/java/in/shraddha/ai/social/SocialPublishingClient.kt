@@ -14,6 +14,8 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -62,6 +64,7 @@ internal class BoundedMediaInputStream(input: InputStream, private val maxBytes:
 
 
 object SocialPublishingClient {
+    private val firebaseSessionMutex = Mutex()
     private val http = OkHttpClient.Builder()
         // Social requests carry both the gateway credential and the owner's identity token.
         // Reject redirects rather than forwarding either credential to a different origin.
@@ -72,9 +75,41 @@ object SocialPublishingClient {
         .callTimeout(75, TimeUnit.SECONDS)
         .build()
 
-    /** Uploads selected media to the signed-in user's private Storage folder and returns its tokenized HTTPS URL for Meta fetch. */
+    /**
+     * Exchanges the app's short-lived password session for a Firebase custom token.
+     * This is a service identity bridge, not Google/Gmail sign-in; the UID is derived
+     * server-side from the authenticated Shraddha password account.
+     */
+    private suspend fun ensurePasswordLinkedFirebaseUser(context: Context) = firebaseSessionMutex.withLock {
+        val config = VoiceGatewaySettings.get(context)
+        require(config.readError == null) { config.readError ?: "Encrypted backend settings could not be read." }
+        require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+            "Sign in to the Shraddha AI backend with the app username and password first."
+        }
+        val request = Request.Builder()
+            .url(config.baseUrl.trimEnd('/') + "/api/auth/firebase-custom-token")
+            .header("Authorization", "Bearer " + config.gatewayToken)
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        val customToken = withContext(Dispatchers.IO) {
+            http.newCall(request).execute().use { response ->
+                val raw = BoundedHttpResponse.read(response.body)
+                if (!response.isSuccessful) {
+                    val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                    throw IllegalStateException(message.ifBlank { "Secure media account setup failed (HTTP ${response.code})." })
+                }
+                JSONObject(raw).getString("customToken").also {
+                    require(it.length in 32..4096) { "Backend returned an invalid media account token." }
+                }
+            }
+        }
+        FirebaseAuth.getInstance().signInWithCustomToken(customToken).await().user
+            ?: error("The password-linked media account could not be opened.")
+    }
+
+    /** Uploads selected media to the password-linked private Storage folder and returns its HTTPS URL for Meta fetch. */
     suspend fun uploadMedia(context: Context, uri: Uri, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
-        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before uploading social media.")
+        val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Media URL upload is supported only for Instagram and Facebook Pages." }
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: error("The selected file has no recognized MIME type.")
         val video = mediaKind in setOf("video", "reel", "story_video")
