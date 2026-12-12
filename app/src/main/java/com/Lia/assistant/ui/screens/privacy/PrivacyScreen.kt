@@ -36,6 +36,8 @@ import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.ShraddhaWebRtcVoiceCallEngine
+import com.Lia.assistant.phone.PeerCallForegroundService
 import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.RemoteCameraService
@@ -56,6 +58,10 @@ fun PrivacyScreen(
         context.stopService(Intent(context, LiveEyesCameraService::class.java))
         context.stopService(Intent(context, RemoteCameraService::class.java))
         context.stopService(Intent(context, ScreenShareService::class.java))
+        // Tear down the paired-device WebRTC engine before disconnecting its encrypted
+        // signaling channel; stopping only the notification service would leave media live.
+        ShraddhaWebRtcVoiceCallEngine.emergencyStop()
+        PeerCallForegroundService.stop(context)
         DeviceLinkManager.disconnect()
         LocalAuditTrail(context).append(
             "emergency_stop",
