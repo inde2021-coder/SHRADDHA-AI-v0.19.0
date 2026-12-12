@@ -40,6 +40,7 @@ class OfficialLibraryDownloadActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupStaleStagedDownloads()
         val initialUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         val showHistoryOnly = intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)
         val pageTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank {
@@ -422,6 +423,17 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         activeDownloadThread = worker
         worker.start()
+    }
+
+    /** Remove only abandoned private staging files left by a process death, never user documents. */
+    private fun cleanupStaleStagedDownloads() {
+        val staleBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        cacheDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("shraddha-library-") &&
+                file.name.endsWith(".part") && file.lastModified() < staleBefore) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     private fun updateDownloadProgress(downloaded: Long, total: Long, fileName: String, complete: Boolean = false) {
