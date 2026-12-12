@@ -357,60 +357,66 @@ fun ChatScreen(
                 val completedHistorySnapshot = withContext(Dispatchers.Main) {
                     when (result) {
                         is ChatReplyResult.Success -> {
-                            // Word-by-word reveal (20ms per word)
                             val fullReply = result.text
-                            val words = fullReply.split(" ")
-                            val placeholderId = java.util.UUID.randomUUID().toString()
-                            val msg = ChatMessage(id = placeholderId, text = "", isUser = false, isStreaming = true)
-                            messages.add(msg)
-
-                            scope.launch {
-                                val builder = StringBuilder()
-                                for (w in words) {
-                                    if (builder.isNotEmpty()) builder.append(" ")
-                                    builder.append(w)
-                                    val idx = messages.indexOfFirst { it.id == placeholderId }
-                                    if (idx != -1) {
-                                        messages[idx] = messages[idx].copy(text = builder.toString())
+                            // Keep the response attached to the conversation that initiated
+                            // it. A user may open another saved conversation while the provider
+                            // is working; never append the old reply to that newly selected chat.
+                            if (appState.selectedConversationId != conversationId) {
+                                userHistorySnapshot + ChatMessage(
+                                    text = fullReply.take(12_000),
+                                    isUser = false
+                                )
+                            } else {
+                                // Word-by-word reveal (20ms per word).
+                                val words = fullReply.split(" ")
+                                val placeholderId = java.util.UUID.randomUUID().toString()
+                                messages.add(ChatMessage(
+                                    id = placeholderId, text = "", isUser = false, isStreaming = true
+                                ))
+                                scope.launch {
+                                    val builder = StringBuilder()
+                                    for (word in words) {
+                                        if (builder.isNotEmpty()) builder.append(" ")
+                                        builder.append(word)
+                                        val idx = messages.indexOfFirst { it.id == placeholderId }
+                                        if (idx != -1) messages[idx] = messages[idx].copy(text = builder.toString())
+                                        delay(20)
                                     }
-                                    delay(20)
-                                }
-                                val finalIdx = messages.indexOfFirst { it.id == placeholderId }
-                                if (finalIdx != -1) {
-                                    messages[finalIdx] = messages[finalIdx].copy(isStreaming = false)
-                                }
-                                isTyping = false
-                                // Speak every completed assistant reply on the phone. This path
-                                // prefers the verified local Piper pack and never calls a gateway.
-                                MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply)) { speechResult ->
-                                    speechResult.exceptionOrNull()?.let { error ->
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            error.localizedMessage ?: "Offline voice is not ready. Install the phone voice data.",
-                                            android.widget.Toast.LENGTH_LONG
-                                        ).show()
+                                    val finalIdx = messages.indexOfFirst { it.id == placeholderId }
+                                    if (finalIdx != -1) messages[finalIdx] = messages[finalIdx].copy(isStreaming = false)
+                                    isTyping = false
+                                    // Speech output remains local and uses the installed offline voice pack.
+                                    MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply)) { speechResult ->
+                                        speechResult.exceptionOrNull()?.let { error ->
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                error.localizedMessage ?: "Offline voice is not ready. Install the phone voice data.",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     }
                                 }
-                            }
-                            // Persist the completed response, not the still-animating UI placeholder.
-                            // The visual stream continues independently while the full transcript
-                            // is already safe to save if the activity is backgrounded.
-                            messages.map { item ->
-                                if (item.id == placeholderId) {
-                                    item.copy(text = fullReply.take(12_000), isStreaming = false)
-                                } else item
+                                // Persist the complete reply immediately; UI animation is independent.
+                                messages.map { item ->
+                                    if (item.id == placeholderId) {
+                                        item.copy(text = fullReply.take(12_000), isStreaming = false)
+                                    } else item
+                                }
                             }
                         }
                         is ChatReplyResult.Error -> {
-                            isTyping = false
-                            messages.add(
-                                ChatMessage(
-                                    text = "Error: ${result.message}",
-                                    isUser = false,
-                                    isError = true
-                                )
+                            val errorMessage = ChatMessage(
+                                text = "Error: ${result.message}",
+                                isUser = false,
+                                isError = true
                             )
-                            messages.toList()
+                            isTyping = false
+                            if (appState.selectedConversationId == conversationId) {
+                                messages.add(errorMessage)
+                                messages.toList()
+                            } else {
+                                userHistorySnapshot + errorMessage
+                            }
                         }
                     }
                 }
@@ -421,14 +427,17 @@ fun ChatScreen(
             } catch (error: Exception) {
                 val errorHistorySnapshot = withContext(Dispatchers.Main) {
                     isTyping = false
-                    messages.add(
-                        ChatMessage(
-                            text = "Error: ${error.localizedMessage ?: "The chat request could not be completed."}",
-                            isUser = false,
-                            isError = true
-                        )
+                    val errorMessage = ChatMessage(
+                        text = "Error: ${error.localizedMessage ?: "The chat request could not be completed."}",
+                        isUser = false,
+                        isError = true
                     )
-                    messages.toList()
+                    if (appState.selectedConversationId == conversationId) {
+                        messages.add(errorMessage)
+                        messages.toList()
+                    } else {
+                        userHistorySnapshot + errorMessage
+                    }
                 }
                 persistConversationSnapshot(conversationId, errorHistorySnapshot)
             }
