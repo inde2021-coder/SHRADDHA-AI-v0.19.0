@@ -43,6 +43,10 @@ class MainBrain(
     @Volatile private var activeWorkflowId: String? = null
     private val commandAdapters = UniversalCommandAdapterRegistry().apply {
         register(AndroidAccessibilityCommandAdapter(executeVerified))
+        // PC-directed commands must route to the paired Windows UIA adapter.
+        // Registering it here makes capability discovery match the planner's
+        // WINDOWS_COMPANION route; transport acknowledgement alone is not success.
+        register(WindowsCompanionCommandAdapter())
     }
     data class WorkflowRequest(
         val id: String,
