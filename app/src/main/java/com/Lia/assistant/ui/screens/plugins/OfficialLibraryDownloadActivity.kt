@@ -18,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -28,6 +29,11 @@ class OfficialLibraryDownloadActivity : Activity() {
     @Volatile private var pendingDownloadName = ""
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeDownloadThread: Thread? = null
+    @Volatile private var cancelRequested = false
+    private lateinit var downloadProgress: ProgressBar
+    private lateinit var downloadStatus: TextView
+    private lateinit var cancelDownloadButton: Button
+    private lateinit var downloadPanelRef: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +65,32 @@ class OfficialLibraryDownloadActivity : Activity() {
             textSize = 11f
             setPadding(8, 4, 8, 8)
         })
+
+        val downloadPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 4, 8, 8)
+            visibility = android.view.View.GONE
+        }
+        downloadStatus = TextView(this).apply {
+            text = "Download तैयार है"
+            textSize = 12f
+        }
+        downloadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+        }
+        cancelDownloadButton = Button(this).apply {
+            text = "CANCEL DOWNLOAD"
+            isEnabled = false
+            setOnClickListener { cancelActiveDownload() }
+        }
+        downloadPanel.addView(downloadStatus)
+        downloadPanel.addView(downloadProgress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        downloadPanel.addView(cancelDownloadButton)
+        root.addView(downloadPanel)
+        downloadPanelRef = downloadPanel
 
         browser = WebView(this)
         browser.settings.apply {
@@ -160,6 +192,12 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "एक download पहले से चल रहा है।", Toast.LENGTH_SHORT).show()
             return
         }
+        cancelRequested = false
+        downloadPanelRef.visibility = android.view.View.VISIBLE
+        downloadProgress.isIndeterminate = true
+        downloadProgress.progress = 0
+        downloadStatus.text = "Download शुरू हो रहा है…"
+        cancelDownloadButton.isEnabled = true
         val worker = Thread {
             var createdBytes = 0L
             var finalDigest = ""
@@ -194,14 +232,25 @@ class OfficialLibraryDownloadActivity : Activity() {
                     if (response != 200) error("Publisher server ने HTTP $response लौटाया।")
                     val declaredLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
                     if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(declaredLength)) error("Download 100 MB सीमा से बड़ी है।")
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            downloadProgress.isIndeterminate = declaredLength <= 0L
+                            downloadStatus.text = if (declaredLength > 0L) {
+                                "Downloading $fileName • 0% • ${formatBytes(declaredLength)}"
+                            } else {
+                                "Downloading $fileName • size not reported"
+                            }
+                        }
+                    }
                     val digest = MessageDigest.getInstance("SHA-256")
                     contentResolver.openOutputStream(destination, "w").use { output ->
                         requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
                         connection.inputStream.use { input ->
                             val buffer = ByteArray(64 * 1024)
+                            var lastUiUpdateBytes = 0L
                             try {
                                 while (true) {
-                                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
+                                    if (cancelRequested || Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     if (count > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES - createdBytes) {
@@ -210,6 +259,10 @@ class OfficialLibraryDownloadActivity : Activity() {
                                     createdBytes += count.toLong()
                                     output.write(buffer, 0, count)
                                     digest.update(buffer, 0, count)
+                                    if (createdBytes - lastUiUpdateBytes >= 256L * 1024L) {
+                                        lastUiUpdateBytes = createdBytes
+                                        updateDownloadProgress(createdBytes, declaredLength, fileName)
+                                    }
                                 }
                             } finally {
                                 buffer.fill(0)
@@ -228,6 +281,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                 }
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
+                        updateDownloadProgress(createdBytes, createdBytes, fileName, complete = true)
+                        downloadStatus.text = "Download complete • $fileName • ${formatBytes(createdBytes)}"
+                        cancelDownloadButton.isEnabled = false
                         Toast.makeText(
                             this,
                             "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}",
@@ -237,19 +293,56 @@ class OfficialLibraryDownloadActivity : Activity() {
                 }
             } catch (error: Exception) {
                 runCatching { contentResolver.delete(destination, null, null) }
+                val cancelled = cancelRequested || Thread.currentThread().isInterrupted || error is InterruptedException
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                        downloadProgress.isIndeterminate = false
+                        downloadStatus.text = if (cancelled) {
+                            "Download cancelled • incomplete file cleanup requested"
+                        } else {
+                            "Download failed • incomplete file cleanup requested"
+                        }
+                        cancelDownloadButton.isEnabled = false
+                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
+                if (!isFinishing && !isDestroyed) runOnUiThread {
+                    if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false
+                }
             }
         }
         activeDownloadThread = worker
         worker.start()
+    }
+
+    private fun updateDownloadProgress(downloaded: Long, total: Long, fileName: String, complete: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            downloadProgress.isIndeterminate = total <= 0L && !complete
+            if (total > 0L || complete) {
+                downloadProgress.progress = if (complete) 1000 else
+                    ((downloaded.coerceAtMost(total) * 1000L) / total).toInt().coerceIn(0, 1000)
+            }
+            val percent = if (total > 0L) " • ${(downloaded * 100L / total).coerceIn(0L, 100L)}%" else ""
+            val totalLabel = if (total > 0L) " / ${formatBytes(total)}" else ""
+            if (!complete) downloadStatus.text =
+                "Downloading $fileName • ${formatBytes(downloaded)}$totalLabel$percent"
+        }
+    }
+
+    private fun cancelActiveDownload() {
+        val worker = activeDownloadThread ?: return
+        if (!worker.isAlive) return
+        cancelRequested = true
+        downloadStatus.text = "Download cancel हो रहा है…"
+        cancelDownloadButton.isEnabled = false
+        activeConnection?.disconnect()
+        worker.interrupt()
     }
 
     private fun formatBytes(bytes: Long): String {
@@ -270,6 +363,7 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelRequested = true
         activeDownloadThread?.interrupt()
         activeConnection?.disconnect()
         if (::browser.isInitialized) {
