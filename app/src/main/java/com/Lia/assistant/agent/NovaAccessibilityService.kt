@@ -70,7 +70,8 @@ class NovaAccessibilityService : AccessibilityService() {
                 val node = queue.poll() ?: continue
                 try {
                     if (!node.isVisibleToUser) continue
-                    val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
+                    val text = if (node.isPassword) "" else
+                        (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
                     if (text.isNotEmpty() && text.length <= labelLimit) {
                         val type = when {
                             node.isEditable -> "[input]"
