@@ -255,13 +255,17 @@ fun PluginManagerScreen(navController: NavController) {
 
     val libraryDownloadStates = remember { mutableStateMapOf<String, String>() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                officialLibraries.forEach { library ->
-                    libraryDownloadStates[library.id] = OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
-                }
+    DisposableEffect(lifecycleOwner, context) {
+        fun refreshDownloadStates() {
+            officialLibraries.forEach { library ->
+                libraryDownloadStates[library.id] =
+                    OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
             }
+        }
+        // Populate immediately when this screen is composed, even if the host is already resumed.
+        refreshDownloadStates()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshDownloadStates()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
