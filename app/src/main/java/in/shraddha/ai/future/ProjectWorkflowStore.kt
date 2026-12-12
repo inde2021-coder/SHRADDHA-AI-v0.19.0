@@ -23,12 +23,22 @@ class ProjectWorkflowStore(context: Context) {
     @Synchronized fun load(projectId: String): Result<ProjectWorkflowSnapshot?> = runCatching {
         validateId(projectId)
         val raw = store.get(key(projectId)).getOrThrow()
+        if (raw.isBlank()) null else decode(raw)
+    }
+
+    /** Called once when Project Lab restores after process startup, never during ordinary refreshes. */
+    @Synchronized fun recoverInterrupted(projectId: String): Result<ProjectWorkflowSnapshot?> = runCatching {
+        validateId(projectId)
+        val raw = store.get(key(projectId)).getOrThrow()
         if (raw.isBlank()) return@runCatching null
         decode(raw).let { snapshot ->
             if (snapshot.state == ProjectWorkflowState.RUNNING) {
-                snapshot.copy(state = ProjectWorkflowState.PAUSED, updatedAt = System.currentTimeMillis(),
+                snapshot.copy(
+                    state = ProjectWorkflowState.PAUSED,
+                    updatedAt = System.currentTimeMillis(),
                     message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
-                    revision = snapshot.revision + 1).also { save(it).getOrThrow() }
+                    revision = snapshot.revision + 1
+                ).also { save(it).getOrThrow() }
             } else snapshot
         }
     }
