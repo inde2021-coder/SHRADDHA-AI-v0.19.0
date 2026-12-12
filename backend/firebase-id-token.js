@@ -1,6 +1,6 @@
 import { createPublicKey, verify as verifySignature } from 'node:crypto';
 
-const FIREBASE_CERT_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const FIREBASE_CERT_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 let certificateCache = null;
 let certificateCacheUntil = 0;
 
@@ -25,7 +25,7 @@ async function loadCertificates(fetchImpl, now) {
   }
   const usable = Object.fromEntries(
     Object.entries(certs).filter(([kid, pem]) =>
-      /^[A-Za-z0-9_-]{1,128}$/.test(kid) && typeof pem === 'string' && pem.includes('BEGIN CERTIFICATE')
+      /^[A-Za-z0-9_-]{1,128}$/.test(kid) && typeof pem === 'string' && (pem.includes('BEGIN CERTIFICATE') || pem.includes('BEGIN PUBLIC KEY'))
     )
   );
   if (Object.keys(usable).length === 0) throw new Error('No valid Firebase signing certificates were returned');
