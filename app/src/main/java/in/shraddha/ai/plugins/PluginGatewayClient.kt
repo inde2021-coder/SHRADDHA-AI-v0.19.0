@@ -2,6 +2,7 @@ package `in`.shraddha.ai.plugins
 
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.Lia.assistant.data.BoundedHttpResponse
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,7 +38,7 @@ object PluginGatewayClient {
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body, 64 * 1024)
             if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                 throw IllegalStateException("Online AI consent was revoked while the plugin request was running. The response was discarded.")
             }
