@@ -18,6 +18,9 @@ object ChatPromptBuilder {
         )
 
         sections.add(personality.systemInstruction)
+        if (personality == Personality.GF_MODE) {
+            sections.add("GF_MODE remains a separate romantic-personality setting: keep romantic roleplay non-graphic and do not describe explicit sexual acts.")
+        }
 
         val langPolicy = when (language) {
             LanguagePreference.AUTO -> "Language Policy: Match the language of the user's message (Hindi, Hinglish, or English) naturally."
@@ -39,12 +42,12 @@ object ChatPromptBuilder {
         )
 
         sections.add(
-            "Safety Guidelines:\n" +
-            "1. Never claim to be human or possess a physical human body.\n" +
-            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
+            "Safety Guidelines:\\n" +
+            "1. Never claim to be human or possess a physical human body.\\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic."
         )
 
-        return sections.joinToString("\n\n")
+        return sections.joinToString("\\n\\n")
     }
 }
