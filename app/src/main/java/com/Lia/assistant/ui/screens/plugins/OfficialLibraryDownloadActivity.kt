@@ -415,7 +415,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                 org.json.JSONArray(rawPrevious)
             }.getOrElse { error ->
                 android.util.Log.w("ShraddhaLibrary", "Corrupt history preserved before recovery", error)
-                prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious.take(MAX_HISTORY_JSON_CHARS)).commit()
+                check(prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious.take(MAX_HISTORY_JSON_CHARS)).commit()) {
+                    "Corrupt history backup could not be preserved; refusing to overwrite it."
+                }
                 org.json.JSONArray()
             }
             val updated = org.json.JSONArray()
@@ -488,12 +490,12 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .format(java.util.Date(item.optLong("completedAt")))
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
             val digest = item.optString("sha256").ifBlank { "SHA-256 unavailable" }
-            val integrity = if (item.optBoolean("integrityVerified", false)) "Saved file verified" else "Not verified (legacy download)"
+            val integrity = if (item.optBoolean("integrityVerified", false)) "Verified at download time" else "Not verified (legacy download)"
             val name = item.optString("name").ifBlank { "Unknown file" }
             "$name • ${formatBytes(item.optLong("bytes"))}\n$library • $date\n$integrity • SHA-256: ${digest.take(16)}… • ${item.optString("host")}"
         }
         AlertDialog.Builder(this)
-            .setTitle("DOWNLOAD HISTORY • ${entries.length()}")
+            .setTitle("DOWNLOAD HISTORY • ${historyItems.size}")
             .setItems(labels) { _, which ->
                 val item = historyItems.getOrNull(which) ?: return@setItems
                 val uri = Uri.parse(item.optString("uri"))
@@ -515,7 +517,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
                         getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
-                            .remove(HISTORY_KEY).apply()
+                            .remove(HISTORY_KEY)
+                        .remove(HISTORY_BACKUP_KEY)
+                        .apply()
                         Toast.makeText(this, "Download history साफ़ कर दी गई। Files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
                     }
                     .show()
@@ -605,7 +609,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     val bytes = item.optLong("bytes")
                     val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
                     return if (item.optBoolean("integrityVerified", false)) {
-                        "Downloaded • $fileName • $size • saved file SHA-256 verified"
+                        "Downloaded • $fileName • $size • SHA-256 verified at save time"
                     } else {
                         "Downloaded • $fileName • $size • integrity not verified (legacy entry)"
                     }
