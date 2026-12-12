@@ -300,7 +300,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                     finalUrl = current.toString()
-                    recordDownloadHistory(
+                    val historySaved = recordDownloadHistory(
                         fileName = fileName,
                         destination = destination,
                         bytes = createdBytes,
@@ -316,11 +316,16 @@ class OfficialLibraryDownloadActivity : Activity() {
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         updateDownloadProgress(createdBytes, createdBytes, fileName, complete = true)
-                        downloadStatus.text = "Download complete • $fileName • ${formatBytes(createdBytes)}"
+                        downloadStatus.text = if (historySaved) {
+                            "Download complete • $fileName • ${formatBytes(createdBytes)}"
+                        } else {
+                            "Download complete; history could not be saved • $fileName"
+                        }
                         cancelDownloadButton.isEnabled = false
+                        val historyNotice = if (historySaved) "" else "\\nWarning: download history save नहीं हुई"
                         Toast.makeText(
                             this,
-                            "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}",
+                            "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}$historyNotice",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -387,8 +392,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         sourceHost: String,
         libraryId: String,
         libraryTitle: String
-    ) {
-        runCatching {
+    ): Boolean {
+        return runCatching {
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
             val previous = org.json.JSONArray(prefs.getString(HISTORY_KEY, "[]").orEmpty())
             val updated = org.json.JSONArray()
@@ -410,9 +415,10 @@ class OfficialLibraryDownloadActivity : Activity() {
             check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
                 "Download history save नहीं हो सकी।"
             }
+            true
         }.onFailure {
             android.util.Log.w("ShraddhaLibrary", "Could not persist download history", it)
-        }
+        }.getOrDefault(false)
     }
 
     private fun showDownloadHistory() {
