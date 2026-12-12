@@ -62,7 +62,11 @@ class OfflineIndicVoiceSession(
         successMessage: String,
         failureMessage: String
     ) {
-        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language)
+        if (!running.get() || sessionEpoch.get() != epoch) return
+        emitStatus("Speaking with local Shraddha voice • ${language.name.lowercase()}")
+        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language) {
+            running.get() && sessionEpoch.get() == epoch
+        }
         if (running.get() && sessionEpoch.get() == epoch) {
             emitStatus(result.fold({ successMessage }, {
                 failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
