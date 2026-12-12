@@ -278,7 +278,7 @@ object VoiceSessionManager {
                 }
             )
             offlineVoiceSession = session
-            runCatching { session.start(application, language) }.onFailure { error ->
+            runCatching { session.start(application, language, verifiedStatus = status) }.onFailure { error ->
                 if (sessionEpoch.get() == startupEpoch) {
                     _lastError.value = error.localizedMessage ?: "Offline voice could not start."
                     _statusText.value = _lastError.value.orEmpty()
