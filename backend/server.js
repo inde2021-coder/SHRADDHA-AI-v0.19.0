@@ -55,7 +55,7 @@ const allowedWebOrigins = new Set([
 function getSocialAdmin() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
   if (!raw) {
-    const error = new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not configured for durable social scheduling');
+    const error = new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not configured for Firebase Admin authentication and durable data services');
     error.statusCode = 503;
     throw error;
   }
