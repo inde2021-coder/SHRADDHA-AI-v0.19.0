@@ -63,12 +63,12 @@ class ShraddhaWebRtcVoiceCallEngine(
     private val closed = AtomicBoolean(false)
     private var peerConnectionFactory: PeerConnectionFactory? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
-    private var peerConnection: PeerConnection? = null
+    @Volatile private var peerConnection: PeerConnection? = null
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
-    private var activePeerId: String? = null
-    private var activeCallId: String? = null
-    private var isCaller = false
+    @Volatile private var activePeerId: String? = null
+    @Volatile private var activeCallId: String? = null
+    @Volatile private var isCaller = false
     private var previousAudioMode = AudioManager.MODE_NORMAL
     private var previousSpeakerState = false
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -209,10 +209,13 @@ class ShraddhaWebRtcVoiceCallEngine(
                 val description = SessionDescription(SessionDescription.Type.OFFER, sdp)
                 peerConnection?.setRemoteDescription(object : SdpObserverAdapter() {
                     override fun onSetSuccess() {
+                        if (!isCurrentCall(peerId, currentCallId)) return
                         flushPendingIceCandidates()
                         createAnswer(currentCallId)
                     }
-                    override fun onSetFailure(error: String) { finishLocal("कॉल कनेक्ट नहीं हुई") }
+                    override fun onSetFailure(error: String) {
+                        if (isCurrentCall(peerId, currentCallId)) finishLocal("कॉल कनेक्ट नहीं हुई")
+                    }
                 }, description)
             }
             "voice_call_answer" -> {
@@ -224,10 +227,13 @@ class ShraddhaWebRtcVoiceCallEngine(
                 }
                 peerConnection?.setRemoteDescription(object : SdpObserverAdapter() {
                     override fun onSetSuccess() {
+                        if (!isCurrentCall(peerId, currentCallId)) return
                         flushPendingIceCandidates()
                         onState("CONNECTED")
                     }
-                    override fun onSetFailure(error: String) { finishLocal("कॉल कनेक्ट नहीं हुई") }
+                    override fun onSetFailure(error: String) {
+                        if (isCurrentCall(peerId, currentCallId)) finishLocal("कॉल कनेक्ट नहीं हुई")
+                    }
                 }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
             }
             "voice_call_ice" -> {
@@ -342,7 +348,9 @@ class ShraddhaWebRtcVoiceCallEngine(
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
         }
-        peerConnection = peerConnectionFactory?.createPeerConnection(config, observer())
+        val callPeerId = activePeerId ?: throw IllegalStateException("Call peer is unavailable")
+        val callId = activeCallId ?: throw IllegalStateException("Call identifier is unavailable")
+        peerConnection = peerConnectionFactory?.createPeerConnection(config, observer(callPeerId, callId))
             ?: throw IllegalStateException("Could not create WebRTC peer connection")
         val constraints = MediaConstraints()
         val source = peerConnectionFactory?.createAudioSource(constraints)
@@ -356,9 +364,13 @@ class ShraddhaWebRtcVoiceCallEngine(
         true
     }.onFailure { onState(it.localizedMessage ?: "कॉल मीडिया शुरू नहीं हो सका") }.getOrDefault(false)
 
-    private fun observer() = object : PeerConnection.Observer {
+    private fun isCurrentCall(peerId: String, callId: String): Boolean =
+        !closed.get() && activePeerId == peerId && activeCallId == callId
+
+    private fun observer(expectedPeerId: String, expectedCallId: String) = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+            if (!isCurrentCall(expectedPeerId, expectedCallId)) return
             when (state) {
                 PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> {
                     iceRestartAttempts = 0
@@ -378,6 +390,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         }
         override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
+            if (!isCurrentCall(expectedPeerId, expectedCallId)) return
             if (state == PeerConnection.PeerConnectionState.FAILED && isCaller) scheduleIceRestart(0L)
             if (state == PeerConnection.PeerConnectionState.CONNECTED) {
                 iceRestartAttempts = 0
@@ -388,10 +401,9 @@ class ShraddhaWebRtcVoiceCallEngine(
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
         override fun onIceCandidate(candidate: IceCandidate) {
-            val peer = activePeerId ?: return
-            val call = activeCallId ?: return
+            if (!isCurrentCall(expectedPeerId, expectedCallId)) return
             DeviceLinkManager.sendVoiceCallSignal(
-                peer, "voice_call_ice", call,
+                expectedPeerId, "voice_call_ice", expectedCallId,
                 JSONObject()
                     .put("candidate", candidate.sdp)
                     .put("sdpMid", candidate.sdpMid ?: "")
@@ -454,44 +466,58 @@ class ShraddhaWebRtcVoiceCallEngine(
 
     private fun createOffer(callId: String, iceRestart: Boolean = false) {
         val pc = peerConnection ?: return
+        val peerId = activePeerId ?: return
+        if (!isCurrentCall(peerId, callId)) return
         val constraints = MediaConstraints().apply {
             if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         }
         pc.createOffer(object : SdpObserverAdapter() {
             override fun onCreateSuccess(description: SessionDescription) {
+                if (!isCurrentCall(peerId, callId) || peerConnection !== pc) return
                 pc.setLocalDescription(object : SdpObserverAdapter() {
                     override fun onSetSuccess() {
-                        val peer = activePeerId ?: return
+                        if (!isCurrentCall(peerId, callId) || peerConnection !== pc) return
                         if (!DeviceLinkManager.sendVoiceCallSignal(
-                                peer, "voice_call_offer", callId,
+                                peerId, "voice_call_offer", callId,
                                 JSONObject().put("sdp", description.description)
                             )
                         ) finishLocal("कॉल प्रस्ताव नहीं भेजा जा सका")
                     }
-                    override fun onSetFailure(error: String) { finishLocal("कॉल प्रस्ताव सेट नहीं हुआ") }
+                    override fun onSetFailure(error: String) {
+                        if (isCurrentCall(peerId, callId) && peerConnection === pc) finishLocal("कॉल प्रस्ताव सेट नहीं हुआ")
+                    }
                 }, description)
             }
-            override fun onCreateFailure(error: String) { finishLocal("कॉल प्रस्ताव नहीं बन सका") }
+            override fun onCreateFailure(error: String) {
+                if (isCurrentCall(peerId, callId) && peerConnection === pc) finishLocal("कॉल प्रस्ताव नहीं बन सका")
+            }
         }, constraints)
     }
 
     private fun createAnswer(callId: String) {
         val pc = peerConnection ?: return
+        val peerId = activePeerId ?: return
+        if (!isCurrentCall(peerId, callId)) return
         pc.createAnswer(object : SdpObserverAdapter() {
             override fun onCreateSuccess(description: SessionDescription) {
+                if (!isCurrentCall(peerId, callId) || peerConnection !== pc) return
                 pc.setLocalDescription(object : SdpObserverAdapter() {
                     override fun onSetSuccess() {
-                        val peer = activePeerId ?: return
+                        if (!isCurrentCall(peerId, callId) || peerConnection !== pc) return
                         if (!DeviceLinkManager.sendVoiceCallSignal(
-                                peer, "voice_call_answer", callId,
+                                peerId, "voice_call_answer", callId,
                                 JSONObject().put("sdp", description.description)
                             )
                         ) finishLocal("कॉल उत्तर नहीं भेजा जा सका")
                     }
-                    override fun onSetFailure(error: String) { finishLocal("कॉल उत्तर सेट नहीं हुआ") }
+                    override fun onSetFailure(error: String) {
+                        if (isCurrentCall(peerId, callId) && peerConnection === pc) finishLocal("कॉल उत्तर सेट नहीं हुआ")
+                    }
                 }, description)
             }
-            override fun onCreateFailure(error: String) { finishLocal("कॉल उत्तर नहीं बन सका") }
+            override fun onCreateFailure(error: String) {
+                if (isCurrentCall(peerId, callId) && peerConnection === pc) finishLocal("कॉल उत्तर नहीं बन सका")
+            }
         }, MediaConstraints())
     }
 
