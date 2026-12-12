@@ -10,6 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit as WaitTimeUnit
@@ -30,6 +31,28 @@ class HomeAssistantGateway(context: Context) {
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
+
+    private fun readBoundedBody(response: okhttp3.Response, maxBytes: Int = MAX_RESPONSE_BYTES): String {
+        val body = response.body ?: return ""
+        body.byteStream().use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            try {
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() <= maxBytes - count) {
+                        "Home Assistant response exceeded the configured size limit."
+                    }
+                    output.write(buffer, 0, count)
+                }
+                return output.toString(Charsets.UTF_8.name())
+            } finally {
+                buffer.fill(0)
+                output.toByteArray().fill(0)
+            }
+        }
+    }
 
     fun saveConfig(baseUrl: String, token: String): Result<Unit> = runCatching {
         val normalized = normalizeBaseUrl(baseUrl)
@@ -54,7 +77,7 @@ class HomeAssistantGateway(context: Context) {
         val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
         val request = request(config, "/api/states").get().build()
         client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+            val body = readBoundedBody(response)
             check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}." }
             val array = JSONArray(body)
             require(array.length() <= 5_000) { "Home Assistant returned too many entities." }
@@ -185,7 +208,7 @@ class HomeAssistantGateway(context: Context) {
         val request = request(config, "/api/services/$domain/$service")
             .post(data.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
         client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+            val body = readBoundedBody(response, 16 * 1024)
             check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}: ${body.take(300)}" }
             "Home Assistant accepted $domain.$service for $entityId."
         }
@@ -198,6 +221,7 @@ class HomeAssistantGateway(context: Context) {
 
     companion object {
         private const val CONFIG_KEY = "home_assistant_config_v1"
+        private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val ENTITY_ID = Regex("^[a-z_]{2,24}\\.[a-z0-9_]{1,64}$")
         private val ALLOWED_DOMAINS = setOf("light", "switch", "fan", "climate", "cover", "sensor", "binary_sensor")
