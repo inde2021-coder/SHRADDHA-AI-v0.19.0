@@ -31,7 +31,6 @@ private val videoExtensions = setOf(
 )
 
 /** Shared profile/home media renderer. Preserves the full frame for stills, GIFs and videos. */
-@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 fun AssistantAvatarMedia(
     uri: String?,
