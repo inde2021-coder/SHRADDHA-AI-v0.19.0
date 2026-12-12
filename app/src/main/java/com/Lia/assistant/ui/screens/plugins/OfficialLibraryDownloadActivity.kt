@@ -25,6 +25,8 @@ import android.widget.Toast
 /** In-app browser for official library pages with user-confirmed, allowlisted downloads only. */
 class OfficialLibraryDownloadActivity : Activity() {
     private lateinit var browser: WebView
+    private var sourceLibraryId = ""
+    private var sourceLibraryTitle = ""
     @Volatile private var pendingDownloadUrl = ""
     @Volatile private var pendingDownloadName = ""
     @Volatile private var activeConnection: HttpURLConnection? = null
@@ -39,6 +41,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         super.onCreate(savedInstanceState)
         val initialUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         val pageTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Official library page" }
+        sourceLibraryId = intent.getStringExtra(EXTRA_LIBRARY_ID).orEmpty()
+        sourceLibraryTitle = pageTitle
         if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(initialUrl)) {
             Toast.makeText(this, "यह official download host allowlist में नहीं है।", Toast.LENGTH_LONG).show()
             finish()
@@ -293,7 +297,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                         destination = destination,
                         bytes = createdBytes,
                         sha256 = finalDigest,
-                        sourceHost = Uri.parse(finalUrl).host.orEmpty()
+                        sourceHost = Uri.parse(finalUrl).host.orEmpty(),
+                        libraryId = sourceLibraryId,
+                        libraryTitle = sourceLibraryTitle
                     )
                     connection.disconnect()
                     activeConnection = null
@@ -370,7 +376,9 @@ class OfficialLibraryDownloadActivity : Activity() {
         destination: Uri,
         bytes: Long,
         sha256: String,
-        sourceHost: String
+        sourceHost: String,
+        libraryId: String,
+        libraryTitle: String
     ) {
         runCatching {
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
@@ -379,6 +387,10 @@ class OfficialLibraryDownloadActivity : Activity() {
             updated.put(org.json.JSONObject().apply {
                 put("name", fileName)
                 put("uri", destination.toString())
+                if (libraryId.isNotBlank()) {
+                    put("libraryId", libraryId)
+                    put("libraryTitle", libraryTitle)
+                }
                 put("bytes", bytes)
                 put("sha256", sha256)
                 put("host", sourceHost)
@@ -481,9 +493,27 @@ class OfficialLibraryDownloadActivity : Activity() {
     companion object {
         const val EXTRA_URL = "official_library_url"
         const val EXTRA_TITLE = "official_library_title"
+        const val EXTRA_LIBRARY_ID = "official_library_id"
         private const val REQUEST_CREATE_DOWNLOAD = 73
         private const val HISTORY_PREFS = "official_library_download_history"
         private const val HISTORY_KEY = "completed_downloads"
         private const val MAX_HISTORY_ITEMS = 50
+        /** Download-only status; legacy entries without IDs are never guessed by filename. */
+        fun libraryDownloadState(context: android.content.Context, libraryId: String): String {
+            if (libraryId.isBlank()) return "Not downloaded in SHRADDHA AI"
+            val entries = runCatching {
+                org.json.JSONArray(context.getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty())
+            }.getOrNull() ?: return "Download history unavailable"
+            for (index in 0 until entries.length()) {
+                val item = entries.optJSONObject(index) ?: continue
+                if (item.optString("libraryId") == libraryId) {
+                    val fileName = item.optString("name").ifBlank { "File saved" }
+                    val bytes = item.optLong("bytes")
+                    val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
+                    return "Downloaded • $fileName • $size • SHA-256 recorded"
+                }
+            }
+            return "Not downloaded in SHRADDHA AI"
+        }
     }
 }
