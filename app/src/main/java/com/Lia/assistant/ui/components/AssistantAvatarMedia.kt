@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ private val videoExtensions = setOf(
 )
 
 /** Shared profile/home media renderer. Preserves the full frame for stills, GIFs and videos. */
+@SuppressLint("UnsafeOptInUsageError")
 @Composable
 fun AssistantAvatarMedia(
     uri: String?,
