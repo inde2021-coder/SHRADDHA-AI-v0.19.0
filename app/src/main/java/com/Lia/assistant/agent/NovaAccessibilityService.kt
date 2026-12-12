@@ -182,7 +182,7 @@ class NovaAccessibilityService : AccessibilityService() {
     suspend fun sendWhatsAppMessage(lookupName: String, expectedNumber: String, message: String): String {
         val digits = expectedNumber.filter { it.isDigit() }
         val expectedName = lookupName.trim().lowercase(Locale.ROOT)
-        if (digits.length !in 7..15 || expectedName.length > 100 || message.isBlank() || message.length > 4_096) {
+        if (digits.length !in 10..15 || expectedName.length > 100 || message.isBlank() || message.length > 4_096) {
             return "invalid_recipient_or_message"
         }
         for (attempt in 0 until 15) {
@@ -194,7 +194,9 @@ class NovaAccessibilityService : AccessibilityService() {
             // that happens to mention the same phone number.
             val headerText = collectHeaderText(root).joinToString(" ").lowercase(Locale.ROOT)
             val headerDigits = headerText.filter { it.isDigit() }
-            val numberMatches = headerDigits.contains(digits.takeLast(7))
+            // Seven-digit suffix matching can select the wrong person. Require the full
+            // national number (last ten digits) to be visible in the chat header.
+            val numberMatches = headerDigits.contains(digits.takeLast(10))
             val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
             if (!numberMatches || !nameMatches) continue
             if (!findExactEditableText(root, message)) continue
