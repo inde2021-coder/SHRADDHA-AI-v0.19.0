@@ -373,7 +373,7 @@ class ProjectPlanStore(context: Context) {
         private const val INDEX_KEY = "project_plan_index_v1"
         private const val MAX_PLANS = 20
         private const val MAX_MILESTONES = 30
-        private const val BACKUP_VERSION = 1
+        private const val BACKUP_VERSION = 2
         private const val MAX_BACKUP_CHARS = 1_000_000
         private val ID_PATTERN = Regex("p-[A-Za-z0-9_-]{1,48}")
     }
