@@ -133,6 +133,7 @@ class ProjectWorkflowStore(context: Context) {
     ): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("Start the workflow before recording a checkpoint.")
+        validateSnapshotForPlan(plan, current)
         require(current.state == ProjectWorkflowState.RUNNING) { "Workflow is not running." }
         val milestone = plan.milestones.firstOrNull { it.id == milestoneId } ?: error("Milestone does not exist.")
         require(current.currentMilestoneId == milestoneId) { "Only the current workflow milestone can be checkpointed." }
@@ -163,6 +164,7 @@ class ProjectWorkflowStore(context: Context) {
     @Synchronized fun resume(plan: ProjectPlan): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("No workflow exists for this project.")
+        validateSnapshotForPlan(plan, current)
         require(current.state in setOf(ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED)) {
             "Cannot resume workflow from ${current.state}."
         }
@@ -190,6 +192,7 @@ class ProjectWorkflowStore(context: Context) {
     ): Result<Pair<ProjectPlan, ProjectWorkflowSnapshot>> = runCatching {
         validatePlan(plan)
         val current = load(plan.id).getOrThrow() ?: error("No workflow history exists for this project.")
+        validateSnapshotForPlan(plan, current)
         require(current.state != ProjectWorkflowState.RUNNING) { "Pause the workflow before rollback." }
         require(current.completedMilestoneIds.isNotEmpty()) { "There is no completed checkpoint to roll back." }
         val removed = current.completedMilestoneIds.last()
@@ -251,6 +254,28 @@ class ProjectWorkflowStore(context: Context) {
             json.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" }, ids,
             json.getLong("updatedAt"), json.optString("message").take(1000), json.getLong("revision"))
             .also { validateId(it.projectId); require(it.updatedAt > 0 && it.revision >= 1) }
+    }
+
+    private fun validateSnapshotForPlan(plan: ProjectPlan, snapshot: ProjectWorkflowSnapshot) {
+        require(snapshot.projectId == plan.id) { "Workflow snapshot belongs to a different project." }
+        val ids = plan.milestones.map { it.id }.toSet()
+        val completed = snapshot.completedMilestoneIds.toSet()
+        require(completed.size == snapshot.completedMilestoneIds.size && completed.all { it in ids }) {
+            "Workflow snapshot contains unknown or duplicate completed milestones."
+        }
+        val current = snapshot.currentMilestoneId?.let { currentId ->
+            plan.milestones.firstOrNull { it.id == currentId }
+                ?: error("Workflow snapshot points to an unknown current milestone.")
+        }
+        require(current == null || (current.id !in completed && current.dependsOn.all(completed::contains))) {
+            "Workflow snapshot current milestone is inconsistent with its completed checkpoints."
+        }
+        require(snapshot.state != ProjectWorkflowState.RUNNING || current != null) {
+            "A running workflow must identify its current milestone."
+        }
+        require(snapshot.state != ProjectWorkflowState.COMPLETED || completed.containsAll(ids)) {
+            "A completed workflow must include every milestone checkpoint."
+        }
     }
 
     private fun validatePlan(plan: ProjectPlan) {
