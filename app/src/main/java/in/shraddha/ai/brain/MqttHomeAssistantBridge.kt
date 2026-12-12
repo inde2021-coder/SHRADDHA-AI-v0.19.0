@@ -46,15 +46,22 @@ class MqttHomeAssistantBridge(context: Context) {
         val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
         disconnect()
         val client = MqttAsyncClient(config.brokerUrl, "shraddha-${UUID.randomUUID()}", MemoryPersistence())
+        fun reportIfCurrent(message: String) {
+            if (clientRef.get() === client) runCatching { onStatus(message) }
+        }
         client.setCallback(object : MqttCallbackExtended {
             override fun connectComplete(reconnect: Boolean, serverURI: String) {
-                onStatus(if (reconnect) "MQTT TLS reconnected." else "MQTT TLS connected.")
+                reportIfCurrent(if (reconnect) "MQTT TLS reconnected." else "MQTT TLS connected.")
             }
-            override fun connectionLost(cause: Throwable?) { onStatus("MQTT disconnected: ${cause?.message ?: "connection lost"}") }
+            override fun connectionLost(cause: Throwable?) {
+                reportIfCurrent("MQTT disconnected: ${cause?.message ?: "connection lost"}")
+            }
             override fun messageArrived(topic: String, message: MqttMessage) {
-                onStatus("MQTT update received on ${topic.take(100)} (${message.payload.size} bytes).")
+                reportIfCurrent("MQTT update received on ${topic.take(100)} (${message.payload.size} bytes).")
             }
-            override fun deliveryComplete(token: IMqttDeliveryToken?) { onStatus("MQTT command delivery acknowledged by broker.") }
+            override fun deliveryComplete(token: IMqttDeliveryToken?) {
+                reportIfCurrent("MQTT command delivery acknowledged by broker.")
+            }
         })
         clientRef.set(client)
         val options = MqttConnectOptions().apply {
@@ -65,10 +72,29 @@ class MqttHomeAssistantBridge(context: Context) {
             userName = config.username
             password = config.password.toCharArray()
         }
-        client.connect(options, null, object : IMqttActionListener {
-            override fun onSuccess(asyncActionToken: IMqttToken?) { onStatus("MQTT TLS connection established.") }
-            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
-        })
+        try {
+            client.connect(options, null, object : IMqttActionListener {
+                override fun onSuccess(asyncActionToken: IMqttToken?) {
+                    if (clientRef.get() === client) {
+                        reportIfCurrent("MQTT TLS connection established.")
+                    } else {
+                        runCatching { client.disconnectForcibly(1_000L, 1_000L) }
+                        runCatching { client.close() }
+                    }
+                }
+                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                    clientRef.compareAndSet(client, null)
+                    reportIfCurrent("MQTT connection failed: ${exception?.message ?: "unknown error"}")
+                    runCatching { client.disconnectForcibly(1_000L, 1_000L) }
+                    runCatching { client.close() }
+                }
+            })
+        } catch (error: Throwable) {
+            clientRef.compareAndSet(client, null)
+            runCatching { client.disconnectForcibly(1_000L, 1_000L) }
+            runCatching { client.close() }
+            throw error
+        }
     }
 
     fun subscribeStateTopics(onStatus: (String) -> Unit): Result<Unit> = runCatching {
