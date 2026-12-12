@@ -248,10 +248,13 @@ class OfficialLibraryDownloadActivity : Activity() {
                         ?: error("Unsupported download connection.")
                     activeConnection = connection
                     connection.instanceFollowRedirects = false
+                    connection.useCaches = false
                     connection.connectTimeout = 15_000
                     connection.readTimeout = 20_000
                     connection.requestMethod = "GET"
                     connection.setRequestProperty("Accept", "application/octet-stream,*/*;q=0.8")
+                    // Keep Content-Length and SHA-256 checks over the exact saved bytes.
+                    connection.setRequestProperty("Accept-Encoding", "identity")
                     connection.setRequestProperty("User-Agent", "ShraddhaAI-Library-Center")
                     val response = connection.responseCode
                     if (response in setOf(301, 302, 303, 307, 308)) {
