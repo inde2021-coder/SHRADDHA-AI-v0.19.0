@@ -12,7 +12,9 @@ import com.Lia.assistant.MainActivity
 import `in`.shraddha.ai.R
 import `in`.shraddha.ai.future.MainBrainProviderGateway
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import java.io.File
 
 object WebsiteForgeClient {
@@ -38,6 +40,7 @@ object WebsiteForgeClient {
         var currentPromptToSend = systemPrompt
 
         while (attempt < 2 && !success) {
+            currentCoroutineContext().ensureActive()
             attempt++
             ForgeController.resetPartialHtml(if (isEdit) initialHtml else null)
             try {
@@ -45,6 +48,7 @@ object WebsiteForgeClient {
                     context = context,
                     systemPrompt = currentPromptToSend
                 )
+                currentCoroutineContext().ensureActive()
 
                 if (ok) {
                     success = true
@@ -115,6 +119,7 @@ object WebsiteForgeClient {
                 }
             }
         }
+        currentCoroutineContext().ensureActive()
         if (stream.httpCode == 503) return false
         if (stream.httpCode !in 200..299) {
             ForgeController.updateState {
@@ -158,6 +163,8 @@ object WebsiteForgeClient {
             return true
         }
 
+        // A cancelled build must never save a late provider response after the user pressed Stop.
+        currentCoroutineContext().ensureActive()
         // Save to a temporary file and rename only after the full output is written.
         val dir = File(context.filesDir, "Websites")
         if (!dir.exists() && !dir.mkdirs()) {
@@ -177,6 +184,7 @@ object WebsiteForgeClient {
             return true
         }
 
+        currentCoroutineContext().ensureActive()
         val totalTime = ((System.currentTimeMillis() - startTime) / 1000).toInt()
         val sections = ForgeStageDetector.extractSectionNames(fullHtml)
 
