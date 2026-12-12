@@ -481,7 +481,11 @@ class ShraddhaWebRtcVoiceCallEngine(
                                 peerId, "voice_call_offer", callId,
                                 JSONObject().put("sdp", description.description)
                             )
-                        ) finishLocal("कॉल प्रस्ताव नहीं भेजा जा सका")
+                        ) {
+                            if (isCurrentCall(peerId, callId) && peerConnection === pc) {
+                                finishLocal("कॉल प्रस्ताव नहीं भेजा जा सका")
+                            }
+                        }
                     }
                     override fun onSetFailure(error: String) {
                         if (isCurrentCall(peerId, callId) && peerConnection === pc) finishLocal("कॉल प्रस्ताव सेट नहीं हुआ")
@@ -508,7 +512,11 @@ class ShraddhaWebRtcVoiceCallEngine(
                                 peerId, "voice_call_answer", callId,
                                 JSONObject().put("sdp", description.description)
                             )
-                        ) finishLocal("कॉल उत्तर नहीं भेजा जा सका")
+                        ) {
+                            if (isCurrentCall(peerId, callId) && peerConnection === pc) {
+                                finishLocal("कॉल उत्तर नहीं भेजा जा सका")
+                            }
+                        }
                     }
                     override fun onSetFailure(error: String) {
                         if (isCurrentCall(peerId, callId) && peerConnection === pc) finishLocal("कॉल उत्तर सेट नहीं हुआ")
