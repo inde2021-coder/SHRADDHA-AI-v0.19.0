@@ -83,7 +83,7 @@ class AccessibilityScreenDriver : ScreenDriver {
 
     override suspend fun gestureTap(x: Float, y: Float): DriverResult {
         val service = NovaAccessibilityService.instance ?: return DriverResult.FAILED
-        val ok = service.gestureTap(x, y)
+        val ok = service.gestureTapAwait(x, y)
         return if (ok) DriverResult.OK else DriverResult.FAILED
     }
 
