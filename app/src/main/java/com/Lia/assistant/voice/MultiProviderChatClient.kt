@@ -19,6 +19,9 @@ import java.util.concurrent.TimeUnit
  */
 object MultiProviderChatClient {
     private val http = OkHttpClient.Builder()
+        // Provider API keys must not be forwarded if a provider endpoint redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
