@@ -154,7 +154,10 @@ class ProjectPlanStore(context: Context) {
         val planIds = plans.map { it.id }.toSet()
         // Read the durable workflow journal, not a potentially stale UI snapshot.
         val storedWorkflows = ProjectWorkflowStore(appContext).exportForBackup().getOrThrow()
-        val includedWorkflows = storedWorkflows.filter { it.projectId in planIds }
+        require(storedWorkflows.all { it.projectId in planIds }) {
+            "An orphaned workflow checkpoint has no matching project plan; export stopped to avoid silently omitting recovery data."
+        }
+        val includedWorkflows = storedWorkflows
         validateWorkflowsForPlans(plans, includedWorkflows)
         JSONObject()
             .put("format", "shraddha-project-backup")
