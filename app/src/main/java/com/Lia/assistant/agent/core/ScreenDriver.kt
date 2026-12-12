@@ -16,6 +16,9 @@ interface ScreenDriver {
 
 class AccessibilityScreenDriver : ScreenDriver {
     private var lastObservationStamp = 0L
+    private companion object {
+        const val MAX_ACCESSIBILITY_NODES = 1_000
+    }
 
     override suspend fun capture(): CapturedScreen? {
         val service = NovaAccessibilityService.instance ?: return null
@@ -26,15 +29,18 @@ class AccessibilityScreenDriver : ScreenDriver {
         queue.add(root)
 
         val bounds = Rect()
-        while (queue.isNotEmpty() && elements.size < 60) {
+        var visited = 0
+        while (queue.isNotEmpty() && elements.size < 60 && visited < MAX_ACCESSIBILITY_NODES) {
+            visited++
             val node = queue.poll() ?: continue
+            if (!node.isVisibleToUser) continue
             node.getBoundsInScreen(bounds)
 
             val text = node.text?.toString() ?: ""
             val desc = node.contentDescription?.toString() ?: ""
             val cls = node.className?.toString() ?: ""
 
-            if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable) {
+            if (!bounds.isEmpty && (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable)) {
                 elements.add(
                     UiElement(
                         id = node.viewIdResourceName ?: UUID.randomUUID().toString(),
@@ -55,12 +61,13 @@ class AccessibilityScreenDriver : ScreenDriver {
         }
 
         lastObservationStamp = System.currentTimeMillis()
+        val metrics = service.resources.displayMetrics
         return CapturedScreen(
             rawElements = elements,
             packageName = root.packageName?.toString() ?: "",
             windowClass = root.className?.toString() ?: "",
-            width = 1080,
-            height = 2400,
+            width = metrics.widthPixels.coerceAtLeast(1),
+            height = metrics.heightPixels.coerceAtLeast(1),
             timestamp = lastObservationStamp
         )
     }
