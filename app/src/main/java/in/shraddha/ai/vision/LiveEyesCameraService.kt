@@ -24,7 +24,9 @@ import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.future.OnlineAiConsent
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * User-started, headless camera-as-eyes session. No preview surface is created.
@@ -36,6 +38,7 @@ class LiveEyesCameraService : Service() {
     private var reader: ImageReader? = null
     private var lastAnalysisAt = 0L
     private val requestInFlight = AtomicBoolean(false)
+    private val sessionEpoch = AtomicLong(0L)
     @Volatile private var previousObservation = ""
     @Volatile private var stopped = false
     @Volatile private var lastAnnouncedAt = 0L
@@ -44,12 +47,20 @@ class LiveEyesCameraService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopped = true
+            sessionEpoch.incrementAndGet()
+            liveTranslationSession?.stop()
+            liveTranslationSession = null
+            closeCamera()
             publishState(STATE_OFF)
             stopSelf()
             return START_NOT_STICKY
         }
         // A null, stale or unknown service intent must never turn on the camera.
         if (intent?.action != ACTION_START) {
+            stopped = true
+            sessionEpoch.incrementAndGet()
+            closeCamera()
             publishState(STATE_OFF)
             stopSelf()
             return START_NOT_STICKY
@@ -58,11 +69,15 @@ class LiveEyesCameraService : Service() {
         // permission is absent. Check before startForeground so revocation fails closed
         // without crashing the process or briefly advertising an active camera session.
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            stopped = true
+            sessionEpoch.incrementAndGet()
+            closeCamera()
             publishState(STATE_OFF)
             stopSelf()
             return START_NOT_STICKY
         }
         stopped = false
+        val epoch = sessionEpoch.incrementAndGet()
         publishState(STATE_STARTING)
         val assistantName = assistantName()
         startForeground(NOTIFICATION_ID, notification("$assistantName Eyes चालू हैं"))
@@ -73,6 +88,7 @@ class LiveEyesCameraService : Service() {
         // A missing cloud gateway must never disable the local-first camera path.
         // Cloud frames are independently gated below; local OCR/object tracking remains active.
         closeCamera()
+        requestInFlight.set(false)
         previousObservation = ""
         lastAnnouncedAt = 0L
         lastCloudAnalysisAt = 0L
@@ -88,7 +104,7 @@ class LiveEyesCameraService : Service() {
                 sourceLanguage = "auto",
                 targetLanguage = "hi",
                 onUpdate = { translated ->
-                    if (!stopped) {
+                    if (!stopped && sessionEpoch.get() == epoch) {
                         EncryptedFeatureStore(applicationContext).apply {
                             put(PREF_TRANSLATION, translated.take(1_200)).getOrThrow()
                             put(PREF_TRANSLATION_AT, System.currentTimeMillis().toString()).getOrThrow()
@@ -113,7 +129,7 @@ class LiveEyesCameraService : Service() {
                 else -> "Live Eyes active • on-device OCR and object tracking only"
             }
         )
-        openHeadlessCamera(if (backendReady) config.baseUrl else "", if (backendReady) config.gatewayToken else "")
+        openHeadlessCamera(if (backendReady) config.baseUrl else "", if (backendReady) config.gatewayToken else "", epoch)
         return START_NOT_STICKY
     }
 
@@ -138,7 +154,7 @@ class LiveEyesCameraService : Service() {
 
     private fun visionProvider(): String {
         val selected = NovaPreferences.getString(this, NovaPreferences.Keys.AI_PROVIDER, "GEMINI")
-            .trim().uppercase()
+            .trim().uppercase(Locale.ROOT)
         return when (selected) {
             "GEMINI" -> "gemini"
             "OPENAI" -> "openai"
@@ -154,9 +170,10 @@ class LiveEyesCameraService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
     }
 
-    private fun openHeadlessCamera(baseUrl: String, token: String) {
-        worker = HandlerThread("ShraddhaLiveEyes").also { it.start() }
-        val handler = Handler(worker!!.looper)
+    private fun openHeadlessCamera(baseUrl: String, token: String, epoch: Long) {
+        val cameraWorker = HandlerThread("ShraddhaLiveEyes").also { it.start() }
+        worker = cameraWorker
+        val handler = Handler(cameraWorker.looper)
         try {
             val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val cameraId = manager.cameraIdList.firstOrNull { id ->
@@ -171,8 +188,12 @@ class LiveEyesCameraService : Service() {
             reader?.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
+                    if (stopped || sessionEpoch.get() != epoch) return@setOnImageAvailableListener
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        stopped = true
+                        sessionEpoch.incrementAndGet()
+                        publishState(STATE_OFF)
                         stopSelf()
                         return@setOnImageAvailableListener
                     }
@@ -186,7 +207,7 @@ class LiveEyesCameraService : Service() {
                     // Local OCR/object tracking stays on-device; cloud scene understanding is rate-limited.
                     // The camera frame is held only for this request and zeroed after dispatch.
                     LiveFrameIntelligence.analyzeJpeg(jpeg) { localResult ->
-                        if (!stopped) localResult.onSuccess { local ->
+                        if (!stopped && sessionEpoch.get() == epoch) localResult.onSuccess { local ->
                             val localContext = local.toContext()
                             if (localContext.isNotBlank()) {
                                 VoiceSessionManager.updateLiveVisualContext(localContext)
@@ -202,7 +223,7 @@ class LiveEyesCameraService : Service() {
                     // consent switches on every frame so revocation takes effect immediately.
                     val translationAllowedNow = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
                         .getBoolean(PREF_LIVE_TRANSLATION_ENABLED, false) && OnlineAiConsent.isAllowed(this)
-                    if (translationAllowedNow) {
+                    if (translationAllowedNow && !stopped && sessionEpoch.get() == epoch) {
                         liveTranslationSession?.offerFrame(jpeg)
                     } else {
                         val activeTranslation = liveTranslationSession
@@ -215,7 +236,7 @@ class LiveEyesCameraService : Service() {
                     val cloudConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
                         .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false) && OnlineAiConsent.isAllowed(this)
                     val backendReadyNow = baseUrl.startsWith("https://") && token.isNotBlank()
-                    if (!AmbientIntelligencePolicy.mayAnalyzeCloudFrame(
+                    if (stopped || sessionEpoch.get() != epoch || !AmbientIntelligencePolicy.mayAnalyzeCloudFrame(
                             cameraPermissionGranted = true,
                             cloudAnalysisConsentEnabled = cloudConsent,
                             secureBackendReady = backendReadyNow,
@@ -223,7 +244,7 @@ class LiveEyesCameraService : Service() {
                             lastAnalysisMs = lastCloudAnalysisAt
                         )) {
                         jpeg.fill(0)
-                        requestInFlight.set(false)
+                        if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                         return@setOnImageAvailableListener
                     }
                     lastCloudAnalysisAt = now
@@ -233,7 +254,7 @@ class LiveEyesCameraService : Service() {
                     )
                     DeviceLinkManager.analyzeScreen(baseUrl, token, visionProvider(), prompt, jpeg, "general") { result ->
                         jpeg.fill(0)
-                        if (!stopped) result.onSuccess { raw ->
+                        if (!stopped && sessionEpoch.get() == epoch) result.onSuccess { raw ->
                             val observation = AmbientIntelligencePolicy.cleanObservation(raw)
                             val previous = previousObservation
                             val changed = observation.isNotBlank() && observation != previous
@@ -259,16 +280,20 @@ class LiveEyesCameraService : Service() {
                         }.onFailure { error ->
                             updateNotification("दृश्य विश्लेषण उपलब्ध नहीं: " + (error.message ?: "नेटवर्क त्रुटि").take(90))
                         }
-                        requestInFlight.set(false)
+                        if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                     }
                 } catch (_: Exception) {
-                    requestInFlight.set(false)
+                    if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                 } finally {
                     image.close()
                 }
             }, handler)
             manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(device: CameraDevice) {
+                    if (stopped || sessionEpoch.get() != epoch) {
+                        device.close()
+                        return
+                    }
                     camera = device
                     val surface = reader?.surface ?: run { stopSelf(); return }
                     try {
@@ -278,20 +303,33 @@ class LiveEyesCameraService : Service() {
                         }.build()
                         device.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
                             override fun onConfigured(session: CameraCaptureSession) {
-                                if (camera !== device) { session.close(); return }
+                                if (stopped || sessionEpoch.get() != epoch || camera !== device) { session.close(); return }
                                 runCatching { session.setRepeatingRequest(request, null, handler) }
                                     .onSuccess { publishState(STATE_ACTIVE) }
-                                    .onFailure { stopSelf() }
+                                    .onFailure { if (sessionEpoch.get() == epoch) stopSelf() }
                             }
-                            override fun onConfigureFailed(session: CameraCaptureSession) { stopSelf() }
+                            override fun onConfigureFailed(session: CameraCaptureSession) {
+                                if (sessionEpoch.get() == epoch) stopSelf()
+                            }
                         }, handler)
                     } catch (_: Exception) { stopSelf() }
                 }
-                override fun onDisconnected(device: CameraDevice) { device.close(); if (camera === device) camera = null; stopSelf() }
-                override fun onError(device: CameraDevice, error: Int) { device.close(); if (camera === device) camera = null; stopSelf() }
+                override fun onDisconnected(device: CameraDevice) {
+                    device.close()
+                    if (camera === device) camera = null
+                    if (sessionEpoch.get() == epoch) stopSelf()
+                }
+                override fun onError(device: CameraDevice, error: Int) {
+                    device.close()
+                    if (camera === device) camera = null
+                    if (sessionEpoch.get() == epoch) stopSelf()
+                }
             }, handler)
-        } catch (_: SecurityException) { stopSelf() }
-        catch (_: Exception) { stopSelf() }
+        } catch (_: SecurityException) {
+            if (sessionEpoch.get() == epoch) stopSelf()
+        } catch (_: Exception) {
+            if (sessionEpoch.get() == epoch) stopSelf()
+        }
     }
 
     private fun closeCamera() {
@@ -303,6 +341,7 @@ class LiveEyesCameraService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        sessionEpoch.incrementAndGet()
         liveTranslationSession?.stop()
         liveTranslationSession = null
         publishState(STATE_OFF)
