@@ -117,10 +117,21 @@ class ShraddhaWebRtcVoiceCallEngine(
     fun acceptIncoming(peerId: String, callId: String): Boolean {
         if (closed.get() || peerId.isBlank() ||
             !callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
-            activeCallId != null || !DeviceLinkManager.isE2ETrusted(peerId)) return false
-        activePeerId = peerId
-        activeCallId = callId
-        isCaller = false
+            !DeviceLinkManager.isE2ETrusted(peerId)) return false
+
+        // onSignal() reserves the incoming call before the UI displays its accept/reject
+        // controls. Accept that exact pending invitation instead of rejecting it merely
+        // because activeCallId is already populated.
+        val reservedCallId = activeCallId
+        if (reservedCallId != null) {
+            if (activePeerId != peerId || reservedCallId != callId || isCaller || peerConnection != null) {
+                return false
+            }
+        } else {
+            activePeerId = peerId
+            activeCallId = callId
+            isCaller = false
+        }
         if (!prepareMedia()) {
             resetSession()
             return false
