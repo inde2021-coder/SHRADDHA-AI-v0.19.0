@@ -76,14 +76,20 @@ class ShareToLiaActivity : Activity() {
                 input.use { source ->
                     FileOutputStream(destination).use { output ->
                         val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            copied += count
-                            batchCopied += count
-                            if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
-                            if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
-                            output.write(buffer, 0, count)
+                        try {
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                copied += count.toLong()
+                                batchCopied += count.toLong()
+                                if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
+                                if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                            output.fd.sync()
+                        } finally {
+                            buffer.fill(0)
                         }
                     }
                 }
@@ -142,9 +148,18 @@ class ShareToLiaActivity : Activity() {
                 runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    require(bounds.outWidth in 1..100_000 && bounds.outHeight in 1..100_000) {
+                        "Image dimensions are outside the safe preview range."
+                    }
                     var sample = 1
-                    while (bounds.outWidth / sample > 720 || bounds.outHeight / sample > 720) sample *= 2
-                    BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                    while ((bounds.outWidth / sample > 720 || bounds.outHeight / sample > 720) &&
+                        sample <= (1 shl 29)) {
+                        sample *= 2
+                    }
+                    BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    })
                 }.getOrNull()?.let { bitmap ->
                     card.addView(ImageView(this).apply {
                         setImageBitmap(bitmap)
