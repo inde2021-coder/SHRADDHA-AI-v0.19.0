@@ -234,6 +234,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             var finalDigest = ""
             var finalUrl = initialUrl
             var stagedFile: java.io.File? = null
+            var destinationWriteStarted = false
             try {
                 var current = URL(initialUrl)
                 var redirects = 0
@@ -329,6 +330,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     runOnUiThread { if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false }
                     // Only after the complete staged file passes SHA-256 verification do we
                     // write to the user-selected Storage Access Framework destination.
+                    destinationWriteStarted = true
                     contentResolver.openOutputStream(destination, "w").use { output ->
                         requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
                         stage.inputStream().use { input ->
@@ -390,16 +392,21 @@ class OfficialLibraryDownloadActivity : Activity() {
                 // user approved replacement. Never delete that URI on failure: it could
                 // destroy the user's previous file. Report the partial destination instead.
                 val cancelled = cancelRequested || Thread.currentThread().isInterrupted || error is InterruptedException
+                val destinationNotice = if (destinationWriteStarted) {
+                    "destination may contain partial data; check the saved file"
+                } else {
+                    "selected destination was not changed"
+                }
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         downloadProgress.isIndeterminate = false
                         downloadStatus.text = if (cancelled) {
-                            "Download cancelled • destination may contain partial data; check the saved file"
+                            "Download cancelled • $destinationNotice"
                         } else {
-                            "Download failed • destination may contain partial data; check the saved file"
+                            "Download failed • $destinationNotice"
                         }
                         cancelDownloadButton.isEnabled = false
-                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; selected destination सुरक्षित रखने के लिए delete नहीं की गई; file जाँचें।", Toast.LENGTH_LONG).show()
+                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; $destinationNotice.", Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
