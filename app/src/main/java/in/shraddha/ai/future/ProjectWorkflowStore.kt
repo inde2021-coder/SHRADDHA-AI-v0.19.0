@@ -118,6 +118,7 @@ class ProjectWorkflowStore(context: Context) {
         snapshots.forEach { snapshot ->
             validateId(snapshot.projectId)
             require(snapshot.updatedAt > 0L && snapshot.revision in 1 until Long.MAX_VALUE &&
+                (snapshot.state != ProjectWorkflowState.RUNNING || snapshot.revision < Long.MAX_VALUE - 1L) &&
                 snapshot.message.length <= 1000)
             require(snapshot.completedMilestoneIds.size <= 30 &&
                 snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
