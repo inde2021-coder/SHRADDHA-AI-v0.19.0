@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.data.NovaAppState
+import com.Lia.assistant.data.ConversationItem
+import `in`.shraddha.ai.brain.ChatHistoryStore
+import `in`.shraddha.ai.brain.ChatHistoryConversation
+import `in`.shraddha.ai.brain.ChatHistoryMessage
 import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.forge.ForgeIntent
 import com.Lia.assistant.ui.components.ChatMessage
@@ -99,6 +104,86 @@ fun ChatScreen(
 
     var inputText by remember { mutableStateOf("") }
     var isTyping by remember { mutableStateOf(false) }
+    var isHistoryLoading by remember { mutableStateOf(false) }
+
+    suspend fun persistConversationSnapshot(conversationId: String, snapshot: List<ChatMessage>) {
+        val usable = snapshot.filterNot { it.isStreaming }.takeLast(200)
+        val firstUser = usable.firstOrNull { it.isUser } ?: return
+        var remaining = 80_000
+        val boundedMessages = usable.asReversed().mapNotNull { message ->
+            if (remaining <= 0) return@mapNotNull null
+            val safeText = message.text.take(minOf(12_000, remaining))
+            remaining -= safeText.length
+            ChatHistoryMessage(
+                id = message.id,
+                text = safeText,
+                isUser = message.isUser,
+                isError = message.isError
+            )
+        }.asReversed()
+        if (boundedMessages.isEmpty()) return
+        val updatedAt = System.currentTimeMillis()
+        val title = firstUser.text.trim().take(120).ifBlank { "Conversation" }
+        val preview = boundedMessages.last().text.take(240)
+        val record = ChatHistoryConversation(
+            id = conversationId,
+            title = title,
+            preview = preview,
+            updatedAt = updatedAt,
+            messages = boundedMessages
+        )
+        val saved = withContext(Dispatchers.IO) {
+            ChatHistoryStore(context.applicationContext).save(record)
+        }
+        if (saved.isSuccess) {
+            withContext(Dispatchers.Main) {
+                appState.upsertConversation(
+                    ConversationItem(
+                        id = conversationId,
+                        title = title,
+                        preview = preview,
+                        timestamp = updatedAt
+                    )
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(appState.selectedConversationId) {
+        val selectedId = appState.selectedConversationId
+        if (selectedId == null) {
+            messages.clear()
+            messages.add(ChatMessage(text = "Hello! I am ${appState.assistantName}. How can I assist you today?", isUser = false))
+            isHistoryLoading = false
+        } else {
+            isHistoryLoading = true
+            val loaded = withContext(Dispatchers.IO) {
+                ChatHistoryStore(context.applicationContext).load(selectedId)
+            }
+            loaded.onSuccess { conversation ->
+                if (conversation != null) {
+                    messages.clear()
+                    messages.addAll(conversation.messages.map { saved ->
+                        ChatMessage(
+                            id = saved.id,
+                            text = saved.text,
+                            isUser = saved.isUser,
+                            isError = saved.isError
+                        )
+                    })
+                }
+            }.onFailure { error ->
+                messages.add(
+                    ChatMessage(
+                        text = "Saved conversation could not be opened: ${error.localizedMessage ?: "encrypted history unavailable"}",
+                        isUser = false,
+                        isError = true
+                    )
+                )
+            }
+            isHistoryLoading = false
+        }
+    }
 
     // A paired-PC suggestion is prefilled for review only; sending still requires
     // the user's normal Send action.
@@ -117,14 +202,18 @@ fun ChatScreen(
 
     fun sendMessage(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || isTyping) return
+        if (trimmed.isEmpty() || isTyping || isHistoryLoading || trimmed.length > 12_000) return
 
         messages.add(ChatMessage(text = trimmed, isUser = true))
+        val conversationId = appState.selectedConversationId
+            ?: java.util.UUID.randomUUID().toString().also(appState::openConversation)
+        val userHistorySnapshot = messages.toList()
         inputText = ""
 
         // Check Website Forge intent
         val forgePrompt = ForgeIntent.extract(trimmed)
         if (forgePrompt != null) {
+            appState.startNewConversation()
             messages.add(
                 ChatMessage(
                     text = "Opening the Website Forge for: \"$forgePrompt\"...",
@@ -145,6 +234,7 @@ fun ChatScreen(
         isTyping = true
         scope.launch(Dispatchers.IO) {
             try {
+                persistConversationSnapshot(conversationId, userHistorySnapshot)
                 // Persistent memory is opt-in and encrypted locally. If disabled, no recap is read or saved.
                 PersistentChatMemory.record(context, "User", trimmed)
                 val systemInstruction = ChatPromptBuilder.build(
@@ -247,7 +337,7 @@ fun ChatScreen(
                 if (result is ChatReplyResult.Success) {
                     PersistentChatMemory.record(context, "Assistant", result.text)
                 }
-                withContext(Dispatchers.Main) {
+                val completedHistorySnapshot = withContext(Dispatchers.Main) {
                     isTyping = false
                     when (result) {
                         is ChatReplyResult.Success -> {
@@ -285,6 +375,9 @@ fun ChatScreen(
                                     }
                                 }
                             }
+                            messages.map { item ->
+                                if (item.id == placeholderId) item.copy(text = fullReply.take(12_000), isStreaming = false) else item
+                            }
                         }
                         is ChatReplyResult.Error -> {
                             messages.add(
@@ -294,14 +387,16 @@ fun ChatScreen(
                                     isError = true
                                 )
                             )
+                            messages.toList()
                         }
                     }
                 }
+                persistConversationSnapshot(conversationId, completedHistorySnapshot)
 
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                withContext(Dispatchers.Main) {
+                val errorHistorySnapshot = withContext(Dispatchers.Main) {
                     isTyping = false
                     messages.add(
                         ChatMessage(
@@ -310,7 +405,9 @@ fun ChatScreen(
                             isError = true
                         )
                     )
+                    messages.toList()
                 }
+                persistConversationSnapshot(conversationId, errorHistorySnapshot)
             }
         }
     }
@@ -373,6 +470,18 @@ fun ChatScreen(
                     fontSize = 9.sp,
                     color = colors.textTertiary
                 )
+            }
+            IconButton(
+                onClick = {
+                    if (!isTyping) {
+                        appState.startNewConversation()
+                        messages.clear()
+                        messages.add(ChatMessage(text = "Hello! I am ${appState.assistantName}. How can I assist you today?", isUser = false))
+                    }
+                },
+                enabled = !isTyping
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "New conversation", tint = colors.textPrimary)
             }
         }
 
@@ -438,7 +547,7 @@ fun ChatScreen(
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(colors.accent, colors.accentSecondary)))
-                    .clickable(enabled = inputText.isNotBlank() && !isTyping) { sendMessage(inputText) },
+                    .clickable(enabled = inputText.isNotBlank() && !isTyping && !isHistoryLoading) { sendMessage(inputText) },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
