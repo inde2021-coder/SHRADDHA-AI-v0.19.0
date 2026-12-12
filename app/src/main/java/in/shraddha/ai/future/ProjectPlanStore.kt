@@ -31,7 +31,7 @@ class ProjectPlanStore(context: Context) {
         require(root.optString("format") == "shraddha-project-backup" &&
             root.optInt("version", -1) in 1..BACKUP_VERSION) { "Unsupported Project Lab backup format." }
         val array = root.optJSONArray("plans") ?: error("Project Lab backup is missing its plans.")
-        require(array.length() <= MAX_PLANS) { "Backup contains too many Project Lab plans." }
+        require(array.length() in 1..MAX_PLANS) { "Backup must contain 1-$MAX_PLANS Project Lab plans." }
         val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
         require(plans.map { it.id }.distinct().size == plans.size) { "Backup contains duplicate Project Lab plan IDs." }
         plans.forEach(::validate)
