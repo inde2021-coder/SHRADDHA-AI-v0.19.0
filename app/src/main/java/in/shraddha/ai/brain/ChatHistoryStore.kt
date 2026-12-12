@@ -26,48 +26,64 @@ data class ChatHistoryConversation(
 class ChatHistoryStore(context: android.content.Context) {
     private val store = EncryptedFeatureStore(context.applicationContext)
 
-    fun loadAll(): Result<List<ChatHistoryConversation>> = runCatching {
-        store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
-            .values
-            .filter { it.isNotBlank() }
-            .map(::decode)
-            .sortedByDescending { it.updatedAt }
-            .take(MAX_CONVERSATIONS)
+    fun loadAll(): Result<List<ChatHistoryConversation>> = synchronized(storageLock) {
+        runCatching {
+            val raw = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
+            decodeValidRecords(raw)
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_CONVERSATIONS)
+        }
     }
 
-    fun load(id: String): Result<ChatHistoryConversation?> = runCatching {
-        validateId(id)
-        val raw = store.get(key(id)).getOrThrow()
-        if (raw.isBlank()) null else decode(raw).also { require(it.id == id) { "Conversation ID does not match its encrypted record." } }
+    fun load(id: String): Result<ChatHistoryConversation?> = synchronized(storageLock) {
+        runCatching {
+            validateId(id)
+            val raw = store.get(key(id)).getOrThrow()
+            if (raw.isBlank()) null else decode(raw).also {
+                require(it.id == id) { "Conversation ID does not match its encrypted record." }
+            }
+        }
     }
 
-    @Synchronized
-    fun save(conversation: ChatHistoryConversation): Result<Unit> = runCatching {
-        validate(conversation)
-        val all = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
-            .values.filter { it.isNotBlank() }.map(::decode)
-        val retained = (all.filterNot { it.id == conversation.id } + conversation)
-            .sortedByDescending { it.updatedAt }
-            .take(MAX_CONVERSATIONS)
-        val retainedIds = retained.map { it.id }.toSet()
-        val oldKeys = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow().keys
-        val values = retained.associate { item -> key(item.id) to encodeWithinStorageLimit(item) }
-        store.putAllAndRemove(values, oldKeys - retainedIds.map(::key).toSet()).getOrThrow()
+    fun save(conversation: ChatHistoryConversation): Result<Unit> = synchronized(storageLock) {
+        runCatching {
+            validate(conversation)
+            // Read the archive once. Invalid old records are excluded rather than allowing
+            // one damaged transcript to block every future save.
+            val existing = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
+            val all = decodeValidRecords(existing)
+            val retained = (all.filterNot { it.id == conversation.id } + conversation)
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_CONVERSATIONS)
+            val retainedKeys = retained.map { key(it.id) }.toSet()
+            val values = retained.associate { item -> key(item.id) to encodeWithinStorageLimit(item) }
+            store.putAllAndRemove(values, existing.keys - retainedKeys).getOrThrow()
+        }
     }
 
-    @Synchronized
-    fun delete(id: String): Result<Unit> = runCatching {
-        validateId(id)
-        val key = key(id)
-        val exists = store.get(key).getOrThrow().isNotBlank()
-        if (exists) check(store.remove(key)) { "Could not delete the selected conversation." }
+    fun delete(id: String): Result<Unit> = synchronized(storageLock) {
+        runCatching {
+            validateId(id)
+            val recordKey = key(id)
+            val exists = store.get(recordKey).getOrThrow().isNotBlank()
+            if (exists) check(store.remove(recordKey)) { "Could not delete the selected conversation." }
+        }
     }
 
-    @Synchronized
-    fun deleteAll(): Result<Unit> = runCatching {
-        val keys = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow().keys
-        if (keys.isNotEmpty()) store.putAllAndRemove(emptyMap(), keys).getOrThrow()
+    fun deleteAll(): Result<Unit> = synchronized(storageLock) {
+        runCatching {
+            val keys = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow().keys
+            if (keys.isNotEmpty()) store.putAllAndRemove(emptyMap(), keys).getOrThrow()
+        }
     }
+
+    private fun decodeValidRecords(records: Map<String, String>): List<ChatHistoryConversation> =
+        records.mapNotNull { (recordKey, raw) ->
+            if (raw.isBlank()) return@mapNotNull null
+            runCatching {
+                decode(raw).also { require(recordKey == key(it.id)) }
+            }.getOrNull()
+        }
 
     private fun validate(conversation: ChatHistoryConversation) {
         validateId(conversation.id)
@@ -151,6 +167,9 @@ class ChatHistoryStore(context: android.content.Context) {
     private fun key(id: String) = PREFIX + id
 
     companion object {
+        // Every store instance shares this lock because Compose creates short-lived
+        // ChatHistoryStore wrappers for load, save and delete operations.
+        private val storageLock = Any()
         private const val PREFIX = "chat_history_"
         private const val SCHEMA = 1
         private const val MAX_CONVERSATIONS = 50
