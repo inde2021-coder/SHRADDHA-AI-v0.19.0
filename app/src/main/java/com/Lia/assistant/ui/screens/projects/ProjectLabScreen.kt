@@ -118,24 +118,21 @@ fun ProjectLabScreen(navController: NavController) {
         val result = withContext(Dispatchers.IO) {
             ProjectPlanStore(context).loadAll()
         }
-        result.onSuccess {
-            plans = it
-            status = ""
-        }.onFailure {
-            // An unreadable encrypted vault is not an empty project list.
-            status = "Project vault could not be opened: ${it.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
-        }
-    }
-
-    LaunchedEffect(plans) {
-        if (plans.isNotEmpty()) {
-            val store = ProjectWorkflowStore(context)
-            val restored = withContext(Dispatchers.IO) {
-                plans.mapNotNull { plan ->
-                    store.load(plan.id).getOrNull()?.let { plan.id to it }
+        if (result.isSuccess) {
+            val loadedPlans = result.getOrThrow()
+            plans = loadedPlans
+            // Recover RUNNING journals only once during initial screen restoration.
+            // Ordinary plan edits and list refreshes must not pause a live workflow.
+            workflowSnapshots = withContext(Dispatchers.IO) {
+                val store = ProjectWorkflowStore(context)
+                loadedPlans.mapNotNull { plan ->
+                    store.recoverInterrupted(plan.id).getOrNull()?.let { plan.id to it }
                 }.toMap()
             }
-            workflowSnapshots = restored
+            status = ""
+        } else {
+            // An unreadable encrypted vault is not an empty project list.
+            status = "Project vault could not be opened: ${result.exceptionOrNull()?.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
         }
     }
 
