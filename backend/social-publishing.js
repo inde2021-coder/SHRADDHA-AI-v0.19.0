@@ -136,7 +136,7 @@ export function validateMediaAttachment(body, platform) {
   if (!extension) throw new Error('Media MIME type has no safe filename extension');
   const suppliedName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
   const safeBaseName = suppliedName
-    .replace(/\\.[^.]*$/, '')
+    .replace(/\.[^.]*$/, '')
     .replace(/[^A-Za-z0-9_-]/g, '_')
     .slice(0, 80);
   // The filename extension must agree with the verified MIME type. This is important
