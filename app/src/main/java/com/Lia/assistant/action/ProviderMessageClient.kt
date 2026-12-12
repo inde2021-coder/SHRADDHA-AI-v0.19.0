@@ -3,8 +3,6 @@ package com.Lia.assistant.action
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.BoundedHttpResponse
-import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -47,16 +45,11 @@ object ProviderMessageClient {
             require(config.readError == null && config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
                 "Secure messaging gateway is not configured."
             }
-            val owner = FirebaseAuth.getInstance().currentUser
-                ?: error("Sign in with the authorized owner account to check delivery status.")
-            val idToken = owner.getIdToken(false).await().token
-                ?: error("Could not obtain Firebase owner identity token.")
             val payload = JSONObject().put("requestId", requestId).toString()
                 .toRequestBody("application/json".toMediaType())
             val request = Request.Builder()
                 .url(config.baseUrl.trimEnd('/') + "/api/messages/status")
                 .header("Authorization", "Bearer " + config.gatewayToken)
-                .header("X-Firebase-ID-Token", idToken)
                 .post(payload)
                 .build()
             client.newCall(request).execute().use { response ->
@@ -94,10 +87,6 @@ object ProviderMessageClient {
             require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
                 "Configure a secure HTTPS Voice Gateway to use provider-based messaging."
             }
-            val owner = FirebaseAuth.getInstance().currentUser
-                ?: error("Sign in with the authorized Shraddha owner account before sending messages.")
-            val firebaseIdToken = owner.getIdToken(false).await().token
-                ?: error("Could not obtain the signed-in owner's Firebase identity token.")
             require(approval.consume(channel, recipientE164, exactMessage, requestId, System.currentTimeMillis())) {
                 "A fresh, exact, one-time user confirmation is required for this recipient and message."
             }
@@ -113,7 +102,6 @@ object ProviderMessageClient {
             val request = Request.Builder()
                 .url(config.baseUrl.trimEnd('/') + "/api/messages/send")
                 .header("Authorization", "Bearer ${config.gatewayToken}")
-                .header("X-Firebase-ID-Token", firebaseIdToken)
                 .post(payload)
                 .build()
             val response = try {
