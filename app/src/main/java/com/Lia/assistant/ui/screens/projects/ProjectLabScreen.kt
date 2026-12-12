@@ -417,8 +417,11 @@ fun ProjectLabScreen(navController: NavController) {
                 TextButton(onClick = {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
-                        result.onSuccess { plans = it; status = "Project deleted." }
-                            .onFailure { status = it.message ?: "Could not delete project." }
+                        result.onSuccess {
+                            plans = it
+                            workflowSnapshots = workflowSnapshots - plan.id
+                            status = "Project and its workflow history deleted."
+                        }.onFailure { status = it.message ?: "Could not delete project." }
                         pendingDelete = null
                     }
                 }) { Text("Delete") }
