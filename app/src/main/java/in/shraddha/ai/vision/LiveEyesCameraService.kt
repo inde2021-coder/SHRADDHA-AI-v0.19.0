@@ -176,12 +176,18 @@ class LiveEyesCameraService : Service() {
             val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val cameraId = manager.cameraIdList.firstOrNull { id ->
                 manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-            } ?: manager.cameraIdList.firstOrNull() ?: run { stopSelf(); return }
+            } ?: manager.cameraIdList.firstOrNull() ?: run {
+                if (sessionEpoch.get() == epoch) stopSelf()
+                return
+            }
             val map = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val jpegSizes = map?.getOutputSizes(ImageFormat.JPEG).orEmpty()
             val size = jpegSizes.filter { it.width <= 640 && it.height <= 480 }
                 .maxByOrNull { it.width * it.height } ?: jpegSizes.minByOrNull { it.width * it.height }
-                ?: run { stopSelf(); return }
+                ?: run {
+                    if (sessionEpoch.get() == epoch) stopSelf()
+                    return
+                }
             reader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
             reader?.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -293,7 +299,10 @@ class LiveEyesCameraService : Service() {
                         return
                     }
                     camera = device
-                    val surface = reader?.surface ?: run { stopSelf(); return }
+                    val surface = reader?.surface ?: run {
+                        if (sessionEpoch.get() == epoch) stopSelf()
+                        return
+                    }
                     try {
                         val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                             addTarget(surface)
@@ -303,14 +312,18 @@ class LiveEyesCameraService : Service() {
                             override fun onConfigured(session: CameraCaptureSession) {
                                 if (stopped || sessionEpoch.get() != epoch || camera !== device) { session.close(); return }
                                 runCatching { session.setRepeatingRequest(request, null, handler) }
-                                    .onSuccess { publishState(STATE_ACTIVE) }
+                                    .onSuccess {
+                                        if (!stopped && sessionEpoch.get() == epoch) publishState(STATE_ACTIVE)
+                                    }
                                     .onFailure { if (sessionEpoch.get() == epoch) stopSelf() }
                             }
                             override fun onConfigureFailed(session: CameraCaptureSession) {
                                 if (sessionEpoch.get() == epoch) stopSelf()
                             }
                         }, handler)
-                    } catch (_: Exception) { stopSelf() }
+                    } catch (_: Exception) {
+                        if (sessionEpoch.get() == epoch) stopSelf()
+                    }
                 }
                 override fun onDisconnected(device: CameraDevice) {
                     device.close()
