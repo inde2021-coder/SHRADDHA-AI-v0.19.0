@@ -134,6 +134,7 @@ object MobileSpeechOutput {
             var engine: TextToSpeech? = null
             engine = TextToSpeech(context.applicationContext) { status ->
                 val tts = engine
+                try {
                 if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) {
                     tts?.shutdown()
                     return@TextToSpeech
@@ -209,6 +210,13 @@ object MobileSpeechOutput {
                 if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId) == TextToSpeech.ERROR) {
                     tts.shutdown()
                     finish(Result.failure(IllegalStateException("Phone offline voice rejected the text.")), tts)
+                }
+                } catch (error: Throwable) {
+                    tts?.let {
+                        activeTts.compareAndSet(it, null)
+                        runCatching { it.shutdown() }
+                    }
+                    finish(Result.failure(error), tts)
                 }
             }
         } catch (error: Throwable) {
