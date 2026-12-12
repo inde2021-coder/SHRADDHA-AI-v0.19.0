@@ -232,31 +232,33 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun findExactEditableText(root: AccessibilityNodeInfo, expected: String): Boolean {
         val queue = LinkedList<AccessibilityNodeInfo>()
         queue.add(root)
+        var matches = 0
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
             if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
-                node.text?.toString()?.trim() == expected.trim()) return true
+                node.text?.toString()?.trim() == expected.trim()) matches++
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
-        return false
+        return matches == 1
     }
 
     private fun findExactSendNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val allowedLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         val queue = LinkedList<AccessibilityNodeInfo>()
+        val matches = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_ACCESSIBILITY_NODES) {
             val node = queue.poll() ?: continue
-            if (node.isVisibleToUser) {
+            if (node.isVisibleToUser && node.isEnabled) {
                 val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
                     .map { it.trim().lowercase(Locale.ROOT) }
-                if (labels.any { it in allowedLabels }) return node
+                if (labels.any { it in allowedLabels }) matches.add(node)
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
-        return null
+        return matches.singleOrNull()
     }
 
     private fun findNodeMatchingText(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
