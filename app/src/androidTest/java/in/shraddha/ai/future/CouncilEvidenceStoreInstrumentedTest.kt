@@ -30,6 +30,43 @@ class CouncilEvidenceStoreInstrumentedTest {
         }
     }
 
+    @Test fun concurrentProgressUpdatesCannotEraseProviderUsageEvidence() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
+        val evidence = CouncilEvidenceStore(context)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            val usage = """{"calls":"GEMINI:4","tokens":[{"provider":"GEMINI","model":"gemini-test","inputTokens":400,"outputTokens":120}]}"""
+            assertTrue(evidence.saveStatus(
+                taskId = taskId,
+                status = "RUNNING",
+                message = "Initial provider usage saved",
+                attempt = 1,
+                providerUsage = usage
+            ).isSuccess)
+            val start = java.util.concurrent.CountDownLatch(1)
+            val writes = (1..24).map { index ->
+                executor.submit<Boolean> {
+                    start.await()
+                    evidence.saveStatus(
+                        taskId = taskId,
+                        status = "RUNNING",
+                        message = "Parallel stage progress $index",
+                        attempt = 1
+                    ).isSuccess
+                }
+            }
+            start.countDown()
+            writes.forEach { assertTrue(it.get(10, java.util.concurrent.TimeUnit.SECONDS)) }
+
+            val status = evidence.readTask(taskId).getOrThrow().single { it.has("status") }
+            assertEquals(usage, status.getString("providerUsage"))
+        } finally {
+            executor.shutdownNow()
+            evidence.removeTask(taskId)
+        }
+    }
+
     @Test fun stageOutputsAndProviderUsageArePersistedEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
