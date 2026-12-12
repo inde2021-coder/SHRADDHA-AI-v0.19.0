@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import androidx.core.content.ContextCompat
+import java.util.concurrent.atomic.AtomicLong
 import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.AssistantBrand
@@ -26,6 +27,7 @@ class RemoteCameraService : Service() {
     private var reader: ImageReader? = null
     private var lastFrameAt = 0L
     @Volatile private var stopping = false
+    private val sessionEpoch = AtomicLong(0)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (RemoteCameraCommandPolicy.resolve(intent?.action)) {
@@ -40,6 +42,7 @@ class RemoteCameraService : Service() {
             RemoteCameraCommandPolicy.Command.START -> Unit
         }
         stopping = false
+        val epoch = sessionEpoch.incrementAndGet()
         val facing = intent?.getStringExtra(EXTRA_FACING) ?: "back"
         val target = intent?.getStringExtra(EXTRA_TARGET).orEmpty()
         val cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -53,7 +56,7 @@ class RemoteCameraService : Service() {
         stopCamera()
         getSharedPreferences("shraddha_remote_camera", Context.MODE_PRIVATE).edit().putString("active_target", target).putString("active_facing", facing).apply()
         runCatching { `in`.shraddha.ai.future.LocalAuditTrail(applicationContext).append("camera_share_service", "started", "facing=$facing; target_id_redacted") }
-        startCamera(facing, target)
+        startCamera(facing, target, epoch)
         return START_NOT_STICKY
     }
 
@@ -76,8 +79,8 @@ class RemoteCameraService : Service() {
         else startForeground(42, notification)
     }
 
-    private fun startCamera(facing: String, targetDeviceId: String) {
-        if (targetDeviceId.isBlank()) { stopAndClear(); return }
+    private fun startCamera(facing: String, targetDeviceId: String, epoch: Long) {
+        if (targetDeviceId.isBlank()) { stopAndClear(expectedEpoch = epoch); return }
         val cameraThread = HandlerThread("ShraddhaRemoteCamera")
         thread = cameraThread
         cameraThread.start()
@@ -87,14 +90,14 @@ class RemoteCameraService : Service() {
             val wantedFacing = if (facing == "front") CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
             val id = manager.cameraIdList.firstOrNull { cameraId ->
                 manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.LENS_FACING) == wantedFacing
-            } ?: manager.cameraIdList.firstOrNull() ?: run { stopAndClear(); return }
+            } ?: manager.cameraIdList.firstOrNull() ?: run { stopAndClear(expectedEpoch = epoch); return }
             val chars = manager.getCameraCharacteristics(id)
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val size = map?.getOutputSizes(ImageFormat.JPEG)?.filter { it.width <= 640 && it.height <= 480 }?.maxByOrNull { it.width * it.height }
                 ?: android.util.Size(640, 480)
             reader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
             reader?.setOnImageAvailableListener({ source ->
-                if (stopping) { source.acquireLatestImage()?.close(); return@setOnImageAvailableListener }
+                if (stopping || sessionEpoch.get() != epoch) { source.acquireLatestImage()?.close(); return@setOnImageAvailableListener }
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastFrameAt < 250) { source.acquireLatestImage()?.close(); return@setOnImageAvailableListener }
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -102,18 +105,20 @@ class RemoteCameraService : Service() {
                     val cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                     val consentEnabled = getSharedPreferences("shraddha_data_permissions", Context.MODE_PRIVATE).getBoolean("camera", false)
                     if (!RemoteCameraPolicy.mayStream(cameraGranted, consentEnabled, targetDeviceId, facing)) {
-                        stopAndClear()
+                        stopAndClear(expectedEpoch = epoch)
                         return@setOnImageAvailableListener
                     }
                     val buffer = image.planes[0].buffer
                     val bytes = ByteArray(buffer.remaining()); buffer.get(bytes)
                     val sent = try {
+                        if (stopping || sessionEpoch.get() != epoch) return@setOnImageAvailableListener
                         DeviceLinkManager.sendFrame(bytes, 2, targetDeviceId)
                     } finally {
                         // Camera frames are sensitive. Wipe the temporary copy even if
                         // encryption/relay dispatch throws unexpectedly.
                         bytes.fill(0)
                     }
+                    if (stopping || sessionEpoch.get() != epoch) return@setOnImageAvailableListener
                     if (!RemoteCameraPolicy.shouldContinueAfterFrame(
                             sent,
                             cameraGranted,
@@ -122,34 +127,37 @@ class RemoteCameraService : Service() {
                             facing
                         )) {
                         runCatching { `in`.shraddha.ai.future.LocalAuditTrail(applicationContext).append("camera_share_frame", "relay_unavailable", "camera_stopped_fail_closed") }
-                        stopAndClear()
+                        stopAndClear(expectedEpoch = epoch)
                         return@setOnImageAvailableListener
                     }
                     lastFrameAt = now
                 } catch (_: Exception) {
                     runCatching { `in`.shraddha.ai.future.LocalAuditTrail(applicationContext).append("camera_share_frame", "failed", "camera_stopped_on_exception") }
                     // Any capture, encoding, encryption, or relay exception fails closed.
-                    stopAndClear()
+                    stopAndClear(expectedEpoch = epoch)
                 }
                 finally { image.close() }
             }, handler)
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(device: CameraDevice) {
-                    if (stopping) { device.close(); return }
+                    if (stopping || sessionEpoch.get() != epoch) { device.close(); return }
                     camera = device
-                    val surface = reader?.surface ?: run { stopAndClear(); return }
+                    val surface = reader?.surface ?: run { stopAndClear(expectedEpoch = epoch); return }
                     try {
                         val callback = object : CameraCaptureSession.StateCallback() {
                             override fun onConfigured(session: CameraCaptureSession) {
+                                if (stopping || sessionEpoch.get() != epoch) { session.close(); return }
                                 try {
                                     val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                                         addTarget(surface)
                                         set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
                                     }.build()
                                     session.setRepeatingRequest(request, null, handler)
-                                } catch (_: Exception) { stopAndClear() }
+                                } catch (_: Exception) { stopAndClear(expectedEpoch = epoch) }
                             }
-                            override fun onConfigureFailed(session: CameraCaptureSession) { stopAndClear() }
+                            override fun onConfigureFailed(session: CameraCaptureSession) {
+                                if (sessionEpoch.get() == epoch) stopAndClear(expectedEpoch = epoch)
+                            }
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             val configuration = SessionConfiguration(
@@ -162,13 +170,21 @@ class RemoteCameraService : Service() {
                         } else {
                             createLegacyCaptureSession(device, surface, callback, handler)
                         }
-                    } catch (_: Exception) { stopAndClear() }
+                    } catch (_: Exception) { stopAndClear(expectedEpoch = epoch) }
                 }
-                override fun onDisconnected(device: CameraDevice) { device.close(); if (camera === device) camera = null; stopAndClear() }
-                override fun onError(device: CameraDevice, error: Int) { device.close(); if (camera === device) camera = null; stopAndClear() }
+                override fun onDisconnected(device: CameraDevice) {
+                    device.close()
+                    if (camera === device) camera = null
+                    if (sessionEpoch.get() == epoch) stopAndClear(expectedEpoch = epoch)
+                }
+                override fun onError(device: CameraDevice, error: Int) {
+                    device.close()
+                    if (camera === device) camera = null
+                    if (sessionEpoch.get() == epoch) stopAndClear(expectedEpoch = epoch)
+                }
             }, handler)
-        } catch (_: SecurityException) { stopAndClear() }
-        catch (_: Exception) { stopAndClear() }
+        } catch (_: SecurityException) { stopAndClear(expectedEpoch = epoch) }
+        catch (_: Exception) { stopAndClear(expectedEpoch = epoch) }
     }
 
     @Suppress("DEPRECATION")
@@ -181,12 +197,14 @@ class RemoteCameraService : Service() {
         device.createCaptureSession(listOf(surface), callback, handler)
     }
 
-    private fun stopAndClear(startId: Int? = null) {
+    private fun stopAndClear(startId: Int? = null, expectedEpoch: Long? = null) {
+        if (expectedEpoch != null && sessionEpoch.get() != expectedEpoch) return
         if (stopping) {
             if (startId == null) stopSelf() else stopSelfResult(startId)
             return
         }
         stopping = true
+        sessionEpoch.incrementAndGet()
         stopCamera()
         getSharedPreferences("shraddha_remote_camera", Context.MODE_PRIVATE).edit()
             .remove("active_target").remove("active_facing").apply()
@@ -203,6 +221,7 @@ class RemoteCameraService : Service() {
 
     override fun onDestroy() {
         stopping = true
+        sessionEpoch.incrementAndGet()
         stopCamera()
         getSharedPreferences("shraddha_remote_camera", Context.MODE_PRIVATE).edit().remove("active_target").remove("active_facing").apply()
         super.onDestroy()
