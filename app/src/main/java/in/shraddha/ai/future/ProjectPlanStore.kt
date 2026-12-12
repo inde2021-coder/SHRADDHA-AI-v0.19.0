@@ -225,6 +225,10 @@ class ProjectPlanStore(context: Context) {
                 ?: error("Workflow backup references a project that is not included in this backup.")
             val milestoneIds = plan.milestones.map { it.id }.toSet()
             val completed = snapshot.completedMilestoneIds.toSet()
+            val planCompleted = plan.milestones.filter { it.state == MilestoneState.DONE }.map { it.id }.toSet()
+            require(completed == planCompleted) {
+                "Workflow checkpoints do not match the completed milestones in the project plan."
+            }
             require(completed.all { it in milestoneIds } &&
                 (snapshot.currentMilestoneId == null || snapshot.currentMilestoneId in milestoneIds)) {
                 "Workflow backup references a milestone that does not exist in its project."
