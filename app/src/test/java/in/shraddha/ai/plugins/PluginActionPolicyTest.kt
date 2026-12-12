@@ -13,6 +13,53 @@ class PluginActionPolicyTest {
         .put("actionIndex", 0).put("capabilities", JSONArray().put(type))
         .put("action", JSONObject().put("type", type).put("title", "Hello").put("body", "Safe body"))
 
+    private fun signedManifest() = JSONObject()
+        .put("id", "sample.notes")
+        .put("name", "Sample Notes")
+        .put("version", "1.0.0")
+        .put("keyId", "shraddha.core")
+        .put("capabilities", JSONArray().put("create_note"))
+        .put("actions", JSONArray().put(
+            JSONObject().put("type", "create_note").put("title", "Hello").put("body", "Safe body")
+        ))
+
+    private fun verificationResponse(manifest: JSONObject): JSONObject {
+        val plugin = JSONObject()
+            .put("id", manifest.optString("id"))
+            .put("name", manifest.optString("name"))
+            .put("version", manifest.optString("version"))
+            .put("keyId", manifest.optString("keyId"))
+            .put("verified", true)
+            .put("execution", "declarative-allowlisted-only")
+            .put("capabilities", manifest.optJSONArray("capabilities"))
+            .put("actions", manifest.optJSONArray("actions"))
+        return JSONObject().put("ok", true).put("plugin", plugin)
+    }
+
+    @Test fun verifyResponseMustExactlyMatchTheSignedManifest() {
+        val manifest = signedManifest()
+        assertEquals(
+            "sample.notes",
+            PluginActionPolicy.verifyManifest(verificationResponse(manifest), manifest).optString("id")
+        )
+        val changedAction = verificationResponse(manifest)
+        changedAction.getJSONObject("plugin").getJSONArray("actions")
+            .getJSONObject(0).put("body", "Different action")
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(changedAction, manifest)
+        }
+        val changedIdentity = verificationResponse(manifest)
+        changedIdentity.getJSONObject("plugin").put("id", "other.plugin")
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(changedIdentity, manifest)
+        }
+        val changedCapabilities = verificationResponse(manifest)
+        changedCapabilities.getJSONObject("plugin").put("capabilities", JSONArray().put("copy_text"))
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(changedCapabilities, manifest)
+        }
+    }
+
     @Test fun acceptsOnlyVerifiedAllowlistedActionsWithDeclaredCapability() {
         assertEquals("create_note", PluginActionPolicy.parse(response()).type)
         assertEquals("show_notification", PluginActionPolicy.parse(response("show_notification")).type)
