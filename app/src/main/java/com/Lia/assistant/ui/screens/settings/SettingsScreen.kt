@@ -1114,6 +1114,8 @@ private fun SettingsScreenContent(
                             val password = gatewayPasswordInput
                             gatewayPasswordInput = ""
                             gatewayTesting = true
+                            gatewaySaveError = null
+                            gatewayTestStatus = null
                             settingsScope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     VoiceGatewaySettings.login(context, baseUrl, username, password)
