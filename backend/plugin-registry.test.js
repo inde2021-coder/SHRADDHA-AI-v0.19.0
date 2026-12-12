@@ -61,7 +61,17 @@ test('supports approved clipboard and public HTTPS actions but rejects unsafe UR
   assert.equal(verifyPluginManifest(copy, trustedKeys).actions[0].type, 'copy_text');
   const link = signed({ capabilities: ['open_https_url'], actions: [{ type: 'open_https_url', title: 'Open docs', url: 'https://developer.android.com' }] });
   assert.equal(verifyPluginManifest(link, trustedKeys).actions[0].type, 'open_https_url');
-  for (const url of ['http://example.com', 'https://localhost', 'https://127.0.0.1', 'https://user:pass@example.com']) {
+  for (const url of [
+    'http://example.com',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://user:pass@example.com',
+    'https://service.internal/page',
+    'https://service.example.com:8443/page',
+    'https://docs.example.com/page?access_token=abc',
+    'https://docs.example.com/page?api_key=abc',
+    'https://docs.example.com/page?session=abc'
+  ]) {
     assert.throws(() => validatePluginManifest(signed({ capabilities: ['open_https_url'], actions: [{ type: 'open_https_url', title: 'Unsafe', url }] })), /public HTTPS/);
   }
 });
