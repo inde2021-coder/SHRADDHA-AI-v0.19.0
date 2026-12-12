@@ -81,7 +81,7 @@ object ForgeController {
                 initialHtml = null,
                 buildId = buildId
             )
-            if (!started) updateState { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
+            if (!started) updateBuildState(buildId) { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
         }
 
         return ForgeStartResult.Started("Starting the Forge for '$trimmed'.")
@@ -139,14 +139,14 @@ object ForgeController {
                     initialHtml = existingHtml,
                     buildId = buildId
                 )
-                if (!started && _state.value.buildId == buildId) {
-                    updateState { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
+                if (!started) {
+                    updateBuildState(buildId) { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (_state.value.buildId == buildId && _state.value.phase == ForgePhase.BUILDING) {
-                    updateState { it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Saved website could not be loaded for editing.") }
+                updateBuildState(buildId) {
+                    it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Saved website could not be loaded for editing.")
                 }
             }
         }
