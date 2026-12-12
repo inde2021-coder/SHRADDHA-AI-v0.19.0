@@ -138,10 +138,10 @@ class ProjectWorkflowStoreInstrumentedTest {
     fun legacyVersionOnePlansOnlyBackupRemainsImportable() {
         val plan = newPlan()
         planStore.save(plan).getOrThrow()
-        val versionOne = JSONObject(planStore.exportJson().getOrThrow())
+        val versionOneRoot = JSONObject(planStore.exportJson().getOrThrow())
             .put("version", 1)
-            .remove("workflows")
-            .toString()
+        versionOneRoot.remove("workflows")
+        val versionOne = versionOneRoot.toString()
 
         planStore.delete(plan.id).getOrThrow()
         assertTrue(planStore.validateJsonBackup(versionOne).isSuccess)
