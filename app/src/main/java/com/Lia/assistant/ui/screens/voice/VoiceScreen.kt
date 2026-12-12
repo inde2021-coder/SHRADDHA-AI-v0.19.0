@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,6 +85,7 @@ fun VoiceScreen(
     val amplitude by VoiceSessionManager.amplitude.collectAsState()
     val isActive by VoiceSessionManager.isActive.collectAsState()
     val statusText by VoiceSessionManager.statusText.collectAsState()
+    val lastError by VoiceSessionManager.lastError.collectAsState()
     val offlineTranscript by VoiceSessionManager.offlineTranscript.collectAsState()
     val offlineBrainResponse by VoiceSessionManager.offlineBrainResponse.collectAsState()
     val scope = rememberCoroutineScope()
@@ -94,7 +97,7 @@ fun VoiceScreen(
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
-    var showOfflinePanel by remember { mutableStateOf(true) }
+    var showOfflinePanel by remember { mutableStateOf(!hasKey) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
@@ -185,9 +188,10 @@ fun VoiceScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top)
         ) {
             // Top Bar: Dismiss/Close button
             Row(
@@ -230,6 +234,9 @@ fun VoiceScreen(
                         fontSize = 17.sp,
                         color = colors.textPrimary
                     )
+                    if (hasKey) {
+                        NovaButton(text = "USE ONLINE VOICE", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,38 +272,36 @@ fun VoiceScreen(
                                 enabled = !isActive && !isPreviewingShraddhaVoice,
                                 type = NovaButtonType.SECONDARY
                             )
-                            if (voiceLanguage == OfflineShraddhaVoiceRuntime.Language.HINDI) {
-                                NovaButton(
-                                    text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
-                                    onClick = {
-                                        val sample = when (voiceLanguage) {
-                                            OfflineShraddhaVoiceRuntime.Language.HINDI ->
-                                                "नमस्ते! मैं श्रद्धा हूँ। आप बताइए, आज मैं आपकी क्या मदद करूँ? मुझे आपसे बात करके बहुत अच्छा लगता है।"
-                                            OfflineShraddhaVoiceRuntime.Language.MARATHI ->
-                                                "नमस्कार! मी श्रद्धा आहे. आज मी तुमची कशी मदत करू शकते?"
-                                            OfflineShraddhaVoiceRuntime.Language.SANSKRIT ->
-                                                "नमस्ते! अहं श्रद्धा अस्मि। अद्य अहं भवतः कथं साहाय्यं कर्तुं शक्नोमि?"
-                                            OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
-                                                "Hello! I am Shraddha. It is lovely to talk with you. How may I help you today?"
+                            NovaButton(
+                                text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
+                                onClick = {
+                                    val sample = when (voiceLanguage) {
+                                        OfflineShraddhaVoiceRuntime.Language.HINDI ->
+                                            "नमस्ते! मैं श्रद्धा हूँ। आप बताइए, आज मैं आपकी क्या मदद करूँ? मुझे आपसे बात करके बहुत अच्छा लगता है।"
+                                        OfflineShraddhaVoiceRuntime.Language.MARATHI ->
+                                            "नमस्कार! मी श्रद्धा आहे. आज मी तुमची कशी मदत करू शकते?"
+                                        OfflineShraddhaVoiceRuntime.Language.SANSKRIT ->
+                                            "नमस्ते! अहं श्रद्धा अस्मि। अद्य अहं भवतः कथं साहाय्यं कर्तुं शक्नोमि?"
+                                        OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
+                                            "Hello! I am Shraddha. It is lovely to talk with you. How may I help you today?"
+                                    }
+                                    isPreviewingShraddhaVoice = true
+                                    shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
                                         }
-                                        isPreviewingShraddhaVoice = true
-                                        shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
-                                        scope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
-                                            }
-                                            isPreviewingShraddhaVoice = false
-                                            shraddhaVoicePreviewStatus = result.fold(
-                                                { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
-                                                { it.localizedMessage ?: "Voice sample could not be played." }
-                                            )
-                                        }
-                                    },
-                                    enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
-                                    type = NovaButtonType.SECONDARY
-                                )
-
-                            }
+                                        isPreviewingShraddhaVoice = false
+                                        shraddhaVoicePreviewStatus = result.fold(
+                                            { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
+                                            { it.localizedMessage ?: "Voice sample could not be played." }
+                                        )
+                                    }
+                                },
+                                enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
+                                modifier = Modifier.fillMaxWidth(),
+                                type = NovaButtonType.SECONDARY
+                            )
                         }
                     }
                     NovaButton(
@@ -428,6 +433,13 @@ fun VoiceScreen(
                         fontSize = 20.sp,
                         color = colors.textPrimary
                     )
+                    if (!lastError.isNullOrBlank()) {
+                        Text(
+                            text = lastError.orEmpty(),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 

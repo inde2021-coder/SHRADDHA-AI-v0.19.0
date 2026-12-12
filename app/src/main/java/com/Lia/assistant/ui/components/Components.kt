@@ -77,12 +77,14 @@ fun NovaGlassCard(
     val colors = LocalNovaColors.current
     val shape = RoundedCornerShape(cornerRadius)
 
-    Box(
+    Column(
         modifier = modifier
             .depthSurface(shape = shape, elevation = elevation, rimColor = colors.rimLight)
             .clip(shape)
             .background(colors.surfaceGlass)
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.Start
     ) {
         content()
     }

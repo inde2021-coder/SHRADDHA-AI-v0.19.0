@@ -51,6 +51,24 @@ class OfflineIndicVoiceSession(
     private fun emitTranscript(text: String) = mainHandler.post { onTranscript(text) }
     private fun emitBrainResponse(text: String) = mainHandler.post { onBrainResponse(text) }
     private fun emitError(message: String) = mainHandler.post { onError(message) }
+
+    // Use the repository's verified, user-installed on-device voice pack. Do not
+    // reference an unavailable speech helper or silently route offline speech to cloud.
+    private fun speakLocally(
+        context: Context,
+        text: String,
+        language: OfflineShraddhaVoiceRuntime.Language,
+        epoch: Long,
+        successMessage: String,
+        failureMessage: String
+    ) {
+        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language)
+        if (running.get() && sessionEpoch.get() == epoch) {
+            emitStatus(result.fold({ successMessage }, {
+                failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
+            }))
+        }
+    }
     private val pendingSegments = ArrayDeque<FloatArray>()
     private val segmenter = OfflineSpeechSegmenter()
     private val commandRepeatGate = OfflineCommandRepeatGate()
@@ -146,6 +164,9 @@ class OfflineIndicVoiceSession(
                     val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
                     emitBrainResponse(proposalText)
+                    speakLocally(context, proposalText, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                        "Offline command recognized • Shraddha replied aloud",
+                        "Offline command recognized, but local speech output failed")
                     // Hand deterministic, locally supported commands to the compact
                     // operator review screen. Nothing runs automatically: the user must
                     // inspect the transcript and tap the command button.
@@ -170,7 +191,18 @@ class OfflineIndicVoiceSession(
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
                     .getString(MODEL_PATH_KEY, "").orEmpty()
                 if (modelPath.isBlank() || !File(modelPath).isFile) {
-                    emitStatus("Transcript recognized locally. Import an Offline AI .litertlm model for a Shraddha Brain response.")
+                    val notice = when (language) {
+                        IndicConformerRuntime.Language.MARATHI ->
+                            "तुमचे बोलणे मला ऐकू आले. माझे ऑफलाइन AI मॉडेल अजून स्थापित झालेले नाही. कृपया सेटिंग्जमधून मॉडेल स्थापित करा."
+                        IndicConformerRuntime.Language.SANSKRIT ->
+                            "भवतः वचनं मया श्रुतम्। मम स्थानीयं कृत्रिमबुद्धिमत्तामॉडेल अद्यापि स्थापितं नास्ति। कृपया तत् संस्थापयतु।"
+                        else ->
+                            "आपकी बात मुझे सुनाई दी। मेरा Offline AI model अभी install नहीं है। कृपया Settings में जाकर Offline AI model install करें, फिर मैं पूरा जवाब दे पाऊँगी।"
+                    }
+                    emitBrainResponse(notice)
+                    speakLocally(context, notice, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                        "Speech recognized • setup guidance spoken aloud",
+                        "Speech recognized, but local voice is unavailable; install this language's offline voice")
                     return@launch
                 }
                 val brainOutcome = LocalBrainCoordinator.answer(
@@ -193,8 +225,14 @@ class OfflineIndicVoiceSession(
                 )
                 if (!running.get() || sessionEpoch.get() != epoch) return@launch
                 if (!brainOutcome.successful || brainOutcome.usedCloud) {
-                    emitBrainResponse(brainOutcome.text)
-                    emitStatus("Offline Brain did not complete: " + (brainOutcome.failure ?: "local-only route required"))
+                    val fallbackText = brainOutcome.text.ifBlank {
+                        "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
+                    }
+                    emitBrainResponse(fallbackText)
+                    speakLocally(context, fallbackText, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                        "Offline Brain unavailable • fallback reply spoken aloud",
+                        "Offline Brain unavailable • local speech output failed")
+                    if (brainOutcome.failure != null) emitStatus("Offline Brain did not complete: " + brainOutcome.failure)
                     return@launch
                 }
                 val answer = brainOutcome.text
@@ -211,17 +249,9 @@ class OfflineIndicVoiceSession(
                     else -> "HINDI"
                 }
                 emitStatus("Offline " + language.label + " • speaking on this phone")
-                MobileSpeechOutput.speak(context, answer, detectedVoiceLanguage) { speechResult ->
-                    if (running.get() && sessionEpoch.get() == epoch) {
-                        emitStatus(
-                            speechResult.fold(
-                                { "Offline " + language.label + " • Brain response spoken" },
-                                { "Offline text response ready; install this language's offline voice library: " +
-                                    (it.localizedMessage ?: "voice unavailable") }
-                            )
-                        )
-                    }
-                }
+                speakLocally(context, answer, OfflineShraddhaVoiceRuntime.Language.valueOf(detectedVoiceLanguage), epoch,
+                    "Offline " + language.label + " • Brain response spoken",
+                    "Offline text response ready; install this language's offline voice library")
             } catch (error: Exception) {
                 // A decoder/LLM failure must not leave the microphone recording indefinitely.
                 // Stop first to invalidate queued segments and release AudioRecord, then surface it.
