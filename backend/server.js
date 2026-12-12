@@ -29,6 +29,7 @@ import { appendCallTranscript } from './call-transcript.js';
 import { decodeCallHistoryKey, persistEncryptedCallRecord, listEncryptedCallRecords } from './call-history-store.js';
 import { readJsonBody } from './request-body.js';
 import { buildIceServerResponse } from './turn-credentials.js';
+import { verifyLoginPassword, issuePasswordSession, verifyPasswordSession } from './password-auth.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 64 * 1024;
@@ -39,6 +40,7 @@ const joinAttempts = new Map();
 const sessionCreateAttempts = new Map();
 const councilAttempts = new Map();
 const apiAttempts = new Map();
+const loginAttempts = new Map();
 const edesyCalls = new Map();
 const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.OPENAI_API_KEY);
 
@@ -367,13 +369,46 @@ const server = http.createServer(async (req, res) => {
       return json(res, error.statusCode || 503, { error: String(error.message || 'Webhook processing failed').slice(0, 200) });
     }
   }
+  if (req.method === 'POST' && routePath === '/api/auth/login') {
+    const ip = clientIp(req);
+    const now = Date.now();
+    const attempt = loginAttempts.get(ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
+    if (attempt.resetAt <= now) { attempt.count = 0; attempt.resetAt = now + 10 * 60 * 1000; }
+    attempt.count += 1;
+    loginAttempts.set(ip, attempt);
+    if (attempt.count > 8) return json(res, 429, { error: 'बहुत अधिक प्रयास हुए। 10 मिनट बाद फिर कोशिश करें।' });
+    const username = String(process.env.WEB_LOGIN_USERNAME || 'admin');
+    const passwordHash = String(process.env.WEB_LOGIN_PASSWORD_HASH || '');
+    const sessionSecret = String(process.env.WEB_SESSION_SECRET || '');
+    if (!passwordHash || sessionSecret.length < 32) return json(res, 503, { error: 'Password login अभी server पर configure नहीं है।' });
+    try {
+      const body = await readBody(req, 8 * 1024);
+      const suppliedUser = typeof body.username === 'string' ? body.username.trim() : '';
+      const suppliedPassword = typeof body.password === 'string' ? body.password : '';
+      const userMatches = safeEqual(suppliedUser, username);
+      const passwordMatches = verifyLoginPassword(suppliedPassword, passwordHash);
+      if (!userMatches || !passwordMatches) return json(res, 401, { error: 'यूज़रनेम या पासवर्ड गलत है।' });
+      loginAttempts.delete(ip);
+      const session = issuePasswordSession(username, sessionSecret);
+      return json(res, 200, { ok: true, token: session.token, expiresIn: session.expiresIn, username });
+    } catch (error) {
+      return json(res, error.statusCode || 400, { error: String(error.message || 'Login request invalid').slice(0, 180) });
+    }
+  }
+  let passwordChatSession = false;
+  if (routePath === '/api/chat' || routePath === '/api/ai/providers') {
+    passwordChatSession = verifyPasswordSession(
+      extractBearerToken(req.headers.authorization),
+      process.env.WEB_SESSION_SECRET || ''
+    );
+  }
   let firebaseChatUid = null;
   if (AI_ROUTES.has(routePath)) {
     if (routePath === '/api/chat' && req.headers['x-firebase-id-token']) {
       try { firebaseChatUid = await authenticatedFirebaseUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Firebase authentication failed').slice(0, 200) }); }
-    } else if (!gatewayAuthorized(req)) {
-      return json(res, 401, { error: 'Gateway authentication is required' });
+    } else if (!passwordChatSession && !gatewayAuthorized(req)) {
+      return json(res, 401, { error: 'Password session or gateway authentication is required' });
     }
     const ip = clientIp(req);
     const now = Date.now(); const usage = apiAttempts.get(ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
@@ -881,7 +916,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { token: result.name, expiresAt: result.expireTime || null, model: 'models/gemini-3.1-flash-live-preview', uses: 1 });
     }
     if (req.method === 'GET' && req.url === '/api/ai/providers') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordChatSession && !gatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const configured = configuredProviderMap(process.env);
       const autoOrder = resolveProviderOrder({ requested: 'auto', env: process.env });
       const models = {
@@ -916,7 +951,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, summary: result.answer, usage: result.usage || null, model: result.model || null, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/chat') {
-      if (!firebaseChatUid && !gatewayAuthorized(req)) return json(res, 401, { error: 'Firebase sign-in or gateway authentication is required' });
+      if (!firebaseChatUid && !passwordChatSession && !gatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req);
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 12000) return json(res, 400, { error: 'prompt must be 1-12000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
