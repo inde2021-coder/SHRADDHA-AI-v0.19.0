@@ -30,6 +30,32 @@ object EdesyCallAgentClient {
         post(baseUrl, gatewayToken, "/api/telephony/edesy/preflight",
             JSONObject().put("sample_rate", 16000).put("seconds", 2))
 
+    private fun passwordSession(context: Context): Pair<String, String> {
+        val config = VoiceGatewaySettings.get(context.applicationContext)
+        require(config.readError == null) {
+            config.readError ?: "Secure backend settings could not be read."
+        }
+        require(config.baseUrl.startsWith("https://") && config.gatewayToken.length >= 20) {
+            "पहले Settings → Secure Voice Backend में username और password से login करें।"
+        }
+        return config.baseUrl to config.gatewayToken
+    }
+
+    suspend fun status(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return status(baseUrl, token)
+    }
+
+    suspend fun calls(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return calls(baseUrl, token)
+    }
+
+    suspend fun preflight(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return preflight(baseUrl, token)
+    }
+
     private suspend fun get(baseUrl: String, token: String, path: String): JSONObject =
         execute(Request.Builder().url(endpoint(baseUrl, path))
             .header("Authorization", "Bearer ${validatedToken(token)}").get().build())
