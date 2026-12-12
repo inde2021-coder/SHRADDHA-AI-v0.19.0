@@ -39,7 +39,7 @@ class AdultModeCommandPolicyTest {
     @Test fun hindiVoiceCommandsAreRecognized() {
         val policy = AdultModeCommandPolicy()
         assertEquals(AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED, policy.accept("एडल्ट मोड चालू"))
-        assertEquals(AdultModeCommandPolicy.Event.ENABLED, policy.accept("मैं 18 वर्ष से अधिक हूं"))
+        assertEquals(AdultModeCommandPolicy.Event.ENABLED, policy.accept("मैं 18 वर्ष या उससे अधिक उम्र की हूं"))
         assertEquals(AdultModeCommandPolicy.Event.DISABLED, policy.accept("एडल्ट मोड बंद"))
     }
 }
