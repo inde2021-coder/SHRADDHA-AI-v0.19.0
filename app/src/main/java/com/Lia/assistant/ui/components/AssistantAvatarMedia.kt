@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -17,7 +18,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -32,7 +32,7 @@ private val videoExtensions = setOf(
 )
 
 /** Shared profile/home media renderer. Preserves the full frame for stills, GIFs and videos. */
-@UnstableApi
+@SuppressLint("UnsafeOptInUsageError")
 @Composable
 fun AssistantAvatarMedia(
     uri: String?,
