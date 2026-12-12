@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import `in`.shraddha.ai.brain.ChatHistoryStore
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -18,6 +19,7 @@ data class ConversationItem(
 )
 
 class NovaAppState(context: Context) {
+    private val appContext = context.applicationContext
     private val ioScope = CoroutineScope(Dispatchers.IO)
 
     var themeMode by mutableStateOf(
@@ -134,6 +136,34 @@ class NovaAppState(context: Context) {
         private set
 
     val conversations = mutableStateListOf<ConversationItem>()
+    var selectedConversationId by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        ioScope.launch {
+            ChatHistoryStore(appContext).loadAll().onSuccess { saved ->
+                conversations.clear()
+                conversations.addAll(saved.map {
+                    ConversationItem(id = it.id, title = it.title, preview = it.preview, timestamp = it.updatedAt)
+                })
+            }
+        }
+    }
+
+    fun openConversation(id: String) {
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,80}")))
+        selectedConversationId = id
+    }
+
+    fun startNewConversation() {
+        selectedConversationId = null
+    }
+
+    fun upsertConversation(item: ConversationItem) {
+        conversations.removeAll { it.id == item.id }
+        conversations.add(0, item)
+        while (conversations.size > 50) conversations.removeAt(conversations.lastIndex)
+    }
 
     fun applyThemeMode(context: Context, mode: String) {
         themeMode = mode
@@ -209,11 +239,11 @@ class NovaAppState(context: Context) {
         NovaPreferences.putFloat(context, NovaPreferences.Keys.VOICE_VOLUME, clamped)
     }
 
-    fun addConversation(item: ConversationItem) {
-        conversations.add(0, item)
-    }
+    fun addConversation(item: ConversationItem) = upsertConversation(item)
 
     fun clearConversations() {
         conversations.clear()
+        selectedConversationId = null
+        ioScope.launch { ChatHistoryStore(appContext).deleteAll() }
     }
 }
