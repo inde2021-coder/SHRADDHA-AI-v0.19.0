@@ -138,8 +138,19 @@ fun ChatScreen(
         }
         if (saved.isSuccess) {
             val stillRetained = withContext(Dispatchers.Main) {
-                appState.selectedConversationId == conversationId ||
+                val retained = appState.selectedConversationId == conversationId ||
                     appState.conversations.any { it.id == conversationId }
+                if (retained) {
+                    appState.upsertConversation(
+                        ConversationItem(
+                            id = conversationId,
+                            title = title,
+                            preview = preview,
+                            timestamp = updatedAt
+                        )
+                    )
+                }
+                retained
             }
             if (!stillRetained) {
                 // The user may have deleted this conversation or cleared history while
@@ -147,17 +158,6 @@ fun ChatScreen(
                 withContext(Dispatchers.IO) {
                     ChatHistoryStore(context.applicationContext).delete(conversationId)
                 }
-                return
-            }
-            withContext(Dispatchers.Main) {
-                appState.upsertConversation(
-                    ConversationItem(
-                        id = conversationId,
-                        title = title,
-                        preview = preview,
-                        timestamp = updatedAt
-                    )
-                )
             }
         }
     }
