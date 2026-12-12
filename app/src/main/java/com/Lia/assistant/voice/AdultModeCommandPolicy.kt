@@ -4,7 +4,7 @@ package com.Lia.assistant.voice
  * Hidden, voice-command-only Adult Mode gate.
  *
  * State is intentionally in-memory: every fresh voice session starts OFF and stop()
- * clears it. The mode is restricted to non-graphic, consensual adult conversation.
+ * clears it. The mode is for consensual adult conversation and remains subject to model/provider safety rules.
  */
 class AdultModeCommandPolicy {
     enum class State { OFF, AWAITING_AGE_CONFIRMATION, ON }
