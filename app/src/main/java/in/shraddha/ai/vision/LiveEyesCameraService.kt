@@ -96,11 +96,15 @@ class LiveEyesCameraService : Service() {
                 targetLanguage = "hi",
                 onUpdate = { translated ->
                     if (!stopped && sessionEpoch.get() == epoch) {
-                        EncryptedFeatureStore(applicationContext).apply {
-                            put(PREF_TRANSLATION, translated.take(1_200)).getOrThrow()
-                            put(PREF_TRANSLATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                        runCatching {
+                            EncryptedFeatureStore(applicationContext).apply {
+                                put(PREF_TRANSLATION, translated.take(1_200)).getOrThrow()
+                                put(PREF_TRANSLATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                            }
+                            VoiceSessionManager.updateLiveVisualContext("Live camera translation: " + translated.take(1_000))
+                        }.onFailure { error ->
+                            android.util.Log.w("ShraddhaLiveTranslation", "Could not persist translation context", error)
                         }
-                        VoiceSessionManager.updateLiveVisualContext("Live camera translation: " + translated.take(1_000))
                     }
                 },
                 audit = { event, detail ->
