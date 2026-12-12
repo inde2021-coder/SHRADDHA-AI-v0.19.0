@@ -239,6 +239,13 @@ class ProjectPlanStore(context: Context) {
             require(current == null || (current.id !in completed && current.dependsOn.all(completed::contains))) {
                 "Workflow backup current milestone is inconsistent with its completed checkpoints."
             }
+            val expectedCurrent = plan.milestones.firstOrNull {
+                it.id !in completed && it.dependsOn.all(completed::contains)
+            }
+            require(snapshot.state == ProjectWorkflowState.IDLE ||
+                snapshot.currentMilestoneId == expectedCurrent?.id) {
+                "Workflow backup skips or misidentifies the next available milestone."
+            }
             require(snapshot.state != ProjectWorkflowState.RUNNING || current != null) {
                 "A running workflow must identify its next milestone."
             }
