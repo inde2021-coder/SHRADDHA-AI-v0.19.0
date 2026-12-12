@@ -35,6 +35,9 @@ class GeminiLiveClient(
     }
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        // Gemini Live uses an ephemeral credential in the WebSocket URL; never follow redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .connectTimeout(20, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
