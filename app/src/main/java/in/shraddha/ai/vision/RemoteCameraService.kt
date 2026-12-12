@@ -43,6 +43,7 @@ class RemoteCameraService : Service() {
         }
         stopping = false
         val epoch = sessionEpoch.incrementAndGet()
+        lastFrameAt = 0L
         val facing = intent?.getStringExtra(EXTRA_FACING) ?: "back"
         val target = intent?.getStringExtra(EXTRA_TARGET).orEmpty()
         val cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
