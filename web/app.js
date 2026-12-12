@@ -9,6 +9,8 @@ let voiceReplyEnabled = false;
 let pendingVoicePrompt = '';
 const AVATAR_DB_NAME = 'shraddha-hero-media';
 const AVATAR_STORE_NAME = 'media';
+const AUTO_SPEAK_STORAGE_KEY = 'shraddha_auto_speak';
+const VOICE_STORAGE_KEY = 'shraddha_voice_name';
 let heroAvatarObjectUrl = '';
 
 function openAvatarDatabase() {
@@ -67,7 +69,9 @@ function displayHeroAvatar(record) {
   video.removeAttribute('src');
   video.load();
   image.removeAttribute('src');
-  if (String(record.type || record.blob.type).startsWith('video/')) {
+  const mediaType = String(record.type || record.blob.type || '').toLowerCase();
+  const videoByExtension = /\\.(3gp|avi|m4v|mkv|mov|mp4|mpeg|mpg|ts|webm)$/i.test(record.name || '');
+  if (mediaType.startsWith('video/') || videoByExtension) {
     image.hidden = true;
     video.hidden = false;
     video.src = heroAvatarObjectUrl;
@@ -140,6 +144,7 @@ function friendlyError(error) {
   return message.slice(0, 220);
 }
 setAuthUi(Boolean(sessionToken));
+$('#autoSpeakToggle').checked = localStorage.getItem(AUTO_SPEAK_STORAGE_KEY) === 'true';
 $('#authBtn').addEventListener('click', () => {
   if (sessionToken) {
     sessionStorage.removeItem(SESSION_KEY);
@@ -229,7 +234,7 @@ function populateVoiceOptions() {
   const select = $('#voiceSelect');
   if (!select) return;
   const voices = availableSpeechVoices();
-  const previous = select.value;
+  const previous = select.value || localStorage.getItem(VOICE_STORAGE_KEY) || '';
   select.replaceChildren();
   const hindi = voices.filter(voice => /^hi(?:-|$)/i.test(voice.lang));
   const choices = hindi.length ? hindi : voices;
@@ -421,10 +426,12 @@ $('#listenBtn').addEventListener('click', () => {
 $('#voiceShortcut').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
 $('#speakNowBtn').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
 $('#voiceSelect').addEventListener('change', () => {
+  localStorage.setItem(VOICE_STORAGE_KEY, $('#voiceSelect').value);
   const voice = availableSpeechVoices().find(item => item.name === $('#voiceSelect').value);
   $('#voiceStatus').textContent = voice ? 'चुनी गई आवाज़: ' + voice.name + ' · ' + voice.lang : voiceSupportText;
 });
 $('#autoSpeakToggle').addEventListener('change', event => {
+  localStorage.setItem(AUTO_SPEAK_STORAGE_KEY, String(event.target.checked));
   voiceReplyEnabled = false;
   $('#voiceStatus').textContent = event.target.checked ? 'AI के जवाब अपने-आप बोले जाएँगे।' : 'Auto voice बंद है।';
 });
