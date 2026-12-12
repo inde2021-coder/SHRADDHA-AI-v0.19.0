@@ -1071,6 +1071,7 @@ private fun SettingsScreenContent(
                                 gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
                             }.onSuccess {
                                 gatewayConfigured = true
+                                gatewayPasswordInput = ""
                                 gatewaySaveError = null
                                 gatewayTesting = true
                                 gatewayTestStatus = "Signing in and checking the HTTPS backend and server-side Gemini API configuration…"
@@ -1080,7 +1081,7 @@ private fun SettingsScreenContent(
                                             val diagnostic = VoiceGatewaySettings.testConnection(context)
                                             val providers = VoiceGatewaySettings.configuredProviders(context).orEmpty()
                                             check("GEMINI" in providers) {
-                                                "Backend/token OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
+                                                "Backend login OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
                                             }
                                             diagnostic
                                         }
@@ -1102,6 +1103,7 @@ private fun SettingsScreenContent(
                             val result = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
                             result.onSuccess {
                                 gatewayConfigured = true
+                                gatewayPasswordInput = ""
                                 gatewaySaveError = null
                                 gatewayTestStatus = null
                                 showGatewayDialog = false
