@@ -1361,7 +1361,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       'You are Shraddha AI, a disclosed AI call assistant. Tell the caller you are an AI assistant. Speak naturally in Hindi or English, ask one question at a time, understand the reason for the call, take a concise message, and never claim you performed an action you cannot perform.';
     live.send(JSON.stringify({
       setup: {
-        model: process.env.GEMINI_LIVE_MODEL || 'models/gemini-3.8-live',
+        model: process.env.GEMINI_LIVE_MODEL || 'models/gemini-3.1-flash-live-preview',
         systemInstruction: { parts: [{ text: instructions }] },
         generationConfig: {
           responseModalities: ['AUDIO'],
