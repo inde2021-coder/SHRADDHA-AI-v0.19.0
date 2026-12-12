@@ -90,6 +90,7 @@ object OfflineShraddhaVoiceRuntime {
         staging.deleteRecursively()
         check(staging.mkdirs()) { "Could not create private voice model storage." }
         try {
+            val copiedEntries = intArrayOf(0)
             listOf("model.onnx", "model.onnx.json", "tokens.txt", "espeak-ng-data", "voice-pack.json", "LICENSE").forEach { name ->
                 val source = root.findFile(name) ?: error("Voice pack is missing $name.")
                 copyDocument(context, source, File(staging, name), when (name) {
@@ -97,7 +98,7 @@ object OfflineShraddhaVoiceRuntime {
                     "LICENSE" -> 1L * 1024L * 1024L
                     "voice-pack.json" -> 64L * 1024L
                     else -> 350L * 1024L * 1024L
-                })
+                }, entryCounter = copiedEntries)
             }
             check(File(staging, "model.onnx").length() in 1..350L * 1024L * 1024L) {
                 "Voice model must be between 1 byte and 350 MB."
@@ -404,8 +405,13 @@ object OfflineShraddhaVoiceRuntime {
         source: DocumentFile,
         target: File,
         maxBytes: Long,
-        depth: Int = 0
+        depth: Int = 0,
+        entryCounter: IntArray
     ) {
+        entryCounter[0] += 1
+        require(entryCounter[0] <= MAX_VOICE_PACK_ENTRIES) {
+            "Voice pack contains too many files or directories."
+        }
         require(depth <= 8) { "Voice pack folder nesting is too deep." }
         if (source.isDirectory) {
             check(target.exists() || target.mkdirs()) { "Could not create voice data folder." }
@@ -413,10 +419,11 @@ object OfflineShraddhaVoiceRuntime {
             check(children.size <= 2000) { "Voice pack folder contains too many entries." }
             children.forEach { child ->
                 val name = child.name
-                require(!name.isNullOrBlank() && name != "." && name != ".." && !name.contains('/')) {
+                require(!name.isNullOrBlank() && name != "." && name != ".." &&
+                    !name.contains('/') && name.none { it.isISOControl() }) {
                     "Voice pack contains an invalid file name."
                 }
-                copyDocument(context, child, File(target, name), maxBytes, depth + 1)
+                copyDocument(context, child, File(target, name), maxBytes, depth + 1, entryCounter)
             }
             val totalBytes = target.walkTopDown().filter { it.isFile }.sumOf { it.length() }
             check(totalBytes <= maxBytes) { "Voice pack folder exceeded its aggregate size limit." }
