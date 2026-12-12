@@ -91,6 +91,7 @@ object OfflineShraddhaVoiceRuntime {
         check(staging.mkdirs()) { "Could not create private voice model storage." }
         try {
             val copiedEntries = intArrayOf(0)
+            val copiedBytes = longArrayOf(0L)
             listOf("model.onnx", "model.onnx.json", "tokens.txt", "espeak-ng-data", "voice-pack.json", "LICENSE").forEach { name ->
                 val source = root.findFile(name) ?: error("Voice pack is missing $name.")
                 copyDocument(context, source, File(staging, name), when (name) {
@@ -98,7 +99,7 @@ object OfflineShraddhaVoiceRuntime {
                     "LICENSE" -> 1L * 1024L * 1024L
                     "voice-pack.json" -> 64L * 1024L
                     else -> 350L * 1024L * 1024L
-                }, entryCounter = copiedEntries)
+                }, entryCounter = copiedEntries, byteCounter = copiedBytes)
             }
             check(File(staging, "model.onnx").length() in 1..350L * 1024L * 1024L) {
                 "Voice model must be between 1 byte and 350 MB."
@@ -406,7 +407,8 @@ object OfflineShraddhaVoiceRuntime {
         target: File,
         maxBytes: Long,
         depth: Int = 0,
-        entryCounter: IntArray
+        entryCounter: IntArray,
+        byteCounter: LongArray
     ) {
         entryCounter[0] += 1
         require(entryCounter[0] <= MAX_VOICE_PACK_ENTRIES) {
@@ -423,7 +425,7 @@ object OfflineShraddhaVoiceRuntime {
                     !name.contains('/') && name.none { it.isISOControl() }) {
                     "Voice pack contains an invalid file name."
                 }
-                copyDocument(context, child, File(target, name), maxBytes, depth + 1, entryCounter)
+                copyDocument(context, child, File(target, name), maxBytes, depth + 1, entryCounter, byteCounter)
             }
             val totalBytes = target.walkTopDown().filter { it.isFile }.sumOf { it.length() }
             check(totalBytes <= maxBytes) { "Voice pack folder exceeded its aggregate size limit." }
@@ -442,7 +444,11 @@ object OfflineShraddhaVoiceRuntime {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
+                        byteCounter[0] += count.toLong()
                         check(total <= maxBytes) { "Voice pack file exceeded its size limit." }
+                        check(byteCounter[0] <= MAX_VOICE_PACK_TOTAL_BYTES) {
+                            "Complete voice pack exceeded the 475 MB total storage limit."
+                        }
                         output.write(buffer, 0, count)
                     }
                     check(total > 0L) { "Voice pack file is empty: ${source.name}" }
@@ -539,6 +545,7 @@ object OfflineShraddhaVoiceRuntime {
     private val HINDI_VOICE_ALLOWED_HOSTS =
         setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
     private const val MAX_VOICE_PACK_ENTRIES = 5_500
+    private const val MAX_VOICE_PACK_TOTAL_BYTES = 475L * 1024L * 1024L
     private const val MAX_HINDI_ARCHIVE_BYTES = 90L * 1024L * 1024L
     private const val MAX_HINDI_EXTRACTED_BYTES = 475L * 1024L * 1024L
 
