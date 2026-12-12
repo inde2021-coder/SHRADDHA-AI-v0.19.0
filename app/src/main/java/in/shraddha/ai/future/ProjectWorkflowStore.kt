@@ -48,6 +48,11 @@ class ProjectWorkflowStore(context: Context) {
         result
     }
 
+    @Synchronized fun recoverInterrupted(plan: ProjectPlan): Result<ProjectWorkflowSnapshot?> = runCatching {
+        validatePlan(plan)
+        recoverInterrupted(plan.id).getOrThrow()?.also { validateSnapshotForPlan(plan, it) }
+    }
+
     /** Exports every durable workflow checkpoint without replaying interrupted work. */
     @Synchronized
     fun exportForBackup(): Result<List<ProjectWorkflowSnapshot>> = runCatching {
