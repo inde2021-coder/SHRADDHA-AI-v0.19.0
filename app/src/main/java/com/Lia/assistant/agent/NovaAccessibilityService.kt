@@ -106,17 +106,26 @@ class NovaAccessibilityService : AccessibilityService() {
             try {
                 if (!node.isEnabled || !node.isVisibleToUser) return "target_not_actionable"
                 var current: AccessibilityNodeInfo? = node
+                var currentOwned = false
                 var parentDepth = 0
-                while (current != null && parentDepth++ < 12) {
-                    val parent = if (current === node) current else current
-                    if (parent.isClickable && parent.isEnabled &&
-                        parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "tapped"
-                    val next = parent.parent
-                    if (parent !== node) {
-                        @Suppress("DEPRECATION")
-                        parent.recycle()
+                try {
+                    while (current != null && parentDepth++ < 12) {
+                        val candidate = current
+                        if (candidate.isClickable && candidate.isEnabled &&
+                            candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "tapped"
+                        val next = candidate.parent
+                        if (currentOwned) {
+                            @Suppress("DEPRECATION")
+                            candidate.recycle()
+                        }
+                        current = next
+                        currentOwned = true
                     }
-                    current = next
+                } finally {
+                    if (currentOwned) {
+                        @Suppress("DEPRECATION")
+                        current?.recycle()
+                    }
                 }
                 val bounds = Rect()
                 node.getBoundsInScreen(bounds)
@@ -161,6 +170,8 @@ class NovaAccessibilityService : AccessibilityService() {
                 }
             }
         } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
             while (queue.isNotEmpty()) {
                 @Suppress("DEPRECATION")
                 queue.removeFirst().recycle()
