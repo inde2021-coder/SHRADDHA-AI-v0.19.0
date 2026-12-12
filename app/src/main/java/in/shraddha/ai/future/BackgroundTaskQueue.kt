@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
@@ -61,7 +63,7 @@ object BackgroundTaskQueue {
         require(budget.maxCallsPerProvider in 1..9) { "Per-provider call budget must be between one and nine." }
         require(budget.maxDurationMs in 10_000..600_000) { "Council time budget must be between 10 seconds and 10 minutes." }
         require(budget.maxOutputCharactersPerStage in 1_000..9_000) { "Stage output limit must be between 1,000 and 9,000 characters." }
-        val providers = provider.split(',').map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+        val providers = provider.split(',').map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() }.distinct()
         require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         }) { "Choose between one and five supported AI providers (comma-separated)" }
