@@ -30,13 +30,7 @@ class YouTubeUploadRecovery(context: Context) {
     private val recordKey = "youtube.upload.pending.v1"
 
     fun save(record: YouTubePendingUpload): Result<Unit> = runCatching {
-        require(YouTubeVideoPublisher.isTrustedUploadUrl(record.uploadUrl)) { "Untrusted YouTube session URL." }
-        require(record.fileName.matches(Regex("shraddha_youtube_[A-Za-z0-9_-]{1,80}\\.video"))) { "Invalid pending video filename." }
-        require(record.mimeType in setOf("video/mp4", "video/webm", "video/quicktime")) { "Unsupported video type." }
-        require(record.totalBytes in 1L..(20L * 1024L * 1024L * 1024L)) { "Invalid pending video size." }
-        require(record.sha256.matches(Regex("[a-f0-9]{64}"))) { "Invalid pending video fingerprint." }
-        require(record.title.isNotBlank() && record.title.length <= 100) { "Invalid video title." }
-        require(record.description.length <= 5000 && record.tags.size <= 30) { "Pending metadata exceeds limits." }
+        validateRecord(record)
         val json = JSONObject().apply {
             put("version", 1)
             put("uploadUrl", record.uploadUrl)
@@ -69,12 +63,33 @@ class YouTubeUploadRecovery(context: Context) {
             description = json.getString("description"),
             privacyStatus = json.getString("privacyStatus"),
             tags = tags
-        ).also { record ->
-            require(YouTubeVideoPublisher.isTrustedUploadUrl(record.uploadUrl))
-            require(record.fileName.matches(Regex("shraddha_youtube_[A-Za-z0-9_-]{1,80}\\.video")))
-            require(record.mimeType in setOf("video/mp4", "video/webm", "video/quicktime"))
-            require(record.totalBytes > 0L)
-            require(record.sha256.matches(Regex("[a-f0-9]{64}")))
+        ).also(::validateRecord)
+    }
+
+    private fun validateRecord(record: YouTubePendingUpload) {
+        require(YouTubeVideoPublisher.isTrustedUploadUrl(record.uploadUrl)) {
+            "Untrusted YouTube session URL."
+        }
+        require(record.fileName.matches(Regex("shraddha_youtube_[A-Za-z0-9_-]{1,80}\\.video"))) {
+            "Invalid pending video filename."
+        }
+        require(record.mimeType in setOf("video/mp4", "video/webm", "video/quicktime")) {
+            "Unsupported video type."
+        }
+        require(record.totalBytes in 1L..(20L * 1024L * 1024L * 1024L)) {
+            "Invalid pending video size."
+        }
+        require(record.sha256.matches(Regex("[a-f0-9]{64}"))) {
+            "Invalid pending video fingerprint."
+        }
+        require(record.title.isNotBlank() && record.title.length <= 100) { "Invalid video title." }
+        require(record.description.length <= 5000) { "Pending video description exceeds limits." }
+        require(record.privacyStatus in setOf("private", "unlisted", "public")) {
+            "Invalid YouTube privacy setting."
+        }
+        require(record.tags.size <= 30 && record.tags.distinct().size == record.tags.size &&
+            record.tags.all { it.isNotBlank() && it.length <= 100 }) {
+            "Pending video tags are invalid or exceed limits."
         }
     }
 
