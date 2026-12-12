@@ -27,7 +27,7 @@ object OfficialLibraryDownloadPolicy {
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
 
-    const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
+    const val MAX_DOWNLOAD_BYTES = 2L * 1024L * 1024L * 1024L
     const val MAX_REDIRECTS = 5
 
     fun isAllowedRedirect(rawUrl: String, redirectCount: Int): Boolean =
