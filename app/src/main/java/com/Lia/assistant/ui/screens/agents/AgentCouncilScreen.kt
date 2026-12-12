@@ -62,6 +62,8 @@ private const val LAST_COUNCIL_WORK_ID = "council_last_work_id"
 fun AgentCouncilScreen(
     onBack: () -> Unit,
     onOpenApiKeys: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenVoice: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -188,6 +190,27 @@ fun AgentCouncilScreen(
                     }
                 }, type = NovaButtonType.SECONDARY)
             }
+        }
+
+        NovaGlassCard {
+            Text("AGENT TOOLS & MODEL LIBRARY", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "AI एजेंट के लिए जरूरी libraries और offline voice यहीं से खोलें। Voice model डाउनलोड/इंस्टॉल की स्थिति Voice स्क्रीन पर दिखेगी।",
+                color = colors.textSecondary,
+                fontSize = 11.sp
+            )
+            NovaButton(
+                text = "OPEN AI LIBRARY & DOWNLOADS",
+                onClick = onOpenLibrary,
+                modifier = Modifier.fillMaxWidth(),
+                type = NovaButtonType.SECONDARY
+            )
+            NovaButton(
+                text = "OPEN VOICE & OFFLINE VOICE DOWNLOAD",
+                onClick = onOpenVoice,
+                modifier = Modifier.fillMaxWidth(),
+                type = NovaButtonType.SECONDARY
+            )
         }
 
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
