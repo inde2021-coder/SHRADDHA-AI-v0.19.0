@@ -87,7 +87,7 @@ class ProjectPlanStore(context: Context) {
         retained.map { id ->
             val raw = store.get(key(id)).getOrThrow()
             require(raw.isNotBlank()) { "Saved project data is missing for $id; refusing to report a partial save." }
-            decode(raw).also { require(it.id == item) { "Project index does not match its encrypted record for $item." } }
+            decode(raw).also { require(it.id == id) { "Project index does not match its encrypted record for $id." } }
         }.sortedByDescending { it.createdAt }
     }
 
@@ -103,7 +103,7 @@ class ProjectPlanStore(context: Context) {
         ids.map { item ->
             val raw = store.get(key(item)).getOrThrow()
             require(raw.isNotBlank()) { "Project index references missing encrypted data for $item." }
-            decode(raw)
+            decode(raw).also { require(it.id == item) { "Project index does not match its encrypted record for $item." } }
         }.sortedByDescending { it.createdAt }
     }
 
