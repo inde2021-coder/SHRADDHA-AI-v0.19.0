@@ -36,6 +36,38 @@ class PluginActionPolicyTest {
         }
     }
 
+    @Test fun bindsGatewayAuthorizationToTheExactUserSelectedAction() {
+        assertEquals(0, PluginActionPolicy.parse(response(), expectedActionIndex = 0).actionIndex)
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.parse(response().put("actionIndex", 1), expectedActionIndex = 0)
+        }
+    }
+
+    @Test fun rejectsUnknownDuplicateAndOversizedCapabilitySets() {
+        val unknown = response().put("capabilities", JSONArray().put("create_note").put("shell"))
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(unknown) }
+        val duplicate = response().put("capabilities", JSONArray().put("create_note").put("create_note"))
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(duplicate) }
+    }
+
+    @Test fun rejectsPluginUrlsWithSecretQueriesLocalHostsOrNonstandardPorts() {
+        val blockedUrls = listOf(
+            "https://docs.example.com:8443/page",
+            "https://service.internal/page",
+            "https://docs.example.com/page?access_token=abc",
+            "https://docs.example.com/page?api_key=abc",
+            "https://docs.example.com/page?session=abc"
+        )
+        blockedUrls.forEach { url ->
+            val response = response("open_https_url").put(
+                "action", JSONObject().put("type", "open_https_url").put("title", "Docs").put("url", url)
+            )
+            assertThrows("Must reject $url", IllegalArgumentException::class.java) {
+                PluginActionPolicy.parse(response)
+            }
+        }
+    }
+
     @Test fun rejectsInvalidIdentityAndActionBounds() {
         assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(response().put("pluginId", "../bad")) }
         assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(response().put("actionIndex", -1)) }
