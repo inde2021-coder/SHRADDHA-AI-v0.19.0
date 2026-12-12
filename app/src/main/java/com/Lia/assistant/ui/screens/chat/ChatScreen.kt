@@ -137,6 +137,18 @@ fun ChatScreen(
             ChatHistoryStore(context.applicationContext).save(record)
         }
         if (saved.isSuccess) {
+            val stillRetained = withContext(Dispatchers.Main) {
+                appState.selectedConversationId == conversationId ||
+                    appState.conversations.any { it.id == conversationId }
+            }
+            if (!stillRetained) {
+                // The user may have deleted this conversation or cleared history while
+                // a provider request was running. A late save must not resurrect it.
+                withContext(Dispatchers.IO) {
+                    ChatHistoryStore(context.applicationContext).delete(conversationId)
+                }
+                return
+            }
             withContext(Dispatchers.Main) {
                 appState.upsertConversation(
                     ConversationItem(
