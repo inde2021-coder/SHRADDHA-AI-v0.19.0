@@ -137,14 +137,15 @@ class ShraddhaWebRtcVoiceCallEngine(
             val createdAt = payload.optLong("createdAt", 0L)
             val incomingCallId = payload.optString("callId", callId)
             if (createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..45_000L ||
-                !incomingCallId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) return
+                !incomingCallId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || callId != incomingCallId) return
             activePeerId = peerId
             activeCallId = incomingCallId
             isCaller = false
             onState("INCOMING_CALL")
             return
         }
-        if (expectedId == null || activePeerId != peerId) return
+        // Correlate every signal to the exact active call, not just the paired peer.
+        if (expectedId == null || activePeerId != peerId || callId != expectedId) return
         val currentCallId = expectedId
         when (kind) {
             "voice_call_accept" -> {
@@ -156,8 +157,8 @@ class ShraddhaWebRtcVoiceCallEngine(
                 }
                 createOffer(currentCallId)
             }
-            "voice_call_reject" -> finishLocal("कॉल अस्वीकार की गई")
-            "voice_call_busy" -> finishLocal("दूसरा फोन व्यस्त है")
+            "voice_call_reject" -> finishLocal("कॉल अस्वीकार की गई", notifyPeer = false)
+            "voice_call_busy" -> finishLocal("दूसरा फोन व्यस्त है", notifyPeer = false)
             "voice_call_offer" -> {
                 if (isCaller || peerConnection == null) return
                 val sdp = payload.optString("sdp")
@@ -195,11 +196,21 @@ class ShraddhaWebRtcVoiceCallEngine(
                 val line = payload.optString("sdpMLineIndex").toIntOrNull() ?: return
                 if (candidate.isNotBlank() && candidate.length <= 4096 && line in 0..65535) {
                     val parsed = IceCandidate(mid, line, candidate)
-                    if (peerConnection?.remoteDescription != null) peerConnection?.addIceCandidate(parsed)
-                    else pendingIceCandidates.add(parsed)
+                    if (peerConnection?.remoteDescription != null) {
+                        peerConnection?.addIceCandidate(parsed)
+                    } else {
+                        if (pendingIceCandidates.size >= MAX_PENDING_ICE_CANDIDATES) {
+                            finishLocal("कॉल नेटवर्क संदेश सीमा पार कर गई")
+                            return
+                        }
+                        if (pendingIceCandidates.none { it.sdp == parsed.sdp && it.sdpMid == parsed.sdpMid &&
+                                it.sdpMLineIndex == parsed.sdpMLineIndex }) {
+                            pendingIceCandidates.add(parsed)
+                        }
+                    }
                 }
             }
-            "voice_call_end" -> finishLocal("कॉल समाप्त")
+            "voice_call_end" -> finishLocal("कॉल समाप्त", notifyPeer = false)
         }
     }
 
@@ -362,6 +373,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         pendingIceCandidates.clear()
     }
 
+    @Synchronized
     private fun scheduleIceRestart(delayMs: Long) {
         if (!isCaller || activeCallId == null || closed.get() || iceRestartRunnable != null || iceRestartTimeout != null) return
         val callId = activeCallId ?: return
@@ -391,6 +403,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         timeoutHandler.postDelayed(retry, delayMs)
     }
 
+    @Synchronized
     private fun cancelIceRestartTimers() {
         iceRestartRunnable?.let(timeoutHandler::removeCallbacks)
         iceRestartTimeout?.let(timeoutHandler::removeCallbacks)
@@ -441,16 +454,18 @@ class ShraddhaWebRtcVoiceCallEngine(
         }, MediaConstraints())
     }
 
-    private fun finishLocal(message: String) {
+    @Synchronized
+    private fun finishLocal(message: String, notifyPeer: Boolean = true) {
         val peer = activePeerId
         val call = activeCallId
-        if (peer != null && call != null) {
+        if (notifyPeer && peer != null && call != null) {
             DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
         }
         resetSession()
         onState(message)
     }
 
+    @Synchronized
     private fun resetSession() {
         cancelIceRestartTimers()
         iceRestartAttempts = 0
