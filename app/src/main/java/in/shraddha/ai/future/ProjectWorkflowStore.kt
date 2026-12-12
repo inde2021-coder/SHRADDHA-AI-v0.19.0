@@ -26,21 +26,26 @@ class ProjectWorkflowStore(context: Context) {
         if (raw.isBlank()) null else decode(raw)
     }
 
-    /** Called once when Project Lab restores after process startup, never during ordinary refreshes. */
-    @Synchronized fun recoverInterrupted(projectId: String): Result<ProjectWorkflowSnapshot?> = runCatching {
-        validateId(projectId)
-        val raw = store.get(key(projectId)).getOrThrow()
-        if (raw.isBlank()) return@runCatching null
-        decode(raw).let { snapshot ->
-            if (snapshot.state == ProjectWorkflowState.RUNNING) {
-                snapshot.copy(
-                    state = ProjectWorkflowState.PAUSED,
-                    updatedAt = System.currentTimeMillis(),
-                    message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
-                    revision = snapshot.revision + 1
-                ).also { save(it).getOrThrow() }
-            } else snapshot
+    /** Recover each project at most once per process; returning to the screen must not pause live work. */
+    @Synchronized fun recoverInterrupted(projectId: String): Result<ProjectWorkflowSnapshot?> = synchronized(recoveryLock) {
+        if (projectId in recoveredProjectIds) return@synchronized load(projectId)
+        val result = runCatching {
+            validateId(projectId)
+            val raw = store.get(key(projectId)).getOrThrow()
+            if (raw.isBlank()) return@runCatching null
+            decode(raw).let { snapshot ->
+                if (snapshot.state == ProjectWorkflowState.RUNNING) {
+                    snapshot.copy(
+                        state = ProjectWorkflowState.PAUSED,
+                        updatedAt = System.currentTimeMillis(),
+                        message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
+                        revision = snapshot.revision + 1
+                    ).also { save(it).getOrThrow() }
+                } else snapshot
+            }
         }
+        if (result.isSuccess) recoveredProjectIds.add(projectId)
+        result
     }
 
     /** Exports every durable workflow checkpoint without replaying interrupted work. */
@@ -217,5 +222,9 @@ class ProjectWorkflowStore(context: Context) {
     }
     private fun validateId(id: String) { require(id.matches(Regex("p-[A-Za-z0-9_-]{1,48}"))) { "Invalid project ID." } }
     private fun key(id: String) = "project_workflow_$id"
-    private companion object { val MILESTONE_ID = Regex("[A-Za-z0-9_-]{1,40}") }
+    private companion object {
+        val MILESTONE_ID = Regex("[A-Za-z0-9_-]{1,40}")
+        private val recoveryLock = Any()
+        private val recoveredProjectIds = mutableSetOf<String>()
+    }
 }
