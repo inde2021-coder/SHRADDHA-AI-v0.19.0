@@ -463,6 +463,16 @@ object VoiceSessionManager {
 
             override fun onToolCall(id: String, name: String, args: JSONObject) {
                 if (sessionEpoch.get() != currentEpoch) return
+                if (id.isBlank() || id.length > 128 || name.isBlank() || name.length > 120 ||
+                    args.toString().length > 32 * 1024) {
+                    if (id.isNotBlank() && id.length <= 128 && name.isNotBlank() && name.length <= 120) {
+                        client?.sendToolResponse(
+                            id, name,
+                            JSONObject().put("status", "error").put("message", "Voice tool request exceeded the safe size limit.")
+                        )
+                    }
+                    return
+                }
                 _state.value = NovaOrbState.THINKING
                 _statusText.value = "Working on it..."
 
