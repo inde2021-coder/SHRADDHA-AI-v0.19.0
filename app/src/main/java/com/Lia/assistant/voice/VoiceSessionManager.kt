@@ -436,16 +436,18 @@ object VoiceSessionManager {
 
             override fun onInputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
+                val cleanTranscript = text.trim().take(3000)
+                if (cleanTranscript.isBlank()) return
                 VoiceLatencyTracker.markUserTurnStart()
-                latestUserTranscript = text.take(3000)
-                ConversationMemory.recordTurn(MemoryRole.USER, text)
+                latestUserTranscript = cleanTranscript
+                ConversationMemory.recordTurn(MemoryRole.USER, cleanTranscript)
                 scope.launch {
-                    val saved = PersistentChatMemory.record(currentContext, "User", text)
+                    val saved = PersistentChatMemory.record(currentContext, "User", cleanTranscript)
                     if (saved.isFailure && PersistentChatMemory.isEnabled(currentContext)) {
                         _statusText.value = "Encrypted conversation memory is unavailable; this turn was not saved."
                     }
                 }
-                val detected = LanguageDetector.detect(text)
+                val detected = LanguageDetector.detect(cleanTranscript)
                 if (detected != "UNKNOWN") {
                     _detectedLanguage.value = detected
                 }
@@ -454,7 +456,8 @@ object VoiceSessionManager {
             override fun onOutputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
                 synchronized(pendingTextLock) {
-                    if (pendingAssistantText.length < 6000) pendingAssistantText.append(text).append(' ')
+                    val remaining = (6000 - pendingAssistantText.length).coerceAtLeast(0)
+                    if (remaining > 0) pendingAssistantText.append(text.take(remaining)).append(' ')
                 }
             }
 
