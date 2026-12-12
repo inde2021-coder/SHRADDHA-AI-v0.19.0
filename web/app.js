@@ -2,7 +2,8 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/fireba
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyDUMMY_CONFIG_REPLACED_AT_RUNTIME',
+  ...(window.SHRADDHA_FIREBASE_CONFIG || {}),
+  apiKey: window.SHRADDHA_FIREBASE_CONFIG?.apiKey || '',
   authDomain: 'shraddha-ai-1d3bf.firebaseapp.com',
   databaseURL: 'https://shraddha-ai-1d3bf-default-rtdb.firebaseio.com',
   projectId: 'shraddha-ai-1d3bf',
@@ -53,6 +54,7 @@ function friendlyError(error) {
 }
 
 try {
+  if (!firebaseConfig.apiKey) throw new Error('Firebase Web API key is not configured. Set window.SHRADDHA_FIREBASE_CONFIG.apiKey in firebase-config.js.');
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   authReady = true;
