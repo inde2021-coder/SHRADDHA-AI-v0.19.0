@@ -72,8 +72,11 @@ class NovaAppState(context: Context) {
         private set
 
     fun applyAssistantAvatar(context: Context, uri: android.net.Uri?) {
-        assistantAvatarUri = uri?.toString()
-        NovaPreferences.putString(context, NovaPreferences.Keys.ASSISTANT_AVATAR_URI, uri?.toString().orEmpty())
+        val previous = assistantAvatarUri
+        val next = uri?.toString()
+        assistantAvatarUri = next
+        NovaPreferences.putString(context, NovaPreferences.Keys.ASSISTANT_AVATAR_URI, next.orEmpty())
+        if (previous != next) AssistantAvatarStore.deleteOwnedCopy(context, previous)
     }
 
     var userName by mutableStateOf(
