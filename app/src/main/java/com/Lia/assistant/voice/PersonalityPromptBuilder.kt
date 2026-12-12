@@ -10,7 +10,8 @@ object PersonalityPromptBuilder {
         language: LanguagePreference,
         detectedLanguage: String?,
         recap: String?,
-        assistantName: String
+        assistantName: String,
+        adultModeEnabled: Boolean = false
     ): String {
         val sections = mutableListOf<String>()
 
@@ -55,6 +56,15 @@ object PersonalityPromptBuilder {
             }
         }
         sections.add(langPolicy.trim())
+
+        // Hidden mode is explicitly OFF by default and never persisted.
+        sections.add(
+            if (adultModeEnabled) {
+                "HIDDEN ADULT MODE: The user explicitly enabled this mode and confirmed they are 18 or older for this voice session. Keep all interaction consensual, respectful, non-coercive and non-graphic. Never produce explicit sexual content, exploitation, non-consensual content, or anything involving minors. This mode is session-scoped and resets when voice stops."
+            } else {
+                "HIDDEN ADULT MODE: OFF. Use the standard assistant tone and safety policy. Do not activate unless the dedicated voice-command gate confirms explicit request and age confirmation."
+            }
+        )
 
         // (e) Safety guidelines
         sections.add(

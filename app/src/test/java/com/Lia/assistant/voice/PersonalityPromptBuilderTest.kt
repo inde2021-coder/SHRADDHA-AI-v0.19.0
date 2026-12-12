@@ -115,4 +115,20 @@ class PersonalityPromptBuilderTest {
         assertTrue(voicePrompt.contains("do not describe explicit sexual acts"))
     }
 
+    @Test
+    fun hiddenAdultModeIsOffByDefaultAndSessionScopedWhenEnabled() {
+        val off = PersonalityPromptBuilder.build(
+            Personality.NORMAL, LanguagePreference.HINDI, null, null, "Shraddha"
+        )
+        val on = PersonalityPromptBuilder.build(
+            Personality.NORMAL, LanguagePreference.HINDI, null, null, "Shraddha",
+            adultModeEnabled = true
+        )
+        assertTrue(off.contains("HIDDEN ADULT MODE: OFF"))
+        assertTrue(on.contains("explicitly enabled this mode"))
+        assertTrue(on.contains("confirmed they are 18 or older"))
+        assertTrue(on.contains("non-graphic"))
+        assertTrue(on.contains("resets when voice stops"))
+    }
+
 }
