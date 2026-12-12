@@ -44,7 +44,9 @@ object WebsiteForgeClient {
             currentCoroutineContext().ensureActive()
             if (!ForgeController.isCurrentBuild(buildId)) throw CancellationException("Forge build was superseded.")
             attempt++
-            ForgeController.resetPartialHtml(if (isEdit) initialHtml else null)
+            if (!ForgeController.resetPartialHtml(buildId, if (isEdit) initialHtml else null)) {
+                throw CancellationException("Forge build was superseded before its next attempt.")
+            }
             try {
                 val ok = executeStream(
                     context = context,
