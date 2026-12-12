@@ -24,39 +24,48 @@ class AccessibilityScreenDriver : ScreenDriver {
         val service = NovaAccessibilityService.instance ?: return null
         val root = service.rootInActiveWindow ?: return null
 
+        val rootPackageName = root.packageName?.toString() ?: ""
+        val rootWindowClass = root.className?.toString() ?: ""
         val elements = mutableListOf<UiElement>()
         val queue = java.util.LinkedList<android.view.accessibility.AccessibilityNodeInfo>()
         queue.add(root)
 
         val bounds = Rect()
         var visited = 0
-        while (queue.isNotEmpty() && elements.size < 60 && visited < MAX_ACCESSIBILITY_NODES) {
-            visited++
-            val node = queue.poll() ?: continue
-            if (!node.isVisibleToUser) continue
-            node.getBoundsInScreen(bounds)
-
-            val text = node.text?.toString() ?: ""
-            val desc = node.contentDescription?.toString() ?: ""
-            val cls = node.className?.toString() ?: ""
-
-            if (!bounds.isEmpty && (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable)) {
-                elements.add(
-                    UiElement(
-                        id = node.viewIdResourceName ?: UUID.randomUUID().toString(),
-                        text = text,
-                        contentDescription = desc,
-                        className = cls,
-                        bounds = Rect(bounds),
-                        isClickable = node.isClickable,
-                        isEditable = node.isEditable,
-                        isScrollable = node.isScrollable
-                    )
-                )
+        try {
+            while (queue.isNotEmpty() && elements.size < 60 && visited < MAX_ACCESSIBILITY_NODES) {
+                visited++
+                val node = queue.poll() ?: continue
+                try {
+                    if (!node.isVisibleToUser) continue
+                    node.getBoundsInScreen(bounds)
+                    val text = node.text?.toString() ?: ""
+                    val desc = node.contentDescription?.toString() ?: ""
+                    val cls = node.className?.toString() ?: ""
+                    if (!bounds.isEmpty && (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable)) {
+                        elements.add(
+                            UiElement(
+                                id = node.viewIdResourceName ?: UUID.randomUUID().toString(),
+                                text = text,
+                                contentDescription = desc,
+                                className = cls,
+                                bounds = Rect(bounds),
+                                isClickable = node.isClickable,
+                                isEditable = node.isEditable,
+                                isScrollable = node.isScrollable
+                            )
+                        )
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
             }
-
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
             }
         }
 
@@ -64,8 +73,8 @@ class AccessibilityScreenDriver : ScreenDriver {
         val metrics = service.resources.displayMetrics
         return CapturedScreen(
             rawElements = elements,
-            packageName = root.packageName?.toString() ?: "",
-            windowClass = root.className?.toString() ?: "",
+            packageName = rootPackageName,
+            windowClass = rootWindowClass,
             width = metrics.widthPixels.coerceAtLeast(1),
             height = metrics.heightPixels.coerceAtLeast(1),
             timestamp = lastObservationStamp

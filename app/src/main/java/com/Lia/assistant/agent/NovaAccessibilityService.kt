@@ -64,22 +64,34 @@ class NovaAccessibilityService : AccessibilityService() {
         queue.add(root)
         val seen = mutableSetOf<String>()
         var visited = 0
-        while (queue.isNotEmpty() && elements.size < outputLimit && visited < MAX_ACCESSIBILITY_NODES) {
-            visited++
-            val node = queue.poll() ?: continue
-            if (!node.isVisibleToUser) continue
-            val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
-            if (text.isNotEmpty() && text.length <= labelLimit) {
-                val type = when {
-                    node.isEditable -> "[input]"
-                    node.isClickable -> "[button]"
-                    node.isCheckable -> "[checkbox]"
-                    else -> "[text]"
+        try {
+            while (queue.isNotEmpty() && elements.size < outputLimit && visited < MAX_ACCESSIBILITY_NODES) {
+                visited++
+                val node = queue.poll() ?: continue
+                try {
+                    if (!node.isVisibleToUser) continue
+                    val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
+                    if (text.isNotEmpty() && text.length <= labelLimit) {
+                        val type = when {
+                            node.isEditable -> "[input]"
+                            node.isClickable -> "[button]"
+                            node.isCheckable -> "[checkbox]"
+                            else -> "[text]"
+                        }
+                        val line = "$type $text"
+                        if (seen.add(line)) elements.add(line)
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
                 }
-                val line = "$type $text"
-                if (seen.add(line)) elements.add(line)
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
         return elements
     }
