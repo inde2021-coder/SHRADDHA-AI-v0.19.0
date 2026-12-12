@@ -94,7 +94,9 @@ class ProjectWorkflowStore(context: Context) {
         val safeSnapshots = snapshots.map { snapshot ->
             if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
                 state = ProjectWorkflowState.PAUSED,
-                message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed."
+                updatedAt = System.currentTimeMillis(),
+                message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed.",
+                revision = snapshot.revision + 1
             ) else snapshot
         }
         val values = linkedMapOf<String, String>()
