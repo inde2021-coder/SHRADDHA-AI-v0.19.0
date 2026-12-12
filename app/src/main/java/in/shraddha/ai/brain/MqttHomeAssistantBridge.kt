@@ -19,7 +19,6 @@ import java.util.concurrent.atomic.AtomicReference
 class MqttHomeAssistantBridge(context: Context) {
     data class Config(val brokerUrl: String, val username: String, val password: String, val baseTopic: String)
     private val store = EncryptedFeatureStore(context.applicationContext)
-    private val clientRef = AtomicReference<MqttAsyncClient?>(null)
 
     fun saveConfig(brokerUrl: String, username: String, password: String, baseTopic: String): Result<Unit> = runCatching {
         val uri = URI(brokerUrl.trim())
@@ -137,5 +136,9 @@ class MqttHomeAssistantBridge(context: Context) {
         return topic
     }
 
-    companion object { private const val CONFIG_KEY = "mqtt_home_assistant_config_v1" }
+    companion object {
+        private const val CONFIG_KEY = "mqtt_home_assistant_config_v1"
+        // One process-wide connection so the privacy emergency stop can close it from any screen.
+        private val clientRef = AtomicReference<MqttAsyncClient?>(null)
+    }
 }
