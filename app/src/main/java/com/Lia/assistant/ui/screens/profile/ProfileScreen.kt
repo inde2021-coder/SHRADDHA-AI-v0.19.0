@@ -70,7 +70,11 @@ fun ProfileScreen(
                 )
             }.isSuccess
             if (persisted) {
-                appState.applyAssistantAvatar(context, uri)
+                if (!appState.applyAssistantAvatar(context, uri)) {
+                    android.widget.Toast.makeText(
+                        context, "Avatar reference save नहीं हो सका; previous avatar सुरक्षित है।", android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
                 isAvatarSaving = false
             } else {
                 // Some document providers do not grant persistable access. Copy those
@@ -81,10 +85,16 @@ fun ProfileScreen(
                         AssistantAvatarStore.copyToPrivateStorage(context.applicationContext, uri)
                     }
                     copied.onSuccess { privateUri ->
-                        appState.applyAssistantAvatar(context, privateUri)
-                        android.widget.Toast.makeText(
-                            context, "Avatar media सुरक्षित private storage में save हो गया।", android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        if (appState.applyAssistantAvatar(context, privateUri)) {
+                            android.widget.Toast.makeText(
+                                context, "Avatar media सुरक्षित private storage में save हो गया।", android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            AssistantAvatarStore.deleteOwnedCopy(context, privateUri.toString())
+                            android.widget.Toast.makeText(
+                                context, "Avatar reference save नहीं हो सका; previous avatar सुरक्षित है।", android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }.onFailure { error ->
                         android.widget.Toast.makeText(
                             context, error.localizedMessage ?: "Avatar media save नहीं हो सका।", android.widget.Toast.LENGTH_LONG
@@ -135,7 +145,13 @@ fun ProfileScreen(
         )
         NovaButton(
             text = "Use Default $assistantName Image",
-            onClick = { appState.applyAssistantAvatar(context, null) },
+            onClick = {
+                if (!appState.applyAssistantAvatar(context, null)) {
+                    android.widget.Toast.makeText(
+                        context, "Default avatar save नहीं हो सका।", android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
             type = NovaButtonType.TEXT
         )
 
