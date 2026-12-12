@@ -30,7 +30,12 @@ import java.util.concurrent.atomic.AtomicLong
 /** Authenticated relay client. Deploy behind HTTPS/WSS; never use an untrusted relay. */
 object DeviceLinkManager {
     // Keep the long-lived WebSocket separate from bounded REST calls.
-    private val client = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder()
+        // Paired-device and vision requests carry session credentials; reject cross-origin redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .pingInterval(25, TimeUnit.SECONDS)
+        .build()
     private val requestClient = client.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
