@@ -1066,49 +1066,67 @@ private fun SettingsScreenContent(
                         type = NovaButtonType.SECONDARY,
                         enabled = !gatewayTesting,
                         onClick = {
-                            val saved = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
-                            saved.onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
-                            }.onSuccess {
-                                gatewayConfigured = true
+                            if (!gatewayTesting) {
+                                val baseUrl = gatewayUrlInput
+                                val username = gatewayUsernameInput
+                                val password = gatewayPasswordInput
                                 gatewayPasswordInput = ""
-                                gatewaySaveError = null
                                 gatewayTesting = true
+                                gatewaySaveError = null
                                 gatewayTestStatus = "Signing in and checking the HTTPS backend and server-side Gemini API configuration…"
                                 settingsScope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val diagnostic = VoiceGatewaySettings.testConnection(context)
-                                            val providers = VoiceGatewaySettings.configuredProviders(context).orEmpty()
-                                            check("GEMINI" in providers) {
-                                                "Backend login OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
-                                            }
-                                            diagnostic
-                                        }
+                                    val saved = withContext(Dispatchers.IO) {
+                                        VoiceGatewaySettings.login(context, baseUrl, username, password)
                                     }
-                                    gatewayTestStatus = result.fold(
-                                        onSuccess = { diagnostic ->
-                                            "Backend connected. Gemini Live is configured. $diagnostic"
-                                        },
-                                        onFailure = { "Backend connection failed: ${it.localizedMessage ?: "Unknown error"}" }
-                                    )
-                                    gatewayTesting = false
+                                    if (saved.isFailure) {
+                                        gatewaySaveError = saved.exceptionOrNull()?.localizedMessage ?: "Could not save backend settings"
+                                        gatewayTesting = false
+                                    } else {
+                                        gatewayConfigured = true
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val diagnostic = VoiceGatewaySettings.testConnection(context)
+                                                val providers = VoiceGatewaySettings.configuredProviders(context).orEmpty()
+                                                check("GEMINI" in providers) {
+                                                    "Backend login OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
+                                                }
+                                                diagnostic
+                                            }
+                                        }
+                                        gatewayTestStatus = result.fold(
+                                            onSuccess = { diagnostic ->
+                                                "Backend connected. Gemini Live is configured. $diagnostic"
+                                            },
+                                            onFailure = { "Backend connection failed: ${it.localizedMessage ?: "Unknown error"}" }
+                                        )
+                                        gatewayTesting = false
+                                    }
                                 }
                             }
                         }
                     )
                     NovaButton(
-                        text = "Save",
+                        text = if (gatewayTesting) "Saving…" else "Save",
+                        enabled = !gatewayTesting,
                         onClick = {
-                            val result = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
-                            result.onSuccess {
-                                gatewayConfigured = true
-                                gatewayPasswordInput = ""
-                                gatewaySaveError = null
-                                gatewayTestStatus = null
-                                showGatewayDialog = false
-                            }.onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
+                            val baseUrl = gatewayUrlInput
+                            val username = gatewayUsernameInput
+                            val password = gatewayPasswordInput
+                            gatewayPasswordInput = ""
+                            gatewayTesting = true
+                            settingsScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    VoiceGatewaySettings.login(context, baseUrl, username, password)
+                                }
+                                result.onSuccess {
+                                    gatewayConfigured = true
+                                    gatewaySaveError = null
+                                    gatewayTestStatus = null
+                                    showGatewayDialog = false
+                                }.onFailure {
+                                    gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
+                                }
+                                gatewayTesting = false
                             }
                         }
                     )
