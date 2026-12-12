@@ -528,9 +528,9 @@ class OfficialLibraryDownloadActivity : Activity() {
 
     private fun showDownloadHistory() {
         val entries = runCatching {
-            org.json.JSONArray(
-                getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
-            )
+            val raw = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
+            require(raw.length <= MAX_HISTORY_JSON_CHARS) { "Download history exceeds the safe read limit." }
+            org.json.JSONArray(raw)
         }.getOrElse {
             Toast.makeText(this, "Download history पढ़ी नहीं जा सकी।", Toast.LENGTH_SHORT).show()
             return
@@ -702,7 +702,10 @@ class OfficialLibraryDownloadActivity : Activity() {
         fun libraryDownloadState(context: android.content.Context, libraryId: String): String {
             if (libraryId.isBlank()) return "Not downloaded in SHRADDHA AI"
             val entries = runCatching {
-                org.json.JSONArray(context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty())
+                val raw = context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+                    .getString(HISTORY_KEY, "[]").orEmpty()
+                require(raw.length <= MAX_HISTORY_JSON_CHARS) { "Download history exceeds the safe read limit." }
+                org.json.JSONArray(raw)
             }.getOrNull() ?: return "Download history unavailable"
             for (index in 0 until entries.length()) {
                 val item = entries.optJSONObject(index) ?: continue
