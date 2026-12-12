@@ -107,6 +107,7 @@ fun VoiceScreen(
         localVoiceStatuses = refreshed
     }
     var offlineModelStatus by remember { mutableStateOf("") }
+    var isCheckingOfflineModel by remember { mutableStateOf(true) }
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var allowPriyamvadaPrivateUse by remember { mutableStateOf(false) }
     var isDownloadingPriyamvada by remember { mutableStateOf(false) }
@@ -122,11 +123,16 @@ fun VoiceScreen(
     }
 
     LaunchedEffect(context, offlineLanguage) {
-        val refreshed = withContext(Dispatchers.IO) {
-            IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+        isCheckingOfflineModel = true
+        try {
+            val refreshed = withContext(Dispatchers.IO) {
+                IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+            }
+            selectedModelStatus = refreshed
+            offlineModelStatus = refreshed.detail
+        } finally {
+            isCheckingOfflineModel = false
         }
-        selectedModelStatus = refreshed
-        offlineModelStatus = refreshed.detail
     }
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
@@ -270,6 +276,9 @@ fun VoiceScreen(
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp))
                                     .background(colors.surfaceGlass).clickable(enabled = !isActive && !isDownloadingOfflineModel) {
                                         offlineLanguage = language
+                                        selectedModelStatus = IndicConformerRuntime.Status(
+                                            language, IndicConformerRuntime.Availability.MODEL_MISSING, "जाँचा जा रहा है…"
+                                        )
                                         offlineModelStatus = "जाँचा जा रहा है…"
                                     }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 fontSize = 12.sp
@@ -455,7 +464,8 @@ fun VoiceScreen(
                                 VoiceForegroundService.startOffline(context, offlineLanguage)
                             }
                         },
-                        enabled = isActive || (!isDownloadingOfflineModel && !isPreviewingShraddhaVoice),
+                        enabled = isActive || (!isDownloadingOfflineModel && !isPreviewingShraddhaVoice &&
+                            !isCheckingOfflineModel && selectedModelStatus.availability == IndicConformerRuntime.Availability.READY),
                         type = NovaButtonType.PRIMARY
                     )
                     if (offlineTranscript.isNotBlank()) Text("पहचाना गया: $offlineTranscript", color = colors.textPrimary, fontSize = 12.sp)
