@@ -85,6 +85,12 @@ class ProjectPlanStore(context: Context) {
     @Synchronized
     fun save(plan: ProjectPlan): Result<List<ProjectPlan>> = runCatching {
         validate(plan)
+        // A project with an existing workflow journal must not be edited through the
+        // plan-only path if that would desynchronize its durable checkpoints.
+        val existingWorkflow = ProjectWorkflowStore(appContext).load(plan.id).getOrThrow()
+        if (existingWorkflow != null) {
+            validateWorkflowsForPlans(listOf(plan), listOf(existingWorkflow))
+        }
         val previousIds = readIndex()
         require(plan.id in previousIds || previousIds.size < MAX_PLANS) {
             "Project Lab already contains $MAX_PLANS plans. Delete a project explicitly before creating another; existing plans are never silently evicted."
