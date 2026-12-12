@@ -427,12 +427,14 @@ class OfficialLibraryDownloadActivity : Activity() {
             require(OfficialLibraryDownloadPolicy.isValidSha256(sha256)) { "History SHA-256 is invalid." }
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
             val rawPrevious = prefs.getString(HISTORY_KEY, "[]").orEmpty()
+            check(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) {
+                "History is oversized; refusing to overwrite existing history."
+            }
             val previous = runCatching {
-                require(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) { "History is oversized." }
                 org.json.JSONArray(rawPrevious)
             }.getOrElse { error ->
                 android.util.Log.w("ShraddhaLibrary", "Corrupt history preserved before recovery", error)
-                check(prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious.take(MAX_HISTORY_JSON_CHARS)).commit()) {
+                check(prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious).commit()) {
                     "Corrupt history backup could not be preserved; refusing to overwrite it."
                 }
                 org.json.JSONArray()
@@ -471,11 +473,13 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     private fun showDownloadHistory() {
-        val entries = runCatching {
-            org.json.JSONArray(
-                getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
-            )
-        }.getOrElse {
+        val rawHistory = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
+            .getString(HISTORY_KEY, "[]").orEmpty()
+        if (rawHistory.length > MAX_HISTORY_JSON_CHARS) {
+            Toast.makeText(this, "Download history बहुत बड़ी है; इसे सुरक्षित रखने के लिए नहीं खोला गया।", Toast.LENGTH_LONG).show()
+            return
+        }
+        val entries = runCatching { org.json.JSONArray(rawHistory) }.getOrElse {
             Toast.makeText(this, "Download history पढ़ी नहीं जा सकी।", Toast.LENGTH_SHORT).show()
             return
         }
@@ -618,9 +622,11 @@ class OfficialLibraryDownloadActivity : Activity() {
         /** Download-only status; legacy entries without IDs are never guessed by filename. */
         fun libraryDownloadState(context: android.content.Context, libraryId: String): String {
             if (libraryId.isBlank()) return "Not downloaded in SHRADDHA AI"
-            val entries = runCatching {
-                org.json.JSONArray(context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty())
-            }.getOrNull() ?: return "Download history unavailable"
+            val rawHistory = context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+                .getString(HISTORY_KEY, "[]").orEmpty()
+            if (rawHistory.length > MAX_HISTORY_JSON_CHARS) return "Download history unavailable"
+            val entries = runCatching { org.json.JSONArray(rawHistory) }.getOrNull()
+                ?: return "Download history unavailable"
             for (index in 0 until entries.length()) {
                 val item = entries.optJSONObject(index) ?: continue
                 if (item.optString("libraryId") == libraryId &&
