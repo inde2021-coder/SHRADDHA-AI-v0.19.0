@@ -251,7 +251,7 @@ class ProjectPlanStore(context: Context) {
         val message = json.optString("message")
         require(message.length <= 1000) { "Workflow backup message is too long." }
         val revision = json.getLong("revision")
-        require(revision >= 1L && (!wasRunning || revision < Long.MAX_VALUE)) { "Workflow backup revision is invalid." }
+        require(revision in 1L until Long.MAX_VALUE) { "Workflow backup revision is invalid or exhausted." }
         return ProjectWorkflowSnapshot(
             projectId = json.getString("projectId"),
             state = if (wasRunning) ProjectWorkflowState.PAUSED else rawState,
