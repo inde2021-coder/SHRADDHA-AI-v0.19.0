@@ -143,10 +143,14 @@ class NovaAppState(context: Context) {
     init {
         ioScope.launch {
             ChatHistoryStore(appContext).loadAll().onSuccess { saved ->
-                conversations.clear()
-                conversations.addAll(saved.map {
+                // A conversation may be created while encrypted history is loading.
+                // Merge the snapshot instead of clearing newer in-memory entries.
+                val currentIds = conversations.map { it.id }.toSet()
+                val merged = (conversations.toList() + saved.filterNot { it.id in currentIds }.map {
                     ConversationItem(id = it.id, title = it.title, preview = it.preview, timestamp = it.updatedAt)
-                })
+                }).sortedByDescending { it.timestamp }.take(50)
+                conversations.clear()
+                conversations.addAll(merged)
             }
         }
     }
