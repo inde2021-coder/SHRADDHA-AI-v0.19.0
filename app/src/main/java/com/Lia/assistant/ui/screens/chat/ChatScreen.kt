@@ -338,7 +338,6 @@ fun ChatScreen(
                     PersistentChatMemory.record(context, "Assistant", result.text)
                 }
                 val completedHistorySnapshot = withContext(Dispatchers.Main) {
-                    isTyping = false
                     when (result) {
                         is ChatReplyResult.Success -> {
                             // Word-by-word reveal (20ms per word)
@@ -363,6 +362,7 @@ fun ChatScreen(
                                 if (finalIdx != -1) {
                                     messages[finalIdx] = messages[finalIdx].copy(isStreaming = false)
                                 }
+                                isTyping = false
                                 // Speak every completed assistant reply on the phone. This path
                                 // prefers the verified local Piper pack and never calls a gateway.
                                 MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply)) { speechResult ->
@@ -380,6 +380,7 @@ fun ChatScreen(
                             }
                         }
                         is ChatReplyResult.Error -> {
+                            isTyping = false
                             messages.add(
                                 ChatMessage(
                                     text = "Error: ${result.message}",
@@ -479,7 +480,7 @@ fun ChatScreen(
                         messages.add(ChatMessage(text = "Hello! I am ${appState.assistantName}. How can I assist you today?", isUser = false))
                     }
                 },
-                enabled = !isTyping
+                enabled = !isTyping && !isHistoryLoading
             ) {
                 Icon(Icons.Default.Add, contentDescription = "New conversation", tint = colors.textPrimary)
             }
@@ -535,7 +536,7 @@ fun ChatScreen(
         ) {
             NovaTextField(
                 value = inputText,
-                onValueChange = { inputText = it },
+                onValueChange = { inputText = it.take(12_000) },
                 placeholder = "Message ${appState.assistantName}...",
                 modifier = Modifier.weight(1f)
             )
