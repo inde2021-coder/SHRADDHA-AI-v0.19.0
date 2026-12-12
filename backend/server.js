@@ -439,7 +439,8 @@ const server = http.createServer(async (req, res) => {
   let passwordChatSession = false;
   if (routePath === '/api/chat' || routePath === '/api/ai/providers' ||
       routePath === '/api/ai/gemini-live-token' || routePath === '/api/expert/assist' ||
-      routePath.startsWith('/api/social/') || routePath.startsWith('/api/messages/')) {
+      routePath.startsWith('/api/social/') || routePath.startsWith('/api/messages/') ||
+      routePath.startsWith('/api/plugins/')) {
     passwordChatSession = verifyPasswordSession(
       extractBearerToken(req.headers.authorization),
       process.env.WEB_SESSION_SECRET || ''
@@ -679,7 +680,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/verify') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       let trustedKeys;
       try {
@@ -692,7 +693,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/execute') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       try {
         const trustedKeys = JSON.parse(process.env.PLUGIN_TRUSTED_PUBLIC_KEYS || '{}');
