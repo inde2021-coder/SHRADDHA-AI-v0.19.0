@@ -8,7 +8,8 @@ object ChatPromptBuilder {
     fun build(
         personality: Personality,
         language: LanguagePreference,
-        assistantName: String
+        assistantName: String,
+        adultModeEnabled: Boolean = false
     ): String {
         val sections = mutableListOf<String>()
 
@@ -28,6 +29,14 @@ object ChatPromptBuilder {
             LanguagePreference.PAWARI -> "Language Policy: Pawari is a community-data collection and research language in this build. Do not claim fluent generation, translation, or speech recognition; offer Hindi or Marathi as supported alternatives."
         }
         sections.add(langPolicy)
+
+        sections.add(
+            if (adultModeEnabled) {
+                "HIDDEN ADULT MODE: The user explicitly enabled this mode by voice command and confirmed they are 18 or older in the current voice session. This setting applies to text chat only while that same voice session remains active. Keep all interaction consensual, respectful, non-coercive and non-graphic. Never produce explicit sexual content, exploitation, non-consensual content, or anything involving minors."
+            } else {
+                "HIDDEN ADULT MODE: OFF. Use the standard assistant tone and safety policy."
+            }
+        )
 
         sections.add(
             "Safety Guidelines:\n" +
