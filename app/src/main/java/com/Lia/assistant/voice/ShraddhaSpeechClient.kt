@@ -13,6 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 /**
@@ -51,6 +52,8 @@ object ShraddhaSpeechClient {
                         check(track.state == AudioTrack.STATE_INITIALIZED) { "Shraddha audio output could not be initialized" }
                         val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
                         check(written == pcm.size) { "Shraddha audio output was incomplete" }
+                        // AudioTrack has copied the static PCM payload; clear the response buffer.
+                        pcm.fill(0)
                         playbackTrack = track
                         track.setNotificationMarkerPosition(pcm.size / 2)
                         track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
@@ -83,6 +86,8 @@ object ShraddhaSpeechClient {
             runCatching { current.release() }
         }
     }
+
+    private const val MAX_PCM_BYTES = 2_880_000 // 60 seconds of mono 24 kHz signed-16 PCM
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -153,12 +158,43 @@ object ShraddhaSpeechClient {
                         done(Result.failure(IllegalStateException("Voice server returned an unsupported audio format")))
                         return
                     }
-                    val bytes = it.body?.bytes() ?: ByteArray(0)
-                    if (bytes.size !in 2..3_000_000 || bytes.size % 2 != 0) {
-                        done(Result.failure(IllegalStateException("Voice server returned invalid PCM audio")))
+                    val body = it.body
+                    if (body == null || body.contentLength() == 0L ||
+                        body.contentLength() > MAX_PCM_BYTES) {
+                        done(Result.failure(IllegalStateException("Voice server returned an empty or oversized PCM response")))
                         return
                     }
-                    done(Result.success(bytes))
+                    val output = object : ByteArrayOutputStream() {
+                        fun wipe() {
+                            buf.fill(0)
+                            reset()
+                        }
+                    }
+                    val transferBuffer = ByteArray(16 * 1024)
+                    try {
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val count = input.read(transferBuffer)
+                                if (count < 0) break
+                                if (output.size() > MAX_PCM_BYTES - count) {
+                                    throw IllegalStateException("Voice server PCM response exceeds the 60-second limit")
+                                }
+                                output.write(transferBuffer, 0, count)
+                            }
+                        }
+                        val bytes = output.toByteArray()
+                        if (bytes.size !in 2..MAX_PCM_BYTES || bytes.size % 2 != 0) {
+                            bytes.fill(0)
+                            done(Result.failure(IllegalStateException("Voice server returned invalid PCM audio")))
+                            return
+                        }
+                        done(Result.success(bytes))
+                    } catch (error: Exception) {
+                        done(Result.failure(error))
+                    } finally {
+                        transferBuffer.fill(0)
+                        output.wipe()
+                    }
                 } } finally {
                     `in`.shraddha.ai.future.OnlineAiRequestRegistry.unregister(call)
                 }
