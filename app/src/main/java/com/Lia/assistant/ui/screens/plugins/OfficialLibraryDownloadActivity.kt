@@ -719,8 +719,18 @@ class OfficialLibraryDownloadActivity : Activity() {
             }.getOrNull() ?: return "Download history unavailable"
             for (index in 0 until entries.length()) {
                 val item = entries.optJSONObject(index) ?: continue
+                val savedUri = item.optString("uri")
                 if (item.optString("libraryId") == libraryId &&
-                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(item.optString("uri"))) {
+                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(savedUri)) {
+                    // A history record is not proof that the user-selected document still
+                    // exists or that this app still has provider access. Check the descriptor
+                    // before reporting a current downloaded state. The caller performs this
+                    // provider lookup on Dispatchers.IO, never on the Compose main thread.
+                    val documentAvailable = runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(savedUri), "r")
+                            ?.use { true } ?: false
+                    }.getOrDefault(false)
+                    if (!documentAvailable) continue
                     val fileName = item.optString("name").ifBlank { "File saved" }
                     val bytes = item.optLong("bytes")
                     val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
