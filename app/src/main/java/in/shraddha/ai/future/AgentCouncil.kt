@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 import android.content.Context
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
@@ -128,7 +130,7 @@ object AgentCouncil {
         }
         val final = outputs.last().output
         val (completed, finalAnswer) = applyFinalQualityGate(localAnalysis, final)
-        CouncilExecutionReport(plan.goal, provider.uppercase(), outputs.toList(), completed, finalAnswer)
+        CouncilExecutionReport(plan.goal, provider.uppercase(Locale.ROOT), outputs.toList(), completed, finalAnswer)
     }
 
 
@@ -154,7 +156,7 @@ object AgentCouncil {
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
         require(maxConcurrentProviderCalls in 1..9) { "Provider concurrency must be between one and nine calls." }
-        val providers = providerNames.map { it.uppercase() }.distinct()
+        val providers = providerNames.map { it.uppercase(Locale.ROOT) }.distinct()
         require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         }) { "Configure between one and five supported providers" }
@@ -324,7 +326,7 @@ object AgentCouncil {
                     error
                 ))
             }
-        val selected = preferredProviders.map { it.uppercase() }.distinct().filter { it in configured }
+        val selected = preferredProviders.map { it.uppercase(Locale.ROOT) }.distinct().filter { it in configured }
         if (selected.isEmpty()) return Result.failure(IllegalStateException("No selected AI provider API key is configured. Add provider keys in Settings."))
         val assistantName = getAssistantName(context)
         val capturedUsage = java.util.Collections.synchronizedList(mutableListOf<com.Lia.assistant.voice.ProviderTokenUsage>())
@@ -425,7 +427,7 @@ object AgentCouncil {
         onProgress: (role: String, index: Int, total: Int) -> Unit = { _, _, _ -> },
         shouldContinue: () -> Boolean = { true }
     ): Result<CouncilExecutionReport> {
-        val provider = providerName.uppercase()
+        val provider = providerName.uppercase(Locale.ROOT)
         return execute(goal, language, provider, { _, system, prompt ->
             MainBrainProviderGateway.complete(context, provider, system, prompt)
         }, onProgress, shouldContinue, getAssistantName(context))
