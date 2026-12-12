@@ -277,7 +277,7 @@ object VoiceSessionManager {
                         AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED ->
                             "Adult Mode चालू करने से पहले उम्र की पुष्टि ज़रूरी है। कृपया स्पष्ट बोलें: मैं 18 वर्ष या उससे अधिक उम्र का या की हूँ।"
                         AdultModeCommandPolicy.Event.ENABLED ->
-                            "Adult Mode इस सक्रिय voice session के लिए चालू है। बातचीत सम्मानजनक, सहमति-आधारित और गैर-ग्राफिक रहेगी।"
+                            "Adult Mode इस सक्रिय voice session के लिए चालू है। परिपक्व विषयों पर सीधे और बिना अनावश्यक झिझक के बात होगी; सभी बातचीत सहमति-आधारित और सुरक्षित रहेगी।"
                         AdultModeCommandPolicy.Event.DISABLED ->
                             "Adult Mode बंद कर दिया गया है। अब सामान्य mode सक्रिय है।"
                         AdultModeCommandPolicy.Event.NONE -> null
@@ -468,8 +468,7 @@ object VoiceSessionManager {
                         client?.sendText(
                             "[HIDDEN MODE CONTROL] Adult Mode is now enabled for this current voice session only. " +
                                 "The user has explicitly requested it and confirmed they are at least 18. " +
-                                "Keep all interaction consensual, respectful, non-coercive and non-graphic. " +
-                                "Never produce explicit sexual content, exploitation, non-consensual content, or anything involving minors. " +
+                                "Keep all interaction consensual and respectful. Never involve minors, exploitation, coercion or non-consensual sexual content. " +
                                 "Acknowledge briefly by voice. This mode automatically resets to OFF when the voice session stops."
                         )
                         return
