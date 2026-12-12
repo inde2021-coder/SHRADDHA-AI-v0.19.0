@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -63,6 +65,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val colors = LocalNovaColors.current
     val orbState by VoiceSessionManager.state.collectAsState()
     val assistantName = appState.assistantName.ifBlank { "Shraddha AI" }
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val compactLayout = screenWidth < 380.dp
+    val heroHeight = (screenHeight * 0.44f).coerceIn(292.dp, 370.dp)
+    val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> Color(0xFF55F0E1)
         NovaOrbState.THINKING -> PurpleGlow
@@ -90,22 +97,22 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             .padding(bottom = 10.dp)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground),
                 contentDescription = assistantName,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(40.dp),
                 contentScale = ContentScale.Fit
             )
             Text(
                 text = assistantName,
                 color = colors.textPrimary,
-                fontSize = 22.sp,
+                fontSize = if (compactLayout) 19.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 10.dp)
             )
@@ -122,7 +129,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
         }
 
         Box(
-            modifier = Modifier.fillMaxWidth().height(370.dp)
+            modifier = Modifier.fillMaxWidth().height(heroHeight)
                 .clip(RoundedCornerShape(30.dp))
                 .background(
                     Brush.radialGradient(
@@ -138,7 +145,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 HomeAction(
-                    modifier = Modifier.width(66.dp).height(92.dp),
+                    modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Mic,
                     label = "Speak",
                     active = orbState == NovaOrbState.LISTENING,
@@ -146,7 +153,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 )
 
                 Box(
-                    modifier = Modifier.weight(1f).height(320.dp).padding(horizontal = 5.dp),
+                    modifier = Modifier.weight(1f).height(heroHeight - 30.dp).padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.fillMaxSize().padding(4.dp)) {
@@ -171,7 +178,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.shraddha_ai_avatar),
                         contentDescription = "$assistantName holographic avatar",
-                        modifier = Modifier.fillMaxSize().padding(13.dp),
+                        modifier = Modifier.fillMaxSize().padding(if (compactLayout) 9.dp else 13.dp),
                         contentScale = ContentScale.Fit
                     )
                 }
@@ -184,6 +191,26 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     onClick = { navController.navigate("chat") }
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(activeGlow))
+            Text(
+                text = when (orbState) {
+                    NovaOrbState.LISTENING -> " सुन रही हूँ"
+                    NovaOrbState.THINKING -> " सोच रही हूँ"
+                    NovaOrbState.SPEAKING -> " जवाब दे रही हूँ"
+                    NovaOrbState.ERROR -> " कनेक्शन में समस्या"
+                    else -> " आपकी सहायता के लिए तैयार"
+                },
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
@@ -205,7 +232,7 @@ private fun HomeAction(
                 )
             )
             .border(1.dp, borderColor, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center

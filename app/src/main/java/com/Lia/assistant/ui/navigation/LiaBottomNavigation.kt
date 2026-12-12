@@ -2,6 +2,7 @@ package com.Lia.assistant.ui.navigation
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,9 +60,14 @@ fun ShraddhaBottomNavigation(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(66.dp)
-                .depthSurface(shape = navShape, elevation = 6.dp)
+                 .depthSurface(shape = navShape, elevation = 10.dp)
                 .clip(navShape)
-                .background(colors.surfaceGlass)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color(0xF51A2446), Color(0xF5091128))
+                    )
+                )
+                .border(1.dp, Color(0x665F78C8), navShape)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceAround
@@ -98,7 +104,7 @@ fun ShraddhaBottomNavigation(
         }
 
         Box(
-            modifier = Modifier.offset(y = (-16).dp).size(62.dp)
+            modifier = Modifier.offset(y = (-17).dp).size(64.dp)
                 .clip(CircleShape)
                 .clickable { navController.navigate("voice") },
             contentAlignment = Alignment.Center
@@ -131,7 +137,8 @@ private fun NavItem(
     val colors = LocalNovaColors.current
     Column(
         modifier = modifier.clip(RoundedCornerShape(16.dp))
-            .background(if (isSelected) colors.surfaceRaised else Color.Transparent)
+            .background(if (isSelected) Color(0xFF34265E) else Color.Transparent)
+            .border(if (isSelected) 1.dp else 0.dp, if (isSelected) Color(0x885F91FF) else Color.Transparent, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -140,13 +147,13 @@ private fun NavItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (isSelected) colors.accent else colors.textSecondary,
+            tint = if (isSelected) Color(0xFFD7B7FF) else colors.textSecondary,
             modifier = Modifier.size(22.dp)
         )
         Text(
             text = label,
-            fontSize = 10.sp,
-            color = if (isSelected) colors.accent else colors.textSecondary
+            fontSize = 9.sp,
+            color = if (isSelected) Color(0xFFD7B7FF) else colors.textSecondary
         )
     }
 }
