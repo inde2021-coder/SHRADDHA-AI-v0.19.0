@@ -287,6 +287,19 @@ fun PluginManagerScreen(navController: NavController) {
                 Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
             }
         }
+        NovaButton(
+            text = "OPEN DOWNLOAD HISTORY",
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(context, OfficialLibraryDownloadActivity::class.java)
+                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
+                    )
+                }.onFailure { status = "Download history नहीं खुली: ${it.message}" }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            type = NovaButtonType.SECONDARY
+        )
         OutlinedTextField(
             value = libraryQuery,
             onValueChange = { libraryQuery = it.take(80) },
@@ -336,13 +349,13 @@ fun PluginManagerScreen(navController: NavController) {
                 Text(library.name, color = colors.textPrimary)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
-                Text("Install: ${library.installNote}", color = colors.textSecondary)
+                Text("Setup note: ${library.installNote}", color = colors.textSecondary)
                 Text("Version: ${library.versionInfo}", color = colors.textSecondary)
                 Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
                 Text("License: ${library.licenseInfo}", color = colors.textSecondary)
                 Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
                 Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
-                Text("Install: ${library.installState}", color = colors.textSecondary)
+                Text("Install status: ${library.installState}", color = colors.textSecondary)
                 Text("Download: ${libraryDownloadStates[library.id] ?: "Not downloaded in SHRADDHA AI"}", color = colors.textSecondary)
                 NovaButton(
                     text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
