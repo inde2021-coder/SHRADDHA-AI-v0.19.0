@@ -62,8 +62,15 @@ internal class BoundedMediaInputStream(input: InputStream, private val maxBytes:
 
 
 object SocialPublishingClient {
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS).callTimeout(75, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder()
+        // Social requests carry both the gateway credential and the owner's identity token.
+        // Reject redirects rather than forwarding either credential to a different origin.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(75, TimeUnit.SECONDS)
+        .build()
 
     /** Uploads selected media to the signed-in user's private Storage folder and returns its tokenized HTTPS URL for Meta fetch. */
     suspend fun uploadMedia(context: Context, uri: Uri, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
