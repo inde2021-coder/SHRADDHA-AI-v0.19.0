@@ -56,9 +56,18 @@ class UnifiedMemoryRepository(context: Context) {
         MemorySyncPolicy.requireCloudConsent(cloudConsent)
         val account = email?.trim().orEmpty()
         val secret = password.orEmpty()
-        require(account.isNotBlank() && secret.length >= 8) { "Firebase account credentials are required for an approved cloud sync" }
-        cloud.signInAndSave(account, secret, key, value).getOrThrow()
-        SaveResult(true, true, "Saved locally and synced to the authenticated Firebase vault")
+        if (account.isBlank() || secret.length < 8) {
+            return@runCatching SaveResult(
+                true, false,
+                "Saved locally. Cloud sync was not completed because Firebase account credentials are unavailable."
+            )
+        }
+        val cloudResult = runCatching { cloud.signInAndSave(account, secret, key, value).getOrThrow() }
+        if (cloudResult.isFailure) {
+            SaveResult(true, false, "Saved locally; Firebase cloud sync failed. Retry sync from Memory settings.")
+        } else {
+            SaveResult(true, true, "Saved locally and synced to the authenticated Firebase vault")
+        }
     }
 
     /** Cloud restore is opt-in and always refreshes the local encrypted vault after verification. */
