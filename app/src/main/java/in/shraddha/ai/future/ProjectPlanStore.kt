@@ -226,7 +226,7 @@ class ProjectPlanStore(context: Context) {
             val milestoneIds = plan.milestones.map { it.id }.toSet()
             val completed = snapshot.completedMilestoneIds.toSet()
             val planCompleted = plan.milestones.filter { it.state == MilestoneState.DONE }.map { it.id }.toSet()
-            require(completed == planCompleted) {
+            require(snapshot.state == ProjectWorkflowState.IDLE || completed == planCompleted) {
                 "Workflow checkpoints do not match the completed milestones in the project plan."
             }
             require(completed.all { it in milestoneIds } &&
