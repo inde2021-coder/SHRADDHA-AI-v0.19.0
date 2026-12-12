@@ -54,8 +54,9 @@ class ChatHistoryStore(context: android.content.Context) {
             // Never replace a damaged record merely because its ID matches a new save.
             // The user must explicitly delete that conversation after reviewing the issue.
             val sameIdRaw = existing[key(conversation.id)]
-            if (!sameIdRaw.isNullOrBlank()) {
-                val sameIdRecord = runCatching { decode(sameIdRaw) }.getOrNull()
+            if (sameIdRaw != null) {
+                val sameIdRecord = sameIdRaw.takeIf { it.isNotBlank() }
+                    ?.let { raw -> runCatching { decode(raw) }.getOrNull() }
                 require(sameIdRecord != null && sameIdRecord.id == conversation.id) {
                     "The existing encrypted conversation is damaged; refusing to overwrite it."
                 }
