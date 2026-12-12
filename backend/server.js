@@ -42,7 +42,35 @@ const councilAttempts = new Map();
 const apiAttempts = new Map();
 const loginAttempts = new Map();
 const edesyCalls = new Map();
-const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.GEMINI_API_KEY);
+const edesyConfigured = () => Boolean(
+  typeof process.env.EDESY_STREAM_TOKEN === 'string' &&
+  process.env.EDESY_STREAM_TOKEN.length >= 32 &&
+  typeof process.env.GEMINI_API_KEY === 'string' &&
+  process.env.GEMINI_API_KEY.length >= 20
+);
+
+function edesyMissingConfig() {
+  const missing = [];
+  const streamToken = process.env.EDESY_STREAM_TOKEN || '';
+  if (streamToken.length < 32 || streamToken.length > 256) missing.push('EDESY_STREAM_TOKEN (32-256 random characters)');
+  if (typeof process.env.GEMINI_API_KEY !== 'string' || process.env.GEMINI_API_KEY.length < 20) missing.push('GEMINI_API_KEY');
+  if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) {
+    missing.push('EDESY_API_KEY (sk_... Voice API key)');
+  }
+  let streamUrl;
+  let publicUrl;
+  try { streamUrl = new URL(process.env.EDESY_STREAM_URL || ''); } catch {}
+  try { publicUrl = new URL(process.env.PUBLIC_ORIGIN || ''); } catch {}
+  if (!streamUrl || streamUrl.protocol !== 'wss:' || streamUrl.pathname !== '/ws/telephony/edesy' ||
+      streamUrl.searchParams.get('token') !== streamToken) {
+    missing.push('EDESY_STREAM_URL (wss:// backend /ws/telephony/edesy with matching token)');
+  }
+  if (!publicUrl || publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/' ||
+      publicUrl.search || publicUrl.hash || (streamUrl && publicUrl.host !== streamUrl.host)) {
+    missing.push('PUBLIC_ORIGIN (HTTPS origin matching the Edesy stream host)');
+  }
+  return [...new Set(missing)];
+}
 
 const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/messages/status','/api/form/extract']);
 const gatewayAuthorized = req => Boolean(process.env.GATEWAY_TOKEN) && safeEqual(extractBearerToken(req.headers.authorization), process.env.GATEWAY_TOKEN);
@@ -861,12 +889,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/api/telephony/edesy/preflight') {
       if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
-      const missing = [];
-      if (!process.env.EDESY_STREAM_TOKEN) missing.push('EDESY_STREAM_TOKEN');
-      if (!process.env.GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
-      if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
-      if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
-      if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
+      const missing = edesyMissingConfig();
       if (missing.length) return json(res, 503, { ok: false, error: 'Edesy backend configuration is incomplete.', missing });
       return json(res, 200, {
         ok: true,
@@ -877,12 +900,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && req.url === '/api/telephony/edesy/status') {
       if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
-      const missing = [];
-      if (!process.env.EDESY_STREAM_TOKEN) missing.push('EDESY_STREAM_TOKEN');
-      if (!process.env.GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
-      if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
-      if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
-      if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
+      const missing = edesyMissingConfig();
       const agentName = String(process.env.SHRADDHA_CALL_AGENT_NAME || 'Shraddha AI').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40) || 'Shraddha AI';
       return json(res, 200, {
         provider: 'edesy', agentName, configured: edesyConfigured(), preflightReady: missing.length === 0 && edesyConfigured(),
