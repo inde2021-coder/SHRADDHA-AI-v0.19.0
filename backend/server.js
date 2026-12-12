@@ -437,10 +437,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
   let passwordChatSession = false;
-  if (routePath === '/api/chat' || routePath === '/api/ai/providers' ||
-      routePath === '/api/ai/gemini-live-token' || routePath === '/api/expert/assist' ||
-      routePath.startsWith('/api/social/') || routePath.startsWith('/api/messages/') ||
-      routePath.startsWith('/api/plugins/')) {
+  if (AI_ROUTES.has(routePath) || routePath.startsWith('/api/social/') ||
+      routePath.startsWith('/api/telephony/edesy/')) {
     passwordChatSession = verifyPasswordSession(
       extractBearerToken(req.headers.authorization),
       process.env.WEB_SESSION_SECRET || ''
@@ -862,7 +860,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/telephony/edesy/preflight') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const missing = [];
       if (!edesyConfigured()) missing.push('EDESY_STREAM_TOKEN / OPENAI_API_KEY');
       if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
@@ -872,7 +870,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 503, { error: 'Edesy provider preflight is not available until the external provider is provisioned.' });
     }
     if (req.method === 'GET' && req.url === '/api/telephony/edesy/status') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const missing = [];
       if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
       if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
@@ -898,7 +896,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'GET' && req.url === '/api/telephony/edesy/calls') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       try {
         const { collection, key } = callHistoryStore();
         try {
@@ -914,7 +912,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/vision') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 5 * 1024 * 1024);
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 4000) return json(res, 400, { error: 'prompt must be 1-4000 characters' });
       if (typeof body.imageBase64 !== 'string' || body.imageBase64.length > 4_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.imageBase64)) return json(res, 400, { error: 'imageBase64 is missing or too large' });
@@ -925,7 +923,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, mode: analysis.mode, answer: result.answer, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/form/extract') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 5 * 1024 * 1024);
       if (body.cloudProcessingConsent !== true) return json(res, 403, { error: 'Explicit cloud-processing consent is required before sending form images to an AI provider.' });
       if (typeof body.imageBase64 !== 'string' || body.imageBase64.length > 4_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.imageBase64)) return json(res, 400, { error: 'imageBase64 is missing or too large' });
@@ -948,7 +946,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/voice/synthesize') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 16 * 1024);
       const pcm = await synthesizeShraddhaPcm(body);
       res.writeHead(200, {
@@ -1004,7 +1002,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/ai/summarize') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 24 * 1024);
       if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 18000) return json(res, 400, { error: 'text must be 1-18000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
@@ -1021,7 +1019,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, answer: result.answer, usage: result.usage || null, model: result.model || null, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/agent/plan') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       if (typeof body.goal !== 'string' || !body.goal.trim() || body.goal.length > 3000) return json(res, 400, { error: 'goal must be 1-3000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
@@ -1036,7 +1034,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: providerResult.provider, requestedProvider: provider, summary: String(parsed.summary || 'Plan तैयार है।').slice(0,800), steps, userApprovalRequired: true, executionMode: 'proposal_only', routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
     if (req.method === 'POST' && req.url === '/api/studio/work') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 24 * 1024);
       const workspaces = ['university','electronics','electrical','mechanical','cad3d','circuit_pcb','civil_building','medical_education','agriculture','law','repair','creator','software','research','data_science','robotics','drone','gis','smart_home','business'];
       const tasks = ['teach','course','quiz','solve','design','diagnose','research','create','estimate','review'];
@@ -1165,7 +1163,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && req.url === '/api/agents/council') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const caller = clientIp(req);
       const now = Date.now(); const usage = councilAttempts.get(caller) || { count: 0, resetAt: now + 10 * 60 * 1000 };
       if (usage.resetAt < now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
@@ -1203,7 +1201,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { mode: 'live_multi_provider_council', goal, roles: roleResults, successfulRoles: successful.length, synthesisProvider: synthesizer, synthesis, execution: 'advice_only_no_actions_executed', generatedAt: new Date().toISOString() });
     }
     if (req.method === 'POST' && req.url === '/api/ai/compare') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 16 * 1024);
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 4000) return json(res, 400, { error: 'prompt must be 1-4000 characters' });
       const providers = [...new Set((Array.isArray(body.providers) ? body.providers : []).filter(x => ['openai','gemini','anthropic','groq','perplexity'].includes(x)))].slice(0,3);
