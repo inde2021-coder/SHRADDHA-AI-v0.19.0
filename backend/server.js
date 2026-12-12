@@ -42,7 +42,7 @@ const councilAttempts = new Map();
 const apiAttempts = new Map();
 const loginAttempts = new Map();
 const edesyCalls = new Map();
-const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.OPENAI_API_KEY);
+const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.GEMINI_API_KEY);
 
 const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/messages/status','/api/form/extract']);
 const gatewayAuthorized = req => Boolean(process.env.GATEWAY_TOKEN) && safeEqual(extractBearerToken(req.headers.authorization), process.env.GATEWAY_TOKEN);
@@ -862,7 +862,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/api/telephony/edesy/preflight') {
       if (!passwordSessionOrGatewayAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const missing = [];
-      if (!edesyConfigured()) missing.push('EDESY_STREAM_TOKEN / OPENAI_API_KEY');
+      if (!process.env.EDESY_STREAM_TOKEN) missing.push('EDESY_STREAM_TOKEN');
+      if (!process.env.GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
       if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) missing.push('EDESY_API_KEY (sk_... Voice API key)');
       if (!process.env.EDESY_STREAM_URL) missing.push('EDESY_STREAM_URL');
       if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
@@ -877,7 +878,7 @@ const server = http.createServer(async (req, res) => {
       if (!process.env.PUBLIC_ORIGIN) missing.push('PUBLIC_ORIGIN');
       const agentName = String(process.env.SHRADDHA_CALL_AGENT_NAME || 'Shraddha AI').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40) || 'Shraddha AI';
       return json(res, 200, {
-        provider: 'edesy', agentName, configured: edesyConfigured(), preflightReady: false,
+        provider: 'edesy', agentName, configured: edesyConfigured(), preflightReady: missing.length === 0 && edesyConfigured(),
         capabilities: {
           inboundWebSocketAudio: edesyConfigured(), liveBidirectionalAiAudio: edesyConfigured(),
           liveTranscripts: edesyConfigured() && process.env.CALL_TRANSCRIPTS_ENABLED === 'true',
@@ -891,7 +892,7 @@ const server = http.createServer(async (req, res) => {
           catch { missingHistory.push('CALL_HISTORY_ENCRYPTION_KEY (base64-encoded 32-byte key)'); }
           return { durable: missingHistory.length === 0, missing: missingHistory };
         })(),
-        required: ['EDESY_STREAM_TOKEN', 'OPENAI_API_KEY'], missing,
+        required: ['EDESY_STREAM_TOKEN', 'GEMINI_API_KEY'], missing,
         note: 'Requires a provisioned Edesy DID and configured inbound Media Stream. Audio is not recorded.'
       });
     }
@@ -1246,10 +1247,24 @@ telephonyWss.on('connection', (carrier, context = {}) => {
   const pendingAudio = [];
   let pendingAudioBytes = 0;
   const maxPendingAudioBytes = 64 * 1024;
+  const flushPendingAudio = () => {
+    if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) return;
+    while (pendingAudio.length && live.readyState === WebSocket.OPEN) {
+      const queued = pendingAudio.shift();
+      pendingAudioBytes -= queued.length;
+      sendAudioToLive(queued);
+      queued.fill(0);
+    }
+  };
   const sendAudioToLive = pcm16 => {
-    if (!live || live.readyState !== WebSocket.OPEN) return;
-    const pcm24 = resamplePcm16(pcm16, edesySampleRate, 24000);
-    live.send(JSON.stringify({ type: 'session.input_audio.append', audio: pcm24.toString('base64') }));
+    if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) return;
+    const pcm16k = resamplePcm16(pcm16, edesySampleRate, 16000);
+    live.send(JSON.stringify({
+      realtimeInput: {
+        audio: { mimeType: 'audio/pcm;rate=16000', data: pcm16k.toString('base64') }
+      }
+    }));
+    pcm16k.fill(0);
   };
 
   const finalize = () => {
@@ -1275,7 +1290,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       }
     };
     if (maySummarize) {
-      askProvider('openai', 'Summarize this phone call in Hindi. Return caller intent, key details, commitments and next actions. Do not invent facts.\\n\\n' + transcriptText)
+      askProvider('gemini', 'Summarize this phone call in Hindi. Return caller intent, key details, commitments and next actions. Do not invent facts.\\n\\n' + transcriptText)
         .then(summary => { callRecord.summary = String(summary).slice(0, 6000); callRecord.summaryStatus = 'ready'; })
         .catch(error => { callRecord.summaryStatus = 'failed'; callRecord.summaryError = String(error.message || 'Summary unavailable').slice(0, 180); })
         .finally(persistFinal);
@@ -1290,73 +1305,117 @@ telephonyWss.on('connection', (carrier, context = {}) => {
     finalize();
     pendingAudio.length = 0;
     pendingAudioBytes = 0;
+    if (setupTimer) clearTimeout(setupTimer);
     if (live && live.readyState === WebSocket.OPEN) {
-      live.send(JSON.stringify({ type: 'session.close' }));
+      try { live.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch {}
       const closeTimer = setTimeout(() => {
-        if (live.readyState === WebSocket.OPEN) live.close();
-      }, 1500);
+        if (live.readyState === WebSocket.OPEN) live.close(1000, 'Carrier call ended');
+      }, 250);
       live.once('close', () => clearTimeout(closeTimer));
     }
     if (carrier.readyState === WebSocket.OPEN) carrier.close();
   };
 
   if (!edesyConfigured()) return shutdown();
-  live = new WebSocket('wss://api.openai.com/v1/live/sessions', {
-    headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY }
+  const liveUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+  live = new WebSocket(liveUrl, {
+    headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    maxPayload: 2 * 1024 * 1024
   });
+  setupTimer = setTimeout(() => {
+    if (!ready) shutdown();
+  }, 15_000);
 
-  live.on('open', () => live.send(JSON.stringify({
-    type: 'session.start',
-    session: {
-      model: process.env.OPENAI_LIVE_MODEL || 'gpt-live-1',
-      instructions: process.env.SHRADDHA_CALL_INSTRUCTIONS || 'You are Shraddha AI, a disclosed AI call assistant. Tell the caller you are an AI assistant. Speak naturally in Hindi or English, ask one question at a time, understand the reason for the call, take a concise message, and never claim you performed an action you cannot perform.',
-      audio: { format: { type: 'audio/pcm', rate: 24000 }, output: { voice: process.env.OPENAI_LIVE_VOICE || 'marin' } },
-      delegation: { type: 'client' }
-    }
-  })));
+  live.on('open', () => {
+    const instructions = process.env.SHRADDHA_CALL_INSTRUCTIONS ||
+      'You are Shraddha AI, a disclosed AI call assistant. Tell the caller you are an AI assistant. Speak naturally in Hindi or English, ask one question at a time, understand the reason for the call, take a concise message, and never claim you performed an action you cannot perform.';
+    live.send(JSON.stringify({
+      setup: {
+        model: process.env.GEMINI_LIVE_MODEL || 'models/gemini-3.8-live',
+        systemInstruction: { parts: [{ text: instructions }] },
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: process.env.GEMINI_LIVE_VOICE || 'Kore' }
+            }
+          }
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
+      }
+    }));
+  });
 
   live.on('message', raw => {
     let event;
     try { event = JSON.parse(raw.toString()); } catch { return; }
-    if (event.type === 'session.closed') { live.close(); return; }
-    if (event.type === 'session.started') {
-      ready = true;
-      while (pendingAudio.length && live.readyState === WebSocket.OPEN) {
-        const queued = pendingAudio.shift();
-        pendingAudioBytes -= queued.length;
-        sendAudioToLive(queued);
-      }
+    if (event.error) {
+      console.error('Gemini Live voice error:', String(event.error?.message || 'unknown').slice(0, 180));
+      return shutdown();
     }
-    if (event.type === 'session.input_audio.speech_started' && carrier.readyState === WebSocket.OPEN) {
+    if (event.setupComplete) {
+      ready = true;
+      if (setupTimer) clearTimeout(setupTimer);
+      setupTimer = null;
+      flushPendingAudio();
+    }
+    if (event.goAway) {
+      console.warn('Gemini Live session is closing; ending the carrier call safely.');
+      return shutdown();
+    }
+    const serverContent = event.serverContent || event.server_content;
+    if (!serverContent) return;
+    if (serverContent.interrupted && carrier.readyState === WebSocket.OPEN) {
       carrier.send(JSON.stringify({ type: 'killAudio' }));
     }
     if (callRecord && callRecord.transcriptConsent === true &&
-        process.env.CALL_TRANSCRIPTS_ENABLED === 'true' && typeof event.delta === 'string') {
-      const speaker = event.type === 'session.input_transcript.delta' ? 'caller'
-        : event.type === 'session.output_transcript.delta' ? 'assistant' : null;
-      if (speaker) appendCallTranscript(callRecord, speaker, event.delta);
+        process.env.CALL_TRANSCRIPTS_ENABLED === 'true') {
+      const inputText = serverContent.inputTranscription?.text || serverContent.input_transcription?.text;
+      const outputText = serverContent.outputTranscription?.text || serverContent.output_transcription?.text;
+      if (typeof inputText === 'string') appendCallTranscript(callRecord, 'caller', inputText);
+      if (typeof outputText === 'string') appendCallTranscript(callRecord, 'assistant', outputText);
     }
-    if (event.type === 'session.output_audio.delta' && typeof event.delta === 'string' && carrier.readyState === WebSocket.OPEN) {
-      carrier.send(resamplePcm16(Buffer.from(event.delta, 'base64'), 24000, edesySampleRate), { binary: true });
+    const parts = serverContent.modelTurn?.parts || serverContent.model_turn?.parts || [];
+    for (const part of parts) {
+      const inline = part.inlineData || part.inline_data;
+      const mimeType = inline?.mimeType || inline?.mime_type || '';
+      if (typeof inline?.data !== 'string' || !/^audio\/pcm(?:;|$)/i.test(mimeType)) continue;
+      if (carrier.readyState !== WebSocket.OPEN) break;
+      try {
+        const pcm24 = Buffer.from(inline.data, 'base64');
+        if (pcm24.length === 0 || pcm24.length > 512 * 1024 || pcm24.length % 2 !== 0) continue;
+        const carrierPcm = resamplePcm16(pcm24, 24000, edesySampleRate);
+        carrier.send(carrierPcm, { binary: true });
+        pcm24.fill(0);
+        carrierPcm.fill(0);
+      } catch (error) {
+        console.error('Gemini Live audio frame rejected:', String(error?.message || 'invalid audio frame').slice(0, 120));
+      }
     }
-    if (event.type === 'error') console.error('Live voice error:', String(event.error?.message || 'unknown').slice(0, 180));
   });
 
-  live.on('error', shutdown);
+  live.on('error', error => {
+    console.error('Gemini Live WebSocket error:', String(error?.message || 'connection failed').slice(0, 180));
+    shutdown();
+  });
   live.on('close', shutdown);
 
   carrier.on('message', (data, binary) => {
     if (binary) {
       if (data.length === 0 || data.length > 65536) return;
       const pcm16 = Buffer.from(data);
-      if (!ready || !live || live.readyState !== WebSocket.OPEN) {
+      if (!ready || !metadataSeen || !live || live.readyState !== WebSocket.OPEN) {
         if (pendingAudioBytes + pcm16.length <= maxPendingAudioBytes) {
           pendingAudio.push(pcm16);
           pendingAudioBytes += pcm16.length;
+        } else {
+          pcm16.fill(0);
         }
         return;
       }
       sendAudioToLive(pcm16);
+      pcm16.fill(0);
       return;
     }
     let message;
@@ -1386,6 +1445,7 @@ telephonyWss.on('connection', (carrier, context = {}) => {
       };
       edesyCalls.set(callRecord.id, callRecord);
       while (edesyCalls.size > 100) edesyCalls.delete(edesyCalls.keys().next().value);
+      flushPendingAudio();
       return;
     }
     if (message.type === 'disconnect') return shutdown();
