@@ -117,6 +117,15 @@ class OfficialLibraryDownloadActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
         }
         browser.webViewClient = object : WebViewClient() {
+            @Deprecated("Deprecated in Android 7; retained for older WebView versions")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url)) {
+                    Toast.makeText(this@OfficialLibraryDownloadActivity, "बाहरी या non-HTTPS navigation रोक दिया गया।", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                return false
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
                 if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(target)) {
