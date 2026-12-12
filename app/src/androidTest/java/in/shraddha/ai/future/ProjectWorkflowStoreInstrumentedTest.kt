@@ -87,6 +87,19 @@ class ProjectWorkflowStoreInstrumentedTest {
     }
 
     @Test
+    fun mismatchedPlanCannotMutateAnInterruptedWorkflowJournal() {
+        val plan = newPlan()
+        planStore.save(plan).getOrThrow()
+        workflowStore.start(plan).getOrThrow()
+        val mismatched = plan.copy(milestones = plan.milestones.mapIndexed { index, milestone ->
+            if (index == 0) milestone.copy(id = "different-milestone") else milestone
+        })
+
+        assertTrue(workflowStore.recoverInterrupted(mismatched).isFailure)
+        assertEquals(ProjectWorkflowState.RUNNING, workflowStore.load(plan.id).getOrThrow()?.state)
+    }
+
+    @Test
     fun rollbackCommitsPlanAndWorkflowCheckpointTogether() {
         val plan = newPlan()
         planStore.save(plan).getOrThrow()
