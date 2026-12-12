@@ -66,8 +66,8 @@ internal class BoundedMediaInputStream(input: InputStream, private val maxBytes:
 object SocialPublishingClient {
     private val firebaseSessionMutex = Mutex()
     private val http = OkHttpClient.Builder()
-        // Social requests carry both the gateway credential and the owner's identity token.
-        // Reject redirects rather than forwarding either credential to a different origin.
+        // Social requests carry the short-lived password session. Reject redirects rather
+        // than forwarding that credential to a different origin.
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
