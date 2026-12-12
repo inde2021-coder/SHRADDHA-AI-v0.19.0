@@ -692,7 +692,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 "open_app" -> service.openInstalledApp(action.optString("appName").take(80))
                 "home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 "back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
-                "scroll" -> service.rootInActiveWindow?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true
+                "scroll" -> service.performObservedScroll(forward = true)
                 else -> false
             }
         }
