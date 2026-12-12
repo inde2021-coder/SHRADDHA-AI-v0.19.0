@@ -192,9 +192,28 @@ class ProjectWorkflowStore(context: Context) {
 
     private fun validatePlan(plan: ProjectPlan) {
         validateId(plan.id)
+        require(plan.title.isNotBlank() && plan.title.length <= 160)
         require(plan.milestones.isNotEmpty() && plan.milestones.size <= 30)
-        require(plan.milestones.map { it.id }.distinct().size == plan.milestones.size)
-        require(plan.milestones.all { it.id.matches(MILESTONE_ID) && it.dependsOn.all { dep -> plan.milestones.any { it.id == dep } } })
+        val ids = plan.milestones.map { it.id }
+        require(ids.distinct().size == ids.size && ids.all { it.matches(MILESTONE_ID) })
+        val byId = plan.milestones.associateBy { it.id }
+        plan.milestones.forEach { milestone ->
+            require(milestone.title.isNotBlank() && milestone.title.length <= 160 && milestone.note.length <= 500)
+            require(milestone.dependsOn.distinct().size == milestone.dependsOn.size)
+            require(milestone.dependsOn.all { it in byId && it != milestone.id })
+            require(milestone.state != MilestoneState.DONE ||
+                milestone.dependsOn.all { byId[it]?.state == MilestoneState.DONE })
+        }
+        val visiting = mutableSetOf<String>()
+        val visited = mutableSetOf<String>()
+        fun visit(id: String) {
+            if (id in visited) return
+            require(visiting.add(id)) { "Project milestone dependencies contain a cycle." }
+            byId.getValue(id).dependsOn.forEach(::visit)
+            visiting.remove(id)
+            visited.add(id)
+        }
+        ids.forEach(::visit)
     }
     private fun validateId(id: String) { require(id.matches(Regex("p-[A-Za-z0-9_-]{1,48}"))) { "Invalid project ID." } }
     private fun key(id: String) = "project_workflow_$id"
