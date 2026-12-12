@@ -140,7 +140,7 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         val sizeLabel = if (contentLength > 0L) formatBytes(contentLength) else "Publisher size not reported"
         if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(contentLength)) {
-            Toast.makeText(this, "File 100 MB की सुरक्षा सीमा से बड़ी है।", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "File 2 GB की सुरक्षा सीमा से बड़ी है।", Toast.LENGTH_LONG).show()
             return
         }
         val host = Uri.parse(url).host.orEmpty()
@@ -231,7 +231,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     if (response != 200) error("Publisher server ने HTTP $response लौटाया।")
                     val declaredLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
-                    if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(declaredLength)) error("Download 100 MB सीमा से बड़ी है।")
+                    if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(declaredLength)) error("Download 2 GB सीमा से बड़ी है।")
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             downloadProgress.isIndeterminate = declaredLength <= 0L
@@ -254,7 +254,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     if (count > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES - createdBytes) {
-                                        error("Download 100 MB सीमा पार कर गया।")
+                                        error("Download 2 GB सीमा पार कर गया।")
                                     }
                                     createdBytes += count.toLong()
                                     output.write(buffer, 0, count)
