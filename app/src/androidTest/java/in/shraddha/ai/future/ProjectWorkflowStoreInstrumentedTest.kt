@@ -59,6 +59,24 @@ class ProjectWorkflowStoreInstrumentedTest {
     }
 
     @Test
+    fun planOnlySaveCannotBypassAnExistingWorkflowJournal() {
+        val plan = newPlan()
+        planStore.save(plan).getOrThrow()
+        workflowStore.start(plan).getOrThrow()
+        val completedPlan = ProjectWorkspace.update(
+            plan, "m1", MilestoneState.DONE, "Completed through the workflow checkpoint."
+        )
+        val checkpoint = workflowStore.prepareCheckpoint(plan, "m1", "First milestone verified").getOrThrow()
+
+        assertTrue(planStore.save(completedPlan).isFailure)
+        assertTrue(planStore.saveWithWorkflow(completedPlan, checkpoint).isSuccess)
+        assertEquals(
+            ProjectWorkflowState.RUNNING,
+            workflowStore.load(plan.id).getOrThrow()?.state
+        )
+    }
+
+    @Test
     fun onlyCurrentMilestoneCanBeCheckpointed() {
         val plan = newPlan()
         planStore.save(plan).getOrThrow()
