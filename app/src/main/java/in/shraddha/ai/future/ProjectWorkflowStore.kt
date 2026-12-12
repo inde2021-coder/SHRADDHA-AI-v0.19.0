@@ -39,7 +39,7 @@ class ProjectWorkflowStore(context: Context) {
                         state = ProjectWorkflowState.PAUSED,
                         updatedAt = System.currentTimeMillis(),
                         message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
-                        revision = snapshot.revision + 1
+                        revision = nextRevision(snapshot.revision)
                     ).also { save(it).getOrThrow() }
                 } else snapshot
             }
@@ -71,7 +71,7 @@ class ProjectWorkflowStore(context: Context) {
                             state = ProjectWorkflowState.PAUSED,
                             updatedAt = System.currentTimeMillis(),
                             message = "Recovered after interruption. Review the last checkpoint before resuming; no action was replayed.",
-                            revision = snapshot.revision + 1
+                            revision = nextRevision(snapshot.revision)
                         ).also {
                             validateSnapshotForPlan(plan, it)
                             save(it).getOrThrow()
@@ -102,7 +102,7 @@ class ProjectWorkflowStore(context: Context) {
                 state = ProjectWorkflowState.PAUSED,
                 updatedAt = System.currentTimeMillis(),
                 message = "Recovered from backup. Review the last checkpoint before resuming; no action was replayed.",
-                revision = snapshot.revision + 1
+                revision = nextRevision(snapshot.revision)
             ) else snapshot
         }
         validateBackupSnapshots(snapshots).getOrThrow()
@@ -117,8 +117,7 @@ class ProjectWorkflowStore(context: Context) {
         }
         snapshots.forEach { snapshot ->
             validateId(snapshot.projectId)
-            require(snapshot.updatedAt > 0L && snapshot.revision in 1 until Long.MAX_VALUE &&
-                (snapshot.state != ProjectWorkflowState.RUNNING || snapshot.revision < Long.MAX_VALUE - 1L) &&
+            require(snapshot.updatedAt > 0L && snapshot.revision in 1 until (Long.MAX_VALUE - 1L) &&
                 snapshot.message.length <= 1000)
             require(snapshot.completedMilestoneIds.size <= 30 &&
                 snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
@@ -136,7 +135,7 @@ class ProjectWorkflowStore(context: Context) {
                 state = ProjectWorkflowState.PAUSED,
                 updatedAt = System.currentTimeMillis(),
                 message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed.",
-                revision = snapshot.revision + 1
+                revision = nextRevision(snapshot.revision)
             ) else snapshot
         }
         val values = linkedMapOf<String, String>()
@@ -166,7 +165,7 @@ class ProjectWorkflowStore(context: Context) {
         val state = if (next == null) ProjectWorkflowState.COMPLETED else ProjectWorkflowState.RUNNING
         val snapshot = ProjectWorkflowSnapshot(plan.id, state, next?.id, done, System.currentTimeMillis(),
             if (next == null) "All milestones are already complete." else "Workflow started. Next milestone is ready for execution.",
-            (previous?.revision ?: 0L) + 1)
+            nextRevision(previous?.revision ?: 0L))
         save(snapshot).getOrThrow(); snapshot
     }
 
@@ -192,7 +191,7 @@ class ProjectWorkflowStore(context: Context) {
             completedMilestoneIds = done,
             updatedAt = System.currentTimeMillis(),
             message = message.trim(),
-            revision = current.revision + 1
+            revision = nextRevision(current.revision)
         )
     }
 
@@ -224,7 +223,7 @@ class ProjectWorkflowStore(context: Context) {
             state = ProjectWorkflowState.RUNNING,
             updatedAt = System.currentTimeMillis(),
             message = "Workflow resumed. Continue from the last durable checkpoint; do not repeat completed steps.",
-            revision = current.revision + 1
+            revision = nextRevision(current.revision)
         ).also { save(it).getOrThrow() }
     }
 
@@ -262,7 +261,7 @@ class ProjectWorkflowStore(context: Context) {
             completedMilestoneIds = remaining,
             updatedAt = System.currentTimeMillis(),
             message = "Rolled back checkpoint $removed. Review the project plan before resuming.",
-            revision = current.revision + 1
+            revision = nextRevision(current.revision)
         )
         updatedPlan to snapshot
     }
@@ -282,7 +281,7 @@ class ProjectWorkflowStore(context: Context) {
         if (target == ProjectWorkflowState.RUNNING) {
             require(current.currentMilestoneId != null) { "No pending milestone is available to resume." }
         }
-        current.copy(state = target, updatedAt = System.currentTimeMillis(), message = message.take(1000), revision = current.revision + 1)
+        current.copy(state = target, updatedAt = System.currentTimeMillis(), message = message.take(1000), revision = nextRevision(current.revision))
             .also { save(it).getOrThrow() }
     }
 
@@ -369,6 +368,13 @@ class ProjectWorkflowStore(context: Context) {
         }
         ids.forEach(::visit)
     }
+    private fun nextRevision(current: Long): Long {
+        require(current in 0 until (Long.MAX_VALUE - 1L)) {
+            "Workflow revision limit reached; export the project before creating another checkpoint."
+        }
+        return current + 1L
+    }
+
     private fun validateId(id: String) { require(id.matches(Regex("p-[A-Za-z0-9_-]{1,48}"))) { "Invalid project ID." } }
     private fun key(id: String) = "project_workflow_$id"
     private companion object {
