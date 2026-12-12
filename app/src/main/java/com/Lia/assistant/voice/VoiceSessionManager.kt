@@ -409,10 +409,14 @@ object VoiceSessionManager {
 
                 _state.value = NovaOrbState.SPEAKING
                 _statusText.value = "$assistantName is speaking..."
-                val amp = try {
-                    audioIO?.playChunk(bytes) ?: 0f
-                } catch (playbackError: Exception) {
+                val amp = audioIO?.playChunkChecked(bytes)?.getOrElse { playbackError ->
                     _lastError.value = playbackError.localizedMessage ?: "Speaker playback failed."
+                    _state.value = NovaOrbState.ERROR
+                    _statusText.value = "Speaker unavailable • reconnecting"
+                    scheduleReconnect()
+                    return
+                } ?: run {
+                    _lastError.value = "Speaker session is unavailable."
                     _state.value = NovaOrbState.ERROR
                     _statusText.value = "Speaker unavailable • reconnecting"
                     scheduleReconnect()
@@ -702,7 +706,24 @@ object VoiceSessionManager {
                         val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
                         // LiveAudioIO writes PCM synchronously into AudioTrack's internal buffer.
                         // The response byte array can be wiped immediately after that copy.
-                        _amplitude.value = audioIO?.playChunk(pcm) ?: 0f
+                        val playbackAmplitude = audioIO?.playChunkChecked(pcm)?.getOrElse { playbackError ->
+                            _lastError.value = playbackError.localizedMessage ?: "Speaker playback failed."
+                            _state.value = NovaOrbState.ERROR
+                            _statusText.value = "Speaker unavailable • reconnecting"
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            scheduleReconnect()
+                            return@launch
+                        } ?: run {
+                            _lastError.value = "Speaker session is unavailable."
+                            _state.value = NovaOrbState.ERROR
+                            _statusText.value = "Speaker unavailable • reconnecting"
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            scheduleReconnect()
+                            return@launch
+                        }
+                        _amplitude.value = playbackAmplitude
                         pcm.fill(0)
                         delay(durationMs + 180L)
                         if (sessionEpoch.get() == epoch && isTurnActive) {
