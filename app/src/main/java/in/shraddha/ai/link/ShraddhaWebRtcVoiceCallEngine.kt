@@ -136,6 +136,8 @@ class ShraddhaWebRtcVoiceCallEngine(
             resetSession()
             return false
         }
+        inviteTimeout?.let(timeoutHandler::removeCallbacks)
+        inviteTimeout = null
         if (!DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_accept", callId)) {
             resetSession()
             onState("कॉल स्वीकार नहीं हो सकी")
@@ -172,6 +174,13 @@ class ShraddhaWebRtcVoiceCallEngine(
             activePeerId = peerId
             activeCallId = incomingCallId
             isCaller = false
+            val incomingTimeout = Runnable {
+                if (activeCallId == incomingCallId && !isCaller && peerConnection == null) {
+                    finishLocal("मिस्ड कॉल — आमंत्रण समाप्त", notifyPeer = false)
+                }
+            }
+            inviteTimeout = incomingTimeout
+            timeoutHandler.postDelayed(incomingTimeout, 45_000L)
             onState("INCOMING_CALL")
             return
         }
