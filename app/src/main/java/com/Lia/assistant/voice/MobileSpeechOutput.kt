@@ -7,6 +7,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -18,35 +19,66 @@ import kotlinx.coroutines.withContext
 
 /** Phone-only speech output: verified local Piper first, then installed offline Android voice. */
 object MobileSpeechOutput {
+    private data class PendingSpeech(
+        val epoch: Long,
+        val callback: (Result<Unit>) -> Unit,
+        val completed: AtomicBoolean = AtomicBoolean(false)
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val speechLock = Any()
     private val speechEpoch = AtomicLong(0L)
     private val activeTts = AtomicReference<TextToSpeech?>(null)
+    private val activeCompletion = AtomicReference<PendingSpeech?>(null)
+
+    private fun complete(request: PendingSpeech, result: Result<Unit>) {
+        if (!request.completed.compareAndSet(false, true)) return
+        activeCompletion.compareAndSet(request, null)
+        scope.launch(Dispatchers.Main.immediate) {
+            runCatching { request.callback(result) }
+        }
+    }
 
     /** Stops both the local Piper track and any temporary Android offline TTS engine. */
     fun stop() {
-        val engine = synchronized(speechLock) {
+        val (engine, request) = synchronized(speechLock) {
             speechEpoch.incrementAndGet()
             OfflineShraddhaVoiceRuntime.stop()
-            activeTts.getAndSet(null)
+            activeTts.getAndSet(null) to activeCompletion.getAndSet(null)
         }
         runCatching { engine?.stop() }
         runCatching { engine?.shutdown() }
+        request?.let {
+            complete(it, Result.failure(CancellationException("Speech stopped by the user.")))
+        }
     }
 
-    fun speak(context: Context, text: String, detectedLanguage: String = LanguageDetector.detect(text), done: (Result<Unit>) -> Unit = {}) {
-        val (epoch, previousEngine) = synchronized(speechLock) {
+    fun speak(
+        context: Context,
+        text: String,
+        detectedLanguage: String = LanguageDetector.detect(text),
+        done: (Result<Unit>) -> Unit = {}
+    ) {
+        val clean = text.trim().take(2000)
+        val (request, previousEngine, previousRequest) = synchronized(speechLock) {
             val next = speechEpoch.incrementAndGet()
             OfflineShraddhaVoiceRuntime.stop()
-            next to activeTts.getAndSet(null)
+            val oldEngine = activeTts.getAndSet(null)
+            val oldRequest = activeCompletion.getAndSet(null)
+            val current = PendingSpeech(next, done)
+            activeCompletion.set(current)
+            Triple(current, oldEngine, oldRequest)
         }
         runCatching { previousEngine?.stop() }
         runCatching { previousEngine?.shutdown() }
-        val clean = text.trim().take(2000)
+        previousRequest?.let {
+            complete(it, Result.failure(CancellationException("Speech was replaced by a newer request.")))
+        }
         if (clean.isBlank()) {
-            done(Result.failure(IllegalArgumentException("Speech text is empty.")))
+            complete(request, Result.failure(IllegalArgumentException("Speech text is empty.")))
             return
         }
+
         val appContext = context.applicationContext
         val language = when {
             detectedLanguage.equals("MARATHI", true) -> OfflineShraddhaVoiceRuntime.Language.MARATHI
@@ -55,22 +87,26 @@ object MobileSpeechOutput {
             else -> OfflineShraddhaVoiceRuntime.Language.HINDI
         }
         scope.launch {
-            if (speechEpoch.get() != epoch) return@launch
-            val localReady = runCatching { OfflineShraddhaVoiceRuntime.status(appContext, language).ready }.getOrDefault(false)
-            if (speechEpoch.get() != epoch) return@launch
+            if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
+            val localReady = runCatching {
+                OfflineShraddhaVoiceRuntime.status(appContext, language).ready
+            }.getOrDefault(false)
+            if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
             if (localReady) {
                 val localResult = runCatching {
-                    OfflineShraddhaVoiceRuntime.speak(appContext, clean, language) { speechEpoch.get() == epoch }.getOrThrow()
+                    OfflineShraddhaVoiceRuntime.speak(appContext, clean, language) {
+                        speechEpoch.get() == request.epoch && activeCompletion.get() === request
+                    }.getOrThrow()
                 }
                 if (localResult.isSuccess) {
-                    if (speechEpoch.get() == epoch) withContext(Dispatchers.Main) { done(Result.success(Unit)) }
+                    if (speechEpoch.get() == request.epoch) complete(request, Result.success(Unit))
                     return@launch
                 }
             }
-            if (speechEpoch.get() != epoch) return@launch
-            withContext(Dispatchers.Main) {
-                if (speechEpoch.get() == epoch) {
-                    speakWithInstalledOfflineEngine(context, clean, localeFor(language), epoch, done)
+            if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
+            withContext(Dispatchers.Main.immediate) {
+                if (speechEpoch.get() == request.epoch && activeCompletion.get() === request) {
+                    speakWithInstalledOfflineEngine(context, clean, localeFor(language), request)
                 }
             }
         }
@@ -87,22 +123,18 @@ object MobileSpeechOutput {
         context: Context,
         text: String,
         locale: Locale,
-        epoch: Long,
-        done: (Result<Unit>) -> Unit
+        request: PendingSpeech
     ) {
-        val completed = AtomicBoolean(false)
         fun finish(result: Result<Unit>, engine: TextToSpeech? = null) {
-            if (speechEpoch.get() != epoch) return
-            if (completed.compareAndSet(false, true)) {
-                if (engine != null) activeTts.compareAndSet(engine, null)
-                done(result)
-            }
+            if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return
+            if (engine != null) activeTts.compareAndSet(engine, null)
+            complete(request, result)
         }
         try {
             var engine: TextToSpeech? = null
             engine = TextToSpeech(context.applicationContext) { status ->
                 val tts = engine
-                if (speechEpoch.get() != epoch) {
+                if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) {
                     tts?.shutdown()
                     return@TextToSpeech
                 }
@@ -121,7 +153,10 @@ object MobileSpeechOutput {
                 if (offlineVoice == null) {
                     tts.shutdown()
                     val opened = runCatching {
-                        context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(
+                            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
                     }.isSuccess
                     finish(Result.failure(IllegalStateException(
                         if (opened) "इस भाषा की offline voice library डाउनलोड करें। डाउनलोड पूरा होने के बाद Shraddha बोल सकेगी।"
@@ -130,7 +165,7 @@ object MobileSpeechOutput {
                     return@TextToSpeech
                 }
                 val accepted = synchronized(speechLock) {
-                    if (speechEpoch.get() != epoch) false
+                    if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) false
                     else {
                         activeTts.set(tts)
                         true
@@ -146,7 +181,7 @@ object MobileSpeechOutput {
                     finish(Result.failure(IllegalStateException("Installed offline voice could not be selected.")))
                     return@TextToSpeech
                 }
-                if (speechEpoch.get() != epoch) {
+                if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) {
                     activeTts.compareAndSet(tts, null)
                     tts.shutdown()
                     return@TextToSpeech
@@ -155,15 +190,18 @@ object MobileSpeechOutput {
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) = Unit
                     override fun onDone(id: String?) {
+                        if (id != utteranceId) return
                         tts.shutdown()
                         finish(Result.success(Unit), tts)
                     }
                     @Deprecated("Deprecated by Android")
                     override fun onError(id: String?) {
+                        if (id != utteranceId) return
                         tts.shutdown()
                         finish(Result.failure(IllegalStateException("Phone offline voice playback failed.")), tts)
                     }
                     override fun onError(id: String?, errorCode: Int) {
+                        if (id != utteranceId) return
                         tts.shutdown()
                         finish(Result.failure(IllegalStateException("Phone offline voice playback failed ($errorCode).")), tts)
                     }
