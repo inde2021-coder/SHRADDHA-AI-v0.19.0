@@ -48,6 +48,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         sourceLibraryId = intent.getStringExtra(EXTRA_LIBRARY_ID).orEmpty()
         sourceLibraryTitle = pageTitle
+        pendingDownloadUrl = savedInstanceState?.getString(STATE_PENDING_URL).orEmpty()
+        pendingDownloadName = savedInstanceState?.getString(STATE_PENDING_NAME).orEmpty()
         if (!showHistoryOnly && !OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(initialUrl)) {
             Toast.makeText(this, "यह official download host allowlist में नहीं है।", Toast.LENGTH_LONG).show()
             finish()
@@ -680,6 +682,12 @@ class OfficialLibraryDownloadActivity : Activity() {
         return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_URL, pendingDownloadUrl)
+        outState.putString(STATE_PENDING_NAME, pendingDownloadName)
+        super.onSaveInstanceState(outState)
+    }
+
     @Deprecated("Deprecated in Android 13; retained for older devices")
     override fun onBackPressed() {
         if (::browser.isInitialized && browser.canGoBack()) browser.goBack() else super.onBackPressed()
@@ -703,6 +711,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_LIBRARY_ID = "official_library_id"
         const val EXTRA_SHOW_HISTORY = "official_library_show_history"
         private const val REQUEST_CREATE_DOWNLOAD = 73
+        private const val STATE_PENDING_URL = "official_library_pending_download_url"
+        private const val STATE_PENDING_NAME = "official_library_pending_download_name"
         private const val HISTORY_PREFS = "official_library_download_history"
         private const val HISTORY_KEY = "completed_downloads"
         private const val MAX_HISTORY_ITEMS = 50
