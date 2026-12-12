@@ -254,6 +254,7 @@ object VoiceSessionManager {
                     if (_isActive.value && sessionEpoch.get() == startupEpoch) {
                         _statusText.value = message
                         if (message.contains("stopped", true)) {
+                            adultModePolicy.reset()
                             _isActive.value = false
                             _state.value = NovaOrbState.IDLE
                         } else {
@@ -271,8 +272,21 @@ object VoiceSessionManager {
                 onBrainResponse = { text ->
                     if (_isActive.value && sessionEpoch.get() == startupEpoch) _offlineBrainResponse.value = text
                 },
+                onAdultModeControl = { transcript ->
+                    when (adultModePolicy.accept(transcript)) {
+                        AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED ->
+                            "Adult Mode चालू करने से पहले उम्र की पुष्टि ज़रूरी है। कृपया स्पष्ट बोलें: मैं 18 वर्ष या उससे अधिक उम्र का या की हूँ।"
+                        AdultModeCommandPolicy.Event.ENABLED ->
+                            "Adult Mode इस सक्रिय voice session के लिए चालू है। बातचीत सम्मानजनक, सहमति-आधारित और गैर-ग्राफिक रहेगी।"
+                        AdultModeCommandPolicy.Event.DISABLED ->
+                            "Adult Mode बंद कर दिया गया है। अब सामान्य mode सक्रिय है।"
+                        AdultModeCommandPolicy.Event.NONE -> null
+                    }
+                },
+                adultModeEnabled = { adultModePolicy.state == AdultModeCommandPolicy.State.ON },
                 onError = { message ->
                     if (sessionEpoch.get() == startupEpoch) {
+                        adultModePolicy.reset()
                         _isActive.value = false
                         _muted.value = true
                         _lastError.value = message
