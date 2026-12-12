@@ -202,7 +202,8 @@ object BackgroundTaskQueue {
     /** Cancel every queued/running background council task for a privacy emergency stop. */
     fun cancelAll(context: Context) {
         val appContext = context.applicationContext
-        WorkManager.getInstance(appContext).cancelAllWorkByTag(TAG)
+        runCatching { WorkManager.getInstance(appContext).cancelAllWorkByTag(TAG) }
+            .onFailure { error -> Log.e(LOG_TAG, "WorkManager cancellation failed during privacy stop", error) }
         runCatching { MainBrainSchedulerRuntime.get(appContext) }
             .onSuccess { scheduler ->
                 scheduler.snapshot()
@@ -224,7 +225,8 @@ object BackgroundTaskQueue {
 
     fun cancel(context: Context, id: UUID) {
         val taskId = schedulerTaskId(id)
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId))
+        runCatching { WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId)) }
+            .onFailure { error -> Log.w(LOG_TAG, "WorkManager cancellation failed for $taskId", error) }
         val scheduler = runCatching {
             MainBrainSchedulerRuntime.get(context.applicationContext)
         }.getOrElse { error ->
