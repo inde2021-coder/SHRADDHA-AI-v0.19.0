@@ -77,7 +77,9 @@ class ProjectWorkflowStore(context: Context) {
         }
         snapshots.forEach { snapshot ->
             validateId(snapshot.projectId)
-            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L && snapshot.message.length <= 1000)
+            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L &&
+                (snapshot.state != ProjectWorkflowState.RUNNING || snapshot.revision < Long.MAX_VALUE) &&
+                snapshot.message.length <= 1000)
             require(snapshot.completedMilestoneIds.size <= 30 &&
                 snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
                 snapshot.completedMilestoneIds.all { it.matches(MILESTONE_ID) })
@@ -250,11 +252,19 @@ class ProjectWorkflowStore(context: Context) {
         require(json.getInt("schema") == 1) { "Unsupported project workflow journal version." }
         val completed = json.getJSONArray("completed")
         val ids = (0 until completed.length()).map { completed.getString(it) }
-        require(ids.distinct().size == ids.size && ids.all { it.matches(MILESTONE_ID) }) { "Workflow checkpoint list is invalid." }
-        return ProjectWorkflowSnapshot(json.getString("projectId"), ProjectWorkflowState.valueOf(json.getString("state")),
+        require(ids.size <= 30 && ids.distinct().size == ids.size && ids.all { it.matches(MILESTONE_ID) }) {
+            "Workflow checkpoint list is invalid."
+        }
+        val state = ProjectWorkflowState.valueOf(json.getString("state"))
+        val revision = json.getLong("revision")
+        return ProjectWorkflowSnapshot(json.getString("projectId"), state,
             json.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" }, ids,
-            json.getLong("updatedAt"), json.optString("message").take(1000), json.getLong("revision"))
-            .also { validateId(it.projectId); require(it.updatedAt > 0 && it.revision >= 1) }
+            json.getLong("updatedAt"), json.optString("message").take(1000), revision)
+            .also {
+                validateId(it.projectId)
+                require(it.updatedAt > 0 && it.revision >= 1 &&
+                    (it.state != ProjectWorkflowState.RUNNING || it.revision < Long.MAX_VALUE))
+            }
     }
 
     private fun validateSnapshotForPlan(plan: ProjectPlan, snapshot: ProjectWorkflowSnapshot) {
