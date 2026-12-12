@@ -131,4 +131,20 @@ class PersonalityPromptBuilderTest {
         assertTrue(on.contains("resets when voice stops"))
     }
 
+    @Test
+    fun textChatAdultModeIsOffUnlessVoiceSessionExplicitlyEnablesIt() {
+        val off = ChatPromptBuilder.build(
+            Personality.NORMAL, LanguagePreference.HINDI, "Shraddha"
+        )
+        val on = ChatPromptBuilder.build(
+            Personality.NORMAL, LanguagePreference.HINDI, "Shraddha",
+            adultModeEnabled = true
+        )
+        assertTrue(off.contains("HIDDEN ADULT MODE: OFF"))
+        assertTrue(on.contains("enabled this mode by voice command"))
+        assertTrue(on.contains("confirmed they are 18 or older"))
+        assertTrue(on.contains("current voice session remains active"))
+        assertTrue(on.contains("non-graphic"))
+    }
+
 }
