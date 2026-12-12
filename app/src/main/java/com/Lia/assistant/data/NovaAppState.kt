@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class ConversationItem(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -86,12 +87,12 @@ class NovaAppState(context: Context) {
 
     var aiProvider by mutableStateOf(
         NovaPreferences.getString(context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI")
-            .uppercase().takeIf { it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY") } ?: "GEMINI"
+            .uppercase(Locale.ROOT).takeIf { it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY") } ?: "GEMINI"
     )
         private set
 
     fun applyAiProvider(context: Context, provider: String) {
-        val normalized = provider.uppercase()
+        val normalized = provider.uppercase(Locale.ROOT)
         require(normalized in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY"))
         aiProvider = normalized
         NovaPreferences.putString(context, NovaPreferences.Keys.AI_PROVIDER, normalized)
