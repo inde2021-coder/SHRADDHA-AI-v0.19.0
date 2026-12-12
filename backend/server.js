@@ -697,6 +697,24 @@ const server = http.createServer(async (req, res) => {
         return json(res, 400, { error: String(error?.message || 'Plugin action authorization failed').slice(0, 240) });
       }
     }
+    if (req.method === 'POST' && req.url === '/api/auth/firebase-custom-token') {
+      const ownerUid = passwordSessionOwnerUid(req);
+      if (!ownerUid) return json(res, 401, { error: 'A valid password session is required.' });
+      const ip = clientIp(req);
+      const now = Date.now();
+      const usage = apiAttempts.get('firebase-token:' + ip) || { count: 0, resetAt: now + 10 * 60 * 1000 };
+      if (usage.resetAt <= now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
+      usage.count += 1;
+      apiAttempts.set('firebase-token:' + ip, usage);
+      if (usage.count > 20) return json(res, 429, { error: 'Too many secure account-token requests. Try again later.' });
+      try {
+        const { auth } = getSocialAdmin();
+        const customToken = await auth.createCustomToken(ownerUid);
+        return json(res, 200, { ok: true, customToken, uid: ownerUid });
+      } catch (error) {
+        return json(res, error.statusCode || 503, { error: String(error.message || 'Could not create the password-linked Firebase session.').slice(0, 200) });
+      }
+    }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/start') {
       if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
