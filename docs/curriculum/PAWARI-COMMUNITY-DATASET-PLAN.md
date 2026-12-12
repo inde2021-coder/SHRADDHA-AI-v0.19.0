@@ -1,6 +1,6 @@
 # Pawari / Powari community data plan for Shraddha AI
 
-**Status: candidate resources identified; no Pawari speech dataset has yet been verified as redistributable or sufficient for ASR/TTS training.**
+**Status: an official Pawari/Powari text-corpus component is listed by LDC-IL; acquisition terms and regional fit still need verification. No Pawari speech dataset or model is verified for ASR/TTS.**
 
 ## Important language-identity gate
 
@@ -11,7 +11,7 @@ The label Pawari/Powari is not a sufficient training label by itself. Historical
 ## Publicly discoverable candidate resources
 
 1. **Pawari Dictionary** — a community-created dictionary project whose author identifies Seoni, Madhya Pradesh, and describes Pawari word entries with Hindi/English meanings, usage examples and audio. This is a useful lead for community contact and vocabulary review, not a dataset licence. Do not scrape, redistribute, or train on its audio/text until the creator grants explicit written permission and confirms the licence.
-2. **Linguistic Data Consortium for Indian Languages (LDC-IL)** — its catalogue lists a Pawari Parallel Text Corpus. The public catalogue listing does not, by itself, establish the exact variety, downloadable files, licence, or permission for commercial model training. Contact LDC-IL and record the actual terms before use.
+2. **Linguistic Data Consortium for Indian Languages (LDC-IL)** — the official *Mother Tongue Parallel Text Corpus of India Vol. I* catalogue (catalogue no. 1501; released 2025-03-20) lists a Pawari/Powari language component and separate commercial/non-commercial acquisition routes. This is a concrete text-corpus lead, not an ASR/TTS speech dataset. Before integrating it, obtain the Pawari component and its exact terms/undertaking, verify the dialect/district provenance, inspect annotation quality, and confirm whether adaptation, redistribution and commercial model training are permitted. Keep the capability state blocked until those checks are complete.
 3. **VAANI / IISc** — a large district-diverse speech resource with district/language filters. It is a discovery lead only. Check whether any records are explicitly labelled Pawari/Powari, inspect the annotation and contributor consent terms, and verify redistribution/training rights. Do not infer Pawari from a district or from generic Bhili/Hindi labels.
 4. **People's Linguistic Survey of India, Madhya Pradesh volume** — lists Pawari among documented state language varieties. It can guide orthography and fieldwork, but a book or survey is not automatically an audio corpus or a model-training licence.
 5. **Glottolog references** — useful for resolving naming and classification differences; they are metadata/references, not a speech dataset.
@@ -38,7 +38,8 @@ The label Pawari/Powari is not a sufficient training label by itself. Historical
 ## Source links
 
 - Pawari Dictionary (creator/about): https://pawaridictionary.rfhindi.com/public/page/about-us
-- LDC-IL Pawari Parallel Text Corpus catalogue: https://www.ldcil.org/resourcesparallel
+- LDC-IL Mother Tongue Parallel Text Corpus of India Vol. I (catalogue no. 1501; Pawari/Powari component and user-specific terms): https://data.ldcil.org/the-mother-tongue-parallel-text-corpus-of-india-vol-I
+- LDC-IL parallel text catalogue: https://www.ldcil.org/resourcesparallel
 - VAANI dataset portal: https://vaani.iisc.ac.in/dataset
 - PLSI Madhya Pradesh language survey reference: https://dev.orientblackswan.com/pdfs/downloads/ELT_2015.pdf
 - Glottolog reference for Pawari/Pawri/Bareli-Rathwi naming: https://glottolog.org/resource/reference/id/318353
