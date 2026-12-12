@@ -48,8 +48,8 @@ function edesyMissingConfig() {
   const missing = [];
   const streamToken = process.env.EDESY_STREAM_TOKEN || '';
   if (streamToken.length < 32 || streamToken.length > 256) missing.push('EDESY_STREAM_TOKEN (32-256 random characters)');
-  if (typeof process.env.GEMINI_API_KEY !== 'string' || process.env.GEMINI_API_KEY.length < 20) missing.push('GEMINI_API_KEY');
-  if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20) {
+  if (typeof process.env.GEMINI_API_KEY !== 'string' || process.env.GEMINI_API_KEY.length < 20 || process.env.GEMINI_API_KEY.length > 512) missing.push('GEMINI_API_KEY (20-512 characters)');
+  if (typeof process.env.EDESY_API_KEY !== 'string' || !process.env.EDESY_API_KEY.startsWith('sk_') || process.env.EDESY_API_KEY.length < 20 || process.env.EDESY_API_KEY.length > 512) {
     missing.push('EDESY_API_KEY (sk_... Voice API key)');
   }
   let streamUrl;
