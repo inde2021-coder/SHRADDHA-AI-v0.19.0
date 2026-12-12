@@ -105,6 +105,7 @@ fun ChatScreen(
     var inputText by remember { mutableStateOf("") }
     var isTyping by remember { mutableStateOf(false) }
     var isHistoryLoading by remember { mutableStateOf(false) }
+    var pendingNewConversationId by remember { mutableStateOf<String?>(null) }
 
     suspend fun persistConversationSnapshot(conversationId: String, snapshot: List<ChatMessage>) {
         val usable = snapshot.filterNot { it.isStreaming }.takeLast(200)
@@ -151,7 +152,12 @@ fun ChatScreen(
 
     LaunchedEffect(appState.selectedConversationId) {
         val selectedId = appState.selectedConversationId
-        if (selectedId == null) {
+        if (selectedId != null && pendingNewConversationId == selectedId) {
+            // A freshly generated ID has no archive record yet. Preserve the in-memory
+            // greeting/user prompt while its first snapshot is being written.
+            pendingNewConversationId = null
+            isHistoryLoading = false
+        } else if (selectedId == null) {
             messages.clear()
             messages.add(ChatMessage(text = "Hello! I am ${appState.assistantName}. How can I assist you today?", isUser = false))
             isHistoryLoading = false
@@ -214,8 +220,10 @@ fun ChatScreen(
         if (trimmed.isEmpty() || isTyping || isHistoryLoading || trimmed.length > 12_000) return
 
         messages.add(ChatMessage(text = trimmed, isUser = true))
-        val conversationId = appState.selectedConversationId
-            ?: java.util.UUID.randomUUID().toString().also(appState::openConversation)
+        val conversationId = appState.selectedConversationId ?: java.util.UUID.randomUUID().toString().also { newId ->
+            pendingNewConversationId = newId
+            appState.openConversation(newId)
+        }
         val userHistorySnapshot = messages.toList()
         inputText = ""
 
