@@ -33,12 +33,12 @@ import java.util.concurrent.atomic.AtomicLong
  * Android's camera privacy indicator and foreground notification remain visible.
  */
 class LiveEyesCameraService : Service() {
-    private var worker: HandlerThread? = null
-    private var camera: CameraDevice? = null
-    private var reader: ImageReader? = null
+    @Volatile private var worker: HandlerThread? = null
+    @Volatile private var camera: CameraDevice? = null
+    @Volatile private var reader: ImageReader? = null
     private val sessionEpoch = AtomicLong(0L)
     @Volatile private var stopped = false
-    private var liveTranslationSession: LiveVisualTranslationSession? = null
+    @Volatile private var liveTranslationSession: LiveVisualTranslationSession? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
