@@ -327,14 +327,15 @@ fun ProjectLabScreen(navController: NavController) {
                             onClick = {
                                 scope.launch {
                                     isSaving = true
-                                    val result = withContext(Dispatchers.IO) { workflowStore.rollbackLastCheckpoint(plan) }
-                                    result.onSuccess { (revisedPlan, snapshot) ->
-                                        val saved = withContext(Dispatchers.IO) { projectStore.save(revisedPlan) }
-                                        saved.onSuccess {
-                                            plans = it
-                                            workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
-                                            status = snapshot.message
-                                        }.onFailure { status = it.message ?: "Rollback plan save failed." }
+                                    val result = withContext(Dispatchers.IO) {
+                                        val (revisedPlan, snapshot) = workflowStore.prepareRollbackLastCheckpoint(plan).getOrThrow()
+                                        val savedPlans = projectStore.saveWithWorkflow(revisedPlan, snapshot).getOrThrow()
+                                        savedPlans to snapshot
+                                    }
+                                    result.onSuccess { (savedPlans, snapshot) ->
+                                        plans = savedPlans
+                                        workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
+                                        status = snapshot.message
                                     }.onFailure { status = it.message ?: "Rollback failed." }
                                     isSaving = false
                                 }
@@ -364,13 +365,13 @@ fun ProjectLabScreen(navController: NavController) {
                                             val result = withContext(Dispatchers.IO) {
                                                 runCatching {
                                                     val updatedPlan = ProjectWorkspace.update(plan, milestone.id, MilestoneState.DONE, "Checkpoint confirmed by user at ${System.currentTimeMillis()}.")
-                                                    val snapshot = workflowStore.checkpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
-                                                    projectStore.save(updatedPlan).getOrThrow()
-                                                    updatedPlan to snapshot
+                                                    val snapshot = workflowStore.prepareCheckpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
+                                                    val savedPlans = projectStore.saveWithWorkflow(updatedPlan, snapshot).getOrThrow()
+                                                    savedPlans to snapshot
                                                 }
                                             }
                                             result.onSuccess { (updatedPlan, snapshot) ->
-                                                plans = projectStore.loadAll().getOrElse { plans }
+                                                plans = updatedPlan
                                                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                                 status = snapshot.message
                                             }.onFailure { status = it.message ?: "Checkpoint could not be saved." }
