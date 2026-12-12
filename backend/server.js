@@ -49,7 +49,8 @@ function isPublicEdesyHostname(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
   if (!host || isIP(host) !== 0 || !host.includes('.') ||
       host === 'localhost' || host.endsWith('.localhost') ||
-      host.endsWith('.local') || host.endsWith('.internal') ||
+      ['.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example']
+        .some(suffix => host.endsWith(suffix)) ||
       /^[0-9]+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
   return host.split('.').every(label =>
     label.length >= 1 && label.length <= 63 &&
