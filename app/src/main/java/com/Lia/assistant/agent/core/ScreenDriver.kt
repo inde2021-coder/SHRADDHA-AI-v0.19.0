@@ -39,11 +39,11 @@ class AccessibilityScreenDriver : ScreenDriver {
                 try {
                     if (!node.isVisibleToUser) continue
                     node.getBoundsInScreen(bounds)
-                    val text = node.text?.toString() ?: ""
-                    val desc = node.contentDescription?.toString() ?: ""
+                    val text = if (node.isPassword) "" else node.text?.toString() ?: ""
+                    val desc = if (node.isPassword) "" else node.contentDescription?.toString() ?: ""
                     val cls = node.className?.toString() ?: ""
                     if (!bounds.isEmpty && !node.isPassword &&
-                (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || (node.isEditable && !node.isPassword))) {
+                        (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable)) {
                         elements.add(
                             UiElement(
                                 id = node.viewIdResourceName ?: UUID.randomUUID().toString(),
