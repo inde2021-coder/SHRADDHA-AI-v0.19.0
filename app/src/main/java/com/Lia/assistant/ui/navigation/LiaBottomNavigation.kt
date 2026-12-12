@@ -63,11 +63,12 @@ fun ShraddhaBottomNavigation(
                 .depthSurface(shape = navShape, elevation = 6.dp)
                 .clip(navShape)
                 .background(colors.surfaceGlass)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceAround
         ) {
             NavItem(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Default.Home,
                 label = "Home",
                 isSelected = currentRoute == "home",
@@ -82,7 +83,7 @@ fun ShraddhaBottomNavigation(
             )
 
             // Center Spacer for raised talk orb
-            Box(modifier = Modifier.size(54.dp))
+            Box(modifier = Modifier.size(42.dp))
 
             NavItem(
                 icon = Icons.Default.DevicesOther,
@@ -128,6 +129,7 @@ fun ShraddhaBottomNavigation(
 
 @Composable
 private fun NavItem(
+    modifier: Modifier = Modifier,
     icon: ImageVector,
     label: String,
     isSelected: Boolean,
@@ -135,7 +137,7 @@ private fun NavItem(
 ) {
     val colors = LocalNovaColors.current
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(if (isSelected) colors.surfaceRaised else Color.Transparent)
             .clickable(onClick = onClick)
