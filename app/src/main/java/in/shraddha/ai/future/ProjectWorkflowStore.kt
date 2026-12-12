@@ -113,8 +113,9 @@ class ProjectWorkflowStore(context: Context) {
     @Synchronized fun start(plan: ProjectPlan): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val previous = load(plan.id).getOrThrow()
-        require(previous == null || previous.state in setOf(ProjectWorkflowState.IDLE, ProjectWorkflowState.PAUSED, ProjectWorkflowState.FAILED, ProjectWorkflowState.COMPLETED)) {
-            "This project workflow is already running."
+        if (previous != null) validateSnapshotForPlan(plan, previous)
+        require(previous == null || previous.state in setOf(ProjectWorkflowState.IDLE, ProjectWorkflowState.COMPLETED)) {
+            "This project workflow is paused or failed; resume it from its last checkpoint instead of restarting."
         }
         val done = plan.milestones.filter { it.state == MilestoneState.DONE }.map { it.id }
         val next = plan.milestones.firstOrNull { it.id !in done && it.dependsOn.all(done::contains) }
