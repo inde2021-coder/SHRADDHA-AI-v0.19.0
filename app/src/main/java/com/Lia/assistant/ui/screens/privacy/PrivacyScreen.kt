@@ -39,6 +39,7 @@ import `in`.shraddha.ai.future.OnlineAiRequestRegistry
 import `in`.shraddha.ai.future.BackgroundTaskQueue
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.brain.MqttHomeAssistantBridge
 import `in`.shraddha.ai.link.ShraddhaWebRtcVoiceCallEngine
 import com.Lia.assistant.phone.PeerCallForegroundService
 import `in`.shraddha.ai.screen.ScreenShareService
@@ -73,16 +74,17 @@ fun PrivacyScreen(
         // Tear down WebRTC media before disconnecting its encrypted signaling channel.
         stop("paired-device call") { ShraddhaWebRtcVoiceCallEngine.emergencyStop() }
         stop("call foreground service") { PeerCallForegroundService.stop(context) }
+        stop("MQTT home control") { MqttHomeAssistantBridge(context).disconnect() }
         stop("device relay") { DeviceLinkManager.disconnect() }
         stop("privacy audit") {
             LocalAuditTrail(context).append(
                 "emergency_stop",
                 if (failures.isEmpty()) "completed" else "partial",
-                "Emergency stop attempted for voice, AI, camera, call, screen-share and device relay sessions."
+                "Emergency stop attempted for voice, AI, camera, call, screen-share, MQTT and device relay sessions."
             )
         }
         actionStatus = if (failures.isEmpty()) {
-            "स्थानीय voice, AI, camera, call, screen-share और device relay sessions रोकने का अनुरोध पूरा हुआ। Paired device records revoke नहीं हुए; उन्हें Device Center में अलग से revoke करें।"
+            "स्थानीय voice, AI, camera, call, screen-share, MQTT और device relay sessions रोकने का अनुरोध पूरा हुआ। Paired device records revoke नहीं हुए; उन्हें Device Center में अलग से revoke करें।"
         } else {
             "Emergency stop चलाया गया, लेकिन कुछ सेवाओं में stop error आया: ${failures.joinToString()}। संबंधित सेवा की स्थिति अलग से जाँचें।"
         }
