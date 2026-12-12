@@ -23,9 +23,9 @@ import com.Lia.assistant.data.AssistantBrand
 /** Explicit, user-started camera sharing. Android camera privacy indicator and ongoing notification remain visible. */
 class RemoteCameraService : Service() {
     private var thread: HandlerThread? = null
-    private var camera: CameraDevice? = null
-    private var reader: ImageReader? = null
-    private var lastFrameAt = 0L
+    @Volatile private var camera: CameraDevice? = null
+    @Volatile private var reader: ImageReader? = null
+    @Volatile private var lastFrameAt = 0L
     @Volatile private var stopping = false
     private val sessionEpoch = AtomicLong(0)
 
