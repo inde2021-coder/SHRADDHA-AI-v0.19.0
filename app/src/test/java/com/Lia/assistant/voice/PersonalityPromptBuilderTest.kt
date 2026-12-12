@@ -127,7 +127,8 @@ class PersonalityPromptBuilderTest {
         assertTrue(off.contains("HIDDEN ADULT MODE: OFF"))
         assertTrue(on.contains("explicitly enabled this mode"))
         assertTrue(on.contains("confirmed they are 18 or older"))
-        assertTrue(on.contains("non-graphic"))
+        assertTrue(on.contains("Do not unnecessarily sanitize mature adult topics"))
+        assertTrue(on.contains("never involve minors"))
         assertTrue(on.contains("resets when voice stops"))
     }
 
