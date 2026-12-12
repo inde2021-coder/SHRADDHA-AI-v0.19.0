@@ -107,7 +107,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     Text("$assistantName Phone Agent", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text("LIVE CALL CONTROL CENTER", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(
-                        if (savedGateway.baseUrl.isNotBlank() && savedGateway.gatewayToken.isNotBlank()) "Secure gateway details saved on this phone"
+                        if (savedGateway.baseUrl.isNotBlank() && savedGateway.gatewayToken.isNotBlank()) "Password-only backend session is available"
                         else "Secure gateway setup required",
                         color = colors.textSecondary,
                         fontSize = 11.sp
