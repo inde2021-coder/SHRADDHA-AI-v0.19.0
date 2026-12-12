@@ -29,22 +29,7 @@ on:
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "app/**"
-      - "pc_companion/**"
-      - "backend/**"
-      - "firebase/**"
-      - "firebase.json"
-      - "voice-engine/**"
-      - "desktop-companion/**"
-      - "reference/lia-app-recording/**"
-      - "scripts/create_reference_storyboard.py"
-      - "render.yaml"
-      - ".github/workflows/android-ci.yml"
-      - ".github/workflows/pc-hardware-agent-ci.yml"
+  # Main pull requests receive the consolidated verification in master-integration-merge.yml.
   workflow_dispatch:
 
 permissions:

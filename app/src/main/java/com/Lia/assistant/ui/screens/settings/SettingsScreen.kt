@@ -117,7 +117,8 @@ private fun SettingsScreenContent(
     var costBudgetError by remember { mutableStateOf<String?>(null) }
     val savedGateway = remember { VoiceGatewaySettings.get(context) }
     var gatewayUrlInput by remember { mutableStateOf(savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }) }
-    var gatewayTokenInput by remember { mutableStateOf(savedGateway.gatewayToken) }
+    var gatewayUsernameInput by remember { mutableStateOf("admin") }
+    var gatewayPasswordInput by remember { mutableStateOf("") }
     var gatewaySaveError by remember { mutableStateOf(savedGateway.readError) }
     var gatewayConfigured by remember { mutableStateOf(VoiceGatewaySettings.isConfigured(context)) }
     var gatewayTesting by remember { mutableStateOf(false) }
@@ -317,7 +318,8 @@ private fun SettingsScreenContent(
                     onClick = {
                         val current = VoiceGatewaySettings.get(context)
                         gatewayUrlInput = current.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }
-                        gatewayTokenInput = current.gatewayToken
+                        gatewayUsernameInput = "admin"
+                        gatewayPasswordInput = ""
                         gatewaySaveError = current.readError
                         showGatewayDialog = true
                     }
@@ -1016,7 +1018,7 @@ private fun SettingsScreenContent(
             text = {
                 Column {
                     Text(
-                        text = "The HTTPS backend URL is prefilled. Enter the same GATEWAY_TOKEN configured on the server, then tap Test Backend. Gemini Live voice requires GEMINI_API_KEY on the server; Groq text chat alone does not provide the live voice session. Keep all server secrets private.",
+                        text = "The HTTPS backend URL is prefilled. Sign in with the Shraddha AI username and password. The password is sent only to the secure backend for verification; the app stores the signed, short-lived session token encrypted on this device. Gemini Live voice requires GEMINI_API_KEY on the server.",
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
@@ -1028,10 +1030,18 @@ private fun SettingsScreenContent(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
-                        value = gatewayTokenInput,
-                        onValueChange = { gatewayTokenInput = it },
+                        value = gatewayUsernameInput,
+                        onValueChange = { gatewayUsernameInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Backend GATEWAY_TOKEN") },
+                        label = { Text("Login username") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = gatewayPasswordInput,
+                        onValueChange = { gatewayPasswordInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Login password") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
@@ -1056,21 +1066,22 @@ private fun SettingsScreenContent(
                         type = NovaButtonType.SECONDARY,
                         enabled = !gatewayTesting,
                         onClick = {
-                            val saved = VoiceGatewaySettings.save(context, gatewayUrlInput, gatewayTokenInput)
+                            val saved = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
                             saved.onFailure {
                                 gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
                             }.onSuccess {
                                 gatewayConfigured = true
+                                gatewayPasswordInput = ""
                                 gatewaySaveError = null
                                 gatewayTesting = true
-                                gatewayTestStatus = "Checking HTTPS backend, gateway token and server-side Gemini API configuration…"
+                                gatewayTestStatus = "Signing in and checking the HTTPS backend and server-side Gemini API configuration…"
                                 settingsScope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
                                             val diagnostic = VoiceGatewaySettings.testConnection(context)
                                             val providers = VoiceGatewaySettings.configuredProviders(context).orEmpty()
                                             check("GEMINI" in providers) {
-                                                "Backend/token OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
+                                                "Backend login OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
                                             }
                                             diagnostic
                                         }
@@ -1089,9 +1100,10 @@ private fun SettingsScreenContent(
                     NovaButton(
                         text = "Save",
                         onClick = {
-                            val result = VoiceGatewaySettings.save(context, gatewayUrlInput, gatewayTokenInput)
+                            val result = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
                             result.onSuccess {
                                 gatewayConfigured = true
+                                gatewayPasswordInput = ""
                                 gatewaySaveError = null
                                 gatewayTestStatus = null
                                 showGatewayDialog = false
@@ -1109,7 +1121,7 @@ private fun SettingsScreenContent(
                         runCatching { VoiceGatewaySettings.clear(context) }
                             .onSuccess {
                                 gatewayUrlInput = ""
-                                gatewayTokenInput = ""
+                                gatewayPasswordInput = ""
                                 gatewayConfigured = false
                                 gatewaySaveError = null
                                 showGatewayDialog = false

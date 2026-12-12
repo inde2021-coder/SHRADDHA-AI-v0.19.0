@@ -129,13 +129,13 @@ object VoiceGatewaySettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val encrypted = prefs.getString(PAYLOAD, null)
         val iv = prefs.getString(IV, null)
-        if (encrypted == null && iv == null) return Config("", "")
+        if (encrypted == null && iv == null) return Config(DEFAULT_BASE_URL, "")
         if (encrypted == null || iv == null) {
             return Config("", "", "Encrypted Voice Gateway settings are incomplete. Re-enter the backend URL and token; existing data was preserved.")
         }
         return runCatching {
             val json = JSONObject(decrypt(encrypted, iv))
-            Config(json.optString("baseUrl"), json.optString("gatewayToken"))
+            Config(json.optString("baseUrl").ifBlank { DEFAULT_BASE_URL }, json.optString("gatewayToken"))
         }.getOrElse { failure ->
             Config("", "", "Could not decrypt saved Voice Gateway settings: ${failure.localizedMessage ?: failure.javaClass.simpleName}. Re-enter the settings; existing encrypted data was preserved.")
         }
@@ -160,6 +160,32 @@ object VoiceGatewaySettings {
             .putString(PAYLOAD, payload).putString(IV, iv).commit()) {
             "Could not persist the encrypted Voice Gateway settings."
         }
+    }
+
+    /** Authenticates the owner with the shared username/password and stores only the short-lived signed session token. */
+    fun login(context: Context, baseUrl: String, username: String, password: String): Result<Unit> = runCatching {
+        val url = baseUrl.trim().trimEnd('/')
+        require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
+        require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
+        val uri = java.net.URI(url)
+        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Backend URL must be a base HTTPS URL without credentials, query or fragment" }
+        val user = username.trim()
+        require(user.isNotBlank() && user.length <= 80) { "Username must contain 1-80 characters" }
+        require(password.length in 12..256) { "Password must contain 12-256 characters" }
+        val body = JSONObject().put("username", user).put("password", password)
+            .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder().url("$url/api/auth/login").post(body).build()
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
+            val raw = BoundedHttpResponse.read(response.body)
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                throw IllegalStateException(message.ifBlank { "Password login failed (HTTP ${response.code})." })
+            }
+            val token = JSONObject(raw).optString("token")
+            require(token.length in 32..2048) { "Backend returned an invalid login session." }
+            save(context, url, token).getOrThrow()
+        } }
     }
 
     fun clear(context: Context) {
@@ -193,7 +219,7 @@ object VoiceGatewaySettings {
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 val reason = when (response.code) {
-                    401 -> "Gateway token rejected (HTTP 401). The saved token must exactly match the server GATEWAY_TOKEN."
+                    401 -> "Password session expired or was rejected (HTTP 401). Sign in again."
                     404 -> "Provider status endpoint not found (HTTP 404). The deployed backend version is outdated."
                     503 -> "Backend is reachable, but provider configuration is unavailable (HTTP 503). Add provider API keys to backend environment variables."
                     else -> message.ifBlank { "Provider status check failed (HTTP ${response.code})." }
@@ -204,7 +230,7 @@ object VoiceGatewaySettings {
                 ?: throw IllegalStateException("Backend response is missing the providers object.")
             val active = listOf("gemini", "openai", "groq", "anthropic", "perplexity").filter { providers.optBoolean(it) }
             if (active.isEmpty()) return "Backend connected and token accepted, but no provider API keys are configured on the server."
-            return "Backend connected. Gateway token accepted. Server providers ready: ${active.joinToString(", ")}."
+            return "Backend connected. Password session accepted. Server providers ready: ${active.joinToString(", ")}."
         }
         }
     }

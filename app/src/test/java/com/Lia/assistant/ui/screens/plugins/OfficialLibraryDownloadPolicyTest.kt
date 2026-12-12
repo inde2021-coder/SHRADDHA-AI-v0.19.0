@@ -34,6 +34,8 @@ class OfficialLibraryDownloadPolicyTest {
     @Test fun downloadSizePolicyAllowsUnknownAndCapsKnownSize() {
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(-1L))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(0L))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(100L * 1024L * 1024L))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(1536L * 1024L * 1024L))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES))
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES + 1L))
     }

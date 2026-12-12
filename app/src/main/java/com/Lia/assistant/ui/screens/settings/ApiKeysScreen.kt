@@ -243,6 +243,17 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val scope = rememberCoroutineScope()
     var diagnosticReport by remember { mutableStateOf("") }
+    val savedGateway = remember { VoiceGatewaySettings.get(context) }
+    var gatewayBaseUrl by remember { mutableStateOf(savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }) }
+    var gatewayToken by remember { mutableStateOf(savedGateway.gatewayToken) }
+    var gatewayStatus by remember {
+        mutableStateOf(savedGateway.readError ?: if (savedGateway.gatewayToken.isBlank()) {
+            "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
+        } else {
+            "Saved gateway settings ready. Test Connection chalayein."
+        })
+    }
+    var gatewayTesting by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
@@ -402,6 +413,76 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                         if (configured[provider.id] == true) "Status: Key saved securely on this device • full key stays hidden" else "Status: API key not added",
                         color = colors.textSecondary,
                         fontSize = 11.sp
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Shraddha Secure Backend Gateway", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(
+                    "Android and Web use this shared central backend. The HTTPS URL is prefilled. Save the private GATEWAY_TOKEN from Render only in this encrypted phone setting; never add it to APK source or screenshots.",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = gatewayBaseUrl,
+                    onValueChange = { gatewayBaseUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Secure Backend URL") },
+                    placeholder = { Text(VoiceGatewaySettings.DEFAULT_BASE_URL) }
+                )
+                OutlinedTextField(
+                    value = gatewayToken,
+                    onValueChange = { gatewayToken = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Server GATEWAY_TOKEN") },
+                    placeholder = { Text("Paste the private token from Render") },
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                Text(gatewayStatus, color = if (gatewayStatus.startsWith("Connection successful") || gatewayStatus.startsWith("Backend connected")) colors.success else colors.textSecondary, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NovaButton(
+                        text = "Save Gateway",
+                        onClick = {
+                            VoiceGatewaySettings.save(context, gatewayBaseUrl, gatewayToken)
+                                .onSuccess { gatewayStatus = "Gateway settings encrypted and saved on this phone." }
+                                .onFailure { gatewayStatus = "Save failed: " + (it.localizedMessage ?: "Invalid gateway settings") }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    NovaButton(
+                        text = if (gatewayTesting) "Testing..." else "Test Connection",
+                        type = NovaButtonType.SECONDARY,
+                        onClick = {
+                            if (!gatewayTesting) {
+                                gatewayTesting = true
+                                gatewayStatus = "Checking HTTPS health, gateway token and provider configuration..."
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        VoiceGatewaySettings.save(context, gatewayBaseUrl, gatewayToken)
+                                    }
+                                    val result = saved.fold(
+                                        onSuccess = {
+                                            withContext(Dispatchers.IO) {
+                                                runCatching { VoiceGatewaySettings.testConnection(context) }
+                                            }
+                                        },
+                                        onFailure = { Result.failure(it) }
+                                    )
+                                    gatewayStatus = result.fold(
+                                        { "Connection successful: " + it },
+                                        { "Connection failed: " + (it.localizedMessage ?: "Backend request failed") }
+                                    )
+                                    gatewayTesting = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }

@@ -18,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -28,6 +29,11 @@ class OfficialLibraryDownloadActivity : Activity() {
     @Volatile private var pendingDownloadName = ""
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeDownloadThread: Thread? = null
+    @Volatile private var cancelRequested = false
+    private lateinit var downloadProgress: ProgressBar
+    private lateinit var downloadStatus: TextView
+    private lateinit var cancelDownloadButton: Button
+    private lateinit var downloadPanelRef: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +56,10 @@ class OfficialLibraryDownloadActivity : Activity() {
             setPadding(8, 12, 8, 12)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(Button(this).apply {
+            text = "DOWNLOAD HISTORY"
+            setOnClickListener { showDownloadHistory() }
+        })
+        header.addView(Button(this).apply {
             text = "Back"
             setOnClickListener { if (browser.canGoBack()) browser.goBack() else finish() }
         })
@@ -59,6 +69,32 @@ class OfficialLibraryDownloadActivity : Activity() {
             textSize = 11f
             setPadding(8, 4, 8, 8)
         })
+
+        val downloadPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 4, 8, 8)
+            visibility = android.view.View.GONE
+        }
+        downloadStatus = TextView(this).apply {
+            text = "Download तैयार है"
+            textSize = 12f
+        }
+        downloadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+        }
+        cancelDownloadButton = Button(this).apply {
+            text = "CANCEL DOWNLOAD"
+            isEnabled = false
+            setOnClickListener { cancelActiveDownload() }
+        }
+        downloadPanel.addView(downloadStatus)
+        downloadPanel.addView(downloadProgress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        downloadPanel.addView(cancelDownloadButton)
+        root.addView(downloadPanel)
+        downloadPanelRef = downloadPanel
 
         browser = WebView(this)
         browser.settings.apply {
@@ -108,7 +144,7 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         val sizeLabel = if (contentLength > 0L) formatBytes(contentLength) else "Publisher size not reported"
         if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(contentLength)) {
-            Toast.makeText(this, "File 100 MB की सुरक्षा सीमा से बड़ी है।", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "File 2 GB की सुरक्षा सीमा से बड़ी है।", Toast.LENGTH_LONG).show()
             return
         }
         val host = Uri.parse(url).host.orEmpty()
@@ -152,6 +188,15 @@ class OfficialLibraryDownloadActivity : Activity() {
         pendingDownloadUrl = ""
         pendingDownloadName = ""
         if (uri == null || url.isBlank() || name.isBlank()) return
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }.onFailure {
+            android.util.Log.i("ShraddhaLibrary", "Destination provider did not grant persistable access", it)
+        }
         downloadToUserUri(url, name, uri)
     }
 
@@ -160,6 +205,12 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "एक download पहले से चल रहा है।", Toast.LENGTH_SHORT).show()
             return
         }
+        cancelRequested = false
+        downloadPanelRef.visibility = android.view.View.VISIBLE
+        downloadProgress.isIndeterminate = true
+        downloadProgress.progress = 0
+        downloadStatus.text = "Download शुरू हो रहा है…"
+        cancelDownloadButton.isEnabled = true
         val worker = Thread {
             var createdBytes = 0L
             var finalDigest = ""
@@ -193,23 +244,38 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     if (response != 200) error("Publisher server ने HTTP $response लौटाया।")
                     val declaredLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
-                    if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(declaredLength)) error("Download 100 MB सीमा से बड़ी है।")
+                    if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(declaredLength)) error("Download 2 GB सीमा से बड़ी है।")
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            downloadProgress.isIndeterminate = declaredLength <= 0L
+                            downloadStatus.text = if (declaredLength > 0L) {
+                                "Downloading $fileName • 0% • ${formatBytes(declaredLength)}"
+                            } else {
+                                "Downloading $fileName • size not reported"
+                            }
+                        }
+                    }
                     val digest = MessageDigest.getInstance("SHA-256")
                     contentResolver.openOutputStream(destination, "w").use { output ->
                         requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
                         connection.inputStream.use { input ->
                             val buffer = ByteArray(64 * 1024)
+                            var lastUiUpdateBytes = 0L
                             try {
                                 while (true) {
-                                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
+                                    if (cancelRequested || Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     if (count > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES - createdBytes) {
-                                        error("Download 100 MB सीमा पार कर गया।")
+                                        error("Download 2 GB सीमा पार कर गया।")
                                     }
                                     createdBytes += count.toLong()
                                     output.write(buffer, 0, count)
                                     digest.update(buffer, 0, count)
+                                    if (createdBytes - lastUiUpdateBytes >= 256L * 1024L) {
+                                        lastUiUpdateBytes = createdBytes
+                                        updateDownloadProgress(createdBytes, declaredLength, fileName)
+                                    }
                                 }
                             } finally {
                                 buffer.fill(0)
@@ -222,12 +288,22 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                     finalUrl = current.toString()
+                    recordDownloadHistory(
+                        fileName = fileName,
+                        destination = destination,
+                        bytes = createdBytes,
+                        sha256 = finalDigest,
+                        sourceHost = Uri.parse(finalUrl).host.orEmpty()
+                    )
                     connection.disconnect()
                     activeConnection = null
                     break
                 }
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
+                        updateDownloadProgress(createdBytes, createdBytes, fileName, complete = true)
+                        downloadStatus.text = "Download complete • $fileName • ${formatBytes(createdBytes)}"
+                        cancelDownloadButton.isEnabled = false
                         Toast.makeText(
                             this,
                             "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}",
@@ -237,19 +313,140 @@ class OfficialLibraryDownloadActivity : Activity() {
                 }
             } catch (error: Exception) {
                 runCatching { contentResolver.delete(destination, null, null) }
+                val cancelled = cancelRequested || Thread.currentThread().isInterrupted || error is InterruptedException
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                        downloadProgress.isIndeterminate = false
+                        downloadStatus.text = if (cancelled) {
+                            "Download cancelled • incomplete file cleanup requested"
+                        } else {
+                            "Download failed • incomplete file cleanup requested"
+                        }
+                        cancelDownloadButton.isEnabled = false
+                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
+                if (!isFinishing && !isDestroyed) runOnUiThread {
+                    if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false
+                }
             }
         }
         activeDownloadThread = worker
         worker.start()
+    }
+
+    private fun updateDownloadProgress(downloaded: Long, total: Long, fileName: String, complete: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            downloadProgress.isIndeterminate = total <= 0L && !complete
+            if (total > 0L || complete) {
+                downloadProgress.progress = if (complete) 1000 else
+                    ((downloaded.coerceAtMost(total) * 1000L) / total).toInt().coerceIn(0, 1000)
+            }
+            val percent = if (total > 0L) " • ${(downloaded * 100L / total).coerceIn(0L, 100L)}%" else ""
+            val totalLabel = if (total > 0L) " / ${formatBytes(total)}" else ""
+            if (!complete) downloadStatus.text =
+                "Downloading $fileName • ${formatBytes(downloaded)}$totalLabel$percent"
+        }
+    }
+
+    private fun cancelActiveDownload() {
+        val worker = activeDownloadThread ?: return
+        if (!worker.isAlive) return
+        cancelRequested = true
+        downloadStatus.text = "Download cancel हो रहा है…"
+        cancelDownloadButton.isEnabled = false
+        activeConnection?.disconnect()
+        worker.interrupt()
+    }
+
+    private fun recordDownloadHistory(
+        fileName: String,
+        destination: Uri,
+        bytes: Long,
+        sha256: String,
+        sourceHost: String
+    ) {
+        runCatching {
+            val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
+            val previous = org.json.JSONArray(prefs.getString(HISTORY_KEY, "[]").orEmpty())
+            val updated = org.json.JSONArray()
+            updated.put(org.json.JSONObject().apply {
+                put("name", fileName)
+                put("uri", destination.toString())
+                put("bytes", bytes)
+                put("sha256", sha256)
+                put("host", sourceHost)
+                put("completedAt", System.currentTimeMillis())
+            })
+            for (index in 0 until minOf(previous.length(), MAX_HISTORY_ITEMS - 1)) {
+                updated.put(previous.getJSONObject(index))
+            }
+            check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
+                "Download history save नहीं हो सकी।"
+            }
+        }.onFailure {
+            android.util.Log.w("ShraddhaLibrary", "Could not persist download history", it)
+        }
+    }
+
+    private fun showDownloadHistory() {
+        val entries = runCatching {
+            org.json.JSONArray(
+                getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
+            )
+        }.getOrElse {
+            Toast.makeText(this, "Download history पढ़ी नहीं जा सकी।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (entries.length() == 0) {
+            AlertDialog.Builder(this)
+                .setTitle("Download history")
+                .setMessage("अभी तक कोई सफल library download नहीं है।")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = Array(entries.length()) { index ->
+            val item = entries.getJSONObject(index)
+            val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(item.optLong("completedAt")))
+            "${item.optString("name")} • ${formatBytes(item.optLong("bytes"))}\n$date • ${item.optString("host")}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("DOWNLOAD HISTORY • ${entries.length()}")
+            .setItems(labels) { _, which ->
+                val item = entries.optJSONObject(which) ?: return@setItems
+                val uri = Uri.parse(item.optString("uri"))
+                runCatching {
+                    val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "*/*")
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(android.content.Intent.createChooser(open, "Open downloaded file"))
+                }.onFailure {
+                    Toast.makeText(this, "File खोलने के लिए कोई compatible app नहीं मिला।", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .setNeutralButton("Clear history") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Clear download history?")
+                    .setMessage("इससे केवल SHRADDHA AI की history हटेगी। Download की गई files delete नहीं होंगी।")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
+                            .remove(HISTORY_KEY).apply()
+                        Toast.makeText(this, "Download history साफ़ कर दी गई। Files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
+            .show()
     }
 
     private fun formatBytes(bytes: Long): String {
@@ -270,6 +467,7 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelRequested = true
         activeDownloadThread?.interrupt()
         activeConnection?.disconnect()
         if (::browser.isInitialized) {
@@ -284,5 +482,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_URL = "official_library_url"
         const val EXTRA_TITLE = "official_library_title"
         private const val REQUEST_CREATE_DOWNLOAD = 73
+        private const val HISTORY_PREFS = "official_library_download_history"
+        private const val HISTORY_KEY = "completed_downloads"
+        private const val MAX_HISTORY_ITEMS = 50
     }
 }

@@ -1,26 +1,9 @@
 name: Sandbox virtual devices
 
 on:
+  # The consolidated Main verification boots the required Android emulator once.
+  # Keep the multi-API sandbox available for explicit diagnostics.
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/sandbox-virtual-devices.yml"
-      - "android/**"
-      - "app/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "gradle/**"
-      - "gradlew"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/sandbox-virtual-devices.yml"
-      - "android/**"
-      - "app/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "gradle/**"
-      - "gradlew"
 
 permissions:
   contents: read
@@ -34,6 +17,9 @@ jobs:
     name: Android API ${{ matrix.api }} emulator
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # Emulator 37.3+ requires explicit opt-in when this hosted runner has no KVM.
+      ANDROID_I_WANT_MY_TCG: "yes"
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -51,6 +37,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
       - name: Boot Android virtual device and run unit tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -60,18 +48,7 @@ jobs:
           profile: ${{ matrix.profile }}
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: |
-            adb wait-for-device
-            adb shell getprop sys.boot_completed | grep -q 1
-            adb shell getprop ro.build.version.sdk
-            adb shell getprop ro.build.version.release
-            chmod +x ./gradlew 2>/dev/null || true
-            if [ -x ./gradlew ]; then
-              ./gradlew --no-daemon testDebugUnitTest
-            else
-              echo "::error::Gradle wrapper not found at repository root; inspect Android project layout before adding a test command."
-              exit 1
-            fi
+          script: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4

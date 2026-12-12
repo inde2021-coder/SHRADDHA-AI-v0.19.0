@@ -1,12 +1,8 @@
 name: Main Branch Test Matrix
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+  # Main's full suite is owned by master-integration-merge.yml.
+  # Keep this matrix manually runnable for targeted investigations.
   workflow_dispatch:
 
 permissions:

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -96,13 +97,22 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text("THE CREATOR", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.height(12.dp))
-                Image(
-                    painter = painterResource(R.drawable.shraddha_developer),
-                    contentDescription = "Shraddha AI developer portrait",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(300.dp)
-                        .clip(RoundedCornerShape(22.dp)).shadow(8.dp, RoundedCornerShape(22.dp))
-                )
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = 220.dp, max = 380.dp)
+                        .aspectRatio(0.88f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .shadow(8.dp, RoundedCornerShape(22.dp))
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.shraddha_developer),
+                        contentDescription = "Shraddha AI developer portrait",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
                 Text(DEVELOPER_NAME, color = colors.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("FOUNDER & DEVELOPER • SHRADDHA AI", color = colors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)

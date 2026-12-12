@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,7 @@ import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
+import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaVoiceVisualizer
 import com.Lia.assistant.ui.fx.LiaOrb3D
 import com.Lia.assistant.ui.fx.ListeningEdgeGlow
@@ -83,6 +87,7 @@ fun VoiceScreen(
     val amplitude by VoiceSessionManager.amplitude.collectAsState()
     val isActive by VoiceSessionManager.isActive.collectAsState()
     val statusText by VoiceSessionManager.statusText.collectAsState()
+    val lastError by VoiceSessionManager.lastError.collectAsState()
     val offlineTranscript by VoiceSessionManager.offlineTranscript.collectAsState()
     val offlineBrainResponse by VoiceSessionManager.offlineBrainResponse.collectAsState()
     val scope = rememberCoroutineScope()
@@ -92,9 +97,11 @@ fun VoiceScreen(
     var shraddhaVoicePreviewStatus by remember { mutableStateOf("") }
     var offlineModelStatus by remember { mutableStateOf("") }
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
+    var allowPriyamvadaPrivateUse by remember { mutableStateOf(false) }
+    var isDownloadingPriyamvada by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
-    var showOfflinePanel by remember { mutableStateOf(true) }
+    var showOfflinePanel by remember { mutableStateOf(!hasKey) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
@@ -185,9 +192,10 @@ fun VoiceScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top)
         ) {
             // Top Bar: Dismiss/Close button
             Row(
@@ -210,6 +218,15 @@ fun VoiceScreen(
                 }
             }
 
+            if (hasKey && !showOfflinePanel) {
+                NovaButton(
+                    text = "OPEN OFFLINE VOICE LIBRARY & DOWNLOADS",
+                    onClick = { showOfflinePanel = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
+
             // Center: 70% width 3D Orb & Status
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -230,6 +247,9 @@ fun VoiceScreen(
                         fontSize = 17.sp,
                         color = colors.textPrimary
                     )
+                    if (hasKey) {
+                        NovaButton(text = "USE ONLINE VOICE", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,6 +268,56 @@ fun VoiceScreen(
                     }
                     Text("Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.", color = colors.textSecondary, fontSize = 10.sp)
                     val selectedStatus = selectedModelStatus
+                    NovaGlassCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("HINDI OFFLINE VOICE DOWNLOAD", color = colors.accent, fontSize = 13.sp)
+                            Text(
+                                "Priyamvada Hindi Piper voice pack • लगभग 67 MB डाउनलोड। यह अलग offline बोलने वाला model है; Gemini API या speech recognition model से अलग है।",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = allowPriyamvadaPrivateUse,
+                                    onCheckedChange = { allowPriyamvadaPrivateUse = it },
+                                    enabled = !isDownloadingPriyamvada
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text("मैंने license notice पढ़ा है और केवल private, non-commercial evaluation के लिए उपयोग की पुष्टि करता/करती हूँ।", color = colors.textPrimary, fontSize = 11.sp)
+                                    Text("ONNX weights की अलग license स्थिति independently verified नहीं है; commercial use या redistribution नहीं।", color = colors.textSecondary, fontSize = 10.sp)
+                                }
+                            }
+                            NovaButton(
+                                text = if (isDownloadingPriyamvada) "DOWNLOADING & INSTALLING HINDI VOICE…" else "DOWNLOAD & INSTALL HINDI OFFLINE VOICE",
+                                onClick = {
+                                    if (!allowPriyamvadaPrivateUse) {
+                                        offlineModelStatus = "Download से पहले license confirmation चुनें।"
+                                    } else if (!isDownloadingPriyamvada) {
+                                        isDownloadingPriyamvada = true
+                                        offlineModelStatus = "Secure download शुरू हो रहा है…"
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                OfflineShraddhaVoiceRuntime.downloadAndInstallPriyamvadaHindi(
+                                                    context,
+                                                    authorizedPrivateNonCommercialUse = allowPriyamvadaPrivateUse
+                                                ) { progress ->
+                                                    scope.launch(Dispatchers.Main) { offlineModelStatus = progress }
+                                                }
+                                            }
+                                            offlineModelStatus = result.fold(
+                                                { it.detail },
+                                                { "Hindi offline voice download/install failed: " + (it.localizedMessage ?: "unknown error") }
+                                            )
+                                            isDownloadingPriyamvada = false
+                                        }
+                                    }
+                                },
+                                enabled = !isActive && !isDownloadingPriyamvada && !isDownloadingOfflineModel,
+                                modifier = Modifier.fillMaxWidth(),
+                                type = NovaButtonType.PRIMARY
+                            )
+                        }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OfflineShraddhaVoiceRuntime.Language.entries.forEach { voiceLanguage ->
                             val localVoiceStatus = OfflineShraddhaVoiceRuntime.status(context, voiceLanguage)
@@ -265,42 +335,40 @@ fun VoiceScreen(
                                 enabled = !isActive && !isPreviewingShraddhaVoice,
                                 type = NovaButtonType.SECONDARY
                             )
-                            if (voiceLanguage == OfflineShraddhaVoiceRuntime.Language.HINDI) {
-                                NovaButton(
-                                    text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
-                                    onClick = {
-                                        val sample = when (voiceLanguage) {
-                                            OfflineShraddhaVoiceRuntime.Language.HINDI ->
-                                                "नमस्ते! मैं श्रद्धा हूँ। आप बताइए, आज मैं आपकी क्या मदद करूँ? मुझे आपसे बात करके बहुत अच्छा लगता है।"
-                                            OfflineShraddhaVoiceRuntime.Language.MARATHI ->
-                                                "नमस्कार! मी श्रद्धा आहे. आज मी तुमची कशी मदत करू शकते?"
-                                            OfflineShraddhaVoiceRuntime.Language.SANSKRIT ->
-                                                "नमस्ते! अहं श्रद्धा अस्मि। अद्य अहं भवतः कथं साहाय्यं कर्तुं शक्नोमि?"
-                                            OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
-                                                "Hello! I am Shraddha. It is lovely to talk with you. How may I help you today?"
+                            NovaButton(
+                                text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
+                                onClick = {
+                                    val sample = when (voiceLanguage) {
+                                        OfflineShraddhaVoiceRuntime.Language.HINDI ->
+                                            "नमस्ते! मैं श्रद्धा हूँ। आप बताइए, आज मैं आपकी क्या मदद करूँ? मुझे आपसे बात करके बहुत अच्छा लगता है।"
+                                        OfflineShraddhaVoiceRuntime.Language.MARATHI ->
+                                            "नमस्कार! मी श्रद्धा आहे. आज मी तुमची कशी मदत करू शकते?"
+                                        OfflineShraddhaVoiceRuntime.Language.SANSKRIT ->
+                                            "नमस्ते! अहं श्रद्धा अस्मि। अद्य अहं भवतः कथं साहाय्यं कर्तुं शक्नोमि?"
+                                        OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
+                                            "Hello! I am Shraddha. It is lovely to talk with you. How may I help you today?"
+                                    }
+                                    isPreviewingShraddhaVoice = true
+                                    shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
                                         }
-                                        isPreviewingShraddhaVoice = true
-                                        shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
-                                        scope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
-                                            }
-                                            isPreviewingShraddhaVoice = false
-                                            shraddhaVoicePreviewStatus = result.fold(
-                                                { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
-                                                { it.localizedMessage ?: "Voice sample could not be played." }
-                                            )
-                                        }
-                                    },
-                                    enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
-                                    type = NovaButtonType.SECONDARY
-                                )
-
-                            }
+                                        isPreviewingShraddhaVoice = false
+                                        shraddhaVoicePreviewStatus = result.fold(
+                                            { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
+                                            { it.localizedMessage ?: "Voice sample could not be played." }
+                                        )
+                                    }
+                                },
+                                enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
+                                modifier = Modifier.fillMaxWidth(),
+                                type = NovaButtonType.SECONDARY
+                            )
                         }
                     }
                     NovaButton(
-                        text = "DOWNLOAD PHONE OFFLINE VOICE LIBRARY",
+                        text = "OPEN ANDROID SYSTEM TTS VOICE DATA SETTINGS",
                         onClick = {
                             runCatching {
                                 context.startActivity(
@@ -317,6 +385,11 @@ fun VoiceScreen(
                         },
                         enabled = !isActive && !isDownloadingOfflineModel && !isPreviewingShraddhaVoice,
                         type = NovaButtonType.SECONDARY
+                    )
+                    Text(
+                        "यह Android का system TTS data installer है; Shraddha/Priyamvada offline model ऊपर वाले download button से install होता है।",
+                        color = colors.textSecondary,
+                        fontSize = 10.sp
                     )
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
                         Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
@@ -428,6 +501,13 @@ fun VoiceScreen(
                         fontSize = 20.sp,
                         color = colors.textPrimary
                     )
+                    if (!lastError.isNullOrBlank()) {
+                        Text(
+                            text = lastError.orEmpty(),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 

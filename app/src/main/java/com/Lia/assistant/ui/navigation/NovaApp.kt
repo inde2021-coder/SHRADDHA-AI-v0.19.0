@@ -71,7 +71,7 @@ fun NovaApp(appState: NovaAppState) {
     val hasOnboarded = NovaPreferences.getBoolean(context, NovaPreferences.Keys.HAS_ONBOARDED, false)
     val startDestination = if (hasOnboarded) "home" else "onboarding"
 
-    val bottomBarRoutes = setOf("home", "settings")
+    val bottomBarRoutes = setOf("home", "chat", "expert_studio", "quick_actions")
     val showBottomBar = currentRoute in bottomBarRoutes
 
     // Android share-sheet media is imported privately before this route opens.
@@ -149,7 +149,9 @@ fun NovaApp(appState: NovaAppState) {
                     composable("agent_council") {
                         AgentCouncilScreen(
                             onBack = { navController.popBackStack() },
-                            onOpenApiKeys = { navController.navigate("api_keys") }
+                            onOpenApiKeys = { navController.navigate("api_keys") },
+                            onOpenLibrary = { navController.navigate("plugins") },
+                            onOpenVoice = { navController.navigate("voice") }
                         )
                     }
                     composable("phone_call_agent") { PhoneCallAgentScreen(navController) }

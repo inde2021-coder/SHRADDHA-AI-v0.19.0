@@ -9,11 +9,12 @@ object OfficialLibraryDownloadPolicy {
         "storage.googleapis.com", "opencv.org", "alphacephei.com", "github.com",
         "release-assets.githubusercontent.com", "objects.githubusercontent.com", "raw.githubusercontent.com",
         "onnxruntime.ai", "pypi.org", "files.pythonhosted.org", "playwright.dev",
-        "nodejs.org", "cdn.playwright.dev", "playwright.download.prss.microsoft.com"
+        "nodejs.org", "cdn.playwright.dev", "playwright.download.prss.microsoft.com",
+        "ktor.io", "square.github.io"
     )
 
     private val allowedExtensions = setOf(
-        "zip", "7z", "gz", "tgz", "xz", "whl", "aar", "jar",
+        "zip", "7z", "gz", "tgz", "tar", "bz2", "xz", "whl", "aar", "jar",
         "msi", "exe", "dmg", "pkg", "tar", "gguf", "onnx", "tflite", "task",
         "model", "bin", "pb", "pt", "safetensors", "data", "json", "txt"
     )
@@ -26,7 +27,7 @@ object OfficialLibraryDownloadPolicy {
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
 
-    const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
+    const val MAX_DOWNLOAD_BYTES = 2L * 1024L * 1024L * 1024L
     const val MAX_REDIRECTS = 5
 
     fun isAllowedRedirect(rawUrl: String, redirectCount: Int): Boolean =
