@@ -71,7 +71,10 @@ class PluginActionPolicyTest {
             "https://service.internal/page",
             "https://docs.example.com/page?access_token=abc",
             "https://docs.example.com/page?api_key=abc",
-            "https://docs.example.com/page?session=abc"
+            "https://docs.example.com/page?session=abc",
+            "https://docs.example.com/page?state=abc",
+            "https://docs.example.com/page?nonce=abc",
+            "https://docs.example.com/page?jwt=abc"
         )
         blockedUrls.forEach { url ->
             val response = response("open_https_url").put(
