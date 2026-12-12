@@ -44,6 +44,18 @@ object OfflineShraddhaVoiceRuntime {
     private fun directory(context: Context, language: Language) =
         File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}")
 
+    /** Restore a previous verified pack before any new install can remove its backup. */
+    private fun recoverVoiceBackup(destination: File, backup: File) {
+        if (!backup.exists()) return
+        if (destination.exists()) {
+            check(backup.deleteRecursively()) { "Could not clear a stale voice backup." }
+        } else {
+            check(backup.renameTo(destination)) {
+                "The previous voice pack could not be restored; its backup remains preserved."
+            }
+        }
+    }
+
     fun status(context: Context, language: Language): Status {
         val dir = directory(context, language)
         val model = File(dir, "model.onnx")
@@ -87,6 +99,7 @@ object OfflineShraddhaVoiceRuntime {
         val staging = File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}.importing")
         val destination = directory(context, language)
         val backup = File(destination.parentFile, destination.name + ".backup")
+        recoverVoiceBackup(destination, backup)
         staging.deleteRecursively()
         check(staging.mkdirs()) { "Could not create private voice model storage." }
         try {
@@ -145,7 +158,9 @@ object OfflineShraddhaVoiceRuntime {
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear old voice backup." }
             if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve previous voice pack." }
             if (!staging.renameTo(destination)) {
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists()) check(backup.renameTo(destination)) {
+                    "The previous voice pack could not be restored; its backup remains preserved."
+                }
                 error("Could not activate the imported voice pack.")
             }
             try {
@@ -155,7 +170,12 @@ object OfflineShraddhaVoiceRuntime {
                 }
             } catch (failure: Throwable) {
                 destination.deleteRecursively()
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists() && !backup.renameTo(destination)) {
+                    throw IllegalStateException(
+                        "The new voice fingerprint could not be saved and the previous pack remains in its backup.",
+                        failure
+                    )
+                }
                 throw failure
             }
             backup.deleteRecursively()
@@ -188,6 +208,7 @@ object OfflineShraddhaVoiceRuntime {
         val staging = File(app.filesDir, "shraddha_voice/hi.downloading")
         val destination = directory(app, Language.HINDI)
         val backup = File(destination.parentFile, destination.name + ".backup")
+        recoverVoiceBackup(destination, backup)
         workRoot.deleteRecursively()
         staging.deleteRecursively()
         check(workRoot.mkdirs() && extracted.mkdirs()) { "Hindi voice download temporary storage could not be created." }
@@ -377,7 +398,9 @@ object OfflineShraddhaVoiceRuntime {
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear the previous Hindi voice backup." }
             if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve the previous Hindi voice pack." }
             if (!staging.renameTo(destination)) {
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists()) check(backup.renameTo(destination)) {
+                    "The previous Hindi voice pack could not be restored; its backup remains preserved."
+                }
                 error("Could not activate the downloaded Hindi voice pack.")
             }
             try {
@@ -387,7 +410,12 @@ object OfflineShraddhaVoiceRuntime {
                 }
             } catch (failure: Throwable) {
                 destination.deleteRecursively()
-                if (backup.exists()) backup.renameTo(destination)
+                if (backup.exists() && !backup.renameTo(destination)) {
+                    throw IllegalStateException(
+                        "The new Hindi voice fingerprint could not be saved and the previous pack remains in its backup.",
+                        failure
+                    )
+                }
                 throw failure
             }
             backup.deleteRecursively()
