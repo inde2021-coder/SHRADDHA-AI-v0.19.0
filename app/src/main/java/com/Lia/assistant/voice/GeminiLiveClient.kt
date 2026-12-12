@@ -35,6 +35,9 @@ class GeminiLiveClient(
         private const val MAX_AUDIO_FRAME_BYTES = 64 * 1024
         private const val MAX_OUTBOUND_QUEUE_BYTES = 2L * 1024L * 1024L
         private const val MAX_TOOL_RESPONSE_CHARS = 32 * 1024
+        private const val MAX_SERVER_MESSAGE_CHARS = 1_000_000
+        private const val MAX_AUDIO_RESPONSE_BYTES = 512 * 1024
+        private const val MAX_AUDIO_RESPONSE_BASE64_CHARS = 700 * 1024
     }
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
@@ -202,6 +205,10 @@ class GeminiLiveClient(
     }
 
     private fun handleServerMessage(message: String) {
+        if (message.length > MAX_SERVER_MESSAGE_CHARS) {
+            webSocket?.let { failConnection(it, "Gemini Live returned an oversized message; reconnecting safely.") }
+            return
+        }
         try {
             val json = JSONObject(message)
 
@@ -262,8 +269,22 @@ class GeminiLiveClient(
                                 val inlineData = part.getJSONObject("inlineData")
                                 val data = inlineData.optString("data", "")
                                 if (data.isNotEmpty()) {
+                                    if (data.length > MAX_AUDIO_RESPONSE_BASE64_CHARS) {
+                                        webSocket?.let { failConnection(it, "Gemini Live audio chunk exceeded its safety limit.") }
+                                        return
+                                    }
                                     val audioBytes = Base64.decode(data, Base64.NO_WRAP)
-                                    listener.onAudioChunk(audioBytes)
+                                    if (audioBytes.size !in 2..MAX_AUDIO_RESPONSE_BYTES || audioBytes.size % 2 != 0) {
+                                        audioBytes.fill(0)
+                                        webSocket?.let { failConnection(it, "Gemini Live returned an invalid PCM audio chunk.") }
+                                        return
+                                    }
+                                    try {
+                                        listener.onAudioChunk(audioBytes)
+                                    } finally {
+                                        // VoiceSessionManager transfers the chunk synchronously into AudioTrack.
+                                        audioBytes.fill(0)
+                                    }
                                 }
                             }
                         }
