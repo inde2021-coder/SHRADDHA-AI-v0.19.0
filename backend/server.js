@@ -91,7 +91,32 @@ async function authenticatedFirebaseUid(req) {
   return claims.sub;
 }
 
+function passwordSessionOwnerUid(req) {
+  const token = extractBearerToken(req.headers.authorization);
+  const secret = process.env.WEB_SESSION_SECRET || '';
+  if (!verifyPasswordSession(token, secret)) return null;
+  try {
+    const payload = token.split('.')[0];
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (typeof claims.sub !== 'string' || !claims.sub.trim()) return null;
+    // One password-authenticated owner identity, stable across sessions and devices.
+    // This avoids requiring a separate Google/Firebase sign-in for the app's sole admin.
+    return 'password_' + createHmac('sha256', secret).update(claims.sub).digest('hex').slice(0, 40);
+  } catch {
+    return null;
+  }
+}
+
+function socialRequestAuthorized(req) {
+  return gatewayAuthorized(req) || passwordSessionOwnerUid(req) !== null;
+}
+
 async function authorizedSocialPublisherUid(req) {
+  const passwordOwner = passwordSessionOwnerUid(req);
+  if (passwordOwner) {
+    const configuredPasswordOwner = process.env.PASSWORD_SOCIAL_PUBLISHER_OWNER_UID || passwordOwner;
+    return assertSocialPublisherOwner(passwordOwner, configuredPasswordOwner);
+  }
   const uid = await authenticatedFirebaseUid(req);
   return assertSocialPublisherOwner(uid, process.env.SOCIAL_PUBLISHER_OWNER_UID || '');
 }
@@ -407,7 +432,8 @@ const server = http.createServer(async (req, res) => {
   }
   let passwordChatSession = false;
   if (routePath === '/api/chat' || routePath === '/api/ai/providers' ||
-      routePath === '/api/ai/gemini-live-token' || routePath === '/api/expert/assist') {
+      routePath === '/api/ai/gemini-live-token' || routePath === '/api/expert/assist' ||
+      routePath.startsWith('/api/social/')) {
     passwordChatSession = verifyPasswordSession(
       extractBearerToken(req.headers.authorization),
       process.env.WEB_SESSION_SECRET || ''
@@ -660,7 +686,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/execute') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 32 * 1024);
       try {
         const trustedKeys = JSON.parse(process.env.PLUGIN_TRUSTED_PUBLIC_KEYS || '{}');
@@ -672,7 +698,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/start') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -680,7 +706,7 @@ const server = http.createServer(async (req, res) => {
       catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth could not start').slice(0, 240) }); }
     }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/status') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -688,7 +714,7 @@ const server = http.createServer(async (req, res) => {
       catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth status unavailable').slice(0, 240) }); }
     }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/disconnect') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -707,7 +733,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/publish') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       let socialOwnerUid;
       try { socialOwnerUid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
@@ -769,7 +795,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && req.url === '/api/social/schedule') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       const body = await readBody(req, 24 * 1024);
       try {
         const uid = await authorizedSocialPublisherUid(req);
@@ -780,7 +806,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'GET' && req.url === '/api/social/schedule/list') {
-      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      if (!socialRequestAuthorized(req)) return json(res, 401, { error: 'Password session or gateway authentication is required' });
       try {
         const uid = await authorizedSocialPublisherUid(req);
         return json(res, 200, { ok: true, posts: await socialScheduler().list(uid, 50) });
