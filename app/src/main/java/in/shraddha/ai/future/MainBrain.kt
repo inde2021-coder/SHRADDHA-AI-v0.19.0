@@ -323,12 +323,19 @@ class MainBrain(
                 com.Lia.assistant.forge.WebsiteForgeClient.forgeWebsite(
                     context.applicationContext, prompt, isEdit, initialHtml
                 )
-                if (com.Lia.assistant.forge.ForgeController.state.value.phase == com.Lia.assistant.forge.ForgePhase.FAILED) {
-                    scheduler.fail(taskId, "Website Forge reported a failed build")
-                    false
-                } else {
-                    scheduler.complete(taskId)
-                    true
+                when (com.Lia.assistant.forge.ForgeController.state.value.phase) {
+                    com.Lia.assistant.forge.ForgePhase.DONE -> {
+                        scheduler.complete(taskId)
+                        true
+                    }
+                    com.Lia.assistant.forge.ForgePhase.CANCELLED -> {
+                        runCatching { scheduler.cancel(taskId) }
+                        false
+                    }
+                    else -> {
+                        scheduler.fail(taskId, "Website Forge returned without a completed website.")
+                        false
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 runCatching { scheduler.cancel(taskId) }
