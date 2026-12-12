@@ -96,7 +96,11 @@ class MqttHomeAssistantBridge(context: Context) {
             })
     }
 
-    fun disconnect() { runCatching { clientRef.getAndSet(null)?.disconnectForcibly() } }
+    fun disconnect() {
+        val client = clientRef.getAndSet(null) ?: return
+        runCatching { client.disconnectForcibly(1_000L, 1_000L) }
+        runCatching { client.close() }
+    }
     fun clearConfig(): Result<Unit> = runCatching { disconnect(); check(store.remove(CONFIG_KEY)) { "Could not clear MQTT settings." } }
 
     private fun normalizeBaseTopic(value: String): String {
