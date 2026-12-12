@@ -200,6 +200,10 @@ class OfficialLibraryDownloadActivity : Activity() {
         pendingDownloadUrl = ""
         pendingDownloadName = ""
         if (uri == null || url.isBlank() || name.isBlank()) return
+        if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(uri.toString())) {
+            Toast.makeText(this, "Android file picker ने सुरक्षित document URI नहीं दिया।", Toast.LENGTH_LONG).show()
+            return
+        }
         runCatching {
             contentResolver.takePersistableUriPermission(
                 uri,
@@ -296,6 +300,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                         }
                         output.flush()
                     }
+                    if (createdBytes <= 0L) error("Publisher ने खाली file भेजी; empty download स्वीकार नहीं है।")
                     if (declaredLength >= 0L && createdBytes != declaredLength) {
                         error("Download size mismatch; partial file हटाई जाएगी।")
                     }
@@ -399,8 +404,20 @@ class OfficialLibraryDownloadActivity : Activity() {
         libraryTitle: String
     ): Boolean {
         return runCatching {
+            require(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(destination.toString())) {
+                "History destination URI is not a safe Android document URI."
+            }
+            require(OfficialLibraryDownloadPolicy.isValidSha256(sha256)) { "History SHA-256 is invalid." }
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
-            val previous = org.json.JSONArray(prefs.getString(HISTORY_KEY, "[]").orEmpty())
+            val rawPrevious = prefs.getString(HISTORY_KEY, "[]").orEmpty()
+            val previous = runCatching {
+                require(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) { "History is oversized." }
+                org.json.JSONArray(rawPrevious)
+            }.getOrElse { error ->
+                android.util.Log.w("ShraddhaLibrary", "Corrupt history preserved before recovery", error)
+                prefs.edit().putString(HISTORY_BACKUP_KEY, rawPrevious.take(MAX_HISTORY_JSON_CHARS)).commit()
+                org.json.JSONArray()
+            }
             val updated = org.json.JSONArray()
             updated.put(org.json.JSONObject().apply {
                 put("name", fileName)
@@ -415,8 +432,15 @@ class OfficialLibraryDownloadActivity : Activity() {
                 put("host", sourceHost)
                 put("completedAt", System.currentTimeMillis())
             })
-            for (index in 0 until minOf(previous.length(), MAX_HISTORY_ITEMS - 1)) {
-                updated.put(previous.getJSONObject(index))
+            var retained = 0
+            for (index in 0 until previous.length()) {
+                if (retained >= MAX_HISTORY_ITEMS - 1) break
+                val item = previous.optJSONObject(index) ?: continue
+                val oldUri = item.optString("uri")
+                val oldName = item.optString("name")
+                if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(oldUri) || oldName.isBlank()) continue
+                updated.put(item)
+                retained++
             }
             check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
                 "Download history save नहीं हो सकी।"
@@ -444,8 +468,22 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .show()
             return
         }
-        val labels = Array(entries.length()) { index ->
-            val item = entries.optJSONObject(index) ?: org.json.JSONObject()
+        val historyItems = (0 until entries.length()).mapNotNull { index ->
+            entries.optJSONObject(index)?.takeIf { item ->
+                item.optString("name").isNotBlank() &&
+                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(item.optString("uri"))
+            }
+        }
+        if (historyItems.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Download history")
+                .setMessage("History में कोई valid saved document entry नहीं है।")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = Array(historyItems.size) { index ->
+            val item = historyItems[index]
             val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
                 .format(java.util.Date(item.optLong("completedAt")))
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
@@ -457,7 +495,7 @@ class OfficialLibraryDownloadActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("DOWNLOAD HISTORY • ${entries.length()}")
             .setItems(labels) { _, which ->
-                val item = entries.optJSONObject(which) ?: return@setItems
+                val item = historyItems.getOrNull(which) ?: return@setItems
                 val uri = Uri.parse(item.optString("uri"))
                 runCatching {
                     val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
@@ -551,6 +589,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         private const val HISTORY_PREFS = "official_library_download_history"
         private const val HISTORY_KEY = "completed_downloads"
         private const val MAX_HISTORY_ITEMS = 50
+        private const val MAX_HISTORY_JSON_CHARS = 256 * 1024
+        private const val HISTORY_BACKUP_KEY = "completed_downloads_corrupt_backup"
         /** Download-only status; legacy entries without IDs are never guessed by filename. */
         fun libraryDownloadState(context: android.content.Context, libraryId: String): String {
             if (libraryId.isBlank()) return "Not downloaded in SHRADDHA AI"
@@ -559,7 +599,8 @@ class OfficialLibraryDownloadActivity : Activity() {
             }.getOrNull() ?: return "Download history unavailable"
             for (index in 0 until entries.length()) {
                 val item = entries.optJSONObject(index) ?: continue
-                if (item.optString("libraryId") == libraryId) {
+                if (item.optString("libraryId") == libraryId &&
+                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(item.optString("uri"))) {
                     val fileName = item.optString("name").ifBlank { "File saved" }
                     val bytes = item.optLong("bytes")
                     val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
