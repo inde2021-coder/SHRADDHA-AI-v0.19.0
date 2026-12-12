@@ -192,11 +192,17 @@ class NovaAccessibilityService : AccessibilityService() {
             if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") continue
             // Recipient evidence must come from the chat header, not an old message body
             // that happens to mention the same phone number.
-            val headerText = collectHeaderText(root).joinToString(" ").lowercase(Locale.ROOT)
-            val headerDigits = headerText.filter { it.isDigit() }
-            // Seven-digit suffix matching can select the wrong person. Require the full
-            // national number (last ten digits) to be visible in the chat header.
-            val numberMatches = headerDigits.contains(digits.takeLast(10))
+            val headerLabels = collectHeaderText(root)
+            val headerText = headerLabels.joinToString(" ").lowercase(Locale.ROOT)
+            // Match one complete header label, never a number assembled from separate
+            // accessibility nodes. An optional country prefix is accepted only when the
+            // requested value is a ten-digit national number; shorter suffix matches are
+            // deliberately rejected to avoid sending to a similarly numbered contact.
+            val numberMatches = headerLabels.any { label ->
+                val visibleDigits = label.filter { it.isDigit() }
+                visibleDigits == digits ||
+                    (digits.length == 10 && visibleDigits.length in 11..13 && visibleDigits.endsWith(digits))
+            }
             val nameMatches = expectedName.isBlank() || headerText.contains(expectedName)
             if (!numberMatches || !nameMatches) continue
             if (!findExactEditableText(root, message)) continue
