@@ -96,6 +96,20 @@ test('provider transport does not retry malformed or oversized response bodies',
   assert.equal(calls, 1);
 });
 
+test('provider transport disables redirects before sending API credentials', async () => {
+  let receivedInit;
+  await assert.rejects(() => requestProviderJson('https://provider.example/v1', {
+    headers: { Authorization: 'Bearer private-token', 'x-goog-api-key': 'private-api-key' }
+  }, {
+    attempts: 1,
+    fetchImpl: async (_url, init) => {
+      receivedInit = init;
+      throw new TypeError('redirect mode error');
+    }
+  }), /redirect mode error/);
+  assert.equal(receivedInit.redirect, 'error');
+});
+
 test('provider transport rejects non-HTTPS endpoints', async () => {
   await assert.rejects(() => requestProviderJson('http://provider.example/v1', {}, {
     fetchImpl: async () => response(200, {})
