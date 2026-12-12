@@ -243,7 +243,12 @@ fun PluginManagerScreen(navController: NavController) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val authorization = PluginGatewayClient.authorize(context, signedManifest, index)
-                    val action = PluginActionPolicy.parse(authorization, expectedActionIndex = index)
+                    val action = PluginActionPolicy.parse(
+                        authorization,
+                        expectedActionIndex = index,
+                        expectedPluginId = signedManifest.optString("id"),
+                        expectedVersion = signedManifest.optString("version")
+                    )
                     DeclarativePluginRuntime.execute(context, action, userConfirmed = true).getOrThrow()
                 }
             }
