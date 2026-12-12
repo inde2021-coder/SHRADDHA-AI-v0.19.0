@@ -240,8 +240,9 @@ class LiveAudioIO(
         }
     }
 
-    fun playChunk(pcmBytes: ByteArray): Float {
-        if (pcmBytes.isEmpty()) return 0f
+    /** Preserve playback failures for callers that must not report silent output as success. */
+    fun playChunkChecked(pcmBytes: ByteArray): Result<Float> {
+        if (pcmBytes.isEmpty()) return Result.success(0f)
         return runCatching {
             synchronized(speakerLock) {
                 val track = getOrCreateSpeakerLocked()
@@ -253,8 +254,11 @@ class LiveAudioIO(
                 }
                 calculateRms(pcmBytes)
             }
-        }.getOrDefault(0f)
+        }
     }
+
+    /** Compatibility wrapper for callers that intentionally treat playback as best-effort. */
+    fun playChunk(pcmBytes: ByteArray): Float = playChunkChecked(pcmBytes).getOrDefault(0f)
 
     fun flushPlayback() {
         synchronized(speakerLock) {
