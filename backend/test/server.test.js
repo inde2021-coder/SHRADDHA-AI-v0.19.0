@@ -80,6 +80,7 @@ before(async () => {
       GATEWAY_TOKEN: TOKEN,
       EDESY_STREAM_TOKEN: 'e'.repeat(40),
       GEMINI_API_KEY: 'AIzaSyTestGeminiLiveKey0123456789',
+      OPENAI_API_KEY: 'sk-test-openai-key-1234567890',
       EDESY_API_KEY: 'sk_test_edesy_voice_key_0123456789',
       EDESY_STREAM_URL: `wss://127.0.0.1:${port}/ws/telephony/edesy?token=${'e'.repeat(40)}`,
       PUBLIC_ORIGIN: `https://127.0.0.1:${port}`,
@@ -145,7 +146,7 @@ test('provider catalog exposes only safe configuration, model and capability met
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.providers.openai, true);
-  assert.equal(body.providers.gemini, false);
+  assert.equal(body.providers.gemini, true);
   assert.equal(body.keysRemainServerSide, true);
   assert.equal(body.autoRouting.available, true);
   assert.equal(body.catalog.find(item => item.name === 'openai').model, 'gpt-4.1-mini');
