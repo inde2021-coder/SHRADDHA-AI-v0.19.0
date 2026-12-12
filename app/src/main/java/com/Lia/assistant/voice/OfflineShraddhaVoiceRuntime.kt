@@ -78,6 +78,7 @@ object OfflineShraddhaVoiceRuntime {
      * Expected root entries: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/, voice-pack.json and LICENSE.
      * This checks file structure and records a digest; it does not verify publisher identity or licensing.
      */
+    @Synchronized
     fun installFromTree(context: Context, treeUri: Uri, language: Language): Result<Status> = runCatching {
         val root = requireNotNull(DocumentFile.fromTreeUri(context, treeUri)) {
             "Selected voice folder could not be opened."
@@ -169,6 +170,7 @@ object OfflineShraddhaVoiceRuntime {
      * The upstream dataset is marked CC BY-NC-SA 4.0; the ONNX weight license is not independently
      * verified, so installation is gated behind an explicit private/non-commercial-use attestation.
      */
+    @Synchronized
     fun downloadAndInstallPriyamvadaHindi(
         context: Context,
         authorizedPrivateNonCommercialUse: Boolean,
