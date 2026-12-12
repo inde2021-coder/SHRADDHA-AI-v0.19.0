@@ -71,7 +71,7 @@ export function validatePluginManifest(manifest) {
       const sensitiveQueryKeys = new Set([
         'token', 'access_token', 'refresh_token', 'id_token', 'api_key', 'apikey',
         'client_secret', 'secret', 'password', 'passcode', 'otp', 'code', 'auth',
-        'authorization', 'session', 'sessionid', 'signature', 'sig'
+        'authorization', 'session', 'sessionid', 'session_token', 'auth_token', 'state', 'nonce', 'ticket', 'jwt', 'signature', 'sig'
       ]);
       const queryKeys = [...url.searchParams.keys()].map(key => key.toLowerCase());
       if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
