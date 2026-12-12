@@ -300,6 +300,10 @@ class OfficialLibraryDownloadActivity : Activity() {
                         error("Download size mismatch; partial file हटाई जाएगी।")
                     }
                     finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+                    // Re-open the selected destination and verify the bytes actually persisted.
+                    check(verifyPersistedDocument(destination, finalDigest, createdBytes)) {
+                        "Saved file integrity verification failed; corrupt file cleanup requested."
+                    }
                     finalUrl = current.toString()
                     historySaved = recordDownloadHistory(
                         fileName = fileName,
@@ -407,6 +411,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                 }
                 put("bytes", bytes)
                 put("sha256", sha256)
+                put("integrityVerified", true)
                 put("host", sourceHost)
                 put("completedAt", System.currentTimeMillis())
             })
@@ -445,8 +450,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .format(java.util.Date(item.optLong("completedAt")))
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
             val digest = item.optString("sha256").ifBlank { "SHA-256 unavailable" }
+            val integrity = if (item.optBoolean("integrityVerified", false)) "Saved file verified" else "Not verified (legacy download)"
             val name = item.optString("name").ifBlank { "Unknown file" }
-            "$name • ${formatBytes(item.optLong("bytes"))}\n$library • $date\nSHA-256: ${digest.take(16)}… • ${item.optString("host")}"
+            "$name • ${formatBytes(item.optLong("bytes"))}\n$library • $date\n$integrity • SHA-256: ${digest.take(16)}… • ${item.optString("host")}"
         }
         AlertDialog.Builder(this)
             .setTitle("DOWNLOAD HISTORY • ${entries.length()}")
@@ -477,6 +483,33 @@ class OfficialLibraryDownloadActivity : Activity() {
                     .show()
             }
             .show()
+    }
+
+    /** Independently hashes the persisted document and checks its exact byte length. */
+    private fun verifyPersistedDocument(uri: Uri, expectedSha256: String, expectedBytes: Long): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var actualBytes = 0L
+        contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Saved document could not be reopened for integrity verification." }
+            val buffer = ByteArray(64 * 1024)
+            try {
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    actualBytes += count.toLong()
+                    if (actualBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
+                        throw IllegalStateException("Saved document exceeds the download size limit.")
+                    }
+                    digest.update(buffer, 0, count)
+                }
+            } finally {
+                buffer.fill(0)
+            }
+        }
+        val actualSha256 = digest.digest().joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+        return actualBytes == expectedBytes && actualSha256.equals(expectedSha256, ignoreCase = true)
     }
 
     private fun formatBytes(bytes: Long): String {
@@ -529,7 +562,11 @@ class OfficialLibraryDownloadActivity : Activity() {
                     val fileName = item.optString("name").ifBlank { "File saved" }
                     val bytes = item.optLong("bytes")
                     val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
-                    return "Downloaded • $fileName • $size • SHA-256 recorded"
+                    return if (item.optBoolean("integrityVerified", false)) {
+                        "Downloaded • $fileName • $size • saved file SHA-256 verified"
+                    } else {
+                        "Downloaded • $fileName • $size • integrity not verified (legacy entry)"
+                    }
                 }
             }
             return "Not downloaded in SHRADDHA AI"
