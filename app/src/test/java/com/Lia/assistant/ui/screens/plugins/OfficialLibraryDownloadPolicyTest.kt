@@ -10,6 +10,7 @@ class OfficialLibraryDownloadPolicyTest {
     @Test fun allowsOnlyExactHttpsPublisherHosts() {
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com/org/project"))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://dl.google.com/model.zip"))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://opencv.org/releases/"))
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("http://github.com/org/project"))
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com.evil.example/file.zip"))
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://user:pass@github.com/file.zip"))
