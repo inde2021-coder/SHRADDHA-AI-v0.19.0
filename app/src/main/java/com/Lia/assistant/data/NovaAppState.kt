@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 data class ConversationItem(
@@ -142,18 +143,25 @@ class NovaAppState(context: Context) {
     val conversations = mutableStateListOf<ConversationItem>()
     var selectedConversationId by mutableStateOf<String?>(null)
         private set
+    private val deletedConversationIds = mutableSetOf<String>()
+    private var conversationHistoryClearedBeforeLoad = false
 
     init {
         ioScope.launch {
             ChatHistoryStore(appContext).loadAll().onSuccess { saved ->
-                // A conversation may be created while encrypted history is loading.
-                // Merge the snapshot instead of clearing newer in-memory entries.
-                val currentIds = conversations.map { it.id }.toSet()
-                val merged = (conversations.toList() + saved.filterNot { it.id in currentIds }.map {
-                    ConversationItem(id = it.id, title = it.title, preview = it.preview, timestamp = it.updatedAt)
-                }).sortedByDescending { it.timestamp }.take(50)
-                conversations.clear()
-                conversations.addAll(merged)
+                withContext(Dispatchers.Main) {
+                    // A conversation may be created/deleted while encrypted history is loading.
+                    // Merge without resurrecting records explicitly removed in this process.
+                    val currentIds = conversations.map { it.id }.toSet()
+                    val restored = if (conversationHistoryClearedBeforeLoad) emptyList() else saved
+                        .filterNot { it.id in currentIds || it.id in deletedConversationIds }
+                        .map { ConversationItem(id = it.id, title = it.title, preview = it.preview, timestamp = it.updatedAt) }
+                    val merged = (conversations.toList() + restored)
+                        .sortedByDescending { it.timestamp }
+                        .take(50)
+                    conversations.clear()
+                    conversations.addAll(merged)
+                }
             }
         }
     }
@@ -169,6 +177,7 @@ class NovaAppState(context: Context) {
 
     fun deleteConversation(id: String) {
         require(id.matches(Regex("[A-Za-z0-9_-]{8,80}")))
+        deletedConversationIds.add(id)
         conversations.removeAll { it.id == id }
         if (selectedConversationId == id) selectedConversationId = null
         ioScope.launch { ChatHistoryStore(appContext).delete(id) }
@@ -257,6 +266,8 @@ class NovaAppState(context: Context) {
     fun addConversation(item: ConversationItem) = upsertConversation(item)
 
     fun clearConversations() {
+        conversationHistoryClearedBeforeLoad = true
+        deletedConversationIds.addAll(conversations.map { it.id })
         conversations.clear()
         selectedConversationId = null
         ioScope.launch { ChatHistoryStore(appContext).deleteAll() }
