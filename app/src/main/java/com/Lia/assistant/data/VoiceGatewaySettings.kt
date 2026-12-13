@@ -97,7 +97,7 @@ object VoiceGatewaySettings {
         ) { "Backend URL authority is invalid" }
         val asciiHost = java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
         val numericAddressHost = asciiHost.matches(
-            Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\\\.(?:0x[0-9a-f]+|[0-9]+))*")
+            Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
         )
         val blockedSuffixes = setOf(
             ".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa",
