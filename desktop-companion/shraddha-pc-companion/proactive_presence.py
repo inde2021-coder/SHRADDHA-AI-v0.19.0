@@ -200,6 +200,8 @@ class PresenceStore:
                 "INSERT INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
                 (self.clock(),),
             )
+            db.execute("DELETE FROM presence_settings WHERE key='snooze_until'")
+            db.execute("UPDATE presence_settings SET value='0' WHERE key='paused'")
 
     def get_settings(self) -> dict:
         defaults = {
