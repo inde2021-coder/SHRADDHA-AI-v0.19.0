@@ -10,12 +10,14 @@ try:
     from .whatsapp_web_adapter import WhatsAppWebAdapter
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
+    from .workflow_context import WorkflowContextStore
 except ImportError:
     from capability_registry import CapabilityRegistry
     from playwright_browser_adapter import PlaywrightBrowserAdapter
     from whatsapp_web_adapter import WhatsAppWebAdapter
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
+    from workflow_context import WorkflowContextStore
 
 
 def build_default_registry(browser_page=None):
@@ -42,10 +44,24 @@ def build_default_registry(browser_page=None):
     return registry
 
 
+_CONTEXT_STORE = WorkflowContextStore()
+
+
+def set_peer_context(peer_id, key, value):
+    """Remember a non-sensitive follow-up variable in this process only."""
+    _CONTEXT_STORE.for_peer(peer_id).set(key, value)
+
+
+def clear_peer_context(peer_id):
+    """Forget all in-memory follow-up variables for one authenticated peer."""
+    _CONTEXT_STORE.clear_peer(peer_id)
+
+
 def run_universal_command(command, request_id, idempotency_key, journal_path,
-                          browser_page=None, confirmed=False):
+                          browser_page=None, confirmed=False, peer_id=None):
     """Plan and execute one instruction; missing integrations fail before side effects."""
-    plan = plan_command(command, request_id)
+    context = _CONTEXT_STORE.for_peer(peer_id) if peer_id is not None else None
+    plan = plan_command(command, request_id, context=context)
     registry = build_default_registry(browser_page)
     engine = UniversalWorkflowEngine(registry, Path(journal_path))
     return engine.execute(plan, idempotency_key, confirmed=confirmed)
