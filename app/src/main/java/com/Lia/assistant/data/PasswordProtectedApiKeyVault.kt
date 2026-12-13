@@ -70,16 +70,18 @@ object PasswordProtectedApiKeyVault {
         var key: ByteArray? = null
         var encryptedCheck: Pair<ByteArray, ByteArray>? = null
         try {
-            key = derive(password, salt)
-            encryptedCheck = encrypt(
-                key, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check"
+            val derivedKey = derive(password, salt)
+            key = derivedKey
+            val checkRecord = encrypt(
+                derivedKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check"
             )
+            encryptedCheck = checkRecord
             check(prefs(context).edit()
                 .putString(SALT, encode(salt))
-                .putString(CHECK, encode(encryptedCheck.first))
-                .putString(CHECK_IV, encode(encryptedCheck.second))
+                .putString(CHECK, encode(checkRecord.first))
+                .putString(CHECK_IV, encode(checkRecord.second))
                 .commit()) { "Could not create the API-key vault." }
-            sessionKey = key.copyOf()
+            sessionKey = derivedKey.copyOf()
         } finally {
             encryptedCheck?.first?.fill(0)
             encryptedCheck?.second?.fill(0)
