@@ -7,6 +7,7 @@ import com.Lia.assistant.data.BoundedHttpResponse
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.UploadTask
 import android.net.Uri
 import android.util.Base64
 import java.io.ByteArrayOutputStream
@@ -31,6 +32,7 @@ import java.io.ByteArrayInputStream
 import java.io.SequenceInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
     fun wipe() {
@@ -168,6 +170,7 @@ internal class BoundedMediaInputStream(input: InputStream, private val maxBytes:
 
 object SocialPublishingClient {
     private val firebaseSessionMutex = Mutex()
+    private val activeStorageUploads = ConcurrentHashMap.newKeySet<UploadTask>()
     private val http = OkHttpClient.Builder()
         // Social requests carry the short-lived password session. Reject redirects rather
         // than forwarding that credential to a different origin.
@@ -177,6 +180,13 @@ object SocialPublishingClient {
         .readTimeout(60, TimeUnit.SECONDS)
         .callTimeout(75, TimeUnit.SECONDS)
         .build()
+
+    /** Cancel in-flight social requests and private-media uploads during the privacy emergency stop. */
+    fun emergencyStop() {
+        http.dispatcher.cancelAll()
+        activeStorageUploads.toList().forEach { task -> runCatching { task.cancel() } }
+        http.connectionPool.evictAll()
+    }
 
     /**
      * Exchanges the app's short-lived password session for a Firebase custom token.
@@ -263,7 +273,13 @@ object SocialPublishingClient {
                         "The selected file content does not match its declared media type."
                     }
                     val combined = SequenceInputStream(ByteArrayInputStream(header, 0, headerSize), source)
-                    ref.putStream(BoundedMediaInputStream(combined, MAX_SOCIAL_MEDIA_BYTES), metadata).await()
+                    val upload = ref.putStream(BoundedMediaInputStream(combined, MAX_SOCIAL_MEDIA_BYTES), metadata)
+                    activeStorageUploads.add(upload)
+                    try {
+                        upload.await()
+                    } finally {
+                        activeStorageUploads.remove(upload)
+                    }
                 } finally {
                     header.fill(0)
                 }
@@ -374,7 +390,13 @@ object SocialPublishingClient {
             .setCustomMetadata("ownerUid", user.uid).setCustomMetadata("purpose", "social-publishing").build()
         val ref = FirebaseStorage.getInstance().reference.child("social-media/${user.uid}/$mediaId")
         try {
-            ref.putFile(Uri.fromFile(file), metadata).await()
+            val upload = ref.putFile(Uri.fromFile(file), metadata)
+            activeStorageUploads.add(upload)
+            try {
+                upload.await()
+            } finally {
+                activeStorageUploads.remove(upload)
+            }
             // Keep successful uploads: the social provider fetches the URL asynchronously.
             ref.downloadUrl.await().toString()
         } catch (error: Throwable) {
