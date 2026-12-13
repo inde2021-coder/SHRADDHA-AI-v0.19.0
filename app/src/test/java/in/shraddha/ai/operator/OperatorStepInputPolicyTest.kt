@@ -9,11 +9,11 @@ class OperatorStepInputPolicyTest {
     fun rejectsHiddenControlsInEveryPlannerEvidenceField() {
         val base = OperatorStep(action = OperatorActionType.CLICK_TEXT)
         val invalid = listOf(
-            base.copy(target = "Send\\u202E"),
-            base.copy(value = "message\\u0085body"),
-            base.copy(expectedVisibleText = "Sent\\u200F"),
-            base.copy(expectedMessageText = "hello\\u202Eworld"),
-            base.copy(requiredContextText = "recipient\\u0000")
+            base.copy(target = "Send\u202E"),
+            base.copy(value = "message\u0085body"),
+            base.copy(expectedVisibleText = "Sent\u200F"),
+            base.copy(expectedMessageText = "hello\u202Eworld"),
+            base.copy(requiredContextText = "recipient\u0000")
         )
         invalid.forEach { assertFalse(OperatorStepInputPolicy.isValid(it)) }
     }
