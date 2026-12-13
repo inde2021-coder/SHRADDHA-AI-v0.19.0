@@ -83,7 +83,16 @@ class UniversalWorkflowEngine:
         adapters = self.registry.preflight(plan.steps)
         if plan.requires_confirmation and confirmed is not True:
             return WorkflowResult(plan.request_id, "NEEDS_CONFIRMATION", reason="explicit_confirmation_required")
-        payload = plan.to_dict()
+        # Persist only action metadata. Contact names, message bodies, form values,
+        # and the original natural-language command stay in memory.
+        payload = {
+            "request_id": plan.request_id,
+            "step_count": len(plan.steps),
+            "steps": [
+                {"capability": step.capability, "action": step.action}
+                for step in plan.steps
+            ],
+        }
         with self._connect() as db:
             existing = db.execute(
                 "SELECT request_id,state,next_step FROM workflows WHERE idempotency_key=?",
