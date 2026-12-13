@@ -23,6 +23,18 @@ data class OperatorActionJournalEntry(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+internal object OperatorActionJournalInputPolicy {
+    private fun hasUnsafeControl(value: String): Boolean = value.any {
+        val type = Character.getType(it.code)
+        type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+    }
+
+    fun isValid(workflowId: String, stepId: String, step: OperatorStep): Boolean =
+        workflowId.isNotBlank() && workflowId.length <= 200 && !hasUnsafeControl(workflowId) &&
+            stepId.isNotBlank() && stepId.length <= 128 && !hasUnsafeControl(stepId) &&
+            OperatorStepInputPolicy.isValid(step) && step.expectedVisibleText.length <= 160
+}
+
 class OperatorActionJournal(context: Context) {
     private fun hasUnsafeControl(value: String): Boolean = value.any {
         val type = Character.getType(it.code)
@@ -69,11 +81,7 @@ class OperatorActionJournal(context: Context) {
     }
 
     fun begin(workflowId: String, action: PlannedOperatorAction): Boolean {
-        if (workflowId.isBlank() || workflowId.length > 200 || hasUnsafeControl(workflowId) ||
-            action.id.isBlank() || action.id.length > 128 || hasUnsafeControl(action.id) ||
-            !OperatorStepInputPolicy.isValid(action.step) ||
-            action.step.expectedVisibleText.length > 160
-        ) return false
+        if (!OperatorActionJournalInputPolicy.isValid(workflowId, action.id, action.step)) return false
         val before = ShraddhaAccessibilityService.captureVisibleScreen() ?: return false
         val expected = action.step.expectedVisibleText.trim()
         val absentBefore = expected.isNotBlank() && before.elements.none { element ->
