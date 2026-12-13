@@ -65,6 +65,14 @@ internal object AgentCouncilInputPolicy {
             it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
         }) { "Assistant display name is invalid." }
     }
+
+    fun isSafeStageOutput(value: String, maxLength: Int = 9_000): Boolean =
+        value.isNotBlank() && value.length <= maxLength && value.none { character ->
+            val type = Character.getType(character.code)
+            (type == Character.CONTROL.toInt() &&
+                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+        }
 }
 
 object AgentCouncil {
@@ -159,8 +167,10 @@ object AgentCouncil {
                 }
             }
             val result = executor(role, system, prompt).trim()
-            require(result.isNotBlank()) { "${role.name} returned an empty result; pipeline stopped." }
-            outputs += CouncilStageResult(role.name, result.take(9000))
+            require(AgentCouncilInputPolicy.isSafeStageOutput(result)) {
+                "${role.name} returned empty, oversized or hidden-control output; pipeline stopped."
+            }
+            outputs += CouncilStageResult(role.name, result)
         }
         val final = outputs.last().output
         val (completed, finalAnswer) = applyFinalQualityGate(localAnalysis, final)
@@ -287,7 +297,9 @@ object AgentCouncil {
             val inputFingerprint = stageInputFingerprint(role.name, provider, system, stagePrompt)
             val saved = resumeStages[role.name]
             if (saved != null && saved.provider.equals(provider, ignoreCase = true) &&
-                saved.output.isNotBlank() && saved.inputFingerprint.equals(inputFingerprint, ignoreCase = true)) {
+                AgentCouncilInputPolicy.isSafeStageOutput(saved.output, budget.maxOutputCharactersPerStage) &&
+                saved.inputFingerprint.matches(Regex("(?i)[a-f0-9]{64}")) &&
+                saved.inputFingerprint.equals(inputFingerprint, ignoreCase = true)) {
                 onProgress(role.name, progressIndex.incrementAndGet(), total)
                 return CouncilStageResult(role.name, saved.output.take(budget.maxOutputCharactersPerStage))
             }
@@ -320,7 +332,9 @@ object AgentCouncil {
                 throw CancellationException("Council cancelled after provider call for " + role.name)
             }
             val answer = raw.trim()
-            require(answer.isNotBlank()) { role.name + " returned an empty result" }
+            require(AgentCouncilInputPolicy.isSafeStageOutput(answer)) {
+                role.name + " returned empty, oversized or hidden-control output."
+            }
             val bounded = answer.take(budget.maxOutputCharactersPerStage)
             onStageCompleted(role.name, provider, bounded)
             onStageFingerprintCompleted(role.name, provider, bounded, inputFingerprint)
