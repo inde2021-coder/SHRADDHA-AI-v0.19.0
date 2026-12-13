@@ -117,13 +117,25 @@ class CommandExecutionJournal(context: Context) {
         if (!safeCapability(capability) || !safeIdentifier(stepId, 80)) return null
         // Capabilities are reused by many historical plans. Resolve the exact interrupted
         // step instead of requiring the capability to occur in only one plan ever.
-        val matchingPlans = loadAll().filter { plan ->
+        val plans = loadAll()
+        val matchingPlans = plans.filter { plan ->
             plan.steps.any { step ->
                 step.id == stepId && step.capability == capability && step.state == CommandStepState.UNCERTAIN
             }
         }
-        val planId = matchingPlans.singleOrNull()?.id ?: return null
-        return reconcile(planId, stepId, verifiedState, evidenceCode)
+        val plan = matchingPlans.singleOrNull()
+        if (plan != null) return reconcile(plan.id, stepId, verifiedState, evidenceCode)
+
+        // Make cross-journal reconciliation safely retryable if the first durable write
+        // succeeded but the companion journal write was interrupted.
+        val expectedCode = safeCode(evidenceCode)
+        return plans.asSequence()
+            .filter { candidate -> candidate.steps.any { step ->
+                step.id == stepId && step.capability == capability &&
+                    step.state == verifiedState && step.resultCode == expectedCode
+            } }
+            .maxByOrNull { it.createdAt }
+            ?.steps?.firstOrNull { it.id == stepId && it.capability == capability }
     }
 
     @Synchronized
