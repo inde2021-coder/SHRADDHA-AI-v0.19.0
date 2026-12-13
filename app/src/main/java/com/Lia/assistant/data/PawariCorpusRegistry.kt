@@ -33,6 +33,14 @@ object PawariCorpusRegistry {
             accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
         ),
         Resource(
+            id = "powari-dharohar-rishi-bisen",
+            title = "पोवारी धरोहर — Rishi Bisen (36 कुल पंवार समाज)",
+            locality = "Author describes Powari of the 36-clan Powar/Panwar community in Balaghat, Seoni, Gondia, Bhandara and Nagpur / Wainganga region",
+            description = "Google Play Books lists this 138-page Powari-language essay collection as Get for free. Its description explicitly identifies Powari as the language/dialect of the Powar (Panwar) 36-clan community and names Balaghat, Gondia, Seoni, Bhandara and Nagpur. Free reading access is not a licence to copy, redistribute or train a model. Use as the principal community-identity and language-reference source; request written permission before importing text.",
+            url = "https://play.google.com/store/books/details/Rishi_Bisen_%E0%A4%AA_%E0%A4%B5_%E0%A4%B0_%E0%A4%A7%E0%A4%B0_%E0%A4%B9%E0%A4%B0_Powari_Dharohar?id=x57eEAAAQBAJ",
+            accessState = AccessState.CREATOR_PERMISSION_REQUIRED
+        ),
+        Resource(
             id = "devghar-powari-stories",
             title = "Devghar — Powari Kahani Sangrah (24 stories)",
             locality = "Author identifies Balaghat, Madhya Pradesh / Wainganga Valley",
