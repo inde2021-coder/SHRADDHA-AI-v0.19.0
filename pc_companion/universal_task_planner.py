@@ -77,7 +77,7 @@ def _step(capability, action, target, **arguments):
     return PlannedStep(capability, action, target, arguments, requires_confirmation)
 
 
-def plan_command(command: str, request_id: str) -> TaskPlan:
+def _plan_single_command(command: str, request_id: str) -> TaskPlan:
     """Create a fresh plan without requiring a previously trained workflow profile."""
     if not isinstance(request_id, str) or not _ID.fullmatch(request_id):
         raise ValueError("invalid_request_id")
@@ -177,6 +177,28 @@ def plan_command(command: str, request_id: str) -> TaskPlan:
                         steps.append(_step("browser.navigation", "open_url", "browser", url=url))
 
     if not steps:
+        match = re.match(r"(?is)^send\s+email\s+to\s+(.+?)\s+subject\s*:\s*(.+?)\s+body\s*:\s*(.+)$", text)
+        if match:
+            recipient = _safe_text(match.group(1), "recipient", 160)
+            subject = _safe_text(match.group(2), "subject", 200)
+            body = _safe_text(match.group(3), "message", 5000)
+            steps.append(_step("email.send", "send_email", recipient,
+                               subject=subject, body=body,
+                               require_unique_recipient=True, send_after_compose=True))
+        else:
+            match = re.match(r"(?is)^share\s+(?:this|the)\s+instagram\s+post\s+to\s+(.+)$", text)
+            if match:
+                recipient = _safe_text(match.group(1), "recipient", 120)
+                steps.append(_step("instagram.post", "share", "currently_selected_post",
+                                   recipient=recipient, require_unique_target=True))
+            else:
+                match = re.match(r"(?is)^instagram\s+पर\s+यह\s+पोस्ट\s+(.+?)\s+को\s+share\s+करो$", text)
+                if match:
+                    recipient = _safe_text(match.group(1), "recipient", 120)
+                    steps.append(_step("instagram.post", "share", "currently_selected_post",
+                                       recipient=recipient, require_unique_target=True))
+
+    if not steps:
         raise ValueError("unsupported_or_ambiguous_command: specify a supported action and exact target")
 
     if len(steps) > MAX_STEPS:
@@ -188,4 +210,67 @@ def plan_command(command: str, request_id: str) -> TaskPlan:
         steps=tuple(steps),
         requires_confirmation=confirmation,
         explanation="Plan created from the new instruction; execution requires a live, verified adapter.",
+    )
+
+
+def _split_sequence(command: str):
+    """Split only explicit separators outside quoted message/form content."""
+    parts, current = [], []
+    quote = None
+    i = 0
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            current.append(ch)
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in {"'", '"', "“"}:
+            quote = "”" if ch == "“" else ch
+            current.append(ch)
+            i += 1
+            continue
+        if ch == ";":
+            segment = "".join(current).strip()
+            if not segment:
+                raise ValueError("empty_workflow_step")
+            parts.append(segment)
+            current = []
+            i += 1
+            continue
+        match = re.match(r"(?i)\s+(?:then|फिर|उसके बाद)\s+", command[i:])
+        if match:
+            segment = "".join(current).strip()
+            if not segment:
+                raise ValueError("empty_workflow_step")
+            parts.append(segment)
+            current = []
+            i += len(match.group(0))
+            continue
+        current.append(ch)
+        i += 1
+    final = "".join(current).strip()
+    if not final:
+        raise ValueError("empty_workflow_step")
+    parts.append(final)
+    return parts
+
+
+def plan_command(command: str, request_id: str) -> TaskPlan:
+    """Plan one or explicitly sequenced new Hindi/English instructions."""
+    normalized = _normalise(command)
+    parts = _split_sequence(normalized)
+    if len(parts) > MAX_STEPS:
+        raise ValueError("workflow_step_limit_exceeded")
+    plans = [_plan_single_command(part, request_id) for part in parts]
+    steps = tuple(step for item in plans for step in item.steps)
+    if not steps or len(steps) > MAX_STEPS:
+        raise ValueError("workflow_step_limit_exceeded")
+    return TaskPlan(
+        request_id=request_id,
+        original_command=normalized,
+        steps=steps,
+        requires_confirmation=any(step.requires_confirmation for step in steps),
+        explanation="Plan created from the new instruction; all capabilities are preflighted before execution.",
     )
