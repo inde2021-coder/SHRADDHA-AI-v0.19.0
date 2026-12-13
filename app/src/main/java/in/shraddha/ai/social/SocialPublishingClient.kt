@@ -42,6 +42,36 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
 private const val PENDING_MANUAL_REVIEW_KEY = "pending_manual_review"
 
+internal fun validateXAuthorizationUrl(value: String): String {
+    require(value.length in 80..4096 && value.none {
+        it.isWhitespace() || it.isISOControl() ||
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+    }) { "The gateway returned an unexpected X authorization URL." }
+    val uri = java.net.URI(value)
+    require(uri.scheme == "https" && uri.host in setOf("twitter.com", "x.com") &&
+        uri.rawUserInfo == null && uri.port in listOf(-1, 443) &&
+        (uri.rawAuthority.equals(uri.host, true) || uri.rawAuthority.equals("${uri.host}:443", true)) &&
+        uri.rawPath == "/i/oauth2/authorize" && uri.fragment == null
+    ) { "The gateway returned an unexpected X authorization URL." }
+    val params = uri.rawQuery?.split('&')?.map { part ->
+        val separator = part.indexOf('=')
+        require(separator > 0) { "The gateway returned an invalid X authorization query." }
+        part.substring(0, separator) to part.substring(separator + 1)
+    }.orEmpty()
+    val allowed = setOf(
+        "response_type", "client_id", "redirect_uri", "scope",
+        "state", "code_challenge", "code_challenge_method"
+    )
+    require(params.size == allowed.size && params.map { it.first }.toSet() == allowed &&
+        params.all { it.second.isNotBlank() } &&
+        params.single { it.first == "response_type" }.second == "code" &&
+        params.single { it.first == "code_challenge_method" }.second == "S256" &&
+        params.single { it.first == "state" }.second.matches(Regex("[A-Za-z0-9_-]{32,128}")) &&
+        params.single { it.first == "code_challenge" }.second.matches(Regex("[A-Za-z0-9_-]{43}"))
+    ) { "The gateway returned an invalid X authorization query." }
+    return value
+}
+
 private fun hasValidMediaSignature(mimeType: String, bytes: ByteArray): Boolean {
     val header = bytes.copyOfRange(0, minOf(12, bytes.size))
     return try {
@@ -640,14 +670,7 @@ object SocialPublishingClient {
     suspend fun startXOAuth(context: Context): String {
         return withContext(Dispatchers.IO) {
             val result = request(context, "/api/social/x/oauth/start", JSONObject())
-            result.getString("authorizationUrl").also { value ->
-                val uri = java.net.URI(value)
-                require(uri.scheme == "https" && uri.host in setOf("twitter.com", "x.com") &&
-                    uri.rawUserInfo == null && uri.port in listOf(-1, 443) &&
-                    uri.rawPath == "/i/oauth2/authorize" && !uri.rawQuery.isNullOrBlank() &&
-                    uri.fragment == null
-                ) { "The gateway returned an unexpected X authorization URL." }
-            }
+            validateXAuthorizationUrl(result.getString("authorizationUrl"))
         }
     }
 
