@@ -70,6 +70,21 @@ object PawariLanguagePack {
         }
     }.trim()
 
+    /** Context-aware variant: only consented, rights-cleared and speaker-approved local folk items enter the prompt. */
+    fun promptInstructions(
+        context: android.content.Context,
+        locality: PawariDialectProfile?
+    ): String = buildString {
+        append(promptInstructions(locality))
+        if (locality != null) {
+            val approved = PawariFolkLiterature.approvedPromptContext(context, locality)
+            if (approved.isNotBlank()) {
+                appendLine()
+                appendLine(approved)
+            }
+        }
+    }.trim()
+
     fun audioCapabilityNotice(): String =
         "Powari text mode is selected. Native Powari offline speech recognition and Powari voice synthesis for the 36-kul Parmar/Powar/Panwar community are not currently installed/verified; do not silently substitute Hindi or Marathi."
 }
