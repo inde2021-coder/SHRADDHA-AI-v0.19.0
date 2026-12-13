@@ -1038,7 +1038,7 @@ object DeviceLinkManager {
             .getOrElse { done(Result.failure(it)); return null }
         val builder = Request.Builder().url("$safeBaseUrl$path")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         extraHeaders.forEach { (name, value) ->
             require(name.matches(Regex("[A-Za-z0-9-]{1,80}")) && value.isNotBlank() && value.length <= 8192) {
                 "Invalid additional authenticated request header."
@@ -1083,7 +1083,8 @@ object DeviceLinkManager {
             done(Result.failure(IllegalArgumentException("Image is too large for a secure paired-device request (2.5 MB maximum).")))
             return
         }
-        val body = JSONObject().put("provider", normalizedProvider).put("prompt", prompt.take(4000)).put("mode", mode)
+        val safeMode = mode.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40).ifBlank { "general" }
+        val body = JSONObject().put("provider", normalizedProvider).put("prompt", safePrompt).put("mode", safeMode)
             .put("mimeType", "image/jpeg").put("imageBase64", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         val builder = Request.Builder().url("$safeBaseUrl/api/vision")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -1091,7 +1092,7 @@ object DeviceLinkManager {
         val aiCall = visionClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
-                JSONObject(raw).optString("error", "HTTP ${response.code}")
+                sanitizeVisionText(JSONObject(raw).optString("error", "HTTP ${response.code}"), 240)
             }.getOrDefault("HTTP ${response.code}"))) else runCatching {
                 JSONObject(raw).let { body ->
                     val actual = sanitizeVisionText(body.optString("provider", provider), 32)
