@@ -16,6 +16,40 @@ class PawariFolkLiteratureTest {
     }
 
     @Test
+    fun approvalCannotBeGrantedByConsentOrRightsAlone() {
+        val base = PawariFolkLiterature.IntakeRecord(
+            genre = PawariFolkLiterature.Genre.FOLK_SONG,
+            localityId = PawariDialectProfile.SEONI_MP.id,
+            originalText = "speaker-provided text",
+            consentRecorded = true,
+            rightsCleared = true,
+            reviewState = PawariFolkLiterature.ReviewState.CONTRIBUTOR_SUPPLIED
+        )
+        assertFalse(PawariFolkLiterature.isEligibleForApp(base))
+        assertFalse(PawariFolkLiterature.isEligibleForApp(base.copy(
+            reviewState = PawariFolkLiterature.ReviewState.SPEAKER_CONFIRMED,
+            rightsCleared = false
+        )))
+        assertFalse(PawariFolkLiterature.isEligibleForApp(base.copy(
+            consentRecorded = false,
+            reviewState = PawariFolkLiterature.ReviewState.APPROVED_FOR_APP
+        )))
+        assertTrue(PawariFolkLiterature.isEligibleForApp(base.copy(
+            reviewState = PawariFolkLiterature.ReviewState.APPROVED_FOR_APP
+        )))
+    }
+
+    @Test
+    fun allFourLocalityPartitionsAreSupportedAndDistinct() {
+        val ids = PawariDialectProfile.values().map { it.id }
+        assertEquals(4, ids.distinct().size)
+        assertTrue(ids.contains("pawari-balaghat-mp"))
+        assertTrue(ids.contains("pawari-seoni-mp"))
+        assertTrue(ids.contains("powari-gondia-mh"))
+        assertTrue(ids.contains("powari-bhandara-mh"))
+    }
+
+    @Test
     fun catalogueDoesNotPretendThatCopyrightedFolkTextsWereImported() {
         val prompt = PawariFolkLiterature.promptContext()
         assertTrue(prompt.contains("metadata only"))
