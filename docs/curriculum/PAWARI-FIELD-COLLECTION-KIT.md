@@ -65,3 +65,12 @@ A district profile remains **COLLECTION / NOT MODEL-VERIFIED** until:
 - community reviewers approve the specific dataset and model version.
 
 Shraddha may offer clearly labelled best-effort text replies through its general language model, but this is experimental and is not a trained or verified Pawari model. No Pawari ASR, TTS or translation capability should be advertised as verified before these gates pass.
+
+
+## In-app speaker corrections (experimental)
+
+The Android Settings screen includes a local Pawari phrase-correction form. It stores only the locality profile, source/meaning phrase, speaker-supplied Pawari wording and optional pronunciation note on the device. It does not silently add generated AI text to the phrasebook, and it does not convert these entries into a training dataset.
+
+Phrasebook entries are excluded from live cloud voice prompts by default. A separate Settings control must be explicitly enabled before the selected locality's speaker-corrected examples are shared with the cloud AI. Turning that control off keeps future prompts from including the phrasebook; it does not delete locally stored corrections. Users should not enter identifying or sensitive personal information in phrase notes.
+
+These in-app corrections are reference hints, not a substitute for the formal consent, dual-review, provenance and release gates above. They must not be described as verified training data or proof of ASR/TTS capability.
