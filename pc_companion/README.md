@@ -51,6 +51,50 @@ The generic browser agent is currently a guarded website workspace, not an unres
 
 The Windows companion also provides a visible **General Website Workspace** for public HTTPS sites such as GitHub, Vercel and other dashboards. Open it from the companion window, navigate to the site, and sign in manually in Microsoft Edge. **Read current page** extracts visible page text, headings, safe links and visible control labels; it does not read form values, passwords, OTPs, cookies, hidden content or browser storage. **Click exact button/link** requires one unique exact visible label and a separate local confirmation. Sensitive and high-impact labels (including payment, delete, publish, deploy and merge) are blocked in this generic click flow. Re-read the page after an action; a click is not proof that a server-side change succeeded. The browser profile is local under the current Windows user's AppData. This general workspace is currently read/inspect plus guarded exact click; it does not yet provide unrestricted website form editing, repository operations, deployment or merge automation.
 
+## Universal command automation core (issue #131)
+
+The Python companion now contains a training-free intent planner, explicit capability registry, and a durable verified workflow engine:
+
+- `plan_command(command, request_id)` creates structured WhatsApp/email send, Instagram-Reels-like/comment/follow/share and public-HTTPS navigation plans from supported Hindi/English instructions; it does not require an App Training profile for those patterns.
+- `CapabilityRegistry` preflights every requested capability before the first side effect. Missing provider/API/UI adapters are reported as unsupported rather than silently downgraded.
+- `UniversalWorkflowEngine` re-observes immediately before each action, requires adapter-supplied independent postcondition verification, records per-step metadata in SQLite with durable writes, blocks duplicate idempotency keys, supports cancellation and safe-boundary pause/resume, marks crash-interrupted or unverified mutations UNKNOWN/uncertain, and enforces a per-capability rate limit. `WorkflowContext` supports bounded `${variable}` follow-up references in short-lived session memory only; values are cleared when the browser workspace closes and are never written to the journal. It never blindly retries a send or social mutation.
+- An explicit uniquely targeted WhatsApp message plan includes the Send action; a provider adapter must still resolve exactly one recipient and verify the sent state before the engine can return VERIFIED. Instagram batch-like adapters must verify every requested item separately.
+- Secrets, OTP/PIN/CAPTCHA text, ambiguous commands and out-of-range batch counts are rejected. The planner does not bypass account login, permissions, CAPTCHA, 2FA, provider policies or OS controls.
+
+**Integration boundary:** this is the Python planning/registry/execution foundation, not a claim that every provider or Android Accessibility adapter is already connected. Only capabilities with a registered adapter can execute. The visible General Website Workspace is now wired to a guarded Playwright adapter for redacted page reading, exact unique safe button/link clicks, and exact labelled text-field entry. Click/fill require a local PC confirmation; high-impact labels remain blocked, fields are never submitted, and cross-origin navigation must be opened through the workspace so the origin can be re-pinned. A WhatsApp Web adapter is registered only when the visible workspace is on the official `web.whatsapp.com` origin. It requires one exact visible chat, performs the explicitly requested Send action, and returns VERIFIED only when a new matching message appears, the composer clears, and an outgoing sent-status indicator is present. If the UI changes or the indicator cannot be found, the result is UNKNOWN and must be inspected before any retry. Instagram and email provider adapters are still not connected; their plans are understood but fail capability preflight until an approved adapter is supplied. Provider UI changes and actual account delivery still require sanctioned test-account validation. Do not report a plan as completed unless the adapter's independent verification succeeds.
+
+Run the added tests with:
+
+```powershell
+py -3.12 -m unittest pc_companion.tests.test_universal_command_automation -v
+```
+
+## Universal command automation core (issue #131)
+
+The Python companion now exposes a training-free Hindi/English planner, an explicit adapter registry, and a durable verified workflow engine.
+
+Supported visible-session actions currently wired into the runtime:
+- WhatsApp Web: one exact visible chat/contact, compose, Send, then verify the new message and sent indicator.
+- Gmail Web: compose/send to one exact address, reply to one uniquely visible exact sender, or forward the currently open email to one exact address; each path verifies a new Gmail "Message sent" confirmation and forwarding preserves the original body.
+- Instagram Web: like exactly the requested first 1–10 visible Reels (verify each Reel individually), comment on the uniquely open post, and follow the exact profile whose URL matches the requested username.
+- Facebook/X: publish one explicit text post from a manually authenticated official-origin session after local confirmation, then verify the new post in the provider UI.
+- YouTube Studio: upload one approved local video file with explicit title, description, audience (made for kids/not made for kids), and visibility (public/unlisted/private); publication requires confirmation and provider confirmation.
+- General HTTPS browser workspace: inspect the current page, open an HTTPS URL on the already-pinned origin, click one exact safe accessible button/link, or fill one exact non-sensitive text field. Browser mutations require local review.
+- Explicit multi-step instructions can be separated with semicolons or "then"/"फिर". Short-lived follow-up context supports explicit variables and "same person"/"उसी को" references after a verified recipient action. Context is in-memory only, peer-isolated, expires, and rejects sensitive values.
+
+Safety and completion rules:
+- Account sign-in remains manual in the visible browser; no credentials, OTPs, CAPTCHA, or 2FA are collected or bypassed.
+- All capabilities are preflighted before the first side effect. Missing adapters are reported as unavailable.
+- A mutation is not reported VERIFIED unless the adapter independently observes its postcondition. Ambiguous dispatch becomes UNKNOWN; the engine never blindly retries.
+- Workflow idempotency, per-step SQLite journaling, rate limiting, cancellation, pause/resume at verified step boundaries, and crash recovery are implemented. Command text, recipient names, and message bodies are not written to the workflow journal.
+- Instagram Story and Reel publishing now have dedicated visible-session adapters; Facebook and X media uploads now have dedicated visible-session adapters alongside text publishing. All four require explicit confirmation, approved local media paths, and provider-visible postconditions; UI drift fails closed. Live sanctioned-account upload validation remains pending. Additional third-party/API workflows outside these wired adapters remain out of scope for this implementation and must be reported unavailable rather than treated as completed.
+
+Run the companion suite with:
+
+```powershell
+py -3.12 -m unittest discover -s pc_companion/tests -v
+```
+
 ## Windows document workspace core
 
 The PC companion now includes a bounded workspace API for listing approved folders and reading/creating small TXT, Markdown, CSV, JSON, LOG and INI documents. It is restricted to Documents, Downloads and Desktop; absolute paths, traversal, symlink escapes, overwrite and deletion are blocked. Reading is capped at 256 KB and creation at 128 KB. These operations are a local capability foundation and are not yet exposed as arbitrary remote Android file commands.
