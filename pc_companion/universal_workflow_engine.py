@@ -97,7 +97,7 @@ class UniversalWorkflowEngine:
         return self.execute(plan, idempotency_key, confirmed=confirmed, resume=True)
 
     def _allow_action(self, capability):
-        """Bound mutation throughput per capability without retrying side effects."""
+        """Bound action throughput per capability without retrying side effects."""
         now = time.monotonic()
         with self._lock:
             recent = self._action_times.setdefault(capability, deque())
