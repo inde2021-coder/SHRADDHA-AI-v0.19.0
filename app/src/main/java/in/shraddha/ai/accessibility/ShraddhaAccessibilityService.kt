@@ -314,10 +314,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 it.isISOControl() ||
                     (Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D))
             }) return false
-        val safety = OperatorSafetyPolicy.assess(
-            action = if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) "long_click" else "click_text",
-            target = wanted
-        )
+        // The OperatorEngine has already obtained explicit confirmation for long presses;
+        // this service-level gate independently blocks secret and destructive targets.
+        val safety = OperatorSafetyPolicy.assess(action = "click_text", target = wanted)
         if (safety.risk != OperatorSafetyPolicy.Risk.LOW) return false
         val root = rootInActiveWindow ?: return false
         val candidates = mutableListOf<AccessibilityNodeInfo>()
