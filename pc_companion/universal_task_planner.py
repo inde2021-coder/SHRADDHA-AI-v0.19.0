@@ -1,0 +1,174 @@
+"""Training-free, bounded Hindi/English planner for supported user-intent patterns.
+
+This module produces plans only. It never performs UI, network, messaging, or social
+actions; a registered platform adapter must provide live observation and verification.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import re
+import unicodedata
+
+
+MAX_COMMAND_CHARS = 2000
+MAX_STEPS = 20
+_ID = re.compile(r"^[A-Za-z0-9_-]{12,64}$")
+
+
+@dataclass(frozen=True)
+class PlannedStep:
+    capability: str
+    action: str
+    target: str
+    arguments: dict
+    requires_confirmation: bool = False
+
+
+@dataclass(frozen=True)
+class TaskPlan:
+    request_id: str
+    original_command: str
+    steps: tuple[PlannedStep, ...]
+    requires_confirmation: bool
+    explanation: str
+
+    def to_dict(self):
+        return {
+            "request_id": self.request_id,
+            "original_command": self.original_command,
+            "steps": [asdict(step) for step in self.steps],
+            "requires_confirmation": self.requires_confirmation,
+            "explanation": self.explanation,
+        }
+
+
+def _normalise(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("command_must_be_text")
+    value = "".join(ch for ch in value if unicodedata.category(ch) != "Cf")
+    value = unicodedata.normalize("NFKC", value).strip()
+    if not value or len(value) > MAX_COMMAND_CHARS:
+        raise ValueError("command_empty_or_too_long")
+    if any(unicodedata.category(ch) == "Cc" and not ch.isspace() for ch in value):
+        raise ValueError("command_contains_control_characters")
+    return " ".join(value.split())
+
+
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"', "“", "”"}:
+        value = value[1:-1].strip()
+    return value
+
+
+def _safe_text(value: str, field: str, limit: int) -> str:
+    value = _unquote(value)
+    if not value or len(value) > limit:
+        raise ValueError(f"invalid_{field}")
+    if re.search(r"(?i)\b(password|passcode|otp|pin|cvv|secret|token|captcha)\b|पासवर्ड|ओटीपी|पिन|कैप्चा", value):
+        raise ValueError(f"sensitive_{field}_blocked")
+    return value
+
+
+def _step(capability, action, target, **arguments):
+    return PlannedStep(capability, action, target, arguments, False)
+
+
+def plan_command(command: str, request_id: str) -> TaskPlan:
+    """Create a fresh plan without requiring a previously trained workflow profile."""
+    if not isinstance(request_id, str) or not _ID.fullmatch(request_id):
+        raise ValueError("invalid_request_id")
+    text = _normalise(command)
+    folded = text.casefold()
+    steps = []
+
+    # Explicit one-recipient message: final Send is part of the requested action.
+    match = re.search(
+        r"(?is)(?:whatsapp\s+(?:पर\s+)?|(?:send|भेजो|भेज)\s+(?:a\s+)?whatsapp\s+message\s+to\s+)"
+        r"(.+?)\s+(?:को\s+)?(?:को\s+)?(?:['“\"])(.+?)(?:['”\"])\s*(?:भेजो|भेज|send)?$",
+        text,
+    )
+    if match:
+        recipient = _safe_text(match.group(1).removesuffix("को").strip(), "recipient", 120)
+        message = _safe_text(match.group(2), "message", 1000)
+        steps.append(_step("whatsapp.messaging", "send_message", recipient,
+                           message=message, require_unique_recipient=True,
+                           send_after_compose=True))
+    else:
+        # English variant: "send WhatsApp to Rahul: hello there".
+        match = re.match(r"(?is)^send\s+whatsapp\s+to\s+(.+?)\s*:\s*(.+)$", text)
+        if match:
+            recipient = _safe_text(match.group(1), "recipient", 120)
+            message = _safe_text(match.group(2), "message", 1000)
+            steps.append(_step("whatsapp.messaging", "send_message", recipient,
+                               message=message, require_unique_recipient=True,
+                               send_after_compose=True))
+
+    if not steps:
+        match = re.match(
+            r"(?is)^(?:instagram\s+)?(?:feed\s+की\s+)?पहली\s+(\d{1,2})\s+(?:reels|रील्स)\s+(?:like|लाइक)\s*(?:करो)?$",
+            text,
+        )
+        if match:
+            count = int(match.group(1))
+            if not 1 <= count <= 10:
+                raise ValueError("requested_reel_count_out_of_range")
+            steps.append(_step("instagram.feed", "like_first_items", "reels",
+                               count=count, item_type="reel", verify_each=True))
+        else:
+            match = re.match(
+                r"(?is)^like\s+the\s+first\s+(\d{1,2})\s+(?:instagram\s+)?reels?$",
+                text,
+            )
+            if match:
+                count = int(match.group(1))
+                if not 1 <= count <= 10:
+                    raise ValueError("requested_reel_count_out_of_range")
+                steps.append(_step("instagram.feed", "like_first_items", "reels",
+                                   count=count, item_type="reel", verify_each=True))
+
+    if not steps:
+        match = re.match(r"(?is)^(?:instagram\s+)?(?:इस\s+)?पोस्ट\s+पर\s+(.+?)\s+comment\s+करो$", text)
+        if match:
+            comment = _safe_text(match.group(1), "comment", 1000)
+            steps.append(_step("instagram.post", "comment", "currently_selected_post",
+                               text=comment, require_unique_target=True))
+        else:
+            match = re.match(r"(?is)^comment\s+on\s+this\s+post\s*:\s*(.+)$", text)
+            if match:
+                steps.append(_step("instagram.post", "comment", "currently_selected_post",
+                                   text=_safe_text(match.group(1), "comment", 1000),
+                                   require_unique_target=True))
+
+    if not steps:
+        match = re.match(r"(?is)^follow\s+(.+?)\s+on\s+instagram$", text)
+        if match:
+            steps.append(_step("instagram.profile", "follow", _safe_text(match.group(1), "target", 120),
+                               require_unique_target=True))
+        else:
+            match = re.match(r"(?is)^instagram\s+पर\s+(.+?)\s+को\s+follow\s+करो$", text)
+            if match:
+                steps.append(_step("instagram.profile", "follow", _safe_text(match.group(1), "target", 120),
+                                   require_unique_target=True))
+
+    if not steps:
+        match = re.match(r"(?is)^open\s+(https://[^\s]+)$", text)
+        if match:
+            url = match.group(1)
+            if re.search(r"(?i)(token|password|otp|secret|session)=|@", url):
+                raise ValueError("credential_bearing_url_blocked")
+            steps.append(_step("browser.navigation", "open_url", "browser", url=url))
+
+    if not steps:
+        raise ValueError("unsupported_or_ambiguous_command: specify a supported action and exact target")
+
+    if len(steps) > MAX_STEPS:
+        raise ValueError("workflow_step_limit_exceeded")
+    confirmation = any(step.requires_confirmation for step in steps)
+    return TaskPlan(
+        request_id=request_id,
+        original_command=text,
+        steps=tuple(steps),
+        requires_confirmation=confirmation,
+        explanation="Plan created from the new instruction; execution requires a live, verified adapter.",
+    )
