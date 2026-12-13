@@ -91,11 +91,13 @@ class PresenceStoreTests(unittest.TestCase):
             "quiet_start": "21:30",
             "quiet_end": "07:30",
             "paused": False,
+            "focus_suppressed": True,
         })
         self.store.save_settings(settings)
         reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
         self.assertEqual(reopened.get_settings()["away_after_seconds"], 180)
         self.assertEqual(reopened.get_settings()["long_absence_hours"], 72)
+        self.assertTrue(reopened.get_settings()["focus_suppressed"])
         with self.assertRaises(ValueError):
             reopened.save_settings({**settings, "away_after_seconds": 20})
 
