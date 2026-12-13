@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 import kotlin.coroutines.resume
 import java.util.LinkedList
 import java.util.Locale
@@ -59,6 +60,36 @@ class NovaAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    private fun safeAccessibilityLabel(value: String, maxLength: Int): String =
+        value.filterNot { character ->
+            val type = Character.getType(character.code)
+            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+        }.take(maxLength).trim()
+
+    private fun sensitiveContext(node: AccessibilityNodeInfo): String {
+        val labels = mutableListOf<String>()
+        var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+        var depth = 0
+        try {
+            while (current != null && depth++ < 10) {
+                val candidate = current
+                candidate.hintText?.toString()?.let { labels += it }
+                candidate.contentDescription?.toString()?.let { labels += it }
+                candidate.viewIdResourceName?.let { labels += it }
+                val parent = candidate.parent
+                @Suppress("DEPRECATION")
+                candidate.recycle()
+                current = parent
+            }
+        } finally {
+            current?.let {
+                @Suppress("DEPRECATION")
+                it.recycle()
+            }
+        }
+        return labels.joinToString(" ")
+    }
+
     fun readScreen(maxElements: Int = 40, maxLabelLength: Int = 40): List<String> {
         val root = rootInActiveWindow ?: return emptyList()
         val outputLimit = maxElements.coerceIn(1, 100)
@@ -74,9 +105,16 @@ class NovaAccessibilityService : AccessibilityService() {
                 val node = queue.poll() ?: continue
                 try {
                     if (!node.isVisibleToUser) continue
-                    val text = if (node.isPassword) "" else
-                        (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
-                    if (text.isNotEmpty() && text.length <= labelLimit) {
+                    // Never expose an editable field's current value to the agent.
+                    val rawText = when {
+                        node.isPassword -> ""
+                        node.isEditable -> node.hintText?.toString().orEmpty()
+                        else -> node.text?.toString() ?: node.contentDescription?.toString().orEmpty()
+                    }
+                    val text = safeAccessibilityLabel(rawText, labelLimit)
+                    val risk = if (text.isBlank()) OperatorSafetyPolicy.Risk.LOW
+                        else OperatorSafetyPolicy.assess("read_screen", target = text).risk
+                    if (text.isNotEmpty() && text.length <= labelLimit && risk == OperatorSafetyPolicy.Risk.LOW) {
                         val type = when {
                             node.isEditable -> "[input]"
                             node.isClickable -> "[button]"
@@ -110,8 +148,11 @@ class NovaAccessibilityService : AccessibilityService() {
             // switches apps before the click executes, never replay the same label elsewhere.
             if (!expectedPackageName.isNullOrBlank() &&
                 root.packageName?.toString() != expectedPackageName) return "stale_window"
-            val query = targetText.trim().lowercase(Locale.ROOT)
-            if (query.isBlank() || query.length > 100) return "invalid_target"
+            val safeTarget = safeAccessibilityLabel(targetText, 100)
+            val query = safeTarget.lowercase(Locale.ROOT)
+            if (query.isBlank()) return "invalid_target"
+            val clickRisk = OperatorSafetyPolicy.assess("click_text", target = query)
+            if (clickRisk.risk != OperatorSafetyPolicy.Risk.LOW) return "manual_confirmation_required"
             val node = findNodeMatchingText(root, query) ?: return "element_not_found"
             try {
                 if (!node.isEnabled || !node.isVisibleToUser) return "target_not_actionable"
@@ -156,6 +197,10 @@ class NovaAccessibilityService : AccessibilityService() {
     /** Sets text only on the editable node whose current screen bounds match the observed target. */
     fun typeTextAtBounds(targetBounds: Rect, text: String): String {
         if (text.length > 4_000 || targetBounds.isEmpty) return "invalid_text_or_bounds"
+        if (text.any { Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D) }) {
+            return "invalid_text_or_hidden_controls"
+        }
         val root = rootInActiveWindow ?: return "no_active_window"
         var target: AccessibilityNodeInfo? = null
         val queue = LinkedList<AccessibilityNodeInfo>()
@@ -189,6 +234,12 @@ class NovaAccessibilityService : AccessibilityService() {
         }
         val editable = target ?: return "target_field_not_found"
         return try {
+            val decision = OperatorSafetyPolicy.assess(
+                action = "type_text",
+                target = sensitiveContext(editable),
+                value = text
+            )
+            if (decision.risk != OperatorSafetyPolicy.Risk.LOW) return "sensitive_field_requires_manual_entry"
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
@@ -202,6 +253,10 @@ class NovaAccessibilityService : AccessibilityService() {
         /** Never guesses an input: text is entered only into the actual focused editable node. */
     fun typeText(text: String): String {
         if (text.length > 4_000) return "text_too_long"
+        if (text.any { Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D) }) {
+            return "invalid_text_or_hidden_controls"
+        }
         val root = rootInActiveWindow ?: return "no_focused_field"
         try {
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
@@ -210,6 +265,12 @@ class NovaAccessibilityService : AccessibilityService() {
                 if (!focused.isEditable || focused.isPassword || !focused.isEnabled || !focused.isVisibleToUser) {
                     return "no_focused_field"
                 }
+                val decision = OperatorSafetyPolicy.assess(
+                    action = "type_text",
+                    target = sensitiveContext(focused),
+                    value = text
+                )
+                if (decision.risk != OperatorSafetyPolicy.Risk.LOW) return "sensitive_field_requires_manual_entry"
                 val args = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
                 }
