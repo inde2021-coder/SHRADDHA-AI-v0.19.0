@@ -58,7 +58,11 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         pending?.secret?.fill(0.toChar())
     }
 
-    override fun onInterrupt() { }
+    override fun onInterrupt() {
+        // A system interruption invalidates the user's one-time approval.
+        // Do not keep a password/OTP armed while accessibility is unavailable.
+        clearPendingSensitiveEntry()
+    }
     override fun onDestroy() {
         clearPendingSensitiveEntry()
         if (active === this) active = null
