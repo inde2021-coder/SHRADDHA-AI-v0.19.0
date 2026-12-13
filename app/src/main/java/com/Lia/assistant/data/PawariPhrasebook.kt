@@ -30,6 +30,7 @@ object PawariPhrasebook {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_CLOUD_SHARING, enabled).commit()
 
+    @Synchronized
     fun entries(context: Context, locality: PawariDialectProfile): List<PawariPhrase> {
         val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_ENTRIES, "[]") ?: "[]"
@@ -52,6 +53,7 @@ object PawariPhrasebook {
     }
 
     /** Adds only an explicitly supplied local-speaker correction; no generated examples. */
+    @Synchronized
     fun addSpeakerCorrection(
         context: Context,
         locality: PawariDialectProfile,
@@ -84,6 +86,7 @@ object PawariPhrasebook {
     }
 
     /** Removes one speaker correction from this phone for the selected locality. */
+    @Synchronized
     fun removeSpeakerCorrection(
         context: Context,
         locality: PawariDialectProfile,
