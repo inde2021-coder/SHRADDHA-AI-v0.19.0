@@ -272,6 +272,9 @@ class AgentCouncilExecutionTest {
             )
         ).getOrThrow()
         assertEquals(5, firstRun.stages.size)
+        // Researcher is deliberately assigned a different provider. Because Specialist
+        // consumes both foundation outputs, its saved input fingerprint must become stale
+        // when Researcher reruns; only the independent Planner checkpoint remains reusable.
         val saved = mapOf(
             "Planner" to fingerprints.getValue("Planner"),
             "Researcher" to fingerprints.getValue("Researcher").copy(provider = "CLAUDE"),
@@ -286,8 +289,8 @@ class AgentCouncilExecutionTest {
                 calls += role.name
                 if (role.name == "Critic") {
                     assertTrue(prompt.contains(fingerprints.getValue("Planner").output))
-                    assertTrue(prompt.contains(fingerprints.getValue("Specialist 1").output))
-                    assertTrue(prompt.contains("Researcher"))
+                    assertTrue(prompt.contains("OPENAI fresh output for Researcher"))
+                    assertTrue(prompt.contains("GEMINI fresh output for Specialist 1"))
                 }
                 "$provider fresh output for ${role.name}"
             },
@@ -300,12 +303,12 @@ class AgentCouncilExecutionTest {
 
         assertFalse(calls.contains("Planner"))
         assertTrue(calls.contains("Researcher"))
-        assertFalse(calls.contains("Specialist 1"))
-        assertEquals(3, calls.size)
+        assertTrue(calls.contains("Specialist 1"))
+        assertEquals(4, calls.size)
         assertEquals(fingerprints.getValue("Planner").output, result.stages.first { it.role == "Planner" }.output)
-        assertEquals(fingerprints.getValue("Specialist 1").output, result.stages.first { it.role == "Specialist 1" }.output)
         assertEquals("OPENAI fresh output for Researcher", result.stages.first { it.role == "Researcher" }.output)
-        assertEquals(3, result.providerUsage.sumOf { it.calls })
+        assertEquals("GEMINI fresh output for Specialist 1", result.stages.first { it.role == "Specialist 1" }.output)
+        assertEquals(4, result.providerUsage.sumOf { it.calls })
     }
 
     @Test fun executeParallelRejectsBudgetsThatCannotCoverRequiredStages() = runBlocking {
