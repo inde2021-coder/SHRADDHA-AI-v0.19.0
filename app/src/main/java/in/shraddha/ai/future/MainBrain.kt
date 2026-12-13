@@ -135,25 +135,34 @@ class MainBrain(
 
             fun recordResult(result: JSONObject): JSONObject {
                 val status = result.optString("status", "unknown").lowercase(Locale.ROOT)
-                val state = when (status) {
-                    "success" -> `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
-                    // Queue acceptance is not proof that the external job completed.
-                    "queued" -> `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
-                    "needs_user_action", "confirmation_required", "needs_clarification" ->
-                        `in`.shraddha.ai.operator.CommandStepState.BLOCKED
-                    // A tool-level error can occur after a remote/device side effect has begun.
-                    // Keep it non-retryable until an adapter proves that nothing was dispatched.
-                    "error", "failed", "verification_pending" ->
-                        `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
-                    else -> `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
-                }
                 val actionCode = result.optString("action", status)
                     .takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) } ?: "tool_result"
+                val journalState = `in`.shraddha.ai.operator.VoiceToolActionResultPolicy
+                    .journalState(status, toolName, actionCode)
+                val state = when (journalState) {
+                    "RESULT_RECORDED" -> if (status in setOf("needs_user_action", "confirmation_required", "needs_clarification"))
+                        `in`.shraddha.ai.operator.CommandStepState.BLOCKED
+                    else -> `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
+                    else -> `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+                }
                 val saved = safeFinish(state, actionCode)
-                return if (saved != null) result else JSONObject()
+                if (saved == null) return JSONObject()
                     .put("status", "verification_pending")
                     .put("action", "command_result_not_journaled")
                     .put("message", "Action का result सुरक्षित रूप से दर्ज नहीं हुआ। इसे दोबारा अपने-आप नहीं चलाया जाएगा; target app में जाँच करें।")
+
+                // A generic tool success is only an acknowledgement unless the tool is a
+                // read-only capability or supplies an independently verified postcondition.
+                // Never tell the user that a message/post/device mutation completed from an API
+                // acknowledgement alone.
+                if (`in`.shraddha.ai.operator.VoiceToolActionResultPolicy
+                        .requiresManualVerification(status, toolName, actionCode)) {
+                    return JSONObject(result.toString())
+                        .put("status", "verification_pending")
+                        .put("action", "independent_verification_required")
+                        .put("message", "Tool ने action स्वीकार किया, लेकिन उसका वास्तविक परिणाम स्वतंत्र रूप से verify नहीं हुआ। संबंधित app/device में जाँचें; Shraddha इसे अपने-आप दोबारा नहीं चलाएगी।")
+                }
+                return result
             }
 
             // Website Forge creates its own long-running Main Brain scheduler task after
