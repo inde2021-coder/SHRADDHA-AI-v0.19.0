@@ -128,7 +128,8 @@ class HomeAssistantGateway(context: Context) {
         val socketRef = AtomicReference<WebSocket?>(null)
         val commandSent = java.util.concurrent.atomic.AtomicBoolean(false)
         val request = Request.Builder().url(wsUrl).build()
-        val socket = clientForSocket.newWebSocket(request, object : WebSocketListener() {
+        val socket = try {
+            clientForSocket.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     require(text.length <= 1_000_000) { "Home Assistant WebSocket response exceeds the 1 MB safety limit." }
@@ -175,6 +176,12 @@ class HomeAssistantGateway(context: Context) {
                 done.countDown()
             }
         })
+        } catch (error: Throwable) {
+            clientForSocket.dispatcher.cancelAll()
+            clientForSocket.connectionPool.evictAll()
+            clientForSocket.dispatcher.executorService.shutdown()
+            throw error
+        }
         socketRef.set(socket)
         try {
             if (!done.await(18, WaitTimeUnit.SECONDS)) {
