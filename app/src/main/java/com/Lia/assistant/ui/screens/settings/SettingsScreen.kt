@@ -143,6 +143,7 @@ private fun SettingsScreenContent(
     androidx.compose.runtime.LaunchedEffect(context) {
         pawariProfile = PersonalityRepository.getPawariProfile(context)
     }
+
     var voiceMemoryEnabled by remember { mutableStateOf(PersistentChatMemory.isEnabled(context) || ConversationMemory.isPersistenceEnabled(context)) }
     var voiceMemoryError by remember { mutableStateOf<String?>(null) }
     var memoryCloudConsent by remember { mutableStateOf(false) }
@@ -170,6 +171,7 @@ private fun SettingsScreenContent(
     var voiceActionEntry by remember { mutableStateOf(initialVoiceAction.getOrNull()) }
     var voiceActionError by remember { mutableStateOf(initialVoiceAction.exceptionOrNull()?.localizedMessage) }
     var showVoiceActionConfirm by remember { mutableStateOf(false) }
+    var showVoiceActionNotExecutedConfirm by remember { mutableStateOf(false) }
     val wellbeingStore = remember { `in`.shraddha.ai.future.WellbeingCheckInStore(context) }
     val initialWellbeing = remember { wellbeingStore.settings() }
     var wellbeingEnabled by remember { mutableStateOf(initialWellbeing.enabled) }
@@ -345,13 +347,9 @@ private fun SettingsScreenContent(
                             val profiles = PawariDialectProfile.entries
                             val next = profiles[(profiles.indexOf(pawariProfile) + 1) % profiles.size]
                             pawariProfile = next
-                            settingsScope.launch {
-                                PersonalityRepository.setPawariProfile(context, next)
-                            }
+                            settingsScope.launch { PersonalityRepository.setPawariProfile(context, next) }
                         }
                     )
-                }
-                if (appState.language == LanguagePreference.PAWARI) {
                     NovaSettingsRow(
                         title = "Contribute a Pawari phrase correction",
                         subtitle = "Add a phrase supplied or corrected by a local speaker",
@@ -364,8 +362,6 @@ private fun SettingsScreenContent(
                             showPawariPhraseDialog = true
                         }
                     )
-                }
-                if (appState.language == LanguagePreference.PAWARI) {
                     NovaSettingsRow(
                         title = "Manage Pawari phrase corrections",
                         subtitle = "${PawariPhrasebook.entries(context, pawariProfile).size} saved for ${pawariProfile.displayName} • remove incorrect entries",
@@ -375,8 +371,6 @@ private fun SettingsScreenContent(
                             showPawariPhraseListDialog = true
                         }
                     )
-                }
-                if (appState.language == LanguagePreference.PAWARI) {
                     NovaSettingsRow(
                         title = "Share Pawari phrase corrections with cloud AI",
                         subtitle = if (pawariCloudSharing) "On • speaker-corrected phrases may be included in live voice and text-chat prompts" else "Off • phrase corrections stay on this phone",
@@ -625,7 +619,7 @@ private fun SettingsScreenContent(
 
         }
 
-        if (voiceActionError != null || voiceActionEntry?.state in setOf("EXECUTING", "FAILED")) {
+        if (voiceActionError != null || voiceActionEntry?.state in setOf("EXECUTING", "FAILED", "UNCERTAIN")) {
             NovaSectionHeader(title = "Voice Action Recovery")
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
@@ -634,7 +628,7 @@ private fun SettingsScreenContent(
                         color = if (voiceActionError != null) colors.error else colors.textPrimary,
                         fontSize = 13.sp
                     )
-                    voiceActionEntry?.takeIf { it.state in setOf("EXECUTING", "FAILED") }?.let { entry ->
+                    voiceActionEntry?.takeIf { it.state in setOf("EXECUTING", "FAILED", "UNCERTAIN") }?.let { entry ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Tool: ${entry.tool} • State: ${entry.state}",
@@ -653,8 +647,27 @@ private fun SettingsScreenContent(
                             type = NovaButtonType.SECONDARY,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NovaButton(
+                            text = "I checked — action did not happen",
+                            onClick = { showVoiceActionNotExecutedConfirm = true },
+                            type = NovaButtonType.TEXT,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
+            }
+        }
+
+        NovaSectionHeader(title = "Universal Command Automation")
+        NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Column {
+                NovaSettingsRow(
+                    title = "Task Recovery & Verification",
+                    subtitle = "Review interrupted actions, verify results, or cancel pending steps",
+                    icon = Icons.Default.Security,
+                    onClick = { navController.navigate("command_recovery") }
+                )
             }
         }
 
@@ -1514,6 +1527,30 @@ private fun SettingsScreenContent(
         )
     }
 
+    if (showVoiceActionNotExecutedConfirm) {
+        AlertDialog(
+            onDismissRequest = { showVoiceActionNotExecutedConfirm = false },
+            title = { Text("Confirm action was not executed") },
+            text = { Text("Have you personally inspected the target app and confirmed that the action did not happen? This marks the old action blocked; it does not retry it. You may issue a new command yourself afterward.") },
+            confirmButton = {
+                NovaButton(text = "Yes, it did not happen", onClick = {
+                    showVoiceActionNotExecutedConfirm = false
+                    val entry = voiceActionEntry
+                    if (entry != null && voiceActionJournal.markManuallyNotExecuted(entry.taskId)) {
+                        val refreshed = voiceActionJournal.latestResult()
+                        voiceActionEntry = refreshed.getOrNull()
+                        voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
+                    } else {
+                        voiceActionError = "Could not save the recovery decision. The previous action remains unresolved."
+                    }
+                })
+            },
+            dismissButton = {
+                NovaButton(text = "Cancel", onClick = { showVoiceActionNotExecutedConfirm = false }, type = NovaButtonType.TEXT)
+            }
+        )
+    }
+
     if (showNameDialog) {
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
@@ -1586,7 +1623,7 @@ private fun SettingsScreenContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Only enter wording supplied or verified by a Balaghat–Seoni area speaker. Entries are saved on this phone.")
                     OutlinedTextField(value = pawariSourcePhrase, onValueChange = { pawariSourcePhrase = it.take(240) }, label = { Text("Meaning / Hindi phrase") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = pawariLocalPhrase, onValueChange = { pawariLocalPhrase = it.take(240) }, label = { Text("Pawari phrase (speaker verified)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = pawariLocalPhrase, onValueChange = { pawariLocalPhrase = it.take(240) }, label = { Text("Pawari phrase (speaker supplied/corrected)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = pawariPhraseNote, onValueChange = { pawariPhraseNote = it.take(240) }, label = { Text("Pronunciation / note (optional)") }, modifier = Modifier.fillMaxWidth())
                     pawariPhraseSaveMessage?.let { Text(it) }
                 }
@@ -1623,5 +1660,4 @@ private fun SettingsGroupHeader(title: String, expanded: Boolean, onClick: () ->
         Spacer(Modifier.weight(1f))
         Text(if (expanded) "−" else "+", color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
-
-
+}
