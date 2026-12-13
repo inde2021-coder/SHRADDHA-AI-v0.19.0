@@ -1,0 +1,62 @@
+package com.Lia.assistant.data
+
+/**
+ * Public acquisition and learning leads for Balaghat–Seoni Powari.
+ *
+ * These are source links, not bundled language data. A resource becomes
+ * importable only after its locality, licence, speaker consent and provenance
+ * have been checked and the authorised data has been obtained.
+ */
+object PawariCorpusRegistry {
+    enum class AccessState {
+        REQUEST_OR_PURCHASE_REQUIRED,
+        CREATOR_PERMISSION_REQUIRED,
+        REVIEW_LOCALITY_AND_LICENCE
+    }
+
+    data class Resource(
+        val id: String,
+        val title: String,
+        val locality: String,
+        val description: String,
+        val url: String,
+        val accessState: AccessState
+    )
+
+    val resources = listOf(
+        Resource(
+            id = "ldcil-mtpc-1501",
+            title = "CIIL / LDC-IL Mother Tongue Parallel Text Corpus of India, Vol. I",
+            locality = "Powari/Pawari listed; exact Balaghat–Seoni provenance to confirm",
+            description = "Catalogue 1501 lists Pawari/Powari among 147 mother tongues. Dataset page describes 5,332 parallel sentences and 152 grammatical categories. Obtain the Pawari component and its commercial/non-commercial terms directly from LDC-IL before importing.",
+            url = "https://data.ldcil.org/the-mother-tongue-parallel-text-corpus-of-india-vol-I",
+            accessState = AccessState.REQUEST_OR_PURCHASE_REQUIRED
+        ),
+        Resource(
+            id = "seoni-pawari-dictionary",
+            title = "Sarita R. F. Temre — Pawari Dictionary",
+            locality = "Seoni, Madhya Pradesh",
+            description = "Dictionary author describes word meanings, analysis, sentence examples and audio. Creator permission and an explicit licence are required before importing any entries or recordings.",
+            url = "https://pawaridictionary.rfhindi.com/public/page/about-us",
+            accessState = AccessState.CREATOR_PERMISSION_REQUIRED
+        ),
+        Resource(
+            id = "balaghat-powari-books",
+            title = "Rishi Bisen — Powari books and stories",
+            locality = "Balaghat / Wainganga region",
+            description = "Published Powari stories and essays can support community review and language documentation. Copyright permission is required before extracting or bundling text.",
+            url = "https://books.google.com/books/about/Devghar.html?id=Xlu-EAAAQBAJ",
+            accessState = AccessState.CREATOR_PERMISSION_REQUIRED
+        ),
+        Resource(
+            id = "powari-shodh-patrika",
+            title = "Pawari Shodh Patrika — dictionary and oral literature lead",
+            locality = "Site mentions Wainganga (Balaghat–Seoni) and other regions; exact variety must be confirmed",
+            description = "The site advertises a 1,000+ word dictionary, riddles and folk songs and states CC BY-NC 4.0 for research articles. Verify the specific resource's licence, commercial-use restrictions and locality with its publisher before importing.",
+            url = "https://pawari-shodh-patrika.vercel.app/",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        )
+    )
+
+    fun get(id: String): Resource? = resources.firstOrNull { it.id == id }
+}
