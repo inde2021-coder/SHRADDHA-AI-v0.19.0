@@ -40,8 +40,22 @@ object OfficialLibraryDownloadPolicy {
                 it.isWhitespace() || it.isISOControl() ||
                     Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
             }) return@runCatching false
-        if (raw.startsWith("data:", true)) return@runCatching raw.length <= 512 * 1024
-        if (raw.startsWith("blob:https://", true)) return@runCatching true
+        if (raw.startsWith("data:", true)) {
+            val safeDataType = raw.startsWith("data:image/", true) ||
+                raw.startsWith("data:font/", true) ||
+                raw.startsWith("data:application/font-woff", true)
+            return@runCatching safeDataType && raw.length <= 512 * 1024
+        }
+        if (raw.startsWith("blob:", true)) {
+            val origin = runCatching { URI(raw.substringAfter(':')) }.getOrNull()
+                ?: return@runCatching false
+            val blobHost = origin.host?.lowercase() ?: return@runCatching false
+            return@runCatching origin.scheme.equals("https", true) &&
+                blobHost in allowedHosts && origin.rawUserInfo == null &&
+                origin.port in listOf(-1, 443) && origin.rawFragment == null &&
+                (origin.rawAuthority.equals(blobHost, true) ||
+                    origin.rawAuthority.equals("$blobHost:443", true))
+        }
         val uri = URI(raw)
         val rawHost = uri.host?.lowercase() ?: return@runCatching false
         val host = rawHost.removeSuffix(".")
@@ -55,7 +69,7 @@ object OfficialLibraryDownloadPolicy {
             Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
         )
         val blockedSuffixes = listOf(
-            ".localhost", ".local", ".internal", ".lan", ".home",
+            ".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa",
             ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
         )
         uri.scheme.equals("https", true) && validDnsName &&
