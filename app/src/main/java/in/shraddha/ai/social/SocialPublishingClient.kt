@@ -196,7 +196,13 @@ object SocialPublishingClient {
                     while (headerSize < header.size) {
                         val count = source.read(header, headerSize, header.size - headerSize)
                         if (count < 0) break
-                        if (count > 0) headerSize += count
+                        if (count == 0) {
+                            val single = source.read()
+                            if (single < 0) break
+                            header[headerSize++] = single.toByte()
+                        } else {
+                            headerSize += count
+                        }
                     }
                     require(SharedMediaPolicy.hasExpectedSignature(mime, header, headerSize)) {
                         "The selected file content does not match its declared media type."
@@ -243,6 +249,13 @@ object SocialPublishingClient {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    if (count == 0) {
+                        val single = input.read()
+                        if (single < 0) break
+                        require(output.size() + 1 <= 8 * 1024 * 1024) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+                        output.write(single)
+                        continue
+                    }
                     require(output.size() + count <= 8 * 1024 * 1024) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
                     output.write(buffer, 0, count)
                 }
@@ -344,6 +357,13 @@ object SocialPublishingClient {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    if (count == 0) {
+                        val single = input.read()
+                        if (single < 0) break
+                        require(output.size() + 1 <= 8 * 1024 * 1024) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+                        output.write(single)
+                        continue
+                    }
                     require(output.size() + count <= 8 * 1024 * 1024) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
                     output.write(buffer, 0, count)
                 }
