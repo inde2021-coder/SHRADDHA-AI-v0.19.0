@@ -254,7 +254,7 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                media_path=media, caption=caption,
                                requires_confirmation=True, public_media_post=True))
         else:
-            match = re.match(r"(?is)^upload\s+(?:media\s+)?(?:to\s+)?x\s+(.+?)\s+caption\s*:\s*(.+)$", text)
+            match = re.match(r"(?is)^upload\s+(?:media\s+)?(?:to\s+)?x(?:\s+media)?\s+(.+?)\s+caption\s*:\s*(.+)$", text)
             if match:
                 media = _safe_text(match.group(1), "media_path", 260)
                 caption = _safe_text(match.group(2), "caption", 5000)
