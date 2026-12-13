@@ -188,16 +188,24 @@ class YouTubeVideoPublisher(
         onProgress: (Long, Long) -> Unit
     ): String {
         require(initialOffset in 0L..total) { "Saved upload offset is outside the video file." }
+        require(file.isFile && file.length() == total) { "Original video changed before upload resumed." }
+        val originalModifiedAt = file.lastModified()
         var offset = initialOffset
         var completedVideoId: String? = null
         RandomAccessFile(file, "r").use { input ->
             while (offset < total && completedVideoId == null) {
+                require(file.isFile && file.length() == total && file.lastModified() == originalModifiedAt) {
+                    "Original video changed during upload. Stop and verify the saved session before retrying."
+                }
                 val length = minOf(CHUNK_BYTES.toLong(), total - offset).toInt()
                 val bytes = ByteArray(length)
                 var nextOffset = offset + length
                 try {
                     input.seek(offset)
                     input.readFully(bytes)
+                    require(file.length() == total && file.lastModified() == originalModifiedAt) {
+                        "Original video changed while reading an upload chunk."
+                    }
                     val end = offset + length - 1
                     val body = bytes.toRequestBody(mimeType.toMediaType())
                     val request = Request.Builder()
