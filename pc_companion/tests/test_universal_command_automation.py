@@ -79,6 +79,22 @@ class UniversalTaskPlannerTests(unittest.TestCase):
         self.assertEqual(plan.steps[0].action, "send_email")
         self.assertTrue(plan.steps[0].arguments["send_after_compose"])
 
+    def test_gmail_reply_command_is_understood_without_training(self):
+        plan = plan_command(
+            "reply to sender@example.com with: Thanks, received",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].action, "reply_email")
+        self.assertEqual(plan.steps[0].target, "sender@example.com")
+
+    def test_gmail_forward_command_is_understood_without_training(self):
+        plan = plan_command(
+            "forward this email to rahul@example.com",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].action, "forward_email")
+        self.assertTrue(plan.steps[0].arguments["preserve_original_message"])
+
     def test_multi_step_plan_splits_only_outside_quotes(self):
         plan = plan_command(
             'WhatsApp पर Rahul को "I will call then" भेजो; Instagram feed की पहली 2 Reels Like करो',
