@@ -41,6 +41,7 @@ class LanguageModelCapabilityCatalogTest {
         assertEquals(LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED, item.translationState)
         assertTrue(item.translationCandidate.contains("LDC-IL"))
         assertTrue(item.note.contains("not a speech dataset"))
+        assertTrue(item.note.contains("Experimental best-effort Pawari/Powari text replies"))
     }
     @Test fun lookupIsCaseInsensitiveAndUnknownCodesStayUnknown() {
         assertNotNull(LanguageModelCapabilityCatalog.get("HI"))
