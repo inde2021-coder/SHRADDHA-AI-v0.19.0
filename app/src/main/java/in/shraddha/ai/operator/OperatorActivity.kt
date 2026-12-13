@@ -571,7 +571,7 @@ class OperatorActivity : Activity() {
                         .setPositiveButton("ठीक है", null).show()
                     return@postOperatorUi
                 }
-                val interrupted = entry.state in setOf("EXECUTING", "FAILED")
+                val interrupted = entry.state in setOf("EXECUTING", "FAILED", "UNCERTAIN")
                 val details = "Tool: ${entry.tool}\nस्थिति: ${entry.state}\nResult: ${entry.resultStatus.ifBlank { "अभी उपलब्ध नहीं" }}\nAction: ${entry.action.ifBlank { "अभी सत्यापित नहीं" }}\nसमय: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.updatedAt))}"
                 android.app.AlertDialog.Builder(this@OperatorActivity)
                     .setTitle(if (interrupted) "अधूरा Voice Action — जाँच आवश्यक" else "Voice Action का रिकॉर्ड")
@@ -585,6 +585,19 @@ class OperatorActivity : Activity() {
                             Toast.makeText(
                                 this@OperatorActivity,
                                 if (verified) "Voice action को manually verified mark किया। कोई action दोबारा नहीं चलाया गया।" else "Verification save नहीं हुई।",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    .setNeutralButton(if (interrupted) "Action नहीं हुआ" else null) { _, _ ->
+                        if (interrupted) {
+                            val notExecuted = runCatching {
+                                VoiceToolActionJournal(this@OperatorActivity)
+                                    .markManuallyNotExecuted(entry.taskId)
+                            }.getOrDefault(false)
+                            Toast.makeText(
+                                this@OperatorActivity,
+                                if (notExecuted) "Action को blocked दर्ज किया। कोई retry शुरू नहीं किया गया।" else "Recovery decision save नहीं हुई।",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
