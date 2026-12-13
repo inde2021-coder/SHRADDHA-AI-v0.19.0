@@ -83,6 +83,26 @@ object PawariPhrasebook {
         return prefs.edit().putString(KEY_ENTRIES, bounded.toString()).commit()
     }
 
+    /** Removes one speaker correction from this phone for the selected locality. */
+    fun removeSpeakerCorrection(
+        context: Context,
+        locality: PawariDialectProfile,
+        sourceText: String
+    ): Boolean {
+        val source = clean(sourceText) ?: return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val array = runCatching { JSONArray(prefs.getString(KEY_ENTRIES, "[]")) }.getOrDefault(JSONArray())
+        val retained = JSONArray()
+        var removed = false
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val matches = item.optString("localityId") == locality.id &&
+                item.optString("sourceText").equals(source, true)
+            if (matches) removed = true else retained.put(item)
+        }
+        return if (removed) prefs.edit().putString(KEY_ENTRIES, retained.toString()).commit() else false
+    }
+
     fun promptContext(context: Context, locality: PawariDialectProfile): String {
         val learned = entries(context, locality)
         if (learned.isEmpty()) return ""
