@@ -51,6 +51,15 @@ class PawariCorpusRegistryTest {
     }
 
     @Test
+    fun powariPromptAcknowledgesGyandeepBibliographyWithoutInventingLanguageData() {
+        val prompt = PawariLanguagePack.promptInstructions(PawariDialectProfile.BALAGHAT_MP)
+        assertTrue(prompt.contains("पवारी ज्ञानदीप"))
+        assertTrue(prompt.contains("2011 Powar Jagruti"))
+        assertTrue(prompt.contains("Dr. S. B. Kulkarni"))
+        assertTrue(prompt.contains("not word entries or grammar rules"))
+    }
+
+    @Test
     fun pawariGyandeepIsAReferenceLeadNotApprovedTrainingCorpus() {
         val source = PawariCorpusRegistry.get("pawari-gyandeep-d-b-tembhare")
         assertNotNull(source)
