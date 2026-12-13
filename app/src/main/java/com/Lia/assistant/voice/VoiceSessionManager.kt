@@ -78,7 +78,7 @@ object VoiceSessionManager {
     @Volatile private var audioIO: LiveAudioIO? = null
     private var appContext: Context? = null
 
-    private var reconnectJob: Job? = null
+    @Volatile private var reconnectJob: Job? = null
     private var silenceWatchdogJob: Job? = null
     private var isTurnActive = false
     @Volatile private var bargeInSpeechChunks = 0
@@ -789,6 +789,10 @@ object VoiceSessionManager {
         reconnectJob = scope.launch {
             delay(backoffMs)
             sessionMutex.withLock {
+                // Clear the completed backoff job before attempting a connection. If
+                // token acquisition itself takes longer than the retry delay, a failed
+                // attempt must still be able to schedule the next bounded retry.
+                reconnectJob = null
                 if (_isActive.value) connectSession(isResuming = true)
             }
         }
@@ -797,6 +801,8 @@ object VoiceSessionManager {
     fun refreshInstructions(context: Context) {
         if (!_isActive.value) return
         appContext = context.applicationContext
+        reconnectJob?.cancel()
+        reconnectJob = null
         scope.launch {
             sessionMutex.withLock {
                 if (_isActive.value) {
