@@ -10,6 +10,7 @@ import com.Lia.assistant.data.GatewayRequestException
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
+import com.Lia.assistant.data.PawariDialectProfile
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import kotlinx.coroutines.CoroutineScope
@@ -393,6 +394,7 @@ object VoiceSessionManager {
         val personality = PersonalityRepository.getPersonality(currentContext)
         val language = PersonalityRepository.getLanguage(currentContext)
         val assistantName = PersonalityRepository.getAssistantName(currentContext)
+        val pawariProfile = PersonalityRepository.getPawariProfile(currentContext)
         synchronized(pendingTextLock) { pendingAssistantText.clear() }
 
         _currentPersonality.value = personality
@@ -421,7 +423,8 @@ object VoiceSessionManager {
             detectedLanguage = _detectedLanguage.value,
             recap = combinedRecap,
             assistantName = assistantName,
-            adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON
+            adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON,
+            pawariProfile = pawariProfile
         )
 
         val liveListener = object : GeminiLiveClient.Listener {
