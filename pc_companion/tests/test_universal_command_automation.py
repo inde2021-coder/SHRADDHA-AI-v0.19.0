@@ -419,12 +419,28 @@ class GmailFakeLocator:
         return self.page.values.get(self.kind, "")
 
 
+class GmailFakeFileInput:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def set_input_files(self, path, timeout=0):
+        self.page.attachment_name = Path(path).name
+
 class GmailFakePage:
     def __init__(self, url="https://mail.google.com/mail/u/0/#inbox"):
         self.url = url
         self.sent = False
         self.compose_open = False
         self.values = {}
+        self.attachment_name = None
+
+    def locator(self, selector):
+        if selector == 'input[type="file"]':
+            return GmailFakeFileInput(self)
+        return GmailFakeLocator(self, "missing", available=False)
 
     def get_by_role(self, role, name, exact):
         mapping = {
@@ -444,6 +460,8 @@ class GmailFakePage:
             return GmailFakeLocator(self, "toast")
         if text in {"rahul@example.com", "sender@example.com"}:
             return GmailFakeLocator(self, "recipient")
+        if self.attachment_name and text == self.attachment_name:
+            return GmailFakeLocator(self, "attachment")
         return GmailFakeLocator(self, "missing", available=False)
 
 
