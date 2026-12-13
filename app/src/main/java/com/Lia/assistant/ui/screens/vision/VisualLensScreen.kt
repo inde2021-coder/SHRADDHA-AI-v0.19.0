@@ -204,7 +204,8 @@ fun VisualLensScreen(navController: NavController) {
         val file = File(context.cacheDir, "shraddha-visual-lens-${System.currentTimeMillis()}.jpg")
         activeCaptureFile.set(file)
         val output = ImageCapture.OutputFileOptions.Builder(file).build()
-        controller.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
+        try {
+            controller.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                 if (screenDisposed.get()) {
                     file.delete()
@@ -292,7 +293,17 @@ fun VisualLensScreen(navController: NavController) {
                 }
                 if (screenDisposed.get()) cameraExecutor.shutdown()
             }
-        })
+            })
+        } catch (error: Exception) {
+            file.delete()
+            activeCaptureFile.compareAndSet(file, null)
+            if (!screenDisposed.get()) {
+                answer = "कैमरा तस्वीर शुरू नहीं हो पाई: ${safeVisualQuestion(error.message.orEmpty()).take(240).ifBlank { "कैमरा त्रुटि" }}"
+                busy = false
+            } else {
+                cameraExecutor.shutdown()
+            }
+        }
     }
 
     Column(
