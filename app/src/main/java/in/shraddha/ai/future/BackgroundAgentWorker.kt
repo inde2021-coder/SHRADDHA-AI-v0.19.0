@@ -25,11 +25,13 @@ internal fun safeBackgroundAgentError(error: Throwable): String {
     val raw = error.message.orEmpty()
     val withoutUrls = raw.replace(Regex("(?i)https?://[^\\s]+"), "[URL redacted]")
     val withoutSecrets = withoutUrls
+        // Remove the entire bearer credential before the generic key/value pass;
+        // otherwise "Authorization: Bearer <secret>" can leave the token behind.
+        .replace(Regex("(?i)\\bbearer\\s+[^\\s,;]+"), "Bearer [redacted]")
         .replace(
             Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|token)\\s*[:=]\\s*[^\\s,;]+"),
             "$1=[redacted]"
         )
-        .replace(Regex("(?i)\\bbearer\\s+[^\\s,;]+"), "Bearer [redacted]")
     val safe = withoutSecrets.filterNot { character ->
         val type = Character.getType(character.code)
         type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t') ||
