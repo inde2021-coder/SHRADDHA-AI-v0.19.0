@@ -77,6 +77,8 @@ import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
+import com.Lia.assistant.data.PawariDialectProfile
+import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -126,6 +128,10 @@ private fun SettingsScreenContent(
     var gatewayTesting by remember { mutableStateOf(false) }
     var gatewayTestStatus by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
+    var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        pawariProfile = PersonalityRepository.getPawariProfile(context)
+    }
     var voiceMemoryEnabled by remember { mutableStateOf(PersistentChatMemory.isEnabled(context) || ConversationMemory.isPersistenceEnabled(context)) }
     var voiceMemoryError by remember { mutableStateOf<String?>(null) }
     var memoryCloudConsent by remember { mutableStateOf(false) }
@@ -319,6 +325,21 @@ private fun SettingsScreenContent(
                         appState.applyLanguage(context, nextLang)
                     }
                 )
+                if (appState.language == LanguagePreference.PAWARI) {
+                    NovaSettingsRow(
+                        title = "Pawari Locality",
+                        subtitle = pawariProfile.displayName + " • locality-specific experimental replies",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            val profiles = PawariDialectProfile.entries
+                            val next = profiles[(profiles.indexOf(pawariProfile) + 1) % profiles.size]
+                            pawariProfile = next
+                            settingsScope.launch {
+                                PersonalityRepository.setPawariProfile(context, next)
+                            }
+                        }
+                    )
+                }
                 NovaSettingsRow(
                     title = "${appState.assistantName} Voice Engine",
                     subtitle = "Custom Hindi-English voice • backend setup required",
