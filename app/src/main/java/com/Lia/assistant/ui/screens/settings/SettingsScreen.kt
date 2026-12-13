@@ -430,6 +430,18 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
+                        title = "पोवारी धरोहर — 36 कुल पंवार समाज",
+                        subtitle = "Rishi Bisen • Balaghat, Seoni, Gondia, Bhandara • free reading listing",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("powari-dharohar-rishi-bisen")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
                         title = "Devghar — 24 Balaghat Powari stories",
                         subtitle = "Rishi Bisen • free ebook listing • copyright reuse permission required",
                         icon = Icons.Default.Language,
