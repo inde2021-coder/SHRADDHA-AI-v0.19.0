@@ -680,7 +680,14 @@ class MainBrain(
         }
         cancellationRequested = false
         val bridge = TaskPlannerOperatorBridge(
-            executeVerified = { step, confirmed -> commandAdapters.execute(step, confirmed) },
+            executeVerified = { step, confirmed ->
+                // Windows is opt-in and must be named explicitly; otherwise route to the
+                // Android accessibility adapter rather than leaving two adapters ambiguous.
+                val routed = if (step.preferredPlatform == null) step.copy(
+                    preferredPlatform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+                ) else step
+                commandAdapters.execute(routed, confirmed)
+            },
             audit = audit,
             shouldCancel = { cancellationRequested || isExecutionCancelled() },
             beforeExecute = { workflowId, action ->
