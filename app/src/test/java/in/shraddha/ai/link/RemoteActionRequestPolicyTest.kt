@@ -115,6 +115,16 @@ class RemoteActionRequestPolicyTest {
         }
     }
 
+    @Test fun rejectsControlAndBidiCharactersInRemoteTextPayloads() {
+        listOf("pass\\u0000word", "pass\\u202Eword", "safe\\u2066text").forEach { value ->
+            assertFalse("Invisible control characters must be rejected",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
+        }
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "browser_fill", "label" to "Title\\u202E", "value" to "Release notes"
+        )))
+    }
+
     @Test fun blocksRemoteBrowserFillForFinancialAndNationalIdentifierFields() {
         listOf("Bank account number", "UPI ID", "Card number", "Wallet", "IFSC code", "Aadhaar number", "PAN number").forEach { label ->
             assertFalse("Sensitive field label must be rejected: $label",
