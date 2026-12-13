@@ -278,7 +278,8 @@ fun ChatScreen(
                     language = appState.language,
                     assistantName = appState.assistantName,
                     adultModeEnabled = VoiceSessionManager.isAdultModeEnabled(),
-                    pawariProfile = pawariProfile
+                    pawariProfile = pawariProfile,
+                    context = context.applicationContext
                 )
                 val pawariPhraseContext = if (
                     appState.language == LanguagePreference.PAWARI &&
