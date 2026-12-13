@@ -304,7 +304,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "Spoken Language",
-                    subtitle = appState.language.displayName,
+                    subtitle = "${appState.language.displayName} • ${appState.language.description}",
                     icon = Icons.Default.Language,
                     onClick = {
                         val nextLang = when (appState.language) {
