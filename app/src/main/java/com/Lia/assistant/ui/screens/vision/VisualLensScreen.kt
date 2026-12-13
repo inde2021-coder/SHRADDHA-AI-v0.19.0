@@ -91,19 +91,19 @@ private class BoundedWipingByteArrayOutputStream(private val maxBytes: Int) : By
     }
 }
 
-private fun safeVisualQuestion(value: String): String =
+private fun safeVisualQuestion(value: String, maxLength: Int = 1_000): String =
     value.filterNot { character ->
         val type = Character.getType(character.code)
         (type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t')) ||
             (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
-    }.take(1_000).trim()
+    }.take(maxLength).trim()
 
-@Composable
 private const val MAX_SOURCE_IMAGE_BYTES = 25L * 1024L * 1024L
 private const val MAX_SOURCE_IMAGE_DIMENSION = 20_000
 private const val MAX_SOURCE_IMAGE_PIXELS = 120_000_000L
 private const val MAX_COMPRESSED_IMAGE_BYTES = 2_500_000
 
+@Composable
 fun VisualLensScreen(navController: NavController) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -211,11 +211,12 @@ fun VisualLensScreen(navController: NavController) {
                         sample *= 2
                     }
                     val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                    bitmap = BitmapFactory.decodeFile(file.absolutePath, options)
+                    val decodedBitmap = BitmapFactory.decodeFile(file.absolutePath, options)
                         ?: throw IllegalStateException("तस्वीर पढ़ी नहीं जा सकी")
+                    bitmap = decodedBitmap
                     val stream = BoundedWipingByteArrayOutputStream(MAX_COMPRESSED_IMAGE_BYTES)
                     val compressed = try {
-                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)) {
+                        check(decodedBitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)) {
                             "तस्वीर compress नहीं हो सकी।"
                         }
                         stream.toByteArray()
@@ -233,7 +234,7 @@ fun VisualLensScreen(navController: NavController) {
                         compressedForCleanup = null
                         mainHandler.post {
                             answer = result.fold(
-                                onSuccess = { safeVisualQuestion(it).take(4_000) },
+                                onSuccess = { safeVisualQuestion(it, 4_000) },
                                 onFailure = { "AI से दृश्य समझने में समस्या: ${safeVisualQuestion(it.message.orEmpty()).take(240).ifBlank { "नेटवर्क या provider त्रुटि" }}" }
                             )
                             busy = false
