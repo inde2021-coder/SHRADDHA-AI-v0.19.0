@@ -5,6 +5,27 @@ import java.util.concurrent.locks.ReentrantLock
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
+/** Bounds every planner-controlled field, including the message later used as delivery evidence. */
+internal object OperatorStepInputPolicy {
+    fun isValid(step: OperatorStep): Boolean {
+        val fields = listOf(
+            step.target to 200,
+            step.value to 2_000,
+            step.expectedVisibleText to 500,
+            step.expectedMessageText to 2_000,
+            step.requiredContextText to 1_000
+        )
+        return fields.all { (value, limit) ->
+            value.length <= limit && value.none { character ->
+                val type = Character.getType(character.code)
+                (type == Character.CONTROL.toInt() &&
+                    character !in charArrayOf('\n', '\r', '\t')) ||
+                    type == Character.FORMAT.toInt()
+            }
+        }
+    }
+}
+
 /** Local, permission-gated observe -> resolve -> act -> verify engine. */
 class OperatorEngine(
     private val emit: (OperatorEvent) -> Unit,
@@ -159,15 +180,7 @@ class OperatorEngine(
         }
         // Planner output is untrusted input: bound every field before policy matching,
         // screen resolution, audit formatting or accessibility dispatch.
-        val malformedInput = step.target.length > 200 ||
-            step.value.length > 2000 ||
-            step.expectedVisibleText.length > 500 ||
-            step.expectedMessageText.length > 2000 ||
-            step.requiredContextText.length > 1000 ||
-            listOf(step.target, step.value, step.expectedVisibleText,
-                step.expectedMessageText, step.requiredContextText)
-                .any { value -> value.any { it == '\u0000' || it == '\u007f' ||
-                    (it < ' ' && it != '\n' && it != '\t') } }
+        val malformedInput = !OperatorStepInputPolicy.isValid(step)
         if (malformedInput) {
             emit(OperatorEvent(OperatorTaskState.FAILED,
                 "Action input सीमा से बाहर है या उसमें निषिद्ध control characters हैं; कोई कार्रवाई नहीं की गई।"))
