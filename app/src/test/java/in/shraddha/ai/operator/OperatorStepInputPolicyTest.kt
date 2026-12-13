@@ -34,7 +34,7 @@ class OperatorStepInputPolicyTest {
             OperatorStepInputPolicy.isValid(
                 OperatorStep(
                     action = OperatorActionType.CLICK_TEXT,
-                    expectedMessageText = "Hello\\nHow are you?\\nThanks"
+                    expectedMessageText = "Hello\nHow are you?\nThanks"
                 )
             )
         )
