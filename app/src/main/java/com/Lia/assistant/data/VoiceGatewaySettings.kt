@@ -70,6 +70,35 @@ object VoiceGatewaySettings {
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * Validate and canonicalize the HTTPS origin before credentials are sent.
+     * Gateway credentials must never be sent to local, single-label, or non-standard-port hosts.
+     */
+    internal fun validateBaseUrl(baseUrl: String): String {
+        val input = baseUrl.trim().trimEnd('/')
+        require(input.length in 9..500 && input.none { it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
+            !input.contains('\\')) { "Backend URL is invalid" }
+        val uri = java.net.URI(input)
+        require(uri.scheme.equals("https", ignoreCase = true) && uri.rawAuthority != null &&
+            uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            (uri.path.isNullOrBlank() || uri.path == "/") &&
+            (uri.port == -1 || uri.port == 443)
+        ) { "Backend URL must be a standard HTTPS origin without credentials, custom paths, query or fragment" }
+        val host = uri.host ?: throw IllegalArgumentException("Backend hostname is invalid")
+        val asciiHost = java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
+        require(asciiHost.length in 4..253 && !asciiHost.endsWith('.') &&
+            asciiHost.contains('.') && !asciiHost.startsWith('[') &&
+            !asciiHost.matches(Regex("[0-9.]+")) &&
+            !asciiHost.endsWith(".localhost") && !asciiHost.endsWith(".local") &&
+            !asciiHost.endsWith(".internal") && !asciiHost.endsWith(".lan") &&
+            !asciiHost.endsWith(".home.arpa") &&
+            asciiHost.split('.').all { label ->
+                label.length in 1..63 && label.first().isLetterOrDigit() &&
+                    label.last().isLetterOrDigit() && label.all { it.isLetterOrDigit() || it == '-' }
+            }) { "Backend hostname must be a public DNS hostname" }
+        return "https://$asciiHost"
+    }
+
     internal fun requireFreshKeyAllowed(hasCiphertext: Boolean, hasIv: Boolean) {
         require(!hasCiphertext && !hasIv) {
             "Voice Gateway encryption key is missing; refusing to replace existing encrypted settings."
@@ -152,14 +181,7 @@ object VoiceGatewaySettings {
 
     fun save(context: Context, baseUrl: String, gatewayToken: String): Result<Unit> = runCatching {
         providerCache = null
-        val url = baseUrl.trim().trimEnd('/')
-        require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
-        require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
-        val uri = java.net.URI(url)
-        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null &&
-            (uri.path.isNullOrBlank() || uri.path == "/") && (uri.port == -1 || uri.port in 1..65535)) {
-            "Backend URL must be an HTTPS origin without credentials, custom paths, query or fragment"
-        }
+        val url = validateBaseUrl(baseUrl)
         val secret = gatewayToken.trim()
         require(secret.length in 16..512) { "Gateway token must contain 16-512 characters" }
         val (payload, iv) = encrypt(context, JSONObject().put("baseUrl", url).put("gatewayToken", secret).toString())
