@@ -47,10 +47,18 @@ class OfflineIndicVoiceSession(
     // AudioRecord callbacks and decodeSegment run off the main thread. All UI-facing
     // callbacks are marshalled to the Android main looper to keep Compose/ViewModel
     // state updates thread-safe.
-    private fun emitStatus(message: String) = mainHandler.post { onStatus(message) }
-    private fun emitTranscript(text: String) = mainHandler.post { onTranscript(text) }
-    private fun emitBrainResponse(text: String) = mainHandler.post { onBrainResponse(text) }
-    private fun emitError(message: String) = mainHandler.post { onError(message) }
+    private fun dispatchUiCallback(label: String, callback: () -> Unit) {
+        mainHandler.post {
+            runCatching(callback).onFailure { error ->
+                android.util.Log.e("OfflineIndicVoiceSession", "UI callback failed: $label", error)
+            }
+        }
+    }
+
+    private fun emitStatus(message: String) = dispatchUiCallback("status") { onStatus(message) }
+    private fun emitTranscript(text: String) = dispatchUiCallback("transcript") { onTranscript(text) }
+    private fun emitBrainResponse(text: String) = dispatchUiCallback("brain response") { onBrainResponse(text) }
+    private fun emitError(message: String) = dispatchUiCallback("error") { onError(message) }
 
     // Use the repository's verified, user-installed on-device voice pack. Do not
     // reference an unavailable speech helper or silently route offline speech to cloud.
