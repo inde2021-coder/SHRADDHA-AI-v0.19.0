@@ -13,7 +13,7 @@ const RESULT_STRING_LIMITS = Object.freeze({
 
 function boundedStoredText(value, maxLength) {
   return typeof value === 'string' && value.length <= maxLength &&
-    !/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/.test(value) ? value : '';
+    !/[\p{Cc}\p{Cf}]/u.test(value) ? value : '';
 }
 
 function boundedPublishResult(value, expectedPlatform) {
@@ -25,7 +25,7 @@ function boundedPublishResult(value, expectedPlatform) {
     if (key === 'messageId' && Number.isSafeInteger(field) && field >= 0) {
       result[key] = String(field);
     } else if (typeof field === 'string' && field.length > 0 && field.length <= maxLength &&
-        !/[\x00-\x1f\x7f]/.test(field)) {
+        !/[\p{Cc}\p{Cf}]/u.test(field)) {
       result[key] = field;
     }
   }
