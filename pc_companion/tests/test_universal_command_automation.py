@@ -814,6 +814,18 @@ class InstagramWebAdapterTests(unittest.TestCase):
         self.assertTrue(adapter.verify(step, before, result))
         self.assertTrue(all(item.liked for item in page.items))
 
+    def test_share_current_post_to_one_exact_recipient_and_verify_sent_toast(self):
+        page = InstagramFakePage(1, "https://www.instagram.com/p/post123/")
+        adapter = InstagramWebAdapter(page)
+        step = {
+            "action": "share", "target": "currently_selected_post",
+            "arguments": {"recipient": "Rahul"},
+        }
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertEqual(page.selected_recipient, "Rahul")
+
     def test_follow_exact_profile_and_verify_following_state(self):
         page = InstagramFakePage(1, "https://www.instagram.com/rahul/")
         adapter = InstagramWebAdapter(page)
