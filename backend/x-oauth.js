@@ -150,6 +150,7 @@ export function createXOAuthManager({
 
   const refreshes = new Map();
   const completions = new Map();
+  const activeCompletionOperations = new Set();
   const disconnecting = new Set();
 
   function validateConfig() {
@@ -199,6 +200,10 @@ export function createXOAuthManager({
 
     async complete(code, state) {
       validateConfig();
+      let releaseOperation;
+      const operation = new Promise(resolve => { releaseOperation = resolve; });
+      activeCompletionOperations.add(operation);
+      try {
       if (typeof code !== 'string' || code.length < 4 || code.length > 2048 || /[\s\p{Cc}\p{Cf}]/u.test(code) ||
           typeof state !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(state)) fail(400, 'Invalid X OAuth callback parameters');
       const stateRef = stateCollection.doc(state);
@@ -264,6 +269,10 @@ export function createXOAuthManager({
         activeCompletions?.delete(completion);
         if (activeCompletions?.size === 0) completions.delete(record.uid);
         releaseCompletion();
+      }
+      } finally {
+        activeCompletionOperations.delete(operation);
+        releaseOperation();
       }
     },
 
@@ -334,6 +343,8 @@ export function createXOAuthManager({
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       disconnecting.add(uid);
       try {
+        const inFlightCompletions = [...activeCompletionOperations];
+        if (inFlightCompletions.length) await Promise.all(inFlightCompletions);
         const pendingCompletions = completions.get(uid);
         if (pendingCompletions?.size) await Promise.all([...pendingCompletions].map(task => task.catch(() => {})));
         const pendingRefresh = refreshes.get(uid);
