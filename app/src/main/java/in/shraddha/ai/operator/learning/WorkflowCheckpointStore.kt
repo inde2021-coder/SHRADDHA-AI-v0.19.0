@@ -207,15 +207,24 @@ internal object WorkflowCheckpointPolicy {
     private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
 
     fun isValid(checkpoint: WorkflowCheckpoint): Boolean {
-        return checkpoint.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) &&
-            checkpoint.packageName.length <= 255 &&
-            checkpoint.workflowName.isNotBlank() && checkpoint.workflowName.length <= 120 &&
+        val validPackage = checkpoint.packageName.length in 3..255 &&
+            checkpoint.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+        val validWorkflowName = checkpoint.workflowName.isNotBlank() &&
+            checkpoint.workflowName == checkpoint.workflowName.trim() &&
+            checkpoint.workflowName.length <= 120 &&
+            checkpoint.workflowName.none { it.isISOControl() }
+        val validEvidence = checkpoint.expectedText.length <= 300 &&
+            checkpoint.expectedText.none { it.isISOControl() } &&
+            (checkpoint.beforeScreenFingerprint.isEmpty() ||
+                checkpoint.beforeScreenFingerprint.matches(Regex("[a-fA-F0-9]{64}"))) &&
+            (!checkpoint.expectedTextAbsentBefore ||
+                (checkpoint.expectedText.isNotBlank() && checkpoint.beforeScreenFingerprint.isNotBlank()))
+        return validPackage && validWorkflowName &&
             checkpoint.workflowHash.matches(Regex("[a-fA-F0-9]{64}")) &&
             checkpoint.totalSteps in 1..100 &&
             checkpoint.nextStep in 0..checkpoint.totalSteps &&
             checkpoint.state in allowedStates &&
-            checkpoint.expectedText.length <= 300 &&
-            checkpoint.beforeScreenFingerprint.length <= 128 &&
+            validEvidence &&
             checkpoint.updatedAt > 0L
     }
 }
