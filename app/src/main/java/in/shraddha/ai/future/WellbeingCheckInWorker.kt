@@ -38,16 +38,13 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
         if (!store.shouldPrompt()) return Result.success()
         // Only numbers the user explicitly confirmed are eligible. A destination
         // matching the caller SIM is excluded where the user supplied that SIM number.
-        val destinations = listOf(
-            settings.primaryNumber.takeIf { settings.primaryNumberConfirmed },
-            settings.alternateNumber.takeIf { settings.alternateNumberConfirmed }
-        ).filterNotNull()
-            .filter { WellbeingCheckInPolicy.validPhoneNumber(it) }
-            .filterNot {
-                settings.callerSimNumber.isNotBlank() &&
-                    WellbeingCheckInPolicy.isSamePhoneNumber(it, settings.callerSimNumber)
-            }
-            .distinctBy { it.filter(Char::isDigit) }
+        val destinations = WellbeingCheckInPolicy.eligibleDestinations(
+            primary = settings.primaryNumber,
+            primaryConfirmed = settings.primaryNumberConfirmed,
+            alternate = settings.alternateNumber,
+            alternateConfirmed = settings.alternateNumberConfirmed,
+            callerSimNumber = settings.callerSimNumber
+        )
         val destination = destinations.firstOrNull() ?: return Result.success()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
