@@ -28,7 +28,7 @@ object PawariCorpusRegistry {
             id = "ldcil-mtpc-1501",
             title = "CIIL / LDC-IL Mother Tongue Parallel Text Corpus of India, Vol. I",
             locality = "Powari/Pawari listed; exact Balaghat–Seoni provenance to confirm",
-            description = "Catalogue 1501 lists Pawari/Powari among 147 mother tongues. Dataset page describes 5,332 parallel sentences and 152 grammatical categories. Obtain the Pawari component and its commercial/non-commercial terms directly from LDC-IL before importing. Official data-portal contact: oic-ldcil@gov.in.",
+            description = "A Pawari/Powari component is listed in the national mother-tongue corpus catalogue. Confirm the current component availability and exact Balaghat/Seoni provenance with LDC-IL. Commercial access is available through a separate registration, request, undertaking and payment workflow; non-commercial data cannot be repurposed for commercial product use. Confirm model-training and offline-app redistribution rights in writing before importing. Contact: oic-ldcil@gov.in.",
             url = "https://data.ldcil.org/the-mother-tongue-parallel-text-corpus-of-india-vol-I",
             accessState = AccessState.REQUEST_OR_PURCHASE_REQUIRED
         ),
