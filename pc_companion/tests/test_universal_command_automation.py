@@ -374,8 +374,11 @@ class GmailFakePage:
         return GmailFakeLocator(self, kind or "missing", available=kind is not None)
 
     def get_by_text(self, text, exact):
-        return GmailFakeLocator(self, "toast" if text == "Message sent" else "missing",
-                                available=text == "Message sent")
+        if text == "Message sent":
+            return GmailFakeLocator(self, "toast")
+        if text == "rahul@example.com":
+            return GmailFakeLocator(self, "recipient")
+        return GmailFakeLocator(self, "missing", available=False)
 
 
 class GmailWebAdapterTests(unittest.TestCase):
