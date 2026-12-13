@@ -8,6 +8,7 @@ from pc_companion.universal_workflow_engine import UniversalWorkflowEngine
 from pc_companion.playwright_browser_adapter import PlaywrightBrowserAdapter
 from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
 from pc_companion.gmail_web_adapter import GmailWebAdapter
+from pc_companion.instagram_web_adapter import InstagramWebAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
 
 
@@ -413,6 +414,103 @@ class GmailWebAdapterTests(unittest.TestCase):
                 "action": "send_email", "target": "rahul@example.com,other@example.com",
                 "arguments": {"subject": "Meeting", "body": "Hello"},
             })
+
+
+class InstagramFakeAction:
+    def __init__(self, article, action, available):
+        self.article, self.action, self.available = article, action, available
+
+    def count(self):
+        return 1 if self.available else 0
+
+    def click(self, timeout=0):
+        self.article.liked = True
+
+
+class InstagramFakeLinks:
+    def __init__(self, article):
+        self.article = article
+        self.first = self
+
+    def count(self):
+        return 1
+
+    def get_attribute(self, name):
+        return self.article.href if name == "href" else None
+
+
+class InstagramFakeArticle:
+    def __init__(self, href, liked=False):
+        self.href, self.liked = href, liked
+
+    def locator(self, selector):
+        return InstagramFakeLinks(self)
+
+    def get_by_role(self, role, name, exact):
+        if role != "button":
+            return InstagramFakeAction(self, name, False)
+        if name == "Like":
+            return InstagramFakeAction(self, name, not self.liked)
+        if name == "Unlike":
+            return InstagramFakeAction(self, name, self.liked)
+        return InstagramFakeAction(self, name, False)
+
+
+class InstagramFakeArticles:
+    def __init__(self, items):
+        self.items = items
+
+    def filter(self, has):
+        return self
+
+    def count(self):
+        return len(self.items)
+
+    def nth(self, index):
+        return self.items[index]
+
+
+class InstagramFakePage:
+    url = "https://www.instagram.com/"
+
+    def __init__(self, count=3):
+        self.items = [
+            InstagramFakeArticle(f"/reel/reel{index}/")
+            for index in range(count)
+        ]
+
+    def locator(self, selector):
+        if selector == "article":
+            return InstagramFakeArticles(self.items)
+        return InstagramFakeLinks(self.items[0])
+
+
+class InstagramWebAdapterTests(unittest.TestCase):
+    def test_likes_exact_requested_reels_and_verifies_each(self):
+        page = InstagramFakePage(4)
+        adapter = InstagramWebAdapter(page)
+        step = {"action": "like_first_items", "arguments": {"count": 3}}
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertEqual(len(result["items"]), 3)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertTrue(all(item.liked for item in page.items[:3]))
+        self.assertFalse(page.items[3].liked)
+
+    def test_already_liked_reels_are_not_toggled_off(self):
+        page = InstagramFakePage(2)
+        page.items[0].liked = True
+        adapter = InstagramWebAdapter(page)
+        step = {"action": "like_first_items", "arguments": {"count": 2}}
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertTrue(all(item.liked for item in page.items))
+
+    def test_exact_count_fails_when_not_enough_reels_are_visible(self):
+        adapter = InstagramWebAdapter(InstagramFakePage(1))
+        with self.assertRaisesRegex(LookupError, "not_enough_visible_reels"):
+            adapter.observe({"action": "like_first_items", "arguments": {"count": 2}})
 
 
 class UniversalWorkflowEngineTests(unittest.TestCase):
