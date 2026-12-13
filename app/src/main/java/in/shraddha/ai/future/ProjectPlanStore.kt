@@ -310,7 +310,9 @@ class ProjectPlanStore(context: Context) {
 
     private fun validate(plan: ProjectPlan) {
         require(ID_PATTERN.matches(plan.id)) { "Invalid project ID." }
-        require(plan.title.isNotBlank() && plan.title.length <= 160) { "Project title is invalid." }
+        require(plan.title.isNotBlank() && plan.title.length <= 160 && plan.title.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Project title is invalid." }
         require(plan.milestones.isNotEmpty() && plan.milestones.size <= MAX_MILESTONES) { "Project must contain 1-$MAX_MILESTONES milestones." }
         require(plan.createdAt > 0L) { "Project creation time is invalid." }
         val ids = plan.milestones.map { it.id }
@@ -319,8 +321,14 @@ class ProjectPlanStore(context: Context) {
         }
         val milestonesById = plan.milestones.associateBy { it.id }
         plan.milestones.forEach { milestone ->
-            require(milestone.title.isNotBlank() && milestone.title.length <= 160)
-            require(milestone.note.length <= 500)
+            require(milestone.title.isNotBlank() && milestone.title.length <= 160 &&
+                milestone.title.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }) {
+                "Milestone title contains invalid control characters."
+            }
+            require(milestone.note.length <= 500 && milestone.note.none {
+                (it.isISOControl() && it !in charArrayOf('\\n', '\\r', '\\t')) ||
+                    Character.getType(it.code) == Character.FORMAT.toInt()
+            }) { "Milestone note contains invalid control characters." }
             require(milestone.dependsOn.distinct().size == milestone.dependsOn.size) {
                 "Milestone dependencies must not contain duplicates."
             }
