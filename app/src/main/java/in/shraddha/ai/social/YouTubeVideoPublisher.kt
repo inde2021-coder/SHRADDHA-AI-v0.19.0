@@ -249,8 +249,16 @@ class YouTubeVideoPublisher(
 
         fun isTrustedUploadUrl(value: String): Boolean = runCatching {
             val uri = java.net.URI(value)
+            val query = uri.rawQuery?.split('&')?.mapNotNull { part ->
+                val separator = part.indexOf('=')
+                if (separator <= 0) null else part.substring(0, separator) to part.substring(separator + 1)
+            }.orEmpty()
+            val uploadIds = query.filter { it.first == "upload_id" }.map { it.second }
             uri.scheme == "https" && uri.host == "www.googleapis.com" &&
-                uri.rawUserInfo == null && uri.port in listOf(-1, 443) && uri.fragment == null
+                uri.rawUserInfo == null && uri.port in listOf(-1, 443) && uri.fragment == null &&
+                uri.path == "/upload/youtube/v3/videos" &&
+                query.size == 2 && query.count { it.first == "uploadType" && it.second == "resumable" } == 1 &&
+                uploadIds.size == 1 && uploadIds.single().matches(Regex("[A-Za-z0-9_-]{8,2048}"))
         }.getOrDefault(false)
     }
 }
