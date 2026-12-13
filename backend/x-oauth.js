@@ -338,6 +338,10 @@ export function createXOAuthManager({
         if (pendingCompletions?.size) await Promise.all([...pendingCompletions].map(task => task.catch(() => {})));
         const pendingRefresh = refreshes.get(uid);
         if (pendingRefresh) await pendingRefresh.catch(() => {});
+        const pendingStates = await stateCollection.where('uid', '==', uid).get();
+        for (const stateDocument of pendingStates.docs) {
+          await stateDocument.ref.delete();
+        }
         await collection.doc(uid).delete();
         return { connected: false };
       } finally {
