@@ -71,7 +71,7 @@ class PlaywrightBrowserAdapter:
         if action == "fill_exact":
             label = step.get("target", "")
             if (not label or len(label) > 100 or _SENSITIVE_FIELD.search(label)
-                    or not is_safe_click_label("Read")):
+                   ):
                 raise PermissionError("sensitive_or_invalid_field_blocked")
             locator = self.page.get_by_label(label, exact=True)
             if locator.count() != 1 or not locator.is_visible() or not locator.is_enabled():
