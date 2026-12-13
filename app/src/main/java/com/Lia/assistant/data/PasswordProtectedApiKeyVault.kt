@@ -251,15 +251,15 @@ object PasswordProtectedApiKeyVault {
     fun changePassword(context: Context, currentPassword: CharArray, newPassword: CharArray) {
         require(unlock(context, currentPassword)) { "Current vault password is incorrect." }
         validatePassword(newPassword)
-        val oldKey = requireUnlocked().copyOf()
-        val newSalt = ByteArray(SALT_BYTES).also(random::nextBytes)
-        var newKey: ByteArray? = null
         val store = prefs(context)
         val originalEntries = store.all.mapValues { (name, value) ->
             value as? String ?: error("Unexpected non-text vault preference: $name")
         }
-        val editor = store.edit()
+        val oldKey = requireUnlocked().copyOf()
+        val newSalt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        var newKey: ByteArray? = null
         try {
+            val editor = store.edit()
             val derivedNewKey = derive(newPassword, newSalt)
             newKey = derivedNewKey
             val providers = store.all.keys
