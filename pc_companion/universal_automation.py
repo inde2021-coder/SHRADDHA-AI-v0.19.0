@@ -44,7 +44,8 @@ def build_default_registry(browser_page=None):
         "whatsapp.messaging": "Open the official WhatsApp Web site and sign in manually in the visible workspace.",
         "instagram.feed": "Open Instagram in the visible workspace and sign in manually; only exact-count Reel likes are currently supported.",
         "instagram.post": "No approved Instagram post adapter is connected in this runtime.",
-        "instagram.profile": "No approved Instagram profile adapter is connected in this runtime.",
+        "instagram.profile": "Open Instagram in the visible workspace and sign in manually; profile follow is supported on a unique profile page.",
+        "instagram.share": "Instagram share-to-contact is not yet connected to a verified UI workflow.",
         "email.send": "Open Gmail in the visible workspace and sign in manually.",
     }
     for capability, reason in unavailable.items():
