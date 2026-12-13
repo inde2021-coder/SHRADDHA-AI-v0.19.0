@@ -35,7 +35,7 @@ SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 REQUIRED_COLUMNS = {
     "record_id", "profile_id", "state", "district", "speaker_id",
-    "dataset_split", "speaker_self_identified_variety", "preferred_script",
+    "dataset_split", "speaker_self_identified_variety", "preferred_script", "status",
     "utterance_type", "transcript_original_script", "audio_filename",
     "audio_sha256", *CONSENT_FIELDS, "reviewer_1_status", "reviewer_2_status",
 }
