@@ -33,7 +33,6 @@ class OperatorActionJournal(context: Context) {
 
     private fun validEntry(entry: OperatorActionJournalEntry): Boolean {
         fun bounded(value: String, max: Int): Boolean =
-            value.isNotBlank() && value.length <= max &&
             value.isNotBlank() && value.length <= max && !hasUnsafeControl(value)
 
         return bounded(entry.workflowId, 200) &&
