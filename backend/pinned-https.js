@@ -52,7 +52,10 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
     })
   ]).finally(() => clearTimeout(dnsTimer));
   const remainingMs = Math.max(1, timeoutMs - (Date.now() - startedAt));
-  const maxResponseBytes = options.maxResponseBytes || 1024 * 1024;
+  const requestedResponseLimit = Number(options.maxResponseBytes);
+  const maxResponseBytes = Number.isSafeInteger(requestedResponseLimit) && requestedResponseLimit > 0
+    ? Math.min(requestedResponseLimit, 1024 * 1024)
+    : 1024 * 1024;
 
   return new Promise((resolve, reject) => {
     let deadline;
@@ -83,9 +86,12 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
     }, response => {
       const chunks = [];
       let total = 0;
+      let oversized = false;
       response.on('data', chunk => {
+        if (oversized || settled) return;
         total += chunk.length;
         if (total > maxResponseBytes) {
+          oversized = true;
           chunks.forEach(part => part.fill(0));
           chunks.length = 0;
           req.destroy(new Error('Mastodon response exceeded the configured size limit'));
@@ -94,9 +100,10 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
         chunks.push(Buffer.from(chunk));
       });
       response.on('end', () => {
-        if (settled) {
+        if (settled || oversized) {
           chunks.forEach(part => part.fill(0));
           chunks.length = 0;
+          if (oversized && !settled) fail(new Error('Mastodon response exceeded the configured size limit'));
           return;
         }
         const raw = Buffer.concat(chunks, total);
