@@ -11,6 +11,11 @@ class VoiceSessionEpochPolicyTest {
         assertFalse(VoiceSessionEpochPolicy.canCommitOfflineStartup(12L, 12L, active = false))
     }
 
+    @Test fun queuedOfflineCallbacksFromAnOlderSessionAreRejected() {
+        assertTrue(VoiceSessionEpochPolicy.isCurrentCallback(21L, 21L))
+        assertFalse(VoiceSessionEpochPolicy.isCurrentCallback(21L, 22L))
+    }
+
     @Test fun reconnectChangesConnectionEpochButKeepsSessionStopTokenValid() {
         assertTrue(VoiceSessionEpochPolicy.isCurrentSession(12L, 12L, active = true))
         assertFalse(VoiceSessionEpochPolicy.isCurrentSession(12L, 13L, active = true))
