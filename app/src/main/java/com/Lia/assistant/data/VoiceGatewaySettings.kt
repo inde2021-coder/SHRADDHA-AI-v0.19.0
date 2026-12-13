@@ -82,8 +82,9 @@ object VoiceGatewaySettings {
     }
 
     internal fun validateBaseUrl(baseUrl: String): String {
-        val input = baseUrl.trim().trimEnd('/')
-        require(input.length in 9..500 && input.none { it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
+        val input = baseUrl
+        require(input == input.trim() && input.length in 9..500 &&
+            input.none { it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
             !input.contains('\\')) { "Backend URL is invalid" }
         val uri = java.net.URI(input)
         require(uri.scheme.equals("https", ignoreCase = true) && uri.rawAuthority != null &&
