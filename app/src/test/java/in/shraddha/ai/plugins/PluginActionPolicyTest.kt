@@ -114,6 +114,8 @@ class PluginActionPolicyTest {
 
     @Test fun rejectsPluginUrlsWithSecretQueriesLocalHostsOrNonstandardPorts() {
         val blockedUrls = listOf(
+            "https://127.1", "https://2130706433", "https://0x7f000001",
+            "https://0177.0.0.1", "https://192.168.1.1",
             "https://docs.example.com:8443/page",
             "https://service.internal/page",
             "https://docs.example.com/page?access_token=abc",
