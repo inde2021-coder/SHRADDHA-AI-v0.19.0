@@ -450,10 +450,15 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
         tk.Entry(root, textvariable=value, width=18).grid(row=row, column=1, sticky="e", padx=12, pady=3)
         fields[key] = value
 
-    last_reason = settings.get("last_notification_reason") or "No proactive notification has been triggered yet."
+    reason_labels = {
+        "short_return": "Returned after a short idle period",
+        "long_absence_return": "Returned after a long absence",
+    }
+    reason_code = str(settings.get("last_notification_reason") or "")
+    last_reason = reason_labels.get(reason_code, "No proactive notification has been triggered yet.")
     last_at = float(settings.get("last_notification_at") or 0)
     if last_at > 0:
-        last_reason = f"Last trigger: {last_reason} (timestamp {last_at:.0f})"
+        last_reason = "Last trigger: " + last_reason + " • " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_at))
     tk.Label(root, text=last_reason, wraplength=360, justify="left").grid(row=12, column=0, columnspan=2, sticky="w", padx=12, pady=4)
     status = tk.StringVar(value="Settings and trigger reason are stored locally on this PC.")
     tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=13, column=0, columnspan=2, sticky="w", padx=12, pady=8)
