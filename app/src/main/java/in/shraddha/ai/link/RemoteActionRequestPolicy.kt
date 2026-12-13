@@ -75,7 +75,10 @@ object RemoteActionRequestPolicy {
             }
             "browser_workspace" -> {
                 val raw = action["url"] as? String ?: return false
-                if (raw.length !in 1..1500 || raw.any { it.isWhitespace() }) return false
+                if (raw.length !in 1..1500 || raw.any {
+                        it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+                            Character.getType(it.code) == Character.FORMAT.toInt()
+                    }) return false
                 val uri = runCatching { URI(raw) }.getOrNull() ?: return false
                 val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
                 // A fully-qualified trailing dot is DNS-equivalent to the undotted host;
