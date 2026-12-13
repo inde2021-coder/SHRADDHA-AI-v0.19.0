@@ -8,6 +8,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 
@@ -83,6 +84,10 @@ class YouTubeVideoPublisher(
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): Result<PublishResult> = runCatching {
         require(mimeType in ALLOWED_MIME_TYPES) { "Unsupported video format." }
+        require(video.isFile && video.canRead() && video.length() in 1L..MAX_VIDEO_BYTES &&
+            hasExpectedVideoSignature(video, mimeType)) {
+            "The original video is missing, oversized or does not match its declared format."
+        }
         val status = queryUploadStatus(uploadUrl, video, oauthAccessToken).getOrThrow()
         val completedId = status.completedVideoId
         if (completedId != null) {
@@ -115,6 +120,9 @@ class YouTubeVideoPublisher(
         require(video.isFile && video.canRead() && video.length() > 0L) { "Select a readable video file." }
         require(video.length() <= MAX_VIDEO_BYTES) { "Video exceeds the 20 GiB client safety limit." }
         require(mimeType in ALLOWED_MIME_TYPES) { "Unsupported video format. Use MP4, WebM or QuickTime video." }
+        require(hasExpectedVideoSignature(video, mimeType)) {
+            "The selected file content does not match its declared video format."
+        }
         require(metadata.title.isNotBlank() && metadata.title.length <= 100 && metadata.title.none {
             it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
         }) {
@@ -219,6 +227,33 @@ class YouTubeVideoPublisher(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val ALLOWED_MIME_TYPES = setOf("video/mp4", "video/webm", "video/quicktime")
 
+        private fun hasExpectedVideoSignature(file: File, mimeType: String): Boolean {
+            val header = ByteArray(12)
+            try {
+                var count = 0
+                FileInputStream(file).use { input ->
+                    while (count < header.size) {
+                        val read = input.read(header, count, header.size - count)
+                        if (read < 0) break
+                        count += read
+                    }
+                }
+                fun ascii(offset: Int, value: String): Boolean =
+                    offset >= 0 && offset + value.length <= count &&
+                        value.indices.all { header[offset + it].toInt() and 0xff == value[it].code }
+                return when (mimeType) {
+                    "video/mp4" -> ascii(4, "ftyp")
+                    "video/quicktime" -> ascii(4, "ftyp") && ascii(8, "qt  ")
+                    "video/webm" -> count >= 4 && header[0].toInt() and 0xff == 0x1a &&
+                        header[1].toInt() and 0xff == 0x45 && header[2].toInt() and 0xff == 0xdf &&
+                        header[3].toInt() and 0xff == 0xa3
+                    else -> false
+                }
+            } finally {
+                header.fill(0)
+            }
+        }
+
         private fun isValidOAuthToken(token: String): Boolean =
             token.length in 20..8_192 && token.all { it.code in 0x21..0x7e }
 
@@ -268,7 +303,7 @@ class YouTubeVideoPublisher(
             uri.scheme == "https" && uri.host == "www.googleapis.com" &&
                 (authority.equals("www.googleapis.com", true) || authority.equals("www.googleapis.com:443", true)) &&
                 uri.rawUserInfo == null && uri.port in listOf(-1, 443) && uri.fragment == null &&
-                uri.path == "/upload/youtube/v3/videos" &&
+                uri.rawPath == "/upload/youtube/v3/videos" &&
                 query.size == 2 && query.count { it.first == "uploadType" && it.second == "resumable" } == 1 &&
                 uploadIds.size == 1 && uploadIds.single().matches(Regex("[A-Za-z0-9_-]{8,2048}"))
         }.getOrDefault(false)
