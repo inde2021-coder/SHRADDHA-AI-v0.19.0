@@ -9,7 +9,7 @@ import {
 
 function fail(status, message, extra = {}) {
   const safeMessage = (typeof message === 'string' ? message : 'Social provider request failed')
-    .replace(/[\\p{Cc}\\p{Cf}]/gu, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240) ||
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) ||
     'Social provider request failed';
   const error = new Error(safeMessage);
   error.statusCode = status;
