@@ -88,16 +88,18 @@ class SecureFieldEntryActivity : Activity() {
             status.text = "यह app इस device पर installed नहीं मिला। कोई secret arm नहीं किया गया।"
             return
         }
-        val secret = secretInput.text?.toString()?.toCharArray() ?: charArrayOf()
-        secretInput.text?.clear()
-        pendingSecret?.fill(0.toChar())
-        pendingSecret = secret
-        if (secret.isEmpty() || secret.size > 512) {
-            secret.fill(0.toChar())
-            pendingSecret = null
+        val secretText = secretInput.text
+        val secretLength = secretText?.length ?: 0
+        if (secretLength !in 1..512) {
+            secretText?.clear()
             status.text = "Secret खाली है या निर्धारित सीमा से बड़ा है।"
             return
         }
+        // Copy directly from Editable to avoid creating an immutable secret String.
+        val secret = CharArray(secretLength) { index -> secretText!![index] }
+        secretText?.clear()
+        pendingSecret?.fill(0.toChar())
+        pendingSecret = secret
         AlertDialog.Builder(this)
             .setTitle("One-time secret entry approve करें?")
             .setMessage("App: $packageName\nField: $target\nValidity: 2 minutes\n\nआपके approve करने के बाद target app खोलें। केवल exact matching sensitive field में एक बार भरने की कोशिश होगी।")
