@@ -257,6 +257,11 @@ class UniversalWorkflowEngineTests(unittest.TestCase):
         self.assertEqual(resumed.completed_steps, 2)
         self.assertEqual(self.adapter.executions, 2)
 
+    def test_capability_rate_limit_blocks_excess_mutations(self):
+        for _ in range(self.engine.MAX_ACTIONS_PER_MINUTE):
+            self.assertTrue(self.engine._allow_action("whatsapp.messaging"))
+        self.assertFalse(self.engine._allow_action("whatsapp.messaging"))
+
     def test_restart_marks_running_workflow_uncertain_without_replay(self):
         with self.engine._connect() as db:
             db.execute(
