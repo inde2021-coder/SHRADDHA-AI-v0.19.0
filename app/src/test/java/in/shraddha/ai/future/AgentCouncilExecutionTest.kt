@@ -84,6 +84,15 @@ class AgentCouncilExecutionTest {
         )
     }
 
+    @Test fun providerAssignmentRejectsWhitespacePaddedRoleNames() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentProviderPolicy.assign(
+                listOf(CouncilRole(" Planner ", "Plan", "Plan")),
+                listOf("GEMINI")
+            )
+        }
+    }
+
     @Test fun providerRoutingRejectsUnknownOrEmptyProviderSets() {
         val roles = AgentCouncil.plan("Test invalid routing").roles
         try {
