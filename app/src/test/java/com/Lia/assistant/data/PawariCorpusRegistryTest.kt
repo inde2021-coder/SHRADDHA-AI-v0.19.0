@@ -42,4 +42,19 @@ class PawariCorpusRegistryTest {
         assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, source?.accessState)
         assertTrue(source?.description?.contains("commercial-use restrictions") == true)
     }
+
+    @Test
+    fun governmentAndCommunityArchiveLeadsDoNotClaimToBeApprovedCorpus() {
+        val district = PawariCorpusRegistry.get("balaghat-district-language-reference")
+        val sppel = PawariCorpusRegistry.get("ciil-sppel-community-archive")
+        val adivaani = PawariCorpusRegistry.get("adivaani-community-partnership")
+
+        listOf(district, sppel, adivaani).forEach { source ->
+            assertNotNull(source)
+            assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, source?.accessState)
+        }
+        assertTrue(district?.description?.contains("not a modern") == true)
+        assertTrue(sppel?.description?.contains("not yet submitted or accepted") == true)
+        assertTrue(adivaani?.description?.contains("not an existing Powari corpus") == true)
+    }
 }
