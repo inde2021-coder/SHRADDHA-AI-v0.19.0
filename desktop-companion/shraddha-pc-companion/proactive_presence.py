@@ -247,7 +247,14 @@ class PresenceStore:
 
     def set_paused(self, paused: bool) -> None:
         with self._connect() as db:
-            db.execute("UPDATE presence SET paused=? WHERE id=1", (int(paused),))
+            if paused:
+                db.execute("UPDATE presence SET paused=1 WHERE id=1")
+            else:
+                # Resuming starts a fresh baseline; time spent paused cannot trigger a prompt.
+                db.execute(
+                    "UPDATE presence SET paused=0,last_activity=?,away_since=0 WHERE id=1",
+                    (self.clock(),),
+                )
 
     def snooze(self, minutes: int) -> None:
         if not 1 <= int(minutes) <= 7 * 24 * 60:
@@ -298,6 +305,7 @@ class PresenceStore:
             if now < snoozed_until:
                 return PresenceDecision("snoozed", False, "snoozed_by_user")
             if meeting_mode or meeting_suppressed:
+                db.execute("UPDATE presence SET last_activity=?,away_since=0 WHERE id=1", (now,))
                 return PresenceDecision("suppressed", False, "meeting_mode")
             if focus_mode:
                 focus_suppressed = True
