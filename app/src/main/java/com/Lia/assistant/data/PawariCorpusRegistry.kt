@@ -52,7 +52,7 @@ object PawariCorpusRegistry {
             id = "project-vaani-mp",
             title = "Project Vaani — Madhya Pradesh district speech data",
             locality = "Madhya Pradesh district data; Pawari listing needs Balaghat/Seoni speaker and dialect verification",
-            description = "Project Vaani lists Pawari among MP speech varieties and publishes open datasets/models. Inspect district-level metadata and the dataset licence, then confirm whether recordings actually represent Powari of Balaghat–Seoni rather than another Pawari variety before any training use.",
+            description = "Project Vaani publishes district-oriented speech data and explains that each district can contain multiple language varieties. Inspect district, speaker and language metadata; a generic Pawari tag does not prove that a recording is Balaghat–Seoni Powari. Review the exact dataset licence and attribution obligations before use.",
             url = "https://vaani.iisc.ac.in/",
             accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
         ),
@@ -61,7 +61,7 @@ object PawariCorpusRegistry {
             title = "CIIL Bhasha Sanchika — National Tape Archive",
             locality = "Archive has place/speaker metadata; Powari/Balaghat/Seoni match not yet identified",
             description = "CIIL describes archived word lists, sentence lists, grammar, pronunciation, stories and songs. Search for Powari/Pawari and Balaghat/Seoni records and request access/rights details before using any material.",
-            url = "https://sanchika.ciil.org/communities/d198c837-ee73-434c-88d4-6f950071af49",
+            url = "https://sanchika.ciil.org/communities/b2d4c007-7f97-493e-a893-efa6a2db1f48",
             accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
         ),
         Resource(
@@ -70,6 +70,30 @@ object PawariCorpusRegistry {
             locality = "Site mentions Wainganga (Balaghat–Seoni) and other regions; exact variety must be confirmed",
             description = "The site advertises a 1,000+ word dictionary, riddles and folk songs and states CC BY-NC 4.0 for research articles. Verify the specific resource's licence, commercial-use restrictions and locality with its publisher before importing.",
             url = "https://pawari-shodh-patrika.vercel.app/",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
+            id = "balaghat-district-language-reference",
+            title = "Balaghat District Survey Report — language reference",
+            locality = "Balaghat district, Madhya Pradesh",
+            description = "The district survey report names Pawari among languages spoken in Balaghat. This is corroborating geographic evidence only, not a modern Powari dictionary, grammar, speech corpus or licence to reuse linguistic material.",
+            url = "https://cdn.s3waas.gov.in/s35d44ee6f2c3f71b73125876103c8f6c4/uploads/2022/05/2022051491.pdf",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
+            id = "ciil-sppel-community-archive",
+            title = "CIIL SPPEL — community language-data archive contribution route",
+            locality = "Powari contribution not yet submitted or accepted",
+            description = "CIIL/SPPEL invites researchers, field linguists and institutions to submit raw linguistic data for preservation in Bhasha Sanchika. Potential route for consented Balaghat and Seoni word lists, narratives and recordings; confirm submission format, review, access and reuse rights with CIIL.",
+            url = "https://sppel.org/",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
+            id = "adivaani-community-partnership",
+            title = "AdiVaani — community-reviewed language documentation partnership",
+            locality = "No live Powari dataset confirmed",
+            description = "AdiVaani describes a community-reviewed dictionary and verified-speaker audio contribution workflow. Ask whether Balaghat–Seoni Powari can be nominated for documentation; this is a partnership lead, not an existing Powari corpus.",
+            url = "https://adivaani.tribal.gov.in/",
             accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
         )
     )
