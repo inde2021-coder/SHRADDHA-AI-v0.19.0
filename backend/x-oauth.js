@@ -185,9 +185,9 @@ export function createXOAuthManager({
       try {
         if (disconnecting.has(uid)) fail(409, 'X account is being disconnected; restart the connection if needed');
         const state = randomBytes(32).toString('base64url');
-      const verifier = randomBytes(48).toString('base64url');
-      const challenge = createHash('sha256').update(verifier).digest('base64url');
-      const expiresAt = now() + 5 * 60 * 1000;
+        const verifier = randomBytes(48).toString('base64url');
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        const expiresAt = now() + 5 * 60 * 1000;
         await stateCollection.doc(state).set({
           uid,
           expiresAt: new Date(expiresAt),
