@@ -167,7 +167,7 @@ fun PrivacyScreen(
         AlertDialog(
             onDismissRequest = { showStopConfirmation = false },
             title = { Text("Stop all live sessions?") },
-            text = { Text("Voice, live camera, remote camera, screen sharing and this phone's device relay will stop. This does not delete paired-device records or revoke the other device.") },
+            text = { Text("Voice, active AI requests, background agents, Website Forge, live camera, remote camera, screen sharing, calls, MQTT and this phone's device relay will be stopped. This does not delete paired-device records or revoke the other device.") },
             confirmButton = {
                 TextButton(onClick = {
                     stopAllLocalSessions()
