@@ -5,6 +5,7 @@ from pathlib import Path
 from pc_companion.capability_registry import CapabilityRegistry
 from pc_companion.universal_task_planner import plan_command
 from pc_companion.universal_workflow_engine import UniversalWorkflowEngine
+from pc_companion.playwright_browser_adapter import PlaywrightBrowserAdapter
 
 
 class FakeAdapter:
@@ -70,6 +71,87 @@ class CapabilityRegistryTests(unittest.TestCase):
         ]), (adapter,))
         with self.assertRaisesRegex(LookupError, "unsupported_capability"):
             registry.preflight([type("Step", (), {"capability": "email.send"})()])
+
+
+class FakeLocator:
+    def __init__(self, page, role=None, value="", metadata=None):
+        self.page = page
+        self.role = role
+        self.value = value
+        self.metadata = metadata or {"tag": "input", "type": "text", "readOnly": False,
+                                     "disabled": False, "editable": False, "role": ""}
+        self.pressed = None
+
+    def count(self):
+        return 1 if self.page.locator_available else 0
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def get_attribute(self, name):
+        return self.pressed if name == "aria-pressed" else self.metadata.get(name)
+
+    def click(self, timeout=0):
+        self.page.url = "https://example.com/after"
+        self.pressed = "true"
+
+    def evaluate(self, script):
+        return self.metadata
+
+    def fill(self, value, timeout=0):
+        self.value = value
+
+    def input_value(self, timeout=0):
+        return self.value
+
+
+class FakePage:
+    def __init__(self):
+        self.url = "https://example.com/"
+        self.locator_available = True
+        self.button = FakeLocator(self, role="button")
+        self.field = FakeLocator(self)
+
+    def get_by_role(self, role, name, exact):
+        return self.button if role == "button" and name == "Continue" else FakeLocator(self, role=role)
+
+    def get_by_label(self, label, exact):
+        return self.field if label == "Title" else FakeLocator(self)
+
+
+class PlaywrightBrowserAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.page = FakePage()
+        self.adapter = PlaywrightBrowserAdapter(self.page)
+
+    def test_exact_click_requires_unique_safe_target_and_verifies_transition(self):
+        step = {"action": "click_exact", "target": "Continue", "arguments": {}}
+        before = self.adapter.observe(step)
+        result = self.adapter.execute(step, before)
+        self.assertTrue(self.adapter.verify(step, before, result))
+
+    def test_sensitive_or_high_impact_click_is_blocked(self):
+        step = {"action": "click_exact", "target": "Send", "arguments": {}}
+        with self.assertRaises(PermissionError):
+            self.adapter.observe(step)
+
+    def test_fill_exact_reads_back_value_without_submitting(self):
+        step = {"action": "fill_exact", "target": "Title",
+                "arguments": {"value": "Quarterly report"}}
+        before = self.adapter.observe(step)
+        result = self.adapter.execute(step, before)
+        self.assertTrue(self.adapter.verify(step, before, result))
+
+    def test_password_field_is_rejected(self):
+        self.page.field.metadata["type"] = "password"
+        step = {"action": "fill_exact", "target": "Title",
+                "arguments": {"value": "secret"}}
+        with self.assertRaises(PermissionError):
+            self.adapter.observe(step)
+
 
 
 class UniversalWorkflowEngineTests(unittest.TestCase):
