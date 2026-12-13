@@ -88,8 +88,13 @@ class ShareToLiaActivity : Activity() {
                             while (headerSize < header.size) {
                                 val count = source.read(header, headerSize, header.size - headerSize)
                                 if (count < 0) break
-                                if (count == 0) continue
-                                headerSize += count
+                                if (count == 0) {
+                                    val single = source.read()
+                                    if (single < 0) break
+                                    header[headerSize++] = single.toByte()
+                                } else {
+                                    headerSize += count
+                                }
                             }
                             if (!SharedMediaPolicy.hasExpectedSignature(mime, header, headerSize)) {
                                 throw IllegalArgumentException("The shared file content does not match its declared media type")
@@ -102,6 +107,16 @@ class ShareToLiaActivity : Activity() {
                             while (true) {
                                 val count = source.read(buffer)
                                 if (count < 0) break
+                                if (count == 0) {
+                                    val single = source.read()
+                                    if (single < 0) break
+                                    copied++
+                                    batchCopied++
+                                    if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
+                                    if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
+                                    output.write(single)
+                                    continue
+                                }
                                 copied += count.toLong()
                                 batchCopied += count.toLong()
                                 if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
