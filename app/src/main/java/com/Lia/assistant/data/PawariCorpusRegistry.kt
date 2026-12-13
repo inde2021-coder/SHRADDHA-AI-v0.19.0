@@ -50,9 +50,9 @@ object PawariCorpusRegistry {
         ),
         Resource(
             id = "open-bible-stories-powari",
-            title = "Open Bible Stories — Powari (50 stories)",
+            title = "Open Bible Stories — Powari (48 published texts / 50 audio tracks)",
             locality = "Published as language code pwr; includes multiple alternate variety names, exact Balaghat–Seoni match not established",
-            description = "Free 50-story reading resource under CC BY-SA 4.0, including commercial reuse subject to attribution and ShareAlike. The pwr page lists aliases including Bhoyari and Vyneganga Powari, so do not treat it as verified Balaghat/Seoni conversational corpus. Keep as a separately labelled reading resource until local speakers confirm variety and forms. Original work: unfoldingWord; https://openbibleStories.org. License: https://creativecommons.org/licenses/by-sa/4.0/.",
+            description = "Free CC BY-SA 4.0 reading resource; the current public page exposes 48 translated texts out of 50. Door43 release v1 separately lists 50 audio recordings. Reuse requires attribution and ShareAlike. The pwr page lists aliases including Bhoyari and Vyneganga Powari, so do not treat it as verified Balaghat/Seoni conversational corpus. Keep as a separately labelled reading resource until local speakers confirm variety and forms. Original work: unfoldingWord; https://openbibleStories.org.",
             url = "https://openbibleStories.org/l/pwr/",
             accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
         ),
