@@ -45,6 +45,13 @@ class GmailWebAdapter:
             "gmail_" + name.casefold().replace(" ", "_") + "_field_not_unique",
         )
 
+    @staticmethod
+    def _read_text(locator):
+        try:
+            return locator.input_value(timeout=5000)
+        except Exception:
+            return locator.inner_text(timeout=5000)
+
     def _toast_count(self):
         return self.page.get_by_text("Message sent", exact=True).count()
 
@@ -115,8 +122,8 @@ class GmailWebAdapter:
             subject.fill(args["subject"], timeout=10000)
             body = self._field("Message Body")
             body.fill(args["body"], timeout=10000)
-            if (subject.input_value(timeout=5000) != args["subject"]
-                    or body.input_value(timeout=5000) != args["body"]):
+            if (self._read_text(subject) != args["subject"]
+                    or self._read_text(body) != args["body"]):
                 raise RuntimeError("gmail_composed_fields_did_not_match_exact_request")
             return self._send_and_collect(target, action)
         if action == "reply_email":
