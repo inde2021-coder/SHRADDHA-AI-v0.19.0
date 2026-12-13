@@ -40,7 +40,7 @@ internal object ExternalActionRateLimitPolicy {
         target: String,
         nowMillis: Long = DEFAULT_CLOCK
     ): Decision {
-        if (action != OperatorActionType.CLICK_TEXT) return Decision(true)
+        if (action !in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK)) return Decision(true)
         val normalizedTarget = target.trim().lowercase(Locale.ROOT)
         val targetTokens = normalizedTarget.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
         val actionTokens = targetTokens.dropWhile {
