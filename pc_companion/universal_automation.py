@@ -11,6 +11,7 @@ try:
     from .gmail_web_adapter import GmailWebAdapter
     from .instagram_web_adapter import InstagramWebAdapter
     from .social_text_publishers import FacebookWebAdapter, XWebAdapter
+    from .social_media_publishers import FacebookMediaWebAdapter, XMediaWebAdapter
     from .youtube_studio_adapter import YouTubeStudioAdapter
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
@@ -22,6 +23,7 @@ except ImportError:
     from gmail_web_adapter import GmailWebAdapter
     from instagram_web_adapter import InstagramWebAdapter
     from social_text_publishers import FacebookWebAdapter, XWebAdapter
+    from social_media_publishers import FacebookMediaWebAdapter, XMediaWebAdapter
     from youtube_studio_adapter import YouTubeStudioAdapter
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
@@ -42,8 +44,10 @@ def build_default_registry(browser_page=None):
             registry.register(InstagramWebAdapter(browser_page))
         if host in {"facebook.com", "www.facebook.com"}:
             registry.register(FacebookWebAdapter(browser_page))
+            registry.register(FacebookMediaWebAdapter(browser_page))
         if host in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
             registry.register(XWebAdapter(browser_page))
+            registry.register(XMediaWebAdapter(browser_page))
         if host == "studio.youtube.com":
             registry.register(YouTubeStudioAdapter(browser_page))
     else:
@@ -56,7 +60,9 @@ def build_default_registry(browser_page=None):
         "instagram.post": "No approved Instagram post adapter is connected in this runtime.",
         "instagram.profile": "Open Instagram in the visible workspace and sign in manually; profile follow is supported on a unique profile page.",
         "facebook.publish": "Open Facebook in the visible workspace and sign in manually.",
+        "facebook.publish_media": "Open Facebook in the visible workspace and sign in manually.",
         "x.publish": "Open X in the visible workspace and sign in manually.",
+        "x.publish_media": "Open X in the visible workspace and sign in manually.",
         "youtube.publish": "Open YouTube Studio in the visible workspace and sign in manually.",
         "email.send": "Open Gmail in the visible workspace and sign in manually.",
     }
