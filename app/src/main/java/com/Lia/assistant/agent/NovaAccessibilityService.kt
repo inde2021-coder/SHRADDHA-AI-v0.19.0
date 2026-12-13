@@ -63,7 +63,8 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun safeAccessibilityLabel(value: String, maxLength: Int): String =
         value.filterNot { character ->
             val type = Character.getType(character.code)
-            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+            type == Character.CONTROL.toInt() ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
         }.take(maxLength).trim()
 
     private fun sensitiveContext(node: AccessibilityNodeInfo): String {
