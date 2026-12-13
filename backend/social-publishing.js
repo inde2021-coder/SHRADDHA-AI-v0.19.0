@@ -132,33 +132,36 @@ export function validateMediaAttachment(body, platform) {
     throw new Error('Media must be valid Base64 and no larger than 8 MiB');
   }
   const bytes = Buffer.from(body.mediaBase64, 'base64');
-  if (bytes.length === 0 || bytes.toString('base64') !== body.mediaBase64) {
-    throw new Error('Media must be valid canonical Base64');
+  try {
+    if (bytes.length === 0 || bytes.toString('base64') !== body.mediaBase64) {
+      throw new Error('Media must be valid canonical Base64');
+    }
+    const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
+    if (bytes.length < 1 || bytes.length > maxBytes) {
+      throw new Error(platform === 'x' && kind === 'image'
+        ? 'X image attachments must be no larger than 5 MiB'
+        : 'Media must be between 1 byte and 8 MiB in this app flow');
+    }
+    const extensionByMime = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'video/mp4': 'mp4',
+      'video/quicktime': 'mov'
+    };
+    const extension = extensionByMime[mimeType];
+    if (!extension) throw new Error('Media MIME type has no safe filename extension');
+    const suppliedName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+    const safeBaseName = suppliedName
+      .replace(/\.[^.]*$/, '')
+      .replace(/[^A-Za-z0-9_-]/g, '_')
+      .slice(0, 80);
+    return { kind, mimeType, bytes, fileName: (safeBaseName || 'upload') + '.' + extension };
+  } catch (error) {
+    bytes.fill(0);
+    throw error;
   }
-  const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
-  if (bytes.length < 1 || bytes.length > maxBytes) {
-    throw new Error(platform === 'x' && kind === 'image'
-      ? 'X image attachments must be no larger than 5 MiB'
-      : 'Media must be between 1 byte and 8 MiB in this app flow');
-  }
-  const extensionByMime = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'image/gif': 'gif',
-    'video/mp4': 'mp4',
-    'video/quicktime': 'mov'
-  };
-  const extension = extensionByMime[mimeType];
-  if (!extension) throw new Error('Media MIME type has no safe filename extension');
-  const suppliedName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
-  const safeBaseName = suppliedName
-    .replace(/\.[^.]*$/, '')
-    .replace(/[^A-Za-z0-9_-]/g, '_')
-    .slice(0, 80);
-  // The filename extension must agree with the verified MIME type. This is important
-  // for GIF/QuickTime uploads where a generic .jpg/.mp4 suffix can confuse providers.
-  return { kind, mimeType, bytes, fileName: (safeBaseName || 'upload') + '.' + extension };
 }
 
 export function validateScheduleIntent(body, now = Date.now()) {
