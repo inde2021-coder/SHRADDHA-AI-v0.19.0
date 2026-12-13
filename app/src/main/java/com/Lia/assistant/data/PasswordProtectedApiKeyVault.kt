@@ -156,7 +156,7 @@ object PasswordProtectedApiKeyVault {
         val id = providerId(provider)
         val key = requireUnlocked()
         val value = apiKey.trim()
-        require(value.length <= 2048) { "API key is too long." }
+        validateApiKey(value)
         val store = prefs(context)
         val previousKey = store.getString("key_$id", null)
         val previousIv = store.getString("iv_$id", null)
@@ -204,7 +204,7 @@ object PasswordProtectedApiKeyVault {
             values.forEach { (provider, rawValue) ->
                 val id = providerId(provider)
                 val value = rawValue.trim()
-                require(value.length <= 2048) { "API key is too long." }
+                validateApiKey(value)
                 if (value.isEmpty()) {
                     editor.remove("key_$id").remove("iv_$id")
                 } else {
@@ -241,7 +241,11 @@ object PasswordProtectedApiKeyVault {
         }
         val clear = decryptStoredRecord(key, cipherText, ivText, id, MAX_ENCRYPTED_KEY_BYTES)
         return try {
-            String(clear, Charsets.UTF_8)
+            String(clear, Charsets.UTF_8).also { stored ->
+                require(stored.length <= 2048 && stored.all { it.code in 0x21..0x7e }) {
+                    "Saved $id API key contains invalid characters; existing encrypted data was preserved."
+                }
+            }
         } finally {
             clear.fill(0)
         }
@@ -320,6 +324,12 @@ object PasswordProtectedApiKeyVault {
 
     private fun requireUnlocked(): ByteArray =
         sessionKey ?: error("API-key vault is locked. Unlock it in AI API Key settings.")
+
+    private fun validateApiKey(value: String) {
+        require(value.length <= 2048 && value.all { it.code in 0x21..0x7e }) {
+            "API keys must contain at most 2048 printable ASCII characters without whitespace or hidden controls."
+        }
+    }
 
     private fun validatePassword(password: CharArray) {
         require(password.size in 10..256) { "Use a vault password between 10 and 256 characters." }
