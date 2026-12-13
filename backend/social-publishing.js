@@ -13,7 +13,7 @@ export function validatePublishIntent(body) {
   const hasUnsafeTextControl = [...body.text].some(character => {
     const code = character.codePointAt(0);
     if ([9, 10, 13, 0x200C, 0x200D].includes(code)) return false;
-    return /[\\p{Cc}\\p{Cf}]/u.test(character);
+    return /[\p{Cc}\p{Cf}]/u.test(character);
   });
   if (hasUnsafeTextControl) throw new Error('Post text cannot contain hidden control or direction-formatting characters');
   const platform = String(body.platform || '').toLowerCase();
