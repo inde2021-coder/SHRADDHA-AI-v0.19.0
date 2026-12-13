@@ -9,6 +9,7 @@ try:
     from .playwright_browser_adapter import PlaywrightBrowserAdapter
     from .whatsapp_web_adapter import WhatsAppWebAdapter
     from .gmail_web_adapter import GmailWebAdapter
+    from .instagram_web_adapter import InstagramWebAdapter
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
@@ -17,6 +18,7 @@ except ImportError:
     from playwright_browser_adapter import PlaywrightBrowserAdapter
     from whatsapp_web_adapter import WhatsAppWebAdapter
     from gmail_web_adapter import GmailWebAdapter
+    from instagram_web_adapter import InstagramWebAdapter
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
@@ -32,13 +34,15 @@ def build_default_registry(browser_page=None):
             registry.register(WhatsAppWebAdapter(browser_page))
         if host == "mail.google.com":
             registry.register(GmailWebAdapter(browser_page))
+        if host in {"www.instagram.com", "instagram.com"}:
+            registry.register(InstagramWebAdapter(browser_page))
     else:
         registry.mark_unavailable("browser.navigation", "Open the visible General Website Workspace first.")
         registry.mark_unavailable("browser.page", "Open the visible General Website Workspace first.")
     # These are explicit gaps, not silent fallbacks to generic unsafe clicking.
     unavailable = {
         "whatsapp.messaging": "Open the official WhatsApp Web site and sign in manually in the visible workspace.",
-        "instagram.feed": "No approved Instagram feed adapter is connected in this runtime.",
+        "instagram.feed": "Open Instagram in the visible workspace and sign in manually; only exact-count Reel likes are currently supported.",
         "instagram.post": "No approved Instagram post adapter is connected in this runtime.",
         "instagram.profile": "No approved Instagram profile adapter is connected in this runtime.",
         "email.send": "Open Gmail in the visible workspace and sign in manually.",
