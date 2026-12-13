@@ -11,10 +11,12 @@ object SocialShareHandoff {
         private set
     var pendingPaths by mutableStateOf<List<String>>(emptyList())
         private set
+    private var trustedInboxRootPath: String = ""
 
-    fun requestPublisher(files: List<File>) {
+    fun requestPublisher(files: List<File>, inboxRoot: File) {
+        trustedInboxRootPath = runCatching { inboxRoot.canonicalPath }.getOrDefault("")
         pendingPaths = files.asSequence()
-            .filter(::isTrustedInboxFile)
+            .filter { isTrustedInboxFile(it, trustedInboxRootPath) }
             .map { runCatching { it.canonicalPath }.getOrNull() ?: "" }
             .filter(String::isNotBlank)
             .distinct()
@@ -29,16 +31,20 @@ object SocialShareHandoff {
 
     fun consumeFiles(): List<File> {
         val files = pendingPaths.mapNotNull { raw ->
-            runCatching { File(raw).canonicalFile }.getOrNull()?.takeIf(::isTrustedInboxFile)
+            runCatching { File(raw).canonicalFile }.getOrNull()?.takeIf { isTrustedInboxFile(it, trustedInboxRootPath) }
         }
         pendingPaths = emptyList()
+        trustedInboxRootPath = ""
         return files
     }
 
-    private fun isTrustedInboxFile(file: File): Boolean = runCatching {
+    private fun isTrustedInboxFile(file: File, trustedRootPath: String): Boolean = runCatching {
+        if (trustedRootPath.isBlank()) return@runCatching false
+        val canonicalRoot = File(trustedRootPath).canonicalFile
         val canonical = file.canonicalFile
-        canonical.isFile &&
-            canonical.parentFile?.name == "SharedInbox" &&
+        canonical.parentFile == canonicalRoot &&
+            canonicalRoot.name == "SharedInbox" &&
+            canonical.isFile &&
             canonical.name.startsWith("share_") &&
             canonical.length() in 1L..SharedMediaPolicy.MAX_FILE_BYTES &&
             canonical.extension.lowercase() in setOf("jpg", "png", "webp", "gif", "mp4", "webm", "mov")
