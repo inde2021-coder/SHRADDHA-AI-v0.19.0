@@ -149,6 +149,7 @@ export function createXOAuthManager({
   }
 
   const refreshes = new Map();
+  const disconnecting = new Set();
 
   function validateConfig() {
     if (client.length < 8 || client.length > 256 || /[\s\p{Cc}\p{Cf}]/u.test(client)) {
@@ -212,6 +213,7 @@ export function createXOAuthManager({
       if (!record || expiresAtMs <= now() || !validOwnerUid(record.uid)) {
         fail(400, 'X OAuth state expired or was already used. Start account connection again.');
       }
+      if (disconnecting.has(record.uid)) fail(409, 'X account is being disconnected; restart the connection if needed');
       let verifierRecord;
       try { verifierRecord = unseal(record, key); } catch { fail(400, 'X OAuth state could not be verified. Start account connection again.'); }
       if (typeof verifierRecord.verifier !== 'string' || verifierRecord.verifier.length < 43) {
@@ -251,6 +253,7 @@ export function createXOAuthManager({
     async accessToken(uid) {
       validateConfig();
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
+      if (disconnecting.has(uid)) fail(409, 'X account is being disconnected');
       const inFlight = refreshes.get(uid);
       if (inFlight) return inFlight;
       const refreshTask = (async () => {
@@ -312,10 +315,15 @@ export function createXOAuthManager({
 
     async disconnect(uid) {
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
-      const pendingRefresh = refreshes.get(uid);
-      if (pendingRefresh) await pendingRefresh.catch(() => {});
-      await collection.doc(uid).delete();
-      return { connected: false };
+      disconnecting.add(uid);
+      try {
+        const pendingRefresh = refreshes.get(uid);
+        if (pendingRefresh) await pendingRefresh.catch(() => {});
+        await collection.doc(uid).delete();
+        return { connected: false };
+      } finally {
+        disconnecting.delete(uid);
+      }
     }
   };
 }
