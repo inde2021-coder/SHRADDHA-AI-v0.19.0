@@ -7,7 +7,7 @@ enum class LanguagePreference(val displayName: String, val description: String) 
     ENGLISH("English", "Clear and natural English"),
     MARATHI("Marathi", "Native Marathi speech; model verification required"),
     SANSKRIT("Sanskrit", "Sanskrit speech; pronunciation review required"),
-    PAWARI("Pawari (Balaghat–Seoni)", "Experimental text/live-voice prompts; dedicated ASR, TTS and translation are not verified");
+    PAWARI(PawariLanguagePack.DISPLAY_NAME, "अलग पवारी भाषा मोड • बालाघाट/सिवनी बोली • मूल वॉइस मॉडल का सत्यापन बाकी");
 
     companion object {
         fun fromString(value: String): LanguagePreference {
