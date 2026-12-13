@@ -922,6 +922,11 @@ private fun SettingsScreenContent(
                         val lastSeenText = lastSeen?.let { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "no activity timestamp received"
                         Text("${peer.name}: Offline • last known activity: $lastSeenText. Offline telemetry is stale and is not proof of current inactivity.", color = colors.textSecondary, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
                     }
+                    wellbeingPairedDevices.filter { it.online && it.platform.contains("windows", ignoreCase = true) }.forEach { peer ->
+                        val lastSeen = wellbeingStore.peerActivityAt(peer.id)
+                        val activityLabel = lastSeen?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: "no activity timestamp received (sharing may be off)"
+                        Text("${peer.name}: Online • last reported activity: $activityLabel", color = colors.textSecondary, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
+                    }
                     wellbeingPairedDevices.filter { it.platform.contains("android", ignoreCase = true) }.forEach { peer ->
                         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
