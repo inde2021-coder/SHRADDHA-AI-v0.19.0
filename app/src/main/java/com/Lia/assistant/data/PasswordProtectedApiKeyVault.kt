@@ -275,6 +275,9 @@ object PasswordProtectedApiKeyVault {
                 .map { it.removePrefix("key_").removePrefix("iv_") }
                 .toSet()
             providers.forEach { id ->
+                require(id.matches(Regex("[A-Z0-9_]{2,32}"))) {
+                    "Saved provider identifier is malformed; existing encrypted records were preserved."
+                }
                 val cipherText = store.getString("key_$id", null)
                 val ivText = store.getString("iv_$id", null)
                 if (cipherText == null && ivText == null) return@forEach
@@ -303,7 +306,9 @@ object PasswordProtectedApiKeyVault {
                 if (!editor.commit()) {
                     val rollback = store.edit().clear()
                     originalEntries.forEach { (name, value) -> rollback.putString(name, value) }
-                    rollback.commit()
+                    check(rollback.commit()) {
+                        "Vault password update failed and the previous encrypted records could not be fully restored. Do not reset the vault."
+                    }
                     error("Could not update vault password; the previous encrypted records were restored.")
                 }
                 sessionKey?.fill(0)
