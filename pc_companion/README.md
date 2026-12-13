@@ -69,6 +69,30 @@ Run the added tests with:
 py -3.12 -m unittest pc_companion.tests.test_universal_command_automation -v
 ```
 
+## Universal command automation core (issue #131)
+
+The Python companion now exposes a training-free Hindi/English planner, an explicit adapter registry, and a durable verified workflow engine.
+
+Supported visible-session actions currently wired into the runtime:
+- WhatsApp Web: one exact visible chat/contact, compose, Send, then verify the new message and sent indicator.
+- Gmail Web: one exact email address, compose, Send, then verify Gmail's own "Message sent" confirmation.
+- Instagram Web: like exactly the requested first 1–10 visible Reels (verify each Reel individually), comment on the uniquely open post, and follow the exact profile whose URL matches the requested username.
+- General HTTPS browser workspace: inspect the current page, open an HTTPS URL on the already-pinned origin, click one exact safe accessible button/link, or fill one exact non-sensitive text field. Browser mutations require local review.
+- Explicit multi-step instructions can be separated with semicolons or "then"/"फिर". Short-lived follow-up context supports explicit variables and "same person"/"उसी को" references after a verified recipient action. Context is in-memory only, peer-isolated, expires, and rejects sensitive values.
+
+Safety and completion rules:
+- Account sign-in remains manual in the visible browser; no credentials, OTPs, CAPTCHA, or 2FA are collected or bypassed.
+- All capabilities are preflighted before the first side effect. Missing adapters are reported as unavailable.
+- A mutation is not reported VERIFIED unless the adapter independently observes its postcondition. Ambiguous dispatch becomes UNKNOWN; the engine never blindly retries.
+- Workflow idempotency, per-step SQLite journaling, rate limiting, cancellation, pause/resume at verified step boundaries, and crash recovery are implemented. Command text, recipient names, and message bodies are not written to the workflow journal.
+- Email reply/forward/attachments, Instagram share-to-contact and publishing, and additional third-party workflows are **not yet implemented**; the registry explicitly reports Instagram share unavailable rather than claiming partial success. Do not close issue #131 until those remaining requested workflows and their sanctioned adapter tests are complete.
+
+Run the companion suite with:
+
+```powershell
+py -3.12 -m unittest discover -s pc_companion/tests -v
+```
+
 ## Windows document workspace core
 
 The PC companion now includes a bounded workspace API for listing approved folders and reading/creating small TXT, Markdown, CSV, JSON, LOG and INI documents. It is restricted to Documents, Downloads and Desktop; absolute paths, traversal, symlink escapes, overwrite and deletion are blocked. Reading is capped at 256 KB and creation at 128 KB. These operations are a local capability foundation and are not yet exposed as arbitrary remote Android file commands.
