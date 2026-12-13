@@ -321,7 +321,27 @@ class OperatorEngine(
             record("operator_action", "screen_changed_before_dispatch", step, dispatchSnapshot)
             return false
         }
-        emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", dispatchSnapshot))
+        // Pause/cancel may arrive while observe() is reading the second snapshot.
+        // Gate again, then take one final snapshot so no action uses stale resolution
+        // after a pause/resume or a UI transition during that observation.
+        if (!awaitResumeOrCancel()) {
+            record("operator_action", if (cancelled) "cancelled_at_dispatch_gate" else "paused_at_dispatch_gate", step, dispatchSnapshot)
+            return false
+        }
+        val finalSnapshot = observe()
+        if (finalSnapshot == null ||
+            finalSnapshot.packageName != dispatchSnapshot.packageName ||
+            screenFingerprint(finalSnapshot) != screenFingerprint(dispatchSnapshot)) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "अंतिम dispatch जाँच में स्क्रीन बदल गई; कोई action नहीं किया गया।", finalSnapshot))
+            record("operator_action", "screen_changed_at_dispatch_gate", step, finalSnapshot)
+            return false
+        }
+        if (cancelled) {
+            record("operator_action", "cancelled_at_dispatch_gate", step, finalSnapshot)
+            return false
+        }
+        emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", finalSnapshot))
         val ok = when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
             OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
