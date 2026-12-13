@@ -11,7 +11,7 @@ from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
 from pc_companion.gmail_web_adapter import GmailWebAdapter
 from pc_companion.instagram_web_adapter import InstagramWebAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
-from pc_companion.universal_automation import build_default_registry
+from pc_companion.universal_automation import build_default_registry, preview_universal_command, set_peer_context, clear_peer_context
 
 
 class FakeAdapter:
@@ -201,6 +201,21 @@ class CapabilityRegistryTests(unittest.TestCase):
         ]), (adapter,))
         with self.assertRaisesRegex(LookupError, "unsupported_capability"):
             registry.preflight([type("Step", (), {"capability": "email.send"})()])
+
+
+class RuntimeContextPreviewTests(unittest.TestCase):
+    def test_desktop_preview_resolves_same_recipient_context(self):
+        peer = "context-preview-test-peer"
+        try:
+            set_peer_context(peer, "recipient", "Rahul")
+            plan = preview_universal_command(
+                'WhatsApp पर उसी को "hello" भेजो',
+                "request_123456789",
+                peer_id=peer,
+            )
+            self.assertEqual(plan.steps[0].target, "Rahul")
+        finally:
+            clear_peer_context(peer)
 
 
 class RuntimeCapabilityDiscoveryTests(unittest.TestCase):
