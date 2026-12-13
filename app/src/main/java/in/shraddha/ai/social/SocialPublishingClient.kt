@@ -52,6 +52,13 @@ internal fun validateSocialGatewayToken(value: String): String {
     return value
 }
 
+internal fun isAllowedSocialGatewayMethod(path: String, methodGet: Boolean): Boolean = when (path) {
+    "/api/social/schedule/list", "/api/social/x/oauth/status" -> methodGet
+    "/api/social/publish", "/api/social/schedule", "/api/social/schedule/cancel",
+    "/api/social/x/oauth/start", "/api/social/x/oauth/disconnect" -> !methodGet
+    else -> false
+}
+
 internal fun validateXAuthorizationUrl(value: String, expectedGatewayBaseUrl: String): String {
     require(value.length in 80..4096 && value.none {
         it.isWhitespace() || it.isISOControl() ||
@@ -740,13 +747,9 @@ object SocialPublishingClient {
     }
 
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
-        val allowedMethod = when (path) {
-            "/api/social/schedule/list", "/api/social/x/oauth/status" -> methodGet
-            "/api/social/publish", "/api/social/schedule", "/api/social/schedule/cancel",
-            "/api/social/x/oauth/start", "/api/social/x/oauth/disconnect" -> !methodGet
-            else -> false
+        require(isAllowedSocialGatewayMethod(path, methodGet)) {
+            "Social gateway endpoint or HTTP method is not allowed."
         }
-        require(allowedMethod) { "Social gateway endpoint or HTTP method is not allowed." }
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         val trustedToken = validateSocialGatewayToken(config.gatewayToken)
