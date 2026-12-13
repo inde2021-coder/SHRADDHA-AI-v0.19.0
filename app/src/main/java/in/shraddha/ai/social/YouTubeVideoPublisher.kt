@@ -240,13 +240,13 @@ class YouTubeVideoPublisher(
                 }
                 fun ascii(offset: Int, value: String): Boolean =
                     offset >= 0 && offset + value.length <= count &&
-                        value.indices.all { header[offset + it].toInt() and 0xff == value[it].code }
+                        value.indices.all { (header[offset + it].toInt() and 0xff) == value[it].code }
                 return when (mimeType) {
                     "video/mp4" -> ascii(4, "ftyp")
                     "video/quicktime" -> ascii(4, "ftyp") && ascii(8, "qt  ")
-                    "video/webm" -> count >= 4 && header[0].toInt() and 0xff == 0x1a &&
-                        header[1].toInt() and 0xff == 0x45 && header[2].toInt() and 0xff == 0xdf &&
-                        header[3].toInt() and 0xff == 0xa3
+                    "video/webm" -> count >= 4 && (header[0].toInt() and 0xff) == 0x1a &&
+                        (header[1].toInt() and 0xff) == 0x45 && (header[2].toInt() and 0xff) == 0xdf &&
+                        (header[3].toInt() and 0xff) == 0xa3
                     else -> false
                 }
             } finally {
