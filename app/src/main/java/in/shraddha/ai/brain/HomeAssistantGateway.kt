@@ -124,6 +124,7 @@ class HomeAssistantGateway(context: Context) {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
         val socketRef = AtomicReference<WebSocket?>(null)
+        val authSent = java.util.concurrent.atomic.AtomicBoolean(false)
         val commandSent = java.util.concurrent.atomic.AtomicBoolean(false)
         val request = Request.Builder().url(wsUrl).build()
         val socket = try {
@@ -133,10 +134,20 @@ class HomeAssistantGateway(context: Context) {
                     require(text.length <= 1_000_000) { "Home Assistant WebSocket response exceeds the 1 MB safety limit." }
                     val message = JSONObject(text)
                     when (message.optString("type")) {
-                        "auth_required" -> webSocket.send(JSONObject().put("type", "auth").put("access_token", config.token).toString())
+                        "auth_required" -> {
+                            if (authSent.compareAndSet(false, true) &&
+                                !webSocket.send(JSONObject().put("type", "auth").put("access_token", config.token).toString())
+                            ) {
+                                failure.set(IllegalStateException("Home Assistant WebSocket authentication could not be sent."))
+                                done.countDown()
+                            }
+                        }
                         "auth_ok" -> {
-                            if (commandSent.compareAndSet(false, true)) {
-                                webSocket.send(JSONObject().put("id", 1).put("type", "config/entity_registry/list").toString())
+                            if (commandSent.compareAndSet(false, true) &&
+                                !webSocket.send(JSONObject().put("id", 1).put("type", "config/entity_registry/list").toString())
+                            ) {
+                                failure.set(IllegalStateException("Home Assistant Matter registry request could not be sent."))
+                                done.countDown()
                             }
                         }
                         "auth_invalid" -> {
