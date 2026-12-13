@@ -155,4 +155,17 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
     }
 
+    @Test
+    fun passwordLengthIsBoundedBeforeKeyDerivation() {
+        val oversized = ("A1" + "x".repeat(255)).toCharArray()
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.create(context, oversized) }.isFailure)
+        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        oversized.fill('\u0000')
+
+        val maximum = ("A1" + "x".repeat(254)).toCharArray()
+        PasswordProtectedApiKeyVault.create(context, maximum)
+        assertTrue(PasswordProtectedApiKeyVault.isConfigured(context))
+        maximum.fill('\u0000')
+    }
+
 }
