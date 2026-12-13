@@ -110,7 +110,7 @@ fun PrivacyScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Local-first memory & API keys", color = colors.accent, fontSize = 16.sp)
                 Text(
-                    "Conversation memory can be stored locally in encrypted app storage. Optional cloud memory sync uses the configured Firebase project and requires its account/rules setup and user consent. The Gemini key is encrypted with Android Keystore AES-GCM; provider-specific key storage must be reviewed separately. API keys, biometric templates and pairing secrets are intentionally excluded from normal backups.",
+                    "Conversation memory can be stored locally in encrypted app storage. Optional cloud memory sync uses the configured Firebase project and requires its account/rules setup and user consent. By default, the Gemini key is encrypted with an Android Keystore AES-GCM key, and other provider keys use the encrypted feature store. If you configure the password-protected API-key vault, Gemini and provider keys are stored with AES-GCM using a password-derived key (PBKDF2-HMAC-SHA256); the password is not persisted. The vault stays unlocked during the app process until you lock it or the process ends. Forgotten vault passwords cannot be recovered; resetting the vault permanently deletes its stored API keys. API keys, biometric templates and pairing secrets are intentionally excluded from normal backups.",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
