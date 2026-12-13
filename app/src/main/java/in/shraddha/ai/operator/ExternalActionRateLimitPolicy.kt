@@ -44,7 +44,7 @@ internal object ExternalActionRateLimitPolicy {
         val normalizedTarget = target.trim().lowercase(Locale.ROOT)
         val targetTokens = normalizedTarget.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
         val actionTokens = targetTokens.dropWhile {
-            it in setOf("tap", "click", "press", "select", "choose", "button", "क्लिक", "दबाएं", "चुनें")
+            it in setOf("tap", "click", "press", "select", "choose", "button", "the", "a", "an", "क्लिक", "दबाएं", "चुनें")
         }
         val isExternalAction = normalizedTarget in externalTargets ||
             actionTokens.firstOrNull()?.let { it in externalActionTokens } == true
