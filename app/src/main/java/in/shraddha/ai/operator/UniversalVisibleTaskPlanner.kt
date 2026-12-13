@@ -332,6 +332,27 @@ object UniversalVisibleTaskPlanner {
     }
 
     /**
+     * Creates the planner context for the requested platform. PC planning must not
+     * depend on the unrelated Android foreground screen; the Windows adapter performs
+     * its own fresh UIA target and postcondition checks before/after every action.
+     */
+    fun planningSnapshotForCommand(
+        command: String,
+        androidSnapshotProvider: () -> ScreenSnapshot?
+    ): ScreenSnapshot? {
+        return if (preferredPlatformForCommand(command) == UniversalCommandPlatform.WINDOWS_COMPANION) {
+            ScreenSnapshot(
+                packageName = "windows.desktop",
+                activityName = "WindowsCompanion",
+                capturedAt = System.currentTimeMillis(),
+                elements = emptyList()
+            )
+        } else {
+            androidSnapshotProvider()
+        }
+    }
+
+    /**
      * Extract an explicit count only when the user names a like action and a feed-item noun.
      * This lets the validator reject under/over-planned batches instead of trusting model prose.
      */

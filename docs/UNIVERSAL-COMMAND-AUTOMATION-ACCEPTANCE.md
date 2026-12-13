@@ -55,6 +55,8 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 
 ## Windows PC — companion acceptance
 
+Source routing for an explicitly named PC command does not require the phone's Android Accessibility snapshot. The paired PC must still independently resolve each exact target through fresh UI Automation evidence and verify the postcondition.
+
 - [ ] Pair the PC and OPPO device; verify the displayed peer identity and local approval flow.
 - [ ] Launch an allowlisted app (for example Notepad) and verify the fresh target window title.
 - [ ] Click one exact, unique UI Automation control and verify the expected new visible label in the same window.

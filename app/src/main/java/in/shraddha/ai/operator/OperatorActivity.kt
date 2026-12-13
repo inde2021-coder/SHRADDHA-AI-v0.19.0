@@ -923,19 +923,11 @@ class OperatorActivity : Activity() {
         // A PC task must not depend on the phone's Accessibility service or accidentally
         // bind a PC command to whichever Android app happens to be in the foreground.
         // The paired Windows adapter resolves every named control against its own fresh UIA tree.
-        val snapshot = if (isWindowsCommand) {
-            ScreenSnapshot(
-                packageName = "windows.desktop",
-                activityName = "WindowsCompanion",
-                capturedAt = System.currentTimeMillis(),
-                elements = emptyList()
-            )
-        } else {
+        val snapshot = UniversalVisibleTaskPlanner.planningSnapshotForCommand(command) {
             `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
-                ?: run {
-                    log.text = "Accessibility सेवा चालू करें और target Android app खोलें।"
-                    return
-                }
+        } ?: run {
+            log.text = "Accessibility सेवा चालू करें और target Android app खोलें।"
+            return
         }
         if (!isWindowsCommand && intent.domain == UnifiedCommandDomain.EMAIL &&
             !command.contains("gmail", ignoreCase = true) &&

@@ -804,4 +804,25 @@ class UniversalVisibleTaskPlannerTest {
         ).error)
     }
 
+
+    @Test fun windowsPlanningDoesNotRequestAnAndroidAccessibilitySnapshot() {
+        var androidCaptureRequested = false
+        val snapshot = UniversalVisibleTaskPlanner.planningSnapshotForCommand(
+            "Open Notepad on my Windows PC"
+        ) {
+            androidCaptureRequested = true
+            null
+        }
+        assertFalse(androidCaptureRequested)
+        assertNotNull(snapshot)
+        assertEquals("windows.desktop", snapshot?.packageName)
+        assertEquals("WindowsCompanion", snapshot?.activityName)
+        assertTrue(snapshot?.elements.isNullOrEmpty())
+    }
+
+    @Test fun androidPlanningStillRequiresItsLiveAccessibilitySnapshot() {
+        assertNull(UniversalVisibleTaskPlanner.planningSnapshotForCommand("Open Chrome") { null })
+        val captured = UniversalVisibleTaskPlanner.planningSnapshotForCommand("Open Chrome") { snapshot }
+        assertSame(snapshot, captured)
+    }
 }
