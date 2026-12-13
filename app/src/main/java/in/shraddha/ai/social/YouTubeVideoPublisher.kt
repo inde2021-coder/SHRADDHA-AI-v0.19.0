@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.social
 
+import com.Lia.assistant.data.BoundedHttpResponse
+
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,7 +62,7 @@ class YouTubeVideoPublisher(
                     UploadStatus(if (range.isNullOrBlank()) 0L else acceptedOffset(range, video.length()))
                 }
                 200, 201 -> {
-                    val id = JSONObject(response.body?.string().orEmpty()).optString("id")
+                    val id = JSONObject(BoundedHttpResponse.read(response.body)).optString("id")
                     require(id.matches(Regex("[A-Za-z0-9_-]{6,64}"))) {
                         "YouTube completed the session but returned an invalid video ID."
                     }
@@ -180,7 +182,7 @@ class YouTubeVideoPublisher(
                             nextOffset = nextOffsetFromRange(acceptedRange, offset, length)
                             onProgress(nextOffset, total)
                         } else if (response.code == 200 || response.code == 201) {
-                            val payload = response.body?.string().orEmpty()
+                            val payload = BoundedHttpResponse.read(response.body)
                             val id = JSONObject(payload).optString("id")
                             require(id.matches(Regex("[A-Za-z0-9_-]{6,64}"))) { "YouTube returned an invalid video ID." }
                             completedVideoId = id
