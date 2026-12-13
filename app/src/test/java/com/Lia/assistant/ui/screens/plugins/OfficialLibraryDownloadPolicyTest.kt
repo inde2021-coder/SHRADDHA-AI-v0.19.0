@@ -31,6 +31,21 @@ class OfficialLibraryDownloadPolicyTest {
         ))
     }
 
+    @Test fun savedDocumentUrisMustBeContentProviderUris() {
+        assertTrue(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fmodel.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("file:///sdcard/model.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("https://example.com/model.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content:///missing-authority"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://user@provider/document/1"))
+    }
+
+    @Test fun sha256MustBeExactly64HexCharacters() {
+        assertTrue(OfficialLibraryDownloadPolicy.isValidSha256("a".repeat(64)))
+        assertTrue(OfficialLibraryDownloadPolicy.isValidSha256("0123456789abcdef".repeat(4)))
+        assertFalse(OfficialLibraryDownloadPolicy.isValidSha256("a".repeat(63)))
+        assertFalse(OfficialLibraryDownloadPolicy.isValidSha256("g".repeat(64)))
+    }
+
     @Test fun downloadSizePolicyAllowsUnknownAndCapsKnownSize() {
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(-1L))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(0L))
