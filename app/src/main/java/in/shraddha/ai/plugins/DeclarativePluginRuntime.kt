@@ -39,7 +39,7 @@ internal fun isSafePluginText(value: String, maxLength: Int, allowMultiline: Boo
 internal fun isSafePluginHttpsUrl(value: String): Boolean = runCatching {
     require(value.length in 1..2048 && value.none {
         it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
-            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
     })
     val uri = java.net.URI(value)
     val rawHost = uri.host?.lowercase(java.util.Locale.ROOT) ?: return@runCatching false
@@ -50,7 +50,7 @@ internal fun isSafePluginHttpsUrl(value: String): Boolean = runCatching {
     val validDns = host.length in 4..253 && labels.size >= 2 && labels.all { label ->
         label.length in 1..63 && label.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"))
     }
-    val numericHost = Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\\\.(?:0x[0-9a-f]+|[0-9]+))*").matches(host)
+    val numericHost = Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*").matches(host)
     val blockedSuffixes = setOf(
         ".local", ".localhost", ".internal", ".lan", ".home", ".home.arpa",
         ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
