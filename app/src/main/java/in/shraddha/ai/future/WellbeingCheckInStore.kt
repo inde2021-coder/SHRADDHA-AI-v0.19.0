@@ -91,6 +91,12 @@ class WellbeingCheckInStore(context: Context) {
         }
     }
 
+    /** Last known timestamp for UI disclosure; null means this peer has not reported activity. */
+    fun peerActivityAt(peerDeviceId: String): Long? {
+        if (!WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) return null
+        return prefs.getLong("peer_activity_$peerDeviceId", 0L).takeIf { it > 0L }
+    }
+
     /** Latest activity on this phone or any paired phone that has reported recently. */
     fun lastActivityAt(): Long {
         val peerTimestamps = prefs.all.mapNotNull { (key, value) ->
