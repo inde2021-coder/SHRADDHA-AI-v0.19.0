@@ -154,16 +154,12 @@ class ChatHistoryStore(context: android.content.Context) {
         }
 
     private fun encodeWithinStorageLimit(conversation: ChatHistoryConversation): String {
-        var messages = conversation.messages
-        var candidate = conversation.copy(messages = messages)
-        var encoded = encode(candidate)
-        while (encoded.length > MAX_RECORD_CHARS && messages.size > 1) {
-            messages = messages.drop(1)
-            candidate = conversation.copy(messages = messages)
-            encoded = encode(candidate)
-        }
+        // Never silently discard older messages to fit an encrypted record. If JSON
+        // escaping or metadata makes the full transcript exceed the limit, fail the
+        // save and preserve the previously committed conversation unchanged.
+        val encoded = encode(conversation)
         require(encoded.length <= MAX_RECORD_CHARS) {
-            "Conversation transcript cannot fit in the encrypted local history record."
+            "Full conversation transcript exceeds the encrypted local history limit; no messages were discarded."
         }
         return encoded
     }
