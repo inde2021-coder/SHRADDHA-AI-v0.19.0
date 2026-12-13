@@ -18,19 +18,19 @@ class GeminiJsonPolicyTest {
 
     @Test
     fun rejectsBidiAndControlCharactersButKeepsNormalMultilineAndEmojiText() {
-        assertFalse(GeminiJsonPolicy.isBoundedJson(JSONObject().put("text", "bad\\u202Etext")))
-        assertFalse(GeminiJsonPolicy.isBoundedJson(JSONObject().put("text", "bad\\u0000text")))
-        assertFalse(GeminiJsonPolicy.isBoundedJson(JSONObject().put("bad\\u200Ekey", "value")))
-        assertTrue(GeminiJsonPolicy.isBoundedJson(JSONObject().put("text", "line one\\nline two 👩‍💻")))
+        assertFalse(GeminiJsonPolicy.isBoundedJson(JSONObject().put("text", "bad\u202Etext")))
+        assertFalse(GeminiJsonPolicy.isBoundedJson(JSONObject().put("text", "bad\u0000text")))
+        assertFalse(GeminiJsonPolicy.isBoundedJson(JSONObject().put("bad\u200Ekey", "value")))
+        assertTrue(GeminiJsonPolicy.isBoundedJson(JSONObject().put("text", "line one\nline two 👩‍💻")))
     }
 
     @Test
     fun validatesFunctionCallIdentitiesAndJsonNesting() {
         assertTrue(GeminiJsonPolicy.isSafeToolIdentity("call_123-456", "run_universal_command"))
-        assertFalse(GeminiJsonPolicy.isSafeToolIdentity("call\\n123", "run_universal_command"))
-        assertFalse(GeminiJsonPolicy.isSafeToolIdentity("call_123", "run_universal_command\\u202E"))
-        assertTrue(GeminiJsonPolicy.hasSafeNesting("{\\"a\\":[1,2,{\\"b\\":true}]}"))
+        assertFalse(GeminiJsonPolicy.isSafeToolIdentity("call\n123", "run_universal_command"))
+        assertFalse(GeminiJsonPolicy.isSafeToolIdentity("call_123", "run_universal_command\u202E"))
+        assertTrue(GeminiJsonPolicy.hasSafeNesting("{\"a\":[1,2,{\"b\":true}]}"))
         assertFalse(GeminiJsonPolicy.hasSafeNesting("{".repeat(40) + "}".repeat(40)))
-        assertFalse(GeminiJsonPolicy.hasSafeNesting("{\\"a\\":\\"unterminated}"))
+        assertFalse(GeminiJsonPolicy.hasSafeNesting("{\"a\":\"unterminated}"))
     }
 }
