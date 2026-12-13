@@ -83,6 +83,7 @@ import com.Lia.assistant.data.PawariDialectProfile
 import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.data.PawariCorpusRegistry
+import com.Lia.assistant.data.PawariReferenceLexicon
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -136,6 +137,8 @@ private fun SettingsScreenContent(
     var pawariCloudSharing by remember { mutableStateOf(false) }
     var pawariEntryCount by remember { mutableStateOf(0) }
     var showPawariPhraseDialog by remember { mutableStateOf(false) }
+    var showPawariReferenceLexiconDialog by remember { mutableStateOf(false) }
+    var pawariLexiconQuery by remember { mutableStateOf("") }
     var showPawariPhraseListDialog by remember { mutableStateOf(false) }
     var pawariEntries by remember { mutableStateOf(emptyList<com.Lia.assistant.data.PawariPhrase>()) }
     var pawariSourcePhrase by remember { mutableStateOf("") }
@@ -386,6 +389,52 @@ private fun SettingsScreenContent(
                         icon = Icons.Default.Language,
                         onClick = {
                             PawariCorpusRegistry.get("powari-hana-chhayabai-paradhi")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Powari reference dictionary — 60 historical words",
+                        subtitle = "Browse historical candidates with Hindi meanings • native review pending",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            pawariLexiconQuery = ""
+                            showPawariReferenceLexiconDialog = true
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Free Powari community dictionary",
+                        subtitle = "LanguageKnow • 60 entries • historical source, attribution required",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(PawariReferenceLexicon.SOURCE_URL)
+                                ))
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Powari story audio — 50 recordings",
+                        subtitle = "Open Bible Stories • free CC BY-SA 4.0 • listen online",
+                        icon = Icons.Default.RecordVoiceOver,
+                        onClick = {
+                            PawariCorpusRegistry.get("open-bible-stories-powari-audio")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Devghar — 24 Balaghat Powari stories",
+                        subtitle = "Rishi Bisen • free ebook listing • copyright reuse permission required",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("devghar-powari-stories")?.let { resource ->
                                 runCatching {
                                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
                                 }
@@ -1738,6 +1787,53 @@ private fun SettingsScreenContent(
                 )
             },
             containerColor = colors.surfaceRaised
+        )
+    }
+    if (showPawariReferenceLexiconDialog) {
+        val query = pawariLexiconQuery.trim()
+        val matches = PawariReferenceLexicon.entries.filter { entry ->
+            query.isBlank() || entry.form.contains(query, ignoreCase = true) ||
+                entry.meaningHindi.contains(query, ignoreCase = true)
+        }
+        AlertDialog(
+            onDismissRequest = { showPawariReferenceLexiconDialog = false },
+            title = { Text("Powari reference words (${PawariReferenceLexicon.entries.size})") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Historical reference candidates only. These are not verified modern Balaghat/Seoni forms; do not treat them as approved translations.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = pawariLexiconQuery,
+                        onValueChange = { pawariLexiconQuery = it.take(80) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Search word or Hindi meaning") },
+                        singleLine = true
+                    )
+                    matches.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(entry.form, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                            Text(entry.meaningHindi, color = colors.textSecondary)
+                        }
+                    }
+                    Text(
+                        "Source: ${PawariReferenceLexicon.SOURCE_CREDIT}",
+                        color = colors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPawariReferenceLexiconDialog = false }) { Text("Close") }
+            }
         )
     }
     if (showPawariPhraseListDialog) {
