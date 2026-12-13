@@ -21,6 +21,17 @@ test('Telegram text publishing uses only configured server credentials', async (
   } finally { globalThis.fetch = previous; }
 });
 
+test('social publisher rejects oversized provider responses before JSON parsing', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => new Response('x'.repeat(64 * 1024 + 1), { status: 200 });
+  try {
+    await assert.rejects(() => publishSocialPost({}, { platform: 'telegram', text: 'approved' }, {
+      TELEGRAM_BOT_TOKEN: '123456:abcdefghijklmnopqrstuvwxyz0123456789',
+      TELEGRAM_CHAT_ID: '-1001234567890'
+    }), /oversized response/);
+  } finally { globalThis.fetch = previous; }
+});
+
 test('Mastodon text publishing validates origin and returns accepted post id', async () => {
   const previous = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
