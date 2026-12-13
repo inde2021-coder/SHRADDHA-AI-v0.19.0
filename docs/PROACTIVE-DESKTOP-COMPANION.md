@@ -50,7 +50,9 @@ The code is not ready to be marked complete until the consolidated CI matrix and
 
 ### Remaining safety and validation gates
 
-- Automatic primary/backup SIM-caller election, group-wide attempt/cooldown accounting, cross-device duplicate-call prevention, and unattended caller-device failover are not implemented. Per-phone atomic prompt reservation is not a substitute for a server-backed atomic claim/lease protocol and background liveness semantics.
+- Automatic primary/backup SIM-caller election, caller-device priority/fallback, group-wide attempt/cooldown accounting, cross-device duplicate-call prevention, and unattended caller-device failover are not implemented. Per-phone atomic prompt reservation is not a substitute for a server-backed atomic claim/lease protocol and background liveness semantics.
+- Destination numbers are format-validated and shown for user confirmation, but OTP/ownership verification is not implemented. The system dialer exposes primary and alternate destinations as user-selected actions; automatic alternate-number retry after a failed call is not implemented.
+- Self-call detection is not reliable without access to the handset's own SIM number; the app does not request sensitive phone-number permissions just to guess it.
 - Each caller phone currently acts only under its own local opt-in and opens the system dialer for user confirmation. Do not describe this as unattended automatic calling.
 - Normal third-party Android apps cannot inject arbitrary AI-generated speech into a carrier SIM call uplink through public Android APIs. AI voice inside a normal SIM call is not implemented; no workaround or external provider is assumed.
 - Validate notification permission, WorkManager timing, background-start restrictions, SIM selection, call handoff and two-phone settings/activity convergence on the target OPPO/Android version and a second Android phone.
