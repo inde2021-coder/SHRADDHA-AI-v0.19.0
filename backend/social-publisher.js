@@ -9,7 +9,12 @@ import {
 
 function fail(status, message, extra = {}) {
   const safeMessage = (typeof message === 'string' ? message : 'Social provider request failed')
-    .replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) ||
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/https?:\/\/[^\s]+/gi, '[URL redacted]')
+    .replace(/\b(access[_-]?token|refresh[_-]?token|api[_-]?key|password|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .trim().slice(0, 240) ||
     'Social provider request failed';
   const error = new Error(safeMessage);
   error.statusCode = status;
