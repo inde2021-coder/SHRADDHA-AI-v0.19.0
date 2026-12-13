@@ -64,13 +64,13 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
             if (!configured) {
                 Text("Create a password to move your existing encrypted provider keys into the protected vault.", color = colors.textSecondary)
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it },
+                    value = password, onValueChange = { password = it.take(256) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("New vault password (10+ characters)") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
-                    value = confirm, onValueChange = { confirm = it },
+                    value = confirm, onValueChange = { confirm = it.take(256) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Confirm vault password") },
                     visualTransformation = PasswordVisualTransformation()
@@ -85,10 +85,13 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                             busy = true
                             val secret = password.toCharArray()
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching { ApiKeyVaultMigration.enable(context, secret) }
+                                val result = try {
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { ApiKeyVaultMigration.enable(context, secret) }
+                                    }
+                                } finally {
+                                    secret.fill('\u0000')
                                 }
-                                secret.fill('\u0000')
                                 busy = false
                                 result.onSuccess {
                                     configured = true
@@ -120,10 +123,13 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                         busy = true
                         val secret = password.toCharArray()
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching { PasswordProtectedApiKeyVault.unlock(context, secret) }
+                            val result = try {
+                                withContext(Dispatchers.IO) {
+                                    runCatching { PasswordProtectedApiKeyVault.unlock(context, secret) }
+                                }
+                            } finally {
+                                secret.fill('\u0000')
                             }
-                            secret.fill('\u0000')
                             busy = false
                             password = ""
                             unlocked = result.getOrDefault(false)
@@ -154,19 +160,19 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                 )
                 Text("Change vault password", color = colors.textPrimary)
                 OutlinedTextField(
-                    value = currentPassword, onValueChange = { currentPassword = it },
+                    value = currentPassword, onValueChange = { currentPassword = it.take(256) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Current password") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
-                    value = newPassword, onValueChange = { newPassword = it },
+                    value = newPassword, onValueChange = { newPassword = it.take(256) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("New password (10+ characters)") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
-                    value = confirmNewPassword, onValueChange = { confirmNewPassword = it },
+                    value = confirmNewPassword, onValueChange = { confirmNewPassword = it.take(256) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Confirm new password") },
                     visualTransformation = PasswordVisualTransformation()
@@ -183,11 +189,14 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                             val oldSecret = currentPassword.toCharArray()
                             val newSecret = newPassword.toCharArray()
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching { PasswordProtectedApiKeyVault.changePassword(context, oldSecret, newSecret) }
+                                val result = try {
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { PasswordProtectedApiKeyVault.changePassword(context, oldSecret, newSecret) }
+                                    }
+                                } finally {
+                                    oldSecret.fill('\u0000')
+                                    newSecret.fill('\u0000')
                                 }
-                                oldSecret.fill('\u0000')
-                                newSecret.fill('\u0000')
                                 busy = false
                                 currentPassword = ""
                                 newPassword = ""
