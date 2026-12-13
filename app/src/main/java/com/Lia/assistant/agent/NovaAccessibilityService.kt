@@ -30,8 +30,12 @@ class NovaAccessibilityService : AccessibilityService() {
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             ) ?: return false
-            val expectedServiceName = "${context.packageName}/${NovaAccessibilityService::class.java.name}"
-            return enabledServices.contains(expectedServiceName) || enabledServices.contains(NovaAccessibilityService::class.java.simpleName)
+            val expectedService = android.content.ComponentName(context, NovaAccessibilityService::class.java)
+            // Settings stores a colon-separated list of flattened component names.
+            // Substring/simple-name matching can report an unrelated service as enabled.
+            return enabledServices.split(':').any { flattened ->
+                android.content.ComponentName.unflattenFromString(flattened) == expectedService
+            }
         }
     }
 
