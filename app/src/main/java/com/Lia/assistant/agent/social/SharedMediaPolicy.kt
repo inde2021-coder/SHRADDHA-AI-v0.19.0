@@ -46,8 +46,7 @@ internal object SharedMediaPolicy {
             "image/webp" -> length >= 12 && ascii(0, "RIFF") && ascii(8, "WEBP")
             "image/gif" -> length >= 6 && (ascii(0, "GIF87a") || ascii(0, "GIF89a"))
             "video/mp4" -> length >= 8 && ascii(4, "ftyp")
-            "video/quicktime" -> length >= 8 && ascii(4, "ftyp") &&
-                (ascii(8, "qt  ") || length >= 12)
+            "video/quicktime" -> length >= 12 && ascii(4, "ftyp") && ascii(8, "qt  ")
             "video/webm" -> length >= 4 && byteAt(0) == 0x1a && byteAt(1) == 0x45 &&
                 byteAt(2) == 0xdf && byteAt(3) == 0xa3
             else -> false
