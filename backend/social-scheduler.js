@@ -11,6 +11,11 @@ const RESULT_STRING_LIMITS = Object.freeze({
   mediaKind: 24
 });
 
+function boundedStoredText(value, maxLength) {
+  return typeof value === 'string' && value.length <= maxLength &&
+    !/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/.test(value) ? value : '';
+}
+
 function boundedPublishResult(value, expectedPlatform) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const result = { ok: source.ok === true, platform: expectedPlatform };
@@ -64,12 +69,24 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new Error('List limit must be 1-50');
     const snapshot = await collection.where('uid', '==', uid).orderBy('scheduledAtMs', 'desc').limit(limit).get();
     return snapshot.docs.map(doc => {
-      const row = doc.data();
+      const row = doc.data() || {};
+      const status = ['pending', 'dispatching', 'published', 'failed', 'cancelled', 'needs_review'].includes(row.status)
+        ? row.status : 'needs_review';
+      const platform = boundedStoredText(row.platform, 24);
+      const mediaKind = boundedStoredText(row.mediaKind, 24);
+      const mediaUrl = boundedStoredText(row.mediaUrl, 2048);
+      const scheduledAt = row.scheduledAt instanceof Date || (row.scheduledAt && typeof row.scheduledAt.toDate === 'function')
+        ? row.scheduledAt : null;
       return {
-        id: doc.id, platform: row.platform, text: row.text, mediaKind: row.mediaKind || null, mediaUrl: row.mediaUrl || null,
-        scheduledAt: row.scheduledAt, status: row.status,
-        result: row.status === 'published' ? row.result : null,
-        lastError: ['failed', 'needs_review'].includes(row.status) ? row.lastError : null
+        id: boundedStoredText(doc.id, 220),
+        platform,
+        text: boundedStoredText(row.text, 5000),
+        mediaKind: mediaKind || null,
+        mediaUrl: mediaUrl || null,
+        scheduledAt,
+        status,
+        result: status === 'published' ? boundedPublishResult(row.result, platform) : null,
+        lastError: ['failed', 'needs_review'].includes(status) ? boundedStoredText(row.lastError, 240) : null
       };
     });
   }
