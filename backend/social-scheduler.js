@@ -3,6 +3,27 @@ import { validateScheduleIntent } from './social-publishing.js';
 
 const DISPATCH_LEASE_MS = 5 * 60 * 1000;
 
+const RESULT_STRING_LIMITS = Object.freeze({
+  platform: 24,
+  postId: 512,
+  url: 2048,
+  messageId: 128,
+  mediaKind: 24
+});
+
+function boundedPublishResult(value, expectedPlatform) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const result = { ok: source.ok === true, platform: expectedPlatform };
+  for (const [key, maxLength] of Object.entries(RESULT_STRING_LIMITS)) {
+    if (key === 'platform') continue;
+    const field = source[key];
+    if (typeof field === 'string' && field.length > 0 && field.length <= maxLength &&
+        !/[\\u0000-\\u001f\\u007f]/.test(field)) result[key] = field;
+  }
+  if (source.confirmedPreview === true) result.confirmedPreview = true;
+  return result;
+}
+
 /** Firestore-backed queue. A claimed post is never blindly replayed after an ambiguous crash. */
 export function createSocialScheduler({ collection, publish, now = () => Date.now() }) {
   if (!collection || typeof publish !== 'function') throw new Error('A durable collection and publisher are required');
@@ -112,7 +133,7 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
           if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return;
-          tx.update(ref, { status: 'published', result, publishedAtMs: now(), claimToken: null });
+          tx.update(ref, { status: 'published', result: boundedPublishResult(result, claimed.platform), publishedAtMs: now(), claimToken: null });
         });
         summary.published++;
       } catch (error) {
