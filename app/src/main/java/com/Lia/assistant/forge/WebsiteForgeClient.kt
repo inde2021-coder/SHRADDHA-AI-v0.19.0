@@ -20,6 +20,7 @@ import java.io.File
 object WebsiteForgeClient {
 
     private const val MAX_GENERATED_HTML_CHARS = 2_000_000
+    private const val MAX_GENERATED_HTML_BYTES = 2L * 1024L * 1024L
     private const val NOTIFICATION_CHANNEL_ID = "forge_channel"
     private const val NOTIFICATION_ID = 2002
 
@@ -69,7 +70,7 @@ object WebsiteForgeClient {
                     ForgeController.updateBuildState(buildId) {
                         it.copy(
                             phase = ForgePhase.FAILED,
-                            error = "Forge build failed: ${e.localizedMessage ?: "Unknown error"}"
+                            error = "Forge build failed: ${`in`.shraddha.ai.future.safeBackgroundAgentError(e)}"
                         )
                     }
                 } else {
@@ -175,7 +176,7 @@ object WebsiteForgeClient {
             ForgeController.updateBuildState(buildId) {
                 it.copy(
                     phase = ForgePhase.FAILED,
-                    error = validation.exceptionOrNull()?.localizedMessage ?: "Generated website failed document validation."
+                    error = validation.exceptionOrNull()?.let(`in`.shraddha.ai.future::safeBackgroundAgentError) ?: "Generated website failed document validation."
                 )
             }
             return true
@@ -191,8 +192,16 @@ object WebsiteForgeClient {
         }
         val file = File(dir, "website_${System.currentTimeMillis()}_${System.nanoTime()}.html")
         val temporary = File(dir, ".${file.name}.tmp")
+        val htmlBytes = fullHtml.toByteArray(Charsets.UTF_8)
+        if (htmlBytes.size.toLong() !in 1L..MAX_GENERATED_HTML_BYTES) {
+            htmlBytes.fill(0)
+            ForgeController.updateBuildState(buildId) {
+                it.copy(phase = ForgePhase.FAILED, error = "Generated website exceeds the 2 MB UTF-8 project limit.")
+            }
+            return true
+        }
         try {
-            temporary.writeText(fullHtml)
+            temporary.writeBytes(htmlBytes)
             currentCoroutineContext().ensureActive()
             if (!temporary.renameTo(file)) throw IllegalStateException("Could not finalize generated website file.")
             currentCoroutineContext().ensureActive()
@@ -204,9 +213,11 @@ object WebsiteForgeClient {
             temporary.delete()
             file.delete()
             ForgeController.updateBuildState(buildId) {
-                it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Could not save generated website.")
+                it.copy(phase = ForgePhase.FAILED, error = `in`.shraddha.ai.future.safeBackgroundAgentError(error))
             }
             return true
+        } finally {
+            htmlBytes.fill(0)
         }
 
         currentCoroutineContext().ensureActive()
