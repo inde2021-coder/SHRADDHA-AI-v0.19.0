@@ -52,6 +52,16 @@ class UniversalTaskPlannerTests(unittest.TestCase):
         self.assertEqual(plan.steps[0].arguments["count"], 3)
         self.assertTrue(plan.steps[0].arguments["verify_each"])
 
+    def test_browser_click_plan_requires_local_confirmation(self):
+        plan = plan_command("click exact button Continue", "request_123456789")
+        self.assertEqual(plan.steps[0].action, "click_exact")
+        self.assertTrue(plan.requires_confirmation)
+
+    def test_browser_fill_plan_requires_local_confirmation(self):
+        plan = plan_command("fill field Title with Quarterly report", "request_123456789")
+        self.assertEqual(plan.steps[0].action, "fill_exact")
+        self.assertTrue(plan.requires_confirmation)
+
     def test_unsupported_or_ambiguous_command_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "unsupported_or_ambiguous"):
             plan_command("do whatever is needed", "request_123456789")
@@ -181,6 +191,16 @@ class UniversalWorkflowEngineTests(unittest.TestCase):
         result = self.engine.execute(self.plan, "idempotency_123456")
         self.assertEqual(result.outcome, "DUPLICATE_BLOCKED")
         self.assertEqual(self.adapter.executions, 1)
+
+    def test_sensitive_message_text_is_not_written_to_sqlite_journal(self):
+        self.engine.execute(self.plan, "idempotency_123456")
+        with self.engine._connect() as db:
+            saved = db.execute(
+                "SELECT plan_json FROM workflows WHERE request_id=?",
+                (self.plan.request_id,),
+            ).fetchone()[0]
+        self.assertNotIn("hello", saved)
+        self.assertNotIn("Rahul", saved)
 
     def test_unverified_dispatch_is_unknown_not_success(self):
         self.adapter.verified = False
