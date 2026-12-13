@@ -26,6 +26,24 @@ data class OperatorActionJournalEntry(
 class OperatorActionJournal(context: Context) {
     private val encrypted = EncryptedFeatureStore(context.applicationContext)
 
+    private fun validEntry(entry: OperatorActionJournalEntry): Boolean {
+        fun bounded(value: String, max: Int): Boolean =
+            value.isNotBlank() && value.length <= max &&
+                value.none { it == '\u0000' || it == '\u007f' || (it < ' ' && it != '\n' && it != '\t') }
+
+        return bounded(entry.workflowId, 200) &&
+            bounded(entry.stepId, 128) &&
+            bounded(entry.action, 48) &&
+            entry.action in OperatorActionType.entries.map { it.name } &&
+            entry.packageName.length <= 255 &&
+            entry.packageName.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) &&
+            entry.beforeFingerprint.matches(Regex("[a-fA-F0-9]{64}")) &&
+            entry.expectedVisibleText.length <= 160 &&
+            entry.expectedVisibleText.none { it == '\u0000' || it == '\u007f' || (it < ' ' && it != '\n' && it != '\t') } &&
+            entry.state in setOf("EXECUTING", "VERIFIED", "FAILED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED") &&
+            entry.updatedAt > 0L
+    }
+
     private fun journalTargetClass(label: String): String {
         val normalized = label.lowercase(java.util.Locale.ROOT)
         val externalActionWords = listOf(
@@ -39,6 +57,7 @@ class OperatorActionJournal(context: Context) {
     }
 
     fun begin(workflowId: String, action: PlannedOperatorAction): Boolean {
+        if (workflowId.isBlank() || workflowId.length > 200 || action.id.isBlank() || action.id.length > 128) return false
         val before = ShraddhaAccessibilityService.captureVisibleScreen() ?: return false
         val expected = action.step.expectedVisibleText.trim().take(160)
         val absentBefore = expected.isNotBlank() && before.elements.none { element ->
@@ -57,7 +76,7 @@ class OperatorActionJournal(context: Context) {
             expectedTextAbsentBefore = absentBefore,
             state = "EXECUTING"
         )
-        return save(entry)
+        return validEntry(entry) && save(entry)
     }
 
     /** Marks the action only after OperatorEngine independently verifies the resulting UI. */
@@ -88,9 +107,8 @@ class OperatorActionJournal(context: Context) {
             state = json.getString("state"),
             updatedAt = json.optLong("updatedAt")
         )
-        require(entry.workflowId == workflowId && entry.stepId.isNotBlank()) { "Operator action journal identity mismatch." }
-        require(entry.state in setOf("EXECUTING", "VERIFIED", "FAILED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED")) {
-            "Operator action journal state is invalid."
+        require(entry.workflowId == workflowId && validEntry(entry)) {
+            "Operator action journal fields are invalid; saved data was preserved."
         }
         entry
     }
@@ -144,6 +162,7 @@ class OperatorActionJournal(context: Context) {
     fun clear(workflowId: String): Boolean = encrypted.remove(key(workflowId))
 
     private fun save(entry: OperatorActionJournalEntry): Boolean {
+        if (!validEntry(entry)) return false
         val json = JSONObject()
             .put("workflowId", entry.workflowId)
             .put("stepId", entry.stepId)
