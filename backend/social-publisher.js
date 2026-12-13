@@ -21,15 +21,9 @@ async function boundedProviderJson(response) {
   if (Number.isFinite(declared) && declared > MAX_PROVIDER_RESPONSE_BYTES) {
     fail(502, 'Social provider returned an oversized response');
   }
-  if (!response.body || typeof response.body.getReader !== 'function') {
-    const raw = await response.text();
-    if (Buffer.byteLength(raw, 'utf8') > MAX_PROVIDER_RESPONSE_BYTES) {
-      fail(502, 'Social provider returned an oversized response');
-    }
-    try {
-      const value = JSON.parse(raw || '{}');
-      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    } catch { return {}; }
+  if (!response.body) return {};
+  if (typeof response.body.getReader !== 'function') {
+    fail(502, 'Social provider returned an unsupported response stream');
   }
   const reader = response.body.getReader();
   const chunks = [];
