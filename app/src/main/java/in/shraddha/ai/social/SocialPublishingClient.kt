@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.social
 
 import android.content.Context
+import com.Lia.assistant.agent.social.SharedMediaPolicy
 import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.BoundedHttpResponse
 import com.google.firebase.auth.FirebaseAuth
@@ -25,6 +26,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.UUID
 import java.io.File
+import java.io.FileInputStream
+import java.io.ByteArrayInputStream
+import java.io.SequenceInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -37,6 +41,32 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
 private const val PENDING_MANUAL_REVIEW_KEY = "pending_manual_review"
+
+private fun hasValidMediaSignature(mimeType: String, bytes: ByteArray): Boolean {
+    val header = bytes.copyOfRange(0, minOf(12, bytes.size))
+    return try {
+        SharedMediaPolicy.hasExpectedSignature(mimeType, header, header.size)
+    } finally {
+        header.fill(0)
+    }
+}
+
+private fun hasValidMediaSignature(file: File, mimeType: String): Boolean {
+    val header = ByteArray(12)
+    return try {
+        var count = 0
+        FileInputStream(file).use { input ->
+            while (count < header.size) {
+                val read = input.read(header, count, header.size - count)
+                if (read < 0) break
+                count += read
+            }
+        }
+        SharedMediaPolicy.hasExpectedSignature(mimeType, header, count)
+    } finally {
+        header.fill(0)
+    }
+}
 
 /** Shared-file entry points accept only files created by the hardened Android share receiver. */
 private fun requireTrustedSharedInboxFile(context: Context, file: File, maxBytes: Long) {
@@ -160,7 +190,22 @@ object SocialPublishingClient {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("The selected media file could not be opened.")
             input.use { source ->
-                ref.putStream(BoundedMediaInputStream(source, MAX_SOCIAL_MEDIA_BYTES), metadata).await()
+                val header = ByteArray(12)
+                try {
+                    var headerSize = 0
+                    while (headerSize < header.size) {
+                        val count = source.read(header, headerSize, header.size - headerSize)
+                        if (count < 0) break
+                        if (count > 0) headerSize += count
+                    }
+                    require(SharedMediaPolicy.hasExpectedSignature(mime, header, headerSize)) {
+                        "The selected file content does not match its declared media type."
+                    }
+                    val combined = SequenceInputStream(ByteArrayInputStream(header, 0, headerSize), source)
+                    ref.putStream(BoundedMediaInputStream(combined, MAX_SOCIAL_MEDIA_BYTES), metadata).await()
+                } finally {
+                    header.fill(0)
+                }
             }
             // Keep the object after a successful upload: Meta fetches the URL asynchronously.
             ref.downloadUrl.await().toString()
@@ -217,6 +262,9 @@ object SocialPublishingClient {
             "image/gif" -> "gif"
             else -> error("Unsupported media type.")
         }
+        require(hasValidMediaSignature(mime, bytes)) {
+            "The selected file content does not match its declared media type."
+        }
         val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
         JSONObject()
             .put("mediaBase64", encoded)
@@ -247,6 +295,9 @@ object SocialPublishingClient {
         }
         require(normalizedKind in supportedKinds) { "Choose a supported image, video, Reel or Story type for this platform." }
         val mime = mimeTypeForSharedFile(file)
+        require(hasValidMediaSignature(file, mime)) {
+            "The shared file content does not match its declared media type."
+        }
         val video = normalizedKind in setOf("video", "reel", "story_video")
         val allowed = if (video) setOf("video/mp4") else setOf("image/jpeg", "image/png", "image/webp")
         require(mime in allowed) { "The shared file type does not match the selected post media type." }
@@ -272,6 +323,9 @@ object SocialPublishingClient {
         require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
         requireTrustedSharedInboxFile(context, file, 8L * 1024L * 1024L)
         val mime = mimeTypeForSharedFile(file)
+        require(hasValidMediaSignature(file, mime)) {
+            "The shared file content does not match its declared media type."
+        }
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
             "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
@@ -307,6 +361,9 @@ object SocialPublishingClient {
             "video/quicktime" -> "mov"
             "image/gif" -> "gif"
             else -> error("Unsupported shared media type.")
+        }
+        require(hasValidMediaSignature(mime, bytes)) {
+            "The shared file content does not match its declared media type."
         }
         val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
         JSONObject().put("mediaBase64", encoded).put("mimeType", mime).put("fileName", file.name.take(100).ifBlank { "shraddha-upload.$extension" })
