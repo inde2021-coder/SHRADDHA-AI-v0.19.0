@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit as WaitTimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 /** ByteArrayOutputStream whose backing buffer can be erased after parsing a response. */
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
@@ -100,13 +101,22 @@ class HomeAssistantGateway(context: Context) {
                 val domain = entityId.substringBefore('.', "")
                 if (!isSupportedEntityDomain(domain) || !ENTITY_ID.matches(entityId)) return@mapNotNull null
                 val attrs = item.optJSONObject("attributes") ?: JSONObject()
+                val friendlyName = safeDisplayText(attrs.optString("friendly_name").ifBlank { entityId }, 100)
+                val state = safeDisplayText(item.optString("state"), 80)
+                val deviceClass = safeDisplayText(attrs.optString("device_class"), 40)
+                val safety = OperatorSafetyPolicy.assess(
+                    action = "read_home_assistant_state",
+                    target = "$entityId $friendlyName $deviceClass",
+                    value = state
+                )
+                if (safety.risk != OperatorSafetyPolicy.Risk.LOW) return@mapNotNull null
                 Entity(
                     entityId = entityId,
-                    name = safeDisplayText(attrs.optString("friendly_name").ifBlank { entityId }, 100),
-                    state = safeDisplayText(item.optString("state"), 80),
+                    name = friendlyName,
+                    state = state,
                     domain = domain,
                     unit = safeDisplayText(attrs.optString("unit_of_measurement"), 24),
-                    deviceClass = safeDisplayText(attrs.optString("device_class"), 40)
+                    deviceClass = deviceClass
                 )
             }.sortedBy { it.name.lowercase() }
         }
@@ -141,7 +151,15 @@ class HomeAssistantGateway(context: Context) {
             clientForSocket.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
-                    require(text.length <= 1_000_000) { "Home Assistant WebSocket response exceeds the 1 MB safety limit." }
+                    if (discoveryGeneration != emergencyStopGeneration.get()) {
+                        failure.compareAndSet(null, IllegalStateException("Home Assistant discovery was stopped."))
+                        done.countDown()
+                        webSocket.cancel()
+                        return
+                    }
+                    require(text.length <= 1_000_000 && hasSafeJsonNesting(text)) {
+                        "Home Assistant WebSocket response exceeds the safe size or nesting limit."
+                    }
                     val message = JSONObject(text)
                     when (message.optString("type")) {
                         "auth_required" -> {
@@ -153,6 +171,13 @@ class HomeAssistantGateway(context: Context) {
                             }
                         }
                         "auth_ok" -> {
+                            check(authSent.get()) { "Home Assistant authentication was not requested." }
+                            if (discoveryGeneration != emergencyStopGeneration.get()) {
+                                failure.compareAndSet(null, IllegalStateException("Home Assistant discovery was stopped."))
+                                done.countDown()
+                                webSocket.cancel()
+                                return
+                            }
                             if (commandSent.compareAndSet(false, true) &&
                                 !webSocket.send(JSONObject().put("id", 1).put("type", "config/entity_registry/list").toString())
                             ) {
@@ -166,6 +191,8 @@ class HomeAssistantGateway(context: Context) {
                             webSocket.close(1000, "authentication rejected")
                         }
                         "result" -> if (message.optInt("id") == 1) {
+                            check(authSent.get() && commandSent.get()) { "Home Assistant registry response arrived before authentication." }
+                            check(discoveryGeneration == emergencyStopGeneration.get()) { "Home Assistant discovery was stopped." }
                             check(message.optBoolean("success")) { "Home Assistant Matter registry query failed." }
                             val rows = message.optJSONArray("result") ?: JSONArray()
                             require(rows.length() <= 5_000) { "Home Assistant Matter registry returned too many entities." }
@@ -191,8 +218,15 @@ class HomeAssistantGateway(context: Context) {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
-                failure.compareAndSet(null, t)
+                failure.compareAndSet(null, IllegalStateException("Home Assistant WebSocket connection failed."))
                 done.countDown()
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (done.count > 0L) {
+                    failure.compareAndSet(null, IllegalStateException("Home Assistant closed the Matter discovery session early."))
+                    done.countDown()
+                }
             }
         })
         } catch (error: Throwable) {
@@ -213,6 +247,7 @@ class HomeAssistantGateway(context: Context) {
             if (!done.await(18, WaitTimeUnit.SECONDS)) {
                 error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
             }
+            check(discoveryGeneration == emergencyStopGeneration.get()) { "Home Assistant discovery was stopped." }
             failure.get()?.let { throw it }
             found.get()
         } finally {
@@ -258,8 +293,10 @@ class HomeAssistantGateway(context: Context) {
     }
 
     private fun safeDisplayText(value: String, maxLength: Int): String =
-        value.filterNot {
-            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        value.filterNot { character ->
+            character.isISOControl() ||
+                (Character.getType(character.code) == Character.FORMAT.toInt() &&
+                    character.code !in setOf(0x200C, 0x200D))
         }.trim().take(maxLength)
 
     private inline fun <T> executeTracked(
@@ -271,7 +308,10 @@ class HomeAssistantGateway(context: Context) {
         activeRestCalls.add(call)
         if (generation != emergencyStopGeneration.get()) call.cancel()
         return try {
-            call.execute().use(block)
+            call.execute().use { response ->
+                check(generation == emergencyStopGeneration.get()) { "Home Assistant request was stopped." }
+                block(response)
+            }
         } finally {
             activeRestCalls.remove(call)
         }
@@ -306,6 +346,31 @@ class HomeAssistantGateway(context: Context) {
             activeMatterClients.clear()
         }
 
+        private fun hasSafeJsonNesting(json: String, maxDepth: Int = 32): Boolean {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for (character in json) {
+                if (inString) {
+                    when {
+                        escaped -> escaped = false
+                        character == '\\\\' -> escaped = true
+                        character == '"' -> inString = false
+                        character.code < 0x20 && character !in charArrayOf('\\n', '\\r', '\\t') -> return false
+                    }
+                } else {
+                    when (character) {
+                        '"' -> inString = true
+                        '{', '[' -> if (++depth > maxDepth) return false
+                        '}', ']' -> if (--depth < 0) return false
+                        else -> if (character.code < 0x20 &&
+                            character !in charArrayOf(' ', '\\n', '\\r', '\\t')) return false
+                    }
+                }
+            }
+            return !inString && !escaped && depth == 0
+        }
+
         private const val CONFIG_KEY = "home_assistant_config_v1"
         private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -331,8 +396,8 @@ class HomeAssistantGateway(context: Context) {
         }
 
         fun normalizeBaseUrl(value: String): String {
-            val input = value.trim()
-            require(input.length in 9..500 && input.none {
+            val input = value
+            require(input == input.trim() && input.length in 9..500 && input.none {
                 it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
                     Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
             }) { "Home Assistant server URL is invalid." }
