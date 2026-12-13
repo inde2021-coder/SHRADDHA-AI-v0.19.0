@@ -203,7 +203,8 @@ class UserBackupManager(context: Context) {
         passphrase.fill('\u0000')
     }
 
-    fun restore(envelope: String, passphrase: CharArray): Result<Unit> = runCatching {
+    fun restore(envelope: String, passphrase: CharArray): Result<Unit> = try {
+        runCatching {
         val backup = JSONObject(SecureBackupCodec.decrypt(envelope, passphrase))
         val schema = backup.strictOptionalString("schema", "")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
@@ -720,7 +721,11 @@ class UserBackupManager(context: Context) {
                 restoreFailure
             )
         }
+        }
+    } finally {
+        passphrase.fill('\\u0000')
     }
+
     private fun requireJsonSize(value: String, maxBytes: Int, message: String) {
         val bytes = value.toByteArray(Charsets.UTF_8)
         try {
