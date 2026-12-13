@@ -1,7 +1,8 @@
 package com.Lia.assistant.forge
 
 import android.content.Context
-import com.Lia.assistant.data.ApiKeyStore
+import `in`.shraddha.ai.future.MainBrainProviderGateway
+import `in`.shraddha.ai.future.OnlineAiConsent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,14 @@ object ForgeController {
     private const val MAX_EDIT_HTML_BYTES = 2L * 1024L * 1024L
     private const val MAX_EDIT_HTML_CHARS = 2_000_000
 
+    private fun hasGeminiRoute(context: Context): Boolean {
+        if (!OnlineAiConsent.isAllowed(context)) return false
+        return runCatching {
+            MainBrainProviderGateway.configuredProviders(context.applicationContext, "GEMINI")
+                .contains("GEMINI")
+        }.getOrDefault(false)
+    }
+
     fun requestOpen() {
         pendingOpen = true
     }
@@ -50,7 +59,7 @@ object ForgeController {
             return ForgeStartResult.Started("Website brief is too long. Keep it within 6,000 characters.")
         }
 
-        if (!ApiKeyStore.hasKey(context)) {
+        if (!hasGeminiRoute(context)) {
             return ForgeStartResult.MissingKey()
         }
 
@@ -101,7 +110,7 @@ object ForgeController {
             ?: return ForgeStartResult.NothingToEdit()
         if (canonicalFile.parentFile != websitesDirectory) return ForgeStartResult.NothingToEdit()
 
-        if (!ApiKeyStore.hasKey(context)) {
+        if (!hasGeminiRoute(context)) {
             return ForgeStartResult.MissingKey()
         }
 
