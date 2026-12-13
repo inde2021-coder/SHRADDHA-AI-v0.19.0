@@ -156,6 +156,10 @@ class PresenceStore:
                 "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
                 (self.clock(),),
             )
+            db.execute("""CREATE TABLE IF NOT EXISTS presence_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )""")
 
     @contextmanager
     def _connect(self):
@@ -197,6 +201,77 @@ class PresenceStore:
                 (self.clock(),),
             )
 
+    def get_settings(self) -> dict:
+        defaults = {
+            "away_after_seconds": 120,
+            "long_absence_hours": 48,
+            "cooldown_seconds": 3600,
+            "daily_limit": 3,
+            "quiet_start": "22:00",
+            "quiet_end": "08:00",
+            "paused": False,
+            "snooze_until": 0.0,
+        }
+        with self._connect() as db:
+            rows = dict(db.execute("SELECT key,value FROM presence_settings").fetchall())
+        for key in ("away_after_seconds", "long_absence_hours", "cooldown_seconds", "daily_limit"):
+            if key in rows:
+                try:
+                    defaults[key] = int(rows[key])
+                except (TypeError, ValueError):
+                    pass
+        for key in ("quiet_start", "quiet_end"):
+            if key in rows:
+                defaults[key] = rows[key]
+        defaults["paused"] = rows.get("paused", "0") == "1"
+        try:
+            defaults["snooze_until"] = float(rows.get("snooze_until", "0"))
+        except (TypeError, ValueError):
+            defaults["snooze_until"] = 0.0
+        return defaults
+
+    def save_settings(self, settings: dict) -> None:
+        values = {
+            "away_after_seconds": int(settings.get("away_after_seconds", 120)),
+            "long_absence_hours": int(settings.get("long_absence_hours", 48)),
+            "cooldown_seconds": int(settings.get("cooldown_seconds", 3600)),
+            "daily_limit": int(settings.get("daily_limit", 3)),
+            "quiet_start": str(settings.get("quiet_start", "22:00")),
+            "quiet_end": str(settings.get("quiet_end", "08:00")),
+            "paused": "1" if bool(settings.get("paused", False)) else "0",
+        }
+        if not 60 <= values["away_after_seconds"] <= 3600:
+            raise ValueError("Away threshold must be between 60 and 3600 seconds.")
+        if not 1 <= values["long_absence_hours"] <= 720:
+            raise ValueError("Long-absence threshold must be between 1 and 720 hours.")
+        if not 0 <= values["cooldown_seconds"] <= 86400:
+            raise ValueError("Cooldown must be between 0 and 86400 seconds.")
+        if not 1 <= values["daily_limit"] <= 24:
+            raise ValueError("Daily limit must be between 1 and 24.")
+        is_quiet_hours(start=values["quiet_start"], end=values["quiet_end"])
+        with self._connect() as db:
+            db.executemany(
+                "INSERT INTO presence_settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [(key, str(value)) for key, value in values.items()],
+            )
+
+    def snooze(self, minutes: int) -> None:
+        if not 1 <= int(minutes) <= 1440:
+            raise ValueError("Snooze must be between 1 and 1440 minutes.")
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO presence_settings(key,value) VALUES('snooze_until',?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(self.clock() + int(minutes) * 60),),
+            )
+
+
+    def is_enabled(self) -> bool:
+        with self._connect() as db:
+            row = db.execute("SELECT enabled FROM presence WHERE id=1").fetchone()
+        return bool(row and row[0])
+
     def evaluate(
         self,
         *,
@@ -215,6 +290,15 @@ class PresenceStore:
                 "notifications_today,away_since FROM presence WHERE id=1"
             ).fetchone()
             enabled, last_activity, last_notice, day, count, away_since = row
+            settings = dict(db.execute("SELECT key,value FROM presence_settings").fetchall())
+            if settings.get("paused", "0") == "1":
+                return PresenceDecision("paused", False, "user_paused")
+            try:
+                snooze_until = float(settings.get("snooze_until", "0"))
+            except (TypeError, ValueError):
+                snooze_until = 0.0
+            if now < snooze_until:
+                return PresenceDecision("snoozed", False, "user_snoozed")
             if not enabled:
                 return PresenceDecision("disabled", False, "opt_in_disabled")
             if idle_seconds is None:
@@ -257,6 +341,80 @@ class PresenceStore:
             return PresenceDecision(
                 "returned", True, "long_absence_return" if long_absence else "short_return"
             )
+
+
+def show_presence_settings_dialog(store: PresenceStore) -> bool:
+    """Small local Windows settings window; no network or user-content access."""
+    import tkinter as tk
+    from tkinter import messagebox
+
+    settings = store.get_settings()
+    root = tk.Tk()
+    root.title("Shraddha AI — Proactive Companion")
+    root.resizable(False, False)
+    enabled = tk.BooleanVar(value=store.is_enabled() if hasattr(store, "is_enabled") else False)
+    paused = tk.BooleanVar(value=settings["paused"])
+    fields = {}
+    rows = [
+        ("Away after (seconds)", "away_after_seconds"),
+        ("Welcome-back after (hours)", "long_absence_hours"),
+        ("Cooldown (seconds)", "cooldown_seconds"),
+        ("Daily notification cap", "daily_limit"),
+        ("Quiet hours start (HH:MM)", "quiet_start"),
+        ("Quiet hours end (HH:MM)", "quiet_end"),
+    ]
+    tk.Label(root, text="Presence detection uses Windows idle-time only.").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(12, 4))
+    tk.Label(root, text="No keylogging, screen capture, camera, microphone or browsing history.").grid(row=1, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 10))
+    tk.Checkbutton(root, text="Enable Proactive Companion (opt-in)", variable=enabled).grid(row=2, column=0, columnspan=2, sticky="w", padx=12)
+    tk.Checkbutton(root, text="Pause all proactive notifications", variable=paused).grid(row=3, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 8))
+    for row, (label, key) in enumerate(rows, start=4):
+        tk.Label(root, text=label).grid(row=row, column=0, sticky="w", padx=12, pady=3)
+        value = tk.StringVar(value=str(settings[key]))
+        tk.Entry(root, textvariable=value, width=18).grid(row=row, column=1, sticky="e", padx=12, pady=3)
+        fields[key] = value
+
+    status = tk.StringVar(value="Settings are stored locally on this PC.")
+    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=10, column=0, columnspan=2, sticky="w", padx=12, pady=8)
+
+    def save():
+        try:
+            new_settings = {
+                "away_after_seconds": int(fields["away_after_seconds"].get()),
+                "long_absence_hours": int(fields["long_absence_hours"].get()),
+                "cooldown_seconds": int(fields["cooldown_seconds"].get()),
+                "daily_limit": int(fields["daily_limit"].get()),
+                "quiet_start": fields["quiet_start"].get().strip(),
+                "quiet_end": fields["quiet_end"].get().strip(),
+                "paused": paused.get(),
+            }
+            store.save_settings(new_settings)
+            store.configure(enabled.get())
+            status.set("Saved. Presence remains OFF unless you explicitly enable it.")
+            messagebox.showinfo("Shraddha AI", "Proactive Companion settings saved locally.")
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror("Invalid settings", str(exc))
+
+    def snooze():
+        try:
+            store.snooze(60)
+            status.set("Notifications snoozed for 60 minutes.")
+        except ValueError as exc:
+            messagebox.showerror("Snooze unavailable", str(exc))
+
+    def clear_history():
+        if messagebox.askyesno("Clear history", "Erase local presence history and turn Proactive Companion OFF?"):
+            store.clear()
+            enabled.set(False)
+            status.set("Local presence history cleared; opt-in is OFF.")
+
+    buttons = tk.Frame(root)
+    buttons.grid(row=11, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
+    tk.Button(buttons, text="Snooze 1 hour", command=snooze).pack(side="left", padx=4)
+    tk.Button(buttons, text="Clear history", command=clear_history).pack(side="left", padx=4)
+    tk.Button(buttons, text="Save", command=save).pack(side="left", padx=4)
+    tk.Button(buttons, text="Close", command=root.destroy).pack(side="left", padx=4)
+    root.mainloop()
+    return True
 
 
 def build_proactive_return_payload(now_ms: int, prompt: str = "Windows PC is active again. Would you like to continue your Shraddha AI task?") -> dict:
