@@ -731,7 +731,7 @@ object SocialPublishingClient {
 
     suspend fun xOAuthStatus(context: Context): Boolean {
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/x/oauth/status", JSONObject()).optBoolean("connected")
+            request(context, "/api/social/x/oauth/status", JSONObject(), methodGet = true).optBoolean("connected")
         }
     }
 
