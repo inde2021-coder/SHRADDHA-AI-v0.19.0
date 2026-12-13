@@ -349,6 +349,7 @@ export function createXOAuthManager({
 
     async status(uid) {
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
+      if (disconnecting.has(uid)) return { connected: false };
       const snapshot = await collection.doc(uid).get();
       return { connected: Boolean(snapshot.exists && snapshot.data()?.version === 1) };
     },
