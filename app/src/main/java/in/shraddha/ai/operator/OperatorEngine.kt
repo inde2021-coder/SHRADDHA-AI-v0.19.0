@@ -378,6 +378,19 @@ class OperatorEngine(
             record("operator_action", "cancelled_at_dispatch_gate", step, finalSnapshot)
             return false
         }
+        val rateLimit = ExternalActionRateLimitPolicy.tryAcquire(
+            finalSnapshot.packageName, step.action, step.target
+        )
+        if (!rateLimit.allowed) {
+            val waitSeconds = ((rateLimit.retryAfterMillis + 999L) / 1_000L).coerceAtLeast(1L)
+            emit(OperatorEvent(
+                OperatorTaskState.FAILED,
+                "इस app में बाहरी actions की सुरक्षित गति सीमा पूरी हुई। लगभग ${waitSeconds} सेकंड बाद फिर प्रयास करें; कोई नया action dispatch नहीं किया गया।",
+                finalSnapshot
+            ))
+            record("operator_action", "external_action_rate_limited", step, finalSnapshot)
+            return false
+        }
         emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", finalSnapshot))
         val ok = dispatchWhileRunning {
             when (step.action) {
