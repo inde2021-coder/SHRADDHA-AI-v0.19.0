@@ -181,8 +181,15 @@ class PresenceStoreTests(unittest.TestCase):
 
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
+        settings = self.store.get_settings()
+        settings.update({"paused": True, "focus_suppressed": True, "share_activity": True})
+        self.store.save_settings(settings)
         self.store.clear()
         self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "opt_in_disabled")
+        cleared = self.store.get_settings()
+        self.assertFalse(cleared["paused"])
+        self.assertFalse(cleared["focus_suppressed"])
+        self.assertFalse(cleared["share_activity"])
 
     def test_quiet_hours_support_cross_midnight_and_daytime_ranges(self):
         from time import struct_time
