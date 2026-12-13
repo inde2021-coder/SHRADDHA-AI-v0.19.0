@@ -125,9 +125,13 @@ class YouTubeUploadRecovery(context: Context) {
     }
 
     fun clear(deleteVideo: Boolean = true): Boolean {
-        val old = load().getOrNull()
+        // Do not discard recovery metadata when it cannot be decrypted.
+        val old = load().getOrThrow()
         val removed = store.remove(recordKey)
-        if (deleteVideo && old != null) File(appContext.filesDir, old.fileName).delete()
+        // A failed preference commit must never destroy resumable source data.
+        if (removed && deleteVideo && old != null) {
+            File(appContext.filesDir, old.fileName).delete()
+        }
         return removed
     }
 }
