@@ -140,7 +140,7 @@ class MainBrain(
                 val journalState = `in`.shraddha.ai.operator.VoiceToolActionResultPolicy
                     .journalState(status, toolName, actionCode)
                 val state = when (journalState) {
-                    "RESULT_RECORDED" -> if (status in setOf("needs_user_action", "confirmation_required", "needs_clarification"))
+                    "RESULT_RECORDED" -> if (status in setOf("needs_user_action", "confirmation_required", "needs_clarification", "unsupported", "blocked", "draft"))
                         `in`.shraddha.ai.operator.CommandStepState.BLOCKED
                     else -> `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
                     else -> `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
