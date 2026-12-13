@@ -196,9 +196,9 @@ class OperatorSafetyPolicyTest {
 
     @Test fun blocksBidiAndFormatControlObfuscationOfSecretLabels() {
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
-            OperatorSafetyPolicy.assess("TYPE", "Pass\u202Eword", "sample"))
+            OperatorSafetyPolicy.assess("TYPE", "Pass\u202Eword", "sample").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
-            OperatorSafetyPolicy.assess("TYPE", "A\u2066PI key", "sample"))
+            OperatorSafetyPolicy.assess("TYPE", "A\u2066PI key", "sample").risk)
     }
 
     @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
