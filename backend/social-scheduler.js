@@ -17,8 +17,12 @@ function boundedPublishResult(value, expectedPlatform) {
   for (const [key, maxLength] of Object.entries(RESULT_STRING_LIMITS)) {
     if (key === 'platform') continue;
     const field = source[key];
-    if (typeof field === 'string' && field.length > 0 && field.length <= maxLength &&
-        !/[\\u0000-\\u001f\\u007f]/.test(field)) result[key] = field;
+    if (key === 'messageId' && Number.isSafeInteger(field) && field >= 0) {
+      result[key] = String(field);
+    } else if (typeof field === 'string' && field.length > 0 && field.length <= maxLength &&
+        !/[\\u0000-\\u001f\\u007f]/.test(field)) {
+      result[key] = field;
+    }
   }
   if (source.confirmedPreview === true) result.confirmedPreview = true;
   return result;
