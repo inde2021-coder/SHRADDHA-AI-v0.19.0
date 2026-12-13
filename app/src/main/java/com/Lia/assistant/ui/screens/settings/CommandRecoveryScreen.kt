@@ -43,10 +43,16 @@ import `in`.shraddha.ai.operator.CommandStepState
 import `in`.shraddha.ai.operator.CommandTaskPlan
 import `in`.shraddha.ai.operator.CommandTaskStep
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
+import `in`.shraddha.ai.future.MainBrain
 
 private data class RecoverySelection(
     val planId: String,
     val step: CommandTaskStep,
+    val completed: Boolean
+)
+
+private data class InterruptedWorkflowSelection(
+    val review: MainBrain.InterruptedWorkflowReview,
     val completed: Boolean
 )
 
@@ -56,18 +62,28 @@ fun CommandRecoveryScreen(navController: NavController) {
         val context = LocalContext.current
         val colors = LocalNovaColors.current
         val journal = remember(context) { CommandExecutionJournal(context.applicationContext) }
+        val mainBrain = remember(context) {
+            MainBrain(context = context.applicationContext, executeVerified = { _, _ -> false })
+        }
         var plans by remember { mutableStateOf<List<CommandTaskPlan>>(emptyList()) }
+        var interruptedReviews by remember { mutableStateOf<List<MainBrain.InterruptedWorkflowReview>>(emptyList()) }
         var error by remember { mutableStateOf<String?>(null) }
         var selection by remember { mutableStateOf<RecoverySelection?>(null) }
+        var interruptedSelection by remember { mutableStateOf<InterruptedWorkflowSelection?>(null) }
         var refreshToken by remember { mutableStateOf(0) }
         val lifecycleOwner = LocalLifecycleOwner.current
 
         fun refresh() {
             runCatching {
                 check(journal.recoverInterruptedSteps()) { "Interrupted task recovery could not be saved. New actions must remain blocked." }
-                journal.recoverablePlans()
+                val voicePlans = journal.recoverablePlans().filter { plan ->
+                    plan.steps.any { step -> step.capability == "voice_tool" }
+                }
+                val workflowReviews = mainBrain.reviewInterruptedWorkflows()
+                voicePlans to workflowReviews
             }.onSuccess {
-                plans = it
+                plans = it.first
+                interruptedReviews = it.second
                 error = null
             }.onFailure {
                 error = it.localizedMessage ?: "Task recovery data could not be read safely."
@@ -118,6 +134,48 @@ fun CommandRecoveryScreen(navController: NavController) {
                 }
             }
 
+            if (interruptedReviews.isNotEmpty()) {
+                NovaSectionHeader(title = "Interrupted Android / Windows workflows")
+                interruptedReviews.forEach { review ->
+                    NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(review.title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("${review.action} • ${review.packageName}", color = colors.textSecondary, fontSize = 12.sp)
+                            Text("Recovery: ${review.recovery.name}", color = colors.textSecondary, fontSize = 12.sp)
+                            if (review.recovery in setOf(
+                                    `in`.shraddha.ai.operator.OperatorActionJournal.Recovery.VERIFIED_COMPLETE,
+                                    `in`.shraddha.ai.operator.OperatorActionJournal.Recovery.MANUALLY_VERIFIED
+                                )) {
+                                NovaButton(
+                                    text = "Verified step के बाद जारी रखें",
+                                    onClick = {
+                                        if (mainBrain.resumeInterruptedWorkflow(review.workflowId) != null) refreshToken++
+                                        else error = "Workflow resume नहीं हुआ; कोई नया step dispatch नहीं किया गया।"
+                                    }
+                                )
+                            } else {
+                                Text(
+                                    "Target app या paired PC पर वास्तविक स्थिति जाँचें। यहाँ से कोई action अपने-आप replay नहीं होगा।",
+                                    color = colors.error,
+                                    fontSize = 12.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    NovaButton(
+                                        text = "पूरा हुआ",
+                                        onClick = { interruptedSelection = InterruptedWorkflowSelection(review, true) }
+                                    )
+                                    NovaButton(
+                                        text = "नहीं हुआ",
+                                        type = NovaButtonType.TEXT,
+                                        onClick = { interruptedSelection = InterruptedWorkflowSelection(review, false) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             plans.forEach { plan ->
                 NovaSectionHeader(title = "Task • ${plan.createdAt}")
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -159,6 +217,37 @@ fun CommandRecoveryScreen(navController: NavController) {
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        interruptedSelection?.let { chosen ->
+            AlertDialog(
+                onDismissRequest = { interruptedSelection = null },
+                title = { Text(if (chosen.completed) "Interrupted workflow पूरा हुआ?" else "Interrupted workflow execute नहीं हुआ?") },
+                text = {
+                    Text(
+                        if (chosen.completed)
+                            "क्या आपने संबंधित Android app या paired Windows PC में जाकर इस step का वास्तविक परिणाम जाँच लिया है? पुष्टि के बाद केवल बचे हुए steps resume होंगे।"
+                        else
+                            "क्या आपने संबंधित app/PC में जाँचकर पुष्टि की है कि यह step हुआ ही नहीं? पुष्टि के बाद केवल उसी step से retry queue बनेगी।"
+                    )
+                },
+                confirmButton = {
+                    NovaButton(text = "हाँ, पुष्टि की", onClick = {
+                        val review = chosen.review
+                        val result = if (chosen.completed) {
+                            mainBrain.resumeInterruptedWorkflow(review.workflowId, manuallyVerified = true)
+                        } else {
+                            mainBrain.retryInterruptedWorkflow(review.workflowId, manuallyConfirmedNotExecuted = true)
+                        }
+                        interruptedSelection = null
+                        if (result == null) error = "Recovery save/queue नहीं हुई। पुराना workflow सुरक्षित रूप से unresolved रहेगा."
+                        else refreshToken++
+                    })
+                },
+                dismissButton = {
+                    NovaButton(text = "रद्द करें", type = NovaButtonType.TEXT, onClick = { interruptedSelection = null })
+                }
+            )
         }
 
         selection?.let { chosen ->
