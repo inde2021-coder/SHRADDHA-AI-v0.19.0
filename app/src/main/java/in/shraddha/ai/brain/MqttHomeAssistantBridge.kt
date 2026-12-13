@@ -95,7 +95,7 @@ class MqttHomeAssistantBridge(context: Context) {
                     passwordRef.compareAndSet(passwordChars, null)
                     passwordChars.fill('\u0000')
                     if (clientRef.compareAndSet(client, null)) {
-                        runCatching { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
+                        runCatching { onStatus("MQTT TLS connection failed. Check broker availability and credentials.") }
                     }
                     runCatching { client.disconnectForcibly(1_000L, 1_000L) }
                     runCatching { client.close() }
@@ -152,7 +152,7 @@ class MqttHomeAssistantBridge(context: Context) {
                         report("MQTT broker acknowledged command publication to $topic; device execution is not yet confirmed.")
                     }
                     override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                        report("MQTT publish failed: ${exception?.message ?: "unknown error"}")
+                        report("MQTT publish failed. Check the broker connection and topic permissions.")
                     }
                 })
         }
