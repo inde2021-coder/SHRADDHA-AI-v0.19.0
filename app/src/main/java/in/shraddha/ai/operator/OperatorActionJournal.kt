@@ -34,7 +34,7 @@ class OperatorActionJournal(context: Context) {
         return bounded(entry.workflowId, 200) &&
             bounded(entry.stepId, 128) &&
             bounded(entry.action, 48) &&
-            entry.action in OperatorActionType.entries.map { it.name } &&
+            entry.action in OperatorActionType.values().map { it.name } &&
             entry.packageName.length <= 255 &&
             entry.packageName.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) &&
             entry.beforeFingerprint.matches(Regex("[a-fA-F0-9]{64}")) &&
