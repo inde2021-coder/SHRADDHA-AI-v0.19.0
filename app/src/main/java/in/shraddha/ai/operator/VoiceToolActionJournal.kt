@@ -9,6 +9,14 @@ import org.json.JSONObject
  * the typed Operator bridge (calls, messaging, downloads and file-manager handoffs).
  * Arguments and message bodies are deliberately never persisted.
  */
+internal object VoiceToolActionResultPolicy {
+    fun journalState(status: String): String = when (status.lowercase(java.util.Locale.ROOT)) {
+        "success", "needs_user_action", "confirmation_required", "needs_clarification" -> "RESULT_RECORDED"
+        "queued", "error", "failed", "verification_pending" -> "UNCERTAIN"
+        else -> "UNCERTAIN"
+    }
+}
+
 class VoiceToolActionJournal(context: Context) {
     private val appContext = context.applicationContext
     private val store = EncryptedFeatureStore(appContext)
@@ -49,11 +57,7 @@ class VoiceToolActionJournal(context: Context) {
         val completed = JSONObject()
             .put("task_id", current.taskId)
             .put("tool", current.tool)
-            .put("state", when (status) {
-                "success", "needs_user_action", "confirmation_required", "needs_clarification" -> "RESULT_RECORDED"
-                "queued", "error", "failed", "verification_pending" -> "UNCERTAIN"
-                else -> "UNCERTAIN"
-            })
+            .put("state", VoiceToolActionResultPolicy.journalState(status))
             .put("action", action)
             .put("result_status", status)
             .put("updated_at", System.currentTimeMillis())
