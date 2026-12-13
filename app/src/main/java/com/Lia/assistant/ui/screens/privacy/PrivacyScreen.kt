@@ -32,6 +32,7 @@ import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
 import com.Lia.assistant.voice.MobileSpeechOutput
@@ -67,6 +68,7 @@ fun PrivacyScreen(
         stop("speech output") { MobileSpeechOutput.stop() }
         stop("online AI requests") { OnlineAiRequestRegistry.cancelAll() }
         stop("background agents") { BackgroundTaskQueue.cancelAll(context) }
+        stop("Website Forge build") { ForgeController.cancel() }
         stop("voice service") { context.stopService(Intent(context, VoiceForegroundService::class.java)) }
         stop("Live Eyes camera") { context.stopService(Intent(context, LiveEyesCameraService::class.java)) }
         stop("remote camera") { context.stopService(Intent(context, RemoteCameraService::class.java)) }
