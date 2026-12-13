@@ -35,8 +35,11 @@ class OperatorActionJournal(context: Context) {
             bounded(entry.stepId, 128) &&
             bounded(entry.action, 48) &&
             entry.action in OperatorActionType.values().map { it.name } &&
-            entry.packageName.length <= 255 &&
-            entry.packageName.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) &&
+            entry.packageName.length in 3..255 &&
+            entry.packageName.split('.').let { parts ->
+                parts.size >= 2 && parts.all { it.isNotEmpty() && it.length <= 63 && it.matches(Regex("[A-Za-z0-9_]+")) }
+            } &&
+            entry.targetLabel in setOf("", "__manual_review__") &&
             entry.beforeFingerprint.matches(Regex("[a-fA-F0-9]{64}")) &&
             entry.expectedVisibleText.length <= 160 &&
             entry.expectedVisibleText.none { it == '\u0000' || it == '\u007f' || (it < ' ' && it != '\n' && it != '\t') } &&
@@ -91,7 +94,11 @@ class OperatorActionJournal(context: Context) {
 
     fun get(workflowId: String): OperatorActionJournalEntry? = getResult(workflowId).getOrNull()
 
-    fun getResult(workflowId: String): Result<OperatorActionJournalEntry?> = runCatching {
+    fun getResult(workflowId: String): Result<OperatorActionJournalEntry?> {
+        if (workflowId.isBlank() || workflowId.length > 200 || workflowId.any { it.isISOControl() }) {
+            return Result.failure(IllegalArgumentException("Invalid workflow identity."))
+        }
+        return runCatching {
         val raw = encrypted.get(key(workflowId)).getOrThrow()
         if (raw.isBlank()) return@runCatching null
         val json = JSONObject(raw)
@@ -111,6 +118,7 @@ class OperatorActionJournal(context: Context) {
             "Operator action journal fields are invalid; saved data was preserved."
         }
         entry
+        }
     }
 
     /**
@@ -159,7 +167,10 @@ class OperatorActionJournal(context: Context) {
         ))
     }
 
-    fun clear(workflowId: String): Boolean = encrypted.remove(key(workflowId))
+    fun clear(workflowId: String): Boolean {
+        if (workflowId.isBlank() || workflowId.length > 200 || workflowId.any { it.isISOControl() }) return false
+        return encrypted.remove(key(workflowId))
+    }
 
     private fun save(entry: OperatorActionJournalEntry): Boolean {
         if (!validEntry(entry)) return false
