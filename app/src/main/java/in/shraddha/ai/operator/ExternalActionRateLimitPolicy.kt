@@ -47,7 +47,7 @@ internal object ExternalActionRateLimitPolicy {
             it in setOf("tap", "click", "press", "select", "choose", "button", "क्लिक", "दबाएं", "चुनें")
         }
         val isExternalAction = normalizedTarget in externalTargets ||
-            actionTokens.firstOrNull() in externalActionTokens
+            actionTokens.firstOrNull()?.let { it in externalActionTokens } == true
         if (!isExternalAction) return Decision(true)
         val normalizedPackage = packageName.trim().lowercase(Locale.ROOT)
         val timestamp = if (nowMillis == DEFAULT_CLOCK) SystemClock.elapsedRealtime() else nowMillis
