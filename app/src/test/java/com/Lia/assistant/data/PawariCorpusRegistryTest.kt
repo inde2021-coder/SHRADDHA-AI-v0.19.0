@@ -1,0 +1,35 @@
+package com.Lia.assistant.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PawariCorpusRegistryTest {
+
+    @Test
+    fun officialLdcIlPowariCorpusIsListedAsAcquisitionRequired() {
+        val source = PawariCorpusRegistry.get("ldcil-mtpc-1501")
+        assertNotNull(source)
+        assertEquals(PawariCorpusRegistry.AccessState.REQUEST_OR_PURCHASE_REQUIRED, source?.accessState)
+        assertTrue(source?.url?.contains("data.ldcil.org") == true)
+        assertTrue(source?.locality?.contains("provenance to confirm") == true)
+    }
+
+    @Test
+    fun seoniDictionaryAndBalaghatLiteratureKeepSeparateProvenance() {
+        val seoni = PawariCorpusRegistry.get("seoni-pawari-dictionary")
+        val balaghat = PawariCorpusRegistry.get("balaghat-powari-books")
+        assertEquals("Seoni, Madhya Pradesh", seoni?.locality)
+        assertTrue(balaghat?.locality?.contains("Balaghat") == true)
+        assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, seoni?.accessState)
+        assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, balaghat?.accessState)
+    }
+
+    @Test
+    fun researchPortalIsNotAutomaticallyTreatedAsLicensedTrainingData() {
+        val source = PawariCorpusRegistry.get("powari-shodh-patrika")
+        assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, source?.accessState)
+        assertTrue(source?.description?.contains("commercial-use restrictions") == true)
+    }
+}
