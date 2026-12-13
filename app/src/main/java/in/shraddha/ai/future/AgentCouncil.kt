@@ -167,6 +167,9 @@ object AgentCouncil {
                 }
             }
             val result = executor(role, system, prompt).trim()
+            if (!shouldContinue()) {
+                throw CancellationException("Multi-agent task cancelled after provider response for " + role.name)
+            }
             require(AgentCouncilInputPolicy.isSafeStageOutput(result)) {
                 "${role.name} returned empty, oversized or hidden-control output; pipeline stopped."
             }
