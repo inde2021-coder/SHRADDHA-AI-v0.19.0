@@ -33,7 +33,6 @@ import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.vision.LiveVisualTranslationSession as LiveVisualTranslationSession
 import com.google.android.material.card.MaterialCardView
 import `in`.shraddha.ai.social.SocialPublishingClient
-import kotlinx.coroutines.tasks.await
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
