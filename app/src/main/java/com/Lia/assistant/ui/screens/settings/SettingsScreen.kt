@@ -915,6 +915,11 @@ private fun SettingsScreenContent(
                         color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text("Share preferences with another online, verified Android phone. It must approve locally; its SIM and calling opt-in are never changed remotely.", color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    wellbeingPairedDevices.filter { !it.online && it.platform.contains("android", ignoreCase = true) }.forEach { peer ->
+                        val lastSeen = wellbeingStore.peerActivityAt(peer.id)
+                        val lastSeenText = lastSeen?.let { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "no activity timestamp received"
+                        Text("${peer.name}: Offline • last known activity: $lastSeenText. Offline telemetry is stale and is not proof of current inactivity.", color = colors.textSecondary, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
+                    }
                     wellbeingPairedDevices.filter { it.platform.contains("android", ignoreCase = true) }.forEach { peer ->
                         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
