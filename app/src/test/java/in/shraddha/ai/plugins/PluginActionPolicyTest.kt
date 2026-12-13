@@ -83,6 +83,40 @@ class PluginActionPolicyTest {
         }
     }
 
+    @Test fun rejectsHiddenControlsInPluginNamesTitlesAndBodies() {
+        assertFalse(isSafePluginText("Sample\u202ENotes", 120))
+        assertFalse(isSafePluginText("Hello\u2066", 80))
+        assertFalse(isSafePluginText("bad\u0000body", 4000, allowMultiline = true))
+        assertTrue(isSafePluginText("line one\nline two", 4000, allowMultiline = true))
+        val badName = response().put("pluginName", "Sample\u202ENotes")
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(badName) }
+        val badTitle = response().put(
+            "action", JSONObject().put("type", "create_note").put("title", "Hello\u202E").put("body", "safe")
+        )
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(badTitle) }
+        val badBody = response().put(
+            "action", JSONObject().put("type", "create_note").put("title", "Hello").put("body", "bad\u0000body")
+        )
+        assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(badBody) }
+    }
+
+    @Test fun rejectsPrivateAndAmbiguousPluginUrlAuthorities() {
+        for (url in listOf(
+            "https://printer.home.arpa",
+            "https://service.corp",
+            "https://service.intranet",
+            "https://hidden.onion",
+            "https://developer.android.com:",
+            "https://developer.android.com/#",
+            "https://developer\\\\.android.com"
+        )) {
+            val bad = response("open_https_url").put(
+                "action", JSONObject().put("type", "open_https_url").put("title", "Docs").put("url", url)
+            )
+            assertThrows(IllegalArgumentException::class.java) { PluginActionPolicy.parse(bad) }
+        }
+    }
+
     @Test fun bindsGatewayAuthorizationToTheExactUserSelectedAction() {
         assertEquals(0, PluginActionPolicy.parse(response(), expectedActionIndex = 0).actionIndex)
         assertThrows(IllegalArgumentException::class.java) {
