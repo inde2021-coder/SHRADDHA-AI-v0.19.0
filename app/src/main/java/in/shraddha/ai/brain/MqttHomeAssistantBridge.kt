@@ -174,11 +174,11 @@ class MqttHomeAssistantBridge(context: Context) {
         }) { "MQTT broker URL is invalid." }
         val uri = URI(input)
         require(uri.scheme.equals("ssl", true) && !uri.host.isNullOrBlank() &&
-            uri.port in 1..65535 && uri.rawAuthority.equals("\${uri.host}:\${uri.port}", true) &&
+            uri.port in 1..65535 && uri.rawAuthority.equals("${uri.host}:${uri.port}", true) &&
             uri.userInfo == null && uri.query == null && uri.fragment == null &&
             uri.path.isNullOrBlank()
         ) { "MQTT broker must use a TLS origin with an explicit valid port and no path or credentials." }
-        return "ssl://\${uri.host}:\${uri.port}"
+        return "ssl://${uri.host}:${uri.port}"
     }
 
     private fun validateUsername(value: String): String {
