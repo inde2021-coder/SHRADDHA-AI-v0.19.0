@@ -270,9 +270,20 @@ object AgentCouncil {
             if (remainingMs <= 0L) throw IllegalStateException("Council time budget exceeded before " + role.name)
             val raw = withTimeoutOrNull(remainingMs) {
                 providerCallSemaphore.withPermit {
+                    // A task may be cancelled while waiting for a concurrency slot.
+                    // Re-check after acquiring it so a stopped task never starts a stale,
+                    // potentially billable provider request.
+                    if (!shouldContinue()) {
+                        throw CancellationException("Council cancelled before provider call for " + role.name)
+                    }
                     executor(role, provider, system, stagePrompt)
                 }
             } ?: throw IllegalStateException("Council time budget exceeded during " + role.name)
+            // Do not persist or publish a response that completed after the user stopped
+            // the council through its cooperative cancellation signal.
+            if (!shouldContinue()) {
+                throw CancellationException("Council cancelled after provider call for " + role.name)
+            }
             val answer = raw.trim()
             require(answer.isNotBlank()) { role.name + " returned an empty result" }
             val bounded = answer.take(budget.maxOutputCharactersPerStage)
