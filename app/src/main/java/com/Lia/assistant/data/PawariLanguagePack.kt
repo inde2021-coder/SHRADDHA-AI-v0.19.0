@@ -61,6 +61,7 @@ object PawariLanguagePack {
         appendLine("BOOK-SOURCED GRAMMAR SUMMARY (Pawari Gyandeep; OCR transcription, page-image verification still required): ${PawariGyandeepLexicon.GRAMMAR_SUMMARY} Treat this as the author's descriptive analysis, not a universal rule for all four localities. Ask speakers to confirm forms before generating new sentences.")
         appendLine("BOOK-SOURCED SENTENCE EXAMPLE (printed page 71): ${PawariGyandeepLexicon.GRAMMAR_SAMPLE} — ${PawariGyandeepLexicon.GRAMMAR_SAMPLE_HINDI}. This is a cited example from the book, not a speaker-validated sentence for every locality. Do not generalize its spelling or grammar without review.")
         appendLine(PawariGyandeepLexicon.promptContext())
+        appendLine(PawariFolkLiterature.promptContext())
         if (locality != null) {
             appendLine("Selected locality: ${locality.displayName} (${locality.id}).")
             appendLine(locality.promptGuidance)
