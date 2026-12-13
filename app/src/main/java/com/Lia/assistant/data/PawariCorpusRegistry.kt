@@ -1,7 +1,7 @@
 package com.Lia.assistant.data
 
 /**
- * Public acquisition and learning leads for Balaghat–Seoni Powari.
+ * Public acquisition and learning leads for the 36-kul Parmar/Powar/Panwar community's Powari across Balaghat, Seoni, Gondia and Bhandara.
  *
  * These are source links, not bundled language data. A resource becomes
  * importable only after its locality, licence, speaker consent and provenance
