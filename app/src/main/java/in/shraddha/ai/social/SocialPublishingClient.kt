@@ -38,9 +38,10 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
 
 /** Shared-file entry points accept only files created by the hardened Android share receiver. */
-private fun requireTrustedSharedInboxFile(file: File, maxBytes: Long) {
+private fun requireTrustedSharedInboxFile(context: Context, file: File, maxBytes: Long) {
+    val canonicalRoot = File(context.filesDir, "SharedInbox").canonicalFile
     val canonical = file.canonicalFile
-    require(canonical.parentFile?.name == "SharedInbox" &&
+    require(canonical.parentFile == canonicalRoot &&
         canonical.name.startsWith("share_") &&
         canonical.isFile && canonical.canRead() &&
         canonical.length() in 1L..maxBytes &&
@@ -235,7 +236,7 @@ object SocialPublishingClient {
     suspend fun uploadSharedMediaFile(context: Context, file: File, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
         val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
-        requireTrustedSharedInboxFile(file, MAX_SOCIAL_MEDIA_BYTES)
+        requireTrustedSharedInboxFile(context, file, MAX_SOCIAL_MEDIA_BYTES)
         val normalizedKind = mediaKind.trim().lowercase()
         val supportedKinds = if (platform == "instagram") {
             setOf("image", "reel", "story_image", "story_video")
@@ -267,7 +268,7 @@ object SocialPublishingClient {
     /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
     suspend fun encodeSharedBinaryMediaFile(file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
         require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
-        requireTrustedSharedInboxFile(file, 8L * 1024L * 1024L)
+        requireTrustedSharedInboxFile(context, file, 8L * 1024L * 1024L)
         val mime = mimeTypeForSharedFile(file)
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
