@@ -113,6 +113,7 @@ class SecureFieldEntryActivity : Activity() {
         secretText?.clear()
         pendingSecret?.fill(0.toChar())
         pendingSecret = secret
+        try {
         AlertDialog.Builder(this)
             .setTitle("One-time secret entry approve करें?")
             .setMessage("App: $packageName\nField: $target\nValidity: 2 minutes\n\nआपके approve करने के बाद target app खोलें। केवल exact matching sensitive field में एक बार भरने की कोशिश होगी।")
@@ -151,6 +152,11 @@ class SecureFieldEntryActivity : Activity() {
                 }
                 show()
             }
+        } catch (_: Exception) {
+            secret.fill(0.toChar())
+            if (pendingSecret === secret) pendingSecret = null
+            status.text = "Approval dialog नहीं खुल सका। Secret discard कर दिया गया।"
+        }
     }
 
     private fun action(label: String, click: () -> Unit) = Button(this).apply {
