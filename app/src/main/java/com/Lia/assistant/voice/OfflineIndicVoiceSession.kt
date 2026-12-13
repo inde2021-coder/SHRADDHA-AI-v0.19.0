@@ -51,7 +51,7 @@ class OfflineIndicVoiceSession(
     private fun dispatchUiCallback(expectedEpoch: Long, label: String, callback: () -> Unit) {
         // Use the producer epoch; reading the current epoch here can bless stale work.
         mainHandler.post {
-            if (sessionEpoch.get() != expectedEpoch) return@post
+            if (!VoiceSessionEpochPolicy.isCurrentCallback(expectedEpoch, sessionEpoch.get())) return@post
             runCatching(callback).onFailure { error ->
                 android.util.Log.e("OfflineIndicVoiceSession", "UI callback failed: $label", error)
             }
@@ -296,10 +296,12 @@ class OfflineIndicVoiceSession(
                     "Offline " + language.label + " • Brain response spoken",
                     "Offline text response ready; install this language's offline voice library")
             } catch (error: Exception) {
-                // A decoder/LLM failure must not leave the microphone recording indefinitely.
-                // Stop first to invalidate queued segments and release AudioRecord, then surface it.
-                stop()
-                emitError(error.localizedMessage ?: "Offline speech processing failed.")
+                // Only the session that produced this failure may stop audio or surface it.
+                // A late exception after stop/restart must not affect the replacement session.
+                if (running.get() && sessionEpoch.get() == epoch) {
+                    stop()
+                    emitError(error.localizedMessage ?: "Offline speech processing failed.")
+                }
             } finally {
                 pcm.fill(0f)
                 val next = synchronized(segmentLock) {
