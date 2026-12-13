@@ -45,9 +45,6 @@ object PersonalityPromptBuilder {
             LanguagePreference.PAWARI -> PawariLanguagePack.promptInstructions(pawariProfile)
         }
         sections.add(langPolicy.trim())
-        if (language == LanguagePreference.PAWARI && pawariProfile != null) {
-        }
-
         sections.add(
             if (adultModeEnabled) {
                 "HIDDEN ADULT MODE: The user explicitly enabled this mode and confirmed they are 18 or older for this voice session. Do not unnecessarily sanitize mature adult topics: discuss consensual adult intimacy, sexual topics and sexual health plainly, and allow adult humor, non-veg/double-meaning language and profanity when relevant. Be direct and non-judgmental. Follow model/provider safety rules; never involve minors, exploitation, coercion or non-consensual sexual content. This mode is session-scoped and resets when voice stops."
