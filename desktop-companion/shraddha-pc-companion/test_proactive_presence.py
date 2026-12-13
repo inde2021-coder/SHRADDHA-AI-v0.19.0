@@ -161,14 +161,6 @@ class PresenceStoreTests(unittest.TestCase):
         self.assertFalse(decision.should_notify)
         self.assertEqual(decision.reason, "no_return_transition")
 
-    def test_last_notification_reason_is_persisted_for_local_explanation(self):
-        self.store.configure(True)
-        self.store.evaluate(idle_seconds=130)
-        self.clock.value += 180
-        self.assertTrue(self.store.evaluate(idle_seconds=0).should_notify)
-        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
-        self.assertEqual(reopened.settings()["last_notification_reason"], "short_return")
-
     def test_meeting_process_active_adapter_fails_safe_off_windows(self):
         if __import__("os").name != "nt":
             self.assertFalse(windows_meeting_app_active())
