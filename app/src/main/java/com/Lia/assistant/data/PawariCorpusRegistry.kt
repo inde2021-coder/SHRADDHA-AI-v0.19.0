@@ -25,6 +25,30 @@ object PawariCorpusRegistry {
 
     val resources = listOf(
         Resource(
+            id = "open-bible-stories-powari-audio",
+            title = "Open Bible Stories — Powari audio (50 recordings)",
+            locality = "Language code pwr; source page lists multiple alternate varieties; Balaghat/Seoni speaker match needs confirmation",
+            description = "Door43 release v1 lists 50 Powari story recordings and provides source files. The text resource is CC BY-SA 4.0; preserve attribution and ShareAlike for adaptations. Treat recordings as listening/reference material only, not as a validated Balaghat–Seoni speech model or permission to clone speakers.",
+            url = "https://git.door43.org/translationCore-Create-BCS/pwr_obs/releases/tag/v1",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
+            id = "devghar-powari-stories",
+            title = "Devghar — Powari Kahani Sangrah (24 stories)",
+            locality = "Author identifies Balaghat, Madhya Pradesh / Wainganga Valley",
+            description = "Google Play Books lists this 66-page Powari story ebook by Rishi Bisen as Get for free and describes 24 stories. Free reading access is not a reuse licence; use as a Balaghat source for human review only until the author grants text extraction, app redistribution and model-training rights.",
+            url = "https://play.google.com/store/books/details/Rishi_Bisen_Devghar?id=Xlu-EAAAQBAJ",
+            accessState = AccessState.CREATOR_PERMISSION_REQUIRED
+        ),
+        Resource(
+            id = "languageknow-powari-60",
+            title = "LanguageKnow Powari dictionary — 60 historical candidates",
+            locality = "Generic pwr label; underlying entries are Grierson-derived CLDF historical forms, not confirmed modern Balaghat/Seoni speech",
+            description = "LanguageKnow publicly lists 60 entries and says the data is available at no cost for language preservation and research with attribution. The entries are marked awaiting native-speaker review and sourced from CLDF LSI v1.1 / Grierson-derived material. App includes a separately labelled reference list; do not treat as approved contemporary vocabulary or model training data.",
+            url = "https://languageknow.com/functions/dictionaryCrawlable?lang=powari",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
             id = "open-bible-stories-powari",
             title = "Open Bible Stories — Powari (50 stories)",
             locality = "Published as language code pwr; includes multiple alternate variety names, exact Balaghat–Seoni match not established",
