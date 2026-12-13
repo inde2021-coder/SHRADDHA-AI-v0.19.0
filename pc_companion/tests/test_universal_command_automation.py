@@ -107,7 +107,7 @@ class WorkflowContextTests(unittest.TestCase):
     def test_follow_up_variable_is_resolved_without_persisting(self):
         context = WorkflowContext()
         context.set("recipient", "Rahul")
-        resolved = context.resolve("WhatsApp पर \${recipient} को hello भेजो")
+        resolved = context.resolve("WhatsApp पर ${recipient} को hello भेजो")
         self.assertEqual(resolved, "WhatsApp पर Rahul को hello भेजो")
 
     def test_same_person_follow_up_uses_last_verified_recipient(self):
@@ -126,7 +126,7 @@ class WorkflowContextTests(unittest.TestCase):
         context = WorkflowContext()
         context.set("recipient", "Rahul")
         plan = plan_command(
-            'WhatsApp पर \${recipient} को "hello" भेजो',
+            'WhatsApp पर ${recipient} को "hello" भेजो',
             "request_123456789",
             context=context,
         )
