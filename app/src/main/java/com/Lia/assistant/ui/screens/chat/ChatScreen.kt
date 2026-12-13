@@ -422,7 +422,11 @@ fun ChatScreen(
                                         speechResult.exceptionOrNull()?.let { error ->
                                             android.widget.Toast.makeText(
                                                 context,
-                                                error.localizedMessage ?: "Offline voice is not ready. Install the phone voice data.",
+                                                if (appState.language == LanguagePreference.PAWARI) {
+                                                    "Pawari text reply is ready, but verified Pawari voice output is not available yet."
+                                                } else {
+                                                    error.localizedMessage ?: "Offline voice is not ready. Install the phone voice data."
+                                                },
                                                 android.widget.Toast.LENGTH_LONG
                                             ).show()
                                         }
