@@ -108,6 +108,17 @@ class OperatorEngine(
         }
     }
 
+    /** Serialize the final pause/cancel check with dispatch of one already-resolved UI action. */
+    private fun dispatchWhileRunning(action: () -> Boolean): Boolean {
+        pauseLock.lock()
+        try {
+            if (cancelled || paused) return false
+            return action()
+        } finally {
+            pauseLock.unlock()
+        }
+    }
+
     fun observe(): ScreenSnapshot? {
         if (cancelled) return null
         emit(OperatorEvent(OperatorTaskState.OBSERVING, "स्क्रीन की वर्तमान स्थिति देखी जा रही है…"))
@@ -355,7 +366,8 @@ class OperatorEngine(
             return false
         }
         emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", finalSnapshot))
-        val ok = when (step.action) {
+        val ok = dispatchWhileRunning {
+            when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
             OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
                 step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds,
@@ -390,6 +402,7 @@ class OperatorEngine(
             OperatorActionType.SWIPE_DOWN -> ShraddhaAccessibilityService.remoteSwipe(.5f, .22f, .5f, .78f)
             OperatorActionType.SWIPE_LEFT -> ShraddhaAccessibilityService.remoteSwipe(.78f, .5f, .22f, .5f)
             OperatorActionType.SWIPE_RIGHT -> ShraddhaAccessibilityService.remoteSwipe(.22f, .5f, .78f, .5f)
+            }
         }
         if (!ok) {
             emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हुई या बीच का UI target बदल गया। अनुमान से आगे नहीं बढ़ा।", before))
