@@ -213,7 +213,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                     .append(if (body.optBoolean("ok")) "PASS" else "NOT READY")
                                 append("\nExternal Edesy stream test verified: ")
                                     .append(body.optBoolean("externalStreamTestVerified"))
-                                append("\n").append(body.optString("note"))
+                                append("\n").append(safeDisplay(body.optString("note"), 500))
                                 val missing = body.optJSONArray("missing")
                                 if (missing != null && missing.length() > 0) {
                                     append("\nMissing: ").append((0 until missing.length()).joinToString(", ") { safeDisplay(missing.optString(it), 80) })
