@@ -114,6 +114,21 @@ export function mastodonVisibility(value) {
   return visibility;
 }
 
+function hasExpectedMediaSignature(mimeType, bytes) {
+  const ascii = (offset, value) => offset >= 0 && offset + value.length <= bytes.length &&
+    value.split('').every((char, index) => bytes[offset + index] === char.charCodeAt(0));
+  switch (mimeType) {
+    case 'image/jpeg': return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case 'image/png': return bytes.length >= 8 &&
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).equals(bytes.subarray(0, 8));
+    case 'image/webp': return bytes.length >= 12 && ascii(0, 'RIFF') && ascii(8, 'WEBP');
+    case 'image/gif': return bytes.length >= 6 && (ascii(0, 'GIF87a') || ascii(0, 'GIF89a'));
+    case 'video/mp4': return bytes.length >= 8 && ascii(4, 'ftyp');
+    case 'video/quicktime': return bytes.length >= 12 && ascii(4, 'ftyp') && ascii(8, 'qt  ');
+    default: return false;
+  }
+}
+
 export function validateMediaAttachment(body, platform) {
   if (!body || typeof body !== 'object') throw new Error('Media request is invalid');
   if (!['telegram', 'mastodon', 'x'].includes(platform)) throw new Error('Media publishing is not enabled for this platform');
@@ -135,6 +150,9 @@ export function validateMediaAttachment(body, platform) {
   try {
     if (bytes.length === 0 || bytes.toString('base64') !== body.mediaBase64) {
       throw new Error('Media must be valid canonical Base64');
+    }
+    if (!hasExpectedMediaSignature(mimeType, bytes)) {
+      throw new Error('Media bytes do not match the declared MIME type');
     }
     const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
     if (bytes.length < 1 || bytes.length > maxBytes) {
