@@ -22,7 +22,9 @@ class ProactiveReturnPayloadTests(unittest.TestCase):
         first = build_proactive_return_payload(1_800_000_000_000)
         second = build_proactive_return_payload(1_800_000_000_000)
         self.assertEqual(first["createdAt"], 1_800_000_000_000)
-        self.assertEqual(first["prompt"], "Windows PC is active again. Would you like to continue your Shraddha AI task?")
+        self.assertIn("explicitly saved memory", first["prompt"])
+        self.assertIn("greet neutrally", first["prompt"])
+        self.assertIn("Do not infer where the user was", first["prompt"])
         self.assertRegex(first["requestId"], r"^[0-9a-f]{32}$")
         self.assertNotEqual(first["requestId"], second["requestId"])
 
