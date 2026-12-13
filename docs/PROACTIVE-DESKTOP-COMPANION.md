@@ -18,12 +18,12 @@ The code is not ready to be marked complete until the consolidated CI matrix and
   - away and long-absence thresholds;
   - cooldown and daily notification cap;
   - quiet-hours start/end;
-  - global pause and one-hour snooze;
+  - global pause, focus suppression, and one-hour snooze;
   - clear local presence history;
   - a separate opt-in to share timestamp-only activity with mutually verified paired Android devices.
 - Settings are read on each monitor poll, so pause/snooze and policy changes apply without restarting an already-running monitor. Start local return notifications with `--proactive-presence`.
 - While the PC is recently active and paired-device activity sharing is enabled, the Windows companion sends an encrypted activity timestamp to mutually verified peers at most every 30 seconds. No input events or user content are sent.
-- Full-screen foreground windows and known foreground meeting clients (Teams, Zoom, Webex, GoToMeeting, Skype) suppress local return notifications using window geometry/process executable name only. A manual focus-suppression CLI flag and global pause are available.
+- Full-screen foreground windows and known foreground meeting clients (Teams, Zoom, Webex, GoToMeeting, Skype) suppress local return notifications using window geometry/process executable name only. A persisted manual focus-suppression checkbox, CLI override, and global pause are available.
 - A return can produce a neutral Windows toast (with console fallback) and an encrypted prompt to the selected paired Android device. The user taps the Android notification; the prompt is prefilled in ChatScreen and the user must choose Send. The normal selected AI/local-model pipeline may use explicitly saved memory or the last task summary; the PC does not upload the memory or create a context card.
 - Relay/network failure does not block ordinary companion startup. Encrypted handoff is sent only to a mutually verified online peer.
 
