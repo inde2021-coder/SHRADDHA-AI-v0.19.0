@@ -50,7 +50,7 @@ def digest_file(path: Path) -> str:
 def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
     errors: list[str] = []
     seen_records: set[str] = set()
-    speaker_splits: dict[tuple[str, str], set[str]] = {}
+    speaker_splits: dict[str, set[str]] = {}
     try:
         stream = csv_path.open("r", encoding="utf-8-sig", newline="")
     except OSError as exc:
@@ -90,7 +90,7 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
             if not speaker_id or not SAFE_ID_RE.fullmatch(speaker_id):
                 errors.append(f"Line {line}: speaker_id must be a random pseudonymous ID, not a name or contact detail.")
             elif profile in PROFILES and split in ALLOWED_SPLITS:
-                speaker_splits.setdefault((profile, speaker_id), set()).add(split)
+                speaker_splits.setdefault(speaker_id, set()).add(split)
 
             if split not in ALLOWED_SPLITS:
                 errors.append(f"Line {line}: dataset_split must be train, dev or test.")
@@ -138,9 +138,9 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
                         except OSError:
                             errors.append(f"Line {line}: audio file could not be read for hash verification.")
 
-    for (profile, speaker), splits in speaker_splits.items():
+    for speaker, splits in speaker_splits.items():
         if len(splits) > 1:
-            errors.append(f"Speaker leakage: one speaker appears in multiple splits for {profile}.")
+            errors.append("Speaker leakage: one speaker appears in multiple dataset splits.")
     return errors
 
 def main() -> int:
