@@ -40,6 +40,8 @@ class OfficialLibraryDownloadActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingDownloadUrl = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_URL).orEmpty()
+        pendingDownloadName = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_NAME).orEmpty()
         cleanupStaleStagedDownloads()
         val initialUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         val showHistoryOnly = intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)
@@ -201,6 +203,12 @@ class OfficialLibraryDownloadActivity : Activity() {
             .onFailure { Toast.makeText(this, "Save location picker नहीं खुला: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_DOWNLOAD_URL, pendingDownloadUrl)
+        outState.putString(STATE_PENDING_DOWNLOAD_NAME, pendingDownloadName)
+        super.onSaveInstanceState(outState)
+    }
+
     @Deprecated("Deprecated in Android 13; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -211,6 +219,11 @@ class OfficialLibraryDownloadActivity : Activity() {
         pendingDownloadUrl = ""
         pendingDownloadName = ""
         if (uri == null || url.isBlank() || name.isBlank()) return
+        if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url) ||
+            OfficialLibraryDownloadPolicy.safeDownloadFileName(name) != name) {
+            Toast.makeText(this, "Pending download details are invalid; choose the official file again.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(uri.toString())) {
             Toast.makeText(this, "Android file picker ने सुरक्षित document URI नहीं दिया।", Toast.LENGTH_LONG).show()
             return
@@ -719,6 +732,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_LIBRARY_ID = "official_library_id"
         const val EXTRA_SHOW_HISTORY = "official_library_show_history"
         private const val REQUEST_CREATE_DOWNLOAD = 73
+        private const val STATE_PENDING_DOWNLOAD_URL = "official_library_pending_download_url"
+        private const val STATE_PENDING_DOWNLOAD_NAME = "official_library_pending_download_name"
         private const val HISTORY_PREFS = "official_library_download_history"
         private const val HISTORY_KEY = "completed_downloads"
         private const val MAX_HISTORY_ITEMS = 50
