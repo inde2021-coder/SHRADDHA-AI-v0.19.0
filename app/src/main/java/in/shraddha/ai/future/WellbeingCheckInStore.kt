@@ -107,9 +107,44 @@ class WellbeingCheckInStore(context: Context) {
         return true
     }
 
+    /** Record a coarse authenticated-peer liveness timestamp; never stores content or location. */
+    fun recordPeerHeartbeat(peerDeviceId: String, observedAt: Long = System.currentTimeMillis()): Boolean {
+        if (!WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) return false
+        val now = System.currentTimeMillis()
+        if (observedAt <= 0L || observedAt > now + 60_000L || observedAt < now - 120_000L) return false
+        prefs.edit().putLong("peer_seen_$peerDeviceId", observedAt).apply()
+        return true
+    }
+
+    /** A linked device with no authenticated packet for 15 minutes is stale, not inactive. */
+    fun stalePeerDeviceIds(
+        now: Long = System.currentTimeMillis(),
+        staleAfterMillis: Long = 15L * 60L * 1000L
+    ): Set<String> {
+        if (now <= 0L || staleAfterMillis <= 0L) return emptySet()
+        return prefs.all.mapNotNull { (key, value) ->
+            if (!key.startsWith("peer_seen_") || value !is Long) return@mapNotNull null
+            val peerId = key.removePrefix("peer_seen_")
+            if (!WellbeingCheckInPolicy.isValidDeviceId(peerId)) return@mapNotNull null
+            if (value > now + 60_000L || now - value > staleAfterMillis) peerId else null
+        }.toSet()
+    }
+
+    /** Emit at most one stale-peer warning per local calendar day. */
+    fun markStalePeerWarning(now: Long = System.currentTimeMillis()): Boolean {
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(now))
+        if (prefs.getString("stale_peer_warning_day", "") == day) return false
+        prefs.edit().putString("stale_peer_warning_day", day).apply()
+        return true
+    }
+
     fun removePeerActivity(peerDeviceId: String) {
         if (WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) {
-            prefs.edit().remove("peer_activity_$peerDeviceId").apply()
+            prefs.edit()
+                .remove("peer_activity_$peerDeviceId")
+                .remove("peer_seen_$peerDeviceId")
+                .apply()
         }
     }
 
