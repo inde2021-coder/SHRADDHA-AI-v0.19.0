@@ -6,11 +6,11 @@ import org.junit.Test
 class OperatorActionJournalRecoveryTest {
     private fun assess(target: String) = OperatorActionJournal.assess(
         expectedPackage = "com.example.social",
-        beforeFingerprint = "before-fingerprint",
+        beforeFingerprint = "a".repeat(64),
         expectedText = "Hello Rahul",
         expectedTextAbsentBefore = true,
         currentPackage = "com.example.social",
-        currentFingerprint = "after-fingerprint",
+        currentFingerprint = "b".repeat(64),
         actionTarget = target,
         visibleText = listOf("Hello Rahul")
     )
@@ -40,6 +40,52 @@ class OperatorActionJournalRecoveryTest {
                 assess(target)
             )
         }
+    }
+
+
+    @Test fun shortPostconditionsRequireWholePhraseBoundaries() {
+        assertEquals(
+            OperatorActionJournal.Recovery.REVIEW_REQUIRED,
+            OperatorActionJournal.assess(
+                expectedPackage = "com.example.social",
+                beforeFingerprint = "a".repeat(64),
+                expectedText = "OK",
+                expectedTextAbsentBefore = true,
+                currentPackage = "com.example.social",
+                currentFingerprint = "b".repeat(64),
+                actionTarget = "Open search",
+                visibleText = listOf("TOKEN")
+            )
+        )
+    }
+
+    @Test fun malformedFingerprintsAndControlTextCannotVerifyRecovery() {
+        assertEquals(
+            OperatorActionJournal.Recovery.REVIEW_REQUIRED,
+            OperatorActionJournal.assess(
+                expectedPackage = "com.example.social",
+                beforeFingerprint = "before",
+                expectedText = "Saved",
+                expectedTextAbsentBefore = true,
+                currentPackage = "com.example.social",
+                currentFingerprint = "after",
+                actionTarget = "Open search",
+                visibleText = listOf("Saved")
+            )
+        )
+        assertEquals(
+            OperatorActionJournal.Recovery.REVIEW_REQUIRED,
+            OperatorActionJournal.assess(
+                expectedPackage = "com.example.social",
+                beforeFingerprint = "a".repeat(64),
+                expectedText = "Saved",
+                expectedTextAbsentBefore = true,
+                currentPackage = "com.example.social",
+                currentFingerprint = "b".repeat(64),
+                actionTarget = "Open search",
+                visibleText = listOf("Saved\\u202E")
+            )
+        )
     }
 
     @Test fun ordinaryNavigationCanStillUseConservativeScreenRecovery() {
