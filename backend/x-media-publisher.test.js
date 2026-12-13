@@ -80,3 +80,24 @@ test('X media publisher rejects malformed final post identifiers', async () => {
     globalThis.fetch = previous;
   }
 });
+
+test('X media provider errors redact embedded bearer credentials and URLs', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    errors: [{ message: 'Bearer private-token access_token=hidden-value https://private.example/path' }]
+  }), { status: 400 });
+  try {
+    await assert.rejects(() => publishXVideoOrGifPost({
+      mediaKind: 'gif', mimeType: 'image/gif', fileName: 'reaction.gif',
+      mediaBase64: Buffer.from('GIF89a-small-fixture').toString('base64')
+    }, { platform: 'x', text: 'Approved GIF' }, { X_USER_ACCESS_TOKEN: TOKEN }), error => {
+      assert.equal(error.message.includes('private-token'), false);
+      assert.equal(error.message.includes('hidden-value'), false);
+      assert.equal(error.message.includes('private.example'), false);
+      assert.match(error.message, /redacted/);
+      return true;
+    });
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
