@@ -719,55 +719,105 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             secret.fill(0.toChar())
             return false
         }
-        return try {
-            val root = rootInActiveWindow ?: return false
+        val root = rootInActiveWindow ?: run {
+            secret.fill(0.toChar())
+            return false
+        }
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        try {
             if (root.packageName?.toString() != expectedPackage) return false
-            val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-            val candidates = mutableListOf<AccessibilityNodeInfo>()
-            queue.add(root)
-            var visited = 0
             while (queue.isNotEmpty() && visited < 500) {
                 val node = queue.removeFirst()
                 visited++
-                if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
-                    (node.isPassword || isSensitiveNode(node))) {
-                    val labels = mutableListOf<String>()
-                    var ancestor: AccessibilityNodeInfo? = node
-                    repeat(4) {
-                        val parent = ancestor ?: return@repeat
-                        labels += listOfNotNull(
-                            parent.hintText?.toString(),
-                            parent.contentDescription?.toString(),
-                            parent.viewIdResourceName
-                        )
-                        for (index in 0 until parent.childCount) {
-                            val sibling = parent.getChild(index) ?: continue
-                            labels += listOfNotNull(
-                                sibling.text?.toString(),
-                                sibling.contentDescription?.toString(),
-                                sibling.hintText?.toString(),
-                                sibling.viewIdResourceName
-                            )
+                try {
+                    if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                        (node.isPassword || isSensitiveNode(node))) {
+                        val labels = mutableListOf<String>()
+                        var ancestor: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+                        try {
+                            repeat(4) {
+                                val parent = ancestor ?: return@repeat
+                                ancestor = null
+                                try {
+                                    labels += listOfNotNull(
+                                        parent.hintText?.toString(),
+                                        parent.contentDescription?.toString(),
+                                        parent.viewIdResourceName
+                                    )
+                                    for (index in 0 until parent.childCount) {
+                                        val sibling = parent.getChild(index) ?: continue
+                                        try {
+                                            labels += listOfNotNull(
+                                                sibling.text?.toString(),
+                                                sibling.contentDescription?.toString(),
+                                                sibling.hintText?.toString(),
+                                                sibling.viewIdResourceName
+                                            )
+                                        } finally {
+                                            @Suppress("DEPRECATION")
+                                            sibling.recycle()
+                                        }
+                                    }
+                                    ancestor = parent.parent
+                                } finally {
+                                    @Suppress("DEPRECATION")
+                                    parent.recycle()
+                                }
+                            }
+                        } finally {
+                            ancestor?.let {
+                                @Suppress("DEPRECATION")
+                                it.recycle()
+                            }
                         }
-                        ancestor = parent.parent
+                        if (labels.any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }) {
+                            candidates += AccessibilityNodeInfo.obtain(node)
+                        }
                     }
-                    if (labels.any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }) {
-                        candidates += node
+                    for (index in 0 until node.childCount) {
+                        node.getChild(index)?.let(queue::addLast)
                     }
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
                 }
-                for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
             }
             if (queue.isNotEmpty() || candidates.size != 1) return false
+
+            val liveRoot = rootInActiveWindow ?: return false
+            try {
+                if (liveRoot.packageName?.toString() != expectedPackage) return false
+            } finally {
+                @Suppress("DEPRECATION")
+                liveRoot.recycle()
+            }
+
+            val selected = candidates.single()
+            if (!selected.refresh() || selected.packageName?.toString() != expectedPackage ||
+                !selected.isVisibleToUser || !selected.isEnabled || !selected.isEditable ||
+                !(selected.isPassword || isSensitiveNode(selected))) return false
+
             val value = String(secret)
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
             }
             try {
-                candidates.single().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                selected.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             } finally {
                 args.clear()
             }
         } finally {
+            queue.forEach { node ->
+                @Suppress("DEPRECATION")
+                node.recycle()
+            }
+            candidates.forEach { node ->
+                @Suppress("DEPRECATION")
+                node.recycle()
+            }
             secret.fill(0.toChar())
         }
     }
