@@ -183,6 +183,11 @@ object RemoteActionRequestPolicy {
     ): Boolean {
         val text = value as? String ?: return false
         if ((!allowBlank && text.isBlank()) || text.length > maxLength) return false
+        // Remote action payloads are protocol data, not rich text. Reject invisible
+        // controls instead of allowing them to split policy keywords or UI labels.
+        if (text.any { Character.getType(it.code) in setOf(
+                Character.CONTROL.toInt(), Character.FORMAT.toInt()
+            ) }) return false
         return !rejectSensitive || !containsSensitiveText(text)
     }
 }
