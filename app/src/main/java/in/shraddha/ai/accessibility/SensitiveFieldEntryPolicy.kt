@@ -12,6 +12,13 @@ internal object SensitiveFieldEntryPolicy {
 
     fun isValidSecretLength(length: Int): Boolean = length in 1..512
 
+    fun isValidSecret(secret: CharArray): Boolean =
+        isValidSecretLength(secret.size) && secret.none { character ->
+            val type = Character.getType(character.code)
+            type == Character.CONTROL.toInt() ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+        }
+
     fun shouldAttempt(
         eventPackage: String,
         activeWindowPackage: String,
