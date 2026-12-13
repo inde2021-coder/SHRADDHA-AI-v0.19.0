@@ -1601,10 +1601,14 @@ private fun SettingsScreenContent(
                                     if (entry.note.isNotBlank()) Text(entry.note, color = colors.textSecondary, fontSize = 12.sp)
                                 }
                                 TextButton(onClick = {
-                                    val removed = PawariPhrasebook.removeSpeakerCorrection(context, pawariProfile, entry.sourceText)
-                                    if (removed) {
-                                        pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
-                                        VoiceSessionManager.refreshInstructions(context)
+                                    settingsScope.launch {
+                                        val removed = withContext(Dispatchers.IO) {
+                                            PawariPhrasebook.removeSpeakerCorrection(context, pawariProfile, entry.sourceText)
+                                        }
+                                        if (removed) {
+                                            pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                                            VoiceSessionManager.refreshInstructions(context)
+                                        }
                                     }
                                 }) { Text("Delete") }
                             }
