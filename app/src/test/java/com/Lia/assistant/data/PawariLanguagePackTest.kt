@@ -67,5 +67,7 @@ class PawariLanguagePackTest {
         assertTrue(instructions.contains("first edition 2011"))
         assertTrue(instructions.contains("not locality-verified or speaker-verified"))
         assertTrue(instructions.contains("do not generate fluent sentences from isolated glossary entries"))
+        assertTrue(instructions.contains("book_listed_form"))
+        assertTrue(instructions.contains(PawariGyandeepLexicon.GRAMMAR_SAMPLE))
     }
 }
