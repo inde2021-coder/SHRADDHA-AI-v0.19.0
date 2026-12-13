@@ -103,11 +103,11 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
                 consent = value(field).upper()
                 if consent not in ALLOWED_CONSENT:
                     errors.append(f"Line {line}: {field} must be YES, NO or WITHDRAWN; blank is not consent.")
-            if value("consent_model_training").upper() != "YES":
-                if value("status").upper() in {"TRAINING_READY", "APPROVED_FOR_TRAINING"}:
-                if not value("audio_filename") or not SHA256_RE.fullmatch(value("audio_sha256")):
-                    errors.append(f"Line {line}: training-ready record requires an audio filename and SHA-256 digest.")
-                    errors.append(f"Line {line}: training-ready status requires explicit model-training consent.")
+            training_ready = value("status").upper() in {"TRAINING_READY", "APPROVED_FOR_TRAINING"}
+            if training_ready and value("consent_model_training").upper() != "YES":
+                errors.append(f"Line {line}: training-ready status requires explicit model-training consent.")
+            if training_ready and (not value("audio_filename") or not SHA256_RE.fullmatch(value("audio_sha256"))):
+                errors.append(f"Line {line}: training-ready record requires an audio filename and SHA-256 digest.")
             if value("consent_commercial_training").upper() == "YES" and value("consent_model_training").upper() != "YES":
                 errors.append(f"Line {line}: commercial training consent cannot replace model-training consent.")
 
