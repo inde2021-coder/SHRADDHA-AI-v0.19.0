@@ -26,6 +26,12 @@ object ApiKeyStore {
     private fun getPrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
+    private fun validateGeminiApiKey(value: String) {
+        require(value.length <= 512 && value.all { it.code in 0x21..0x7e }) {
+            "GEMINI API keys must contain at most 512 printable ASCII characters without whitespace or hidden controls."
+        }
+    }
+
     internal fun requireFreshKeyAllowed(hasCiphertext: Boolean, hasIv: Boolean) {
         require(!hasCiphertext && !hasIv) {
             "Gemini API-key encryption key is missing; refusing to replace existing encrypted key data."
@@ -89,7 +95,7 @@ object ApiKeyStore {
                 cipher.init(Cipher.DECRYPT_MODE, existingKey, GCMParameterSpec(128, iv))
                 val clear = cipher.doFinal(encrypted)
                 try {
-                    String(clear, Charsets.UTF_8)
+                    String(clear, Charsets.UTF_8).also(::validateGeminiApiKey)
                 } finally {
                     clear.fill(0)
                 }
@@ -123,7 +129,7 @@ object ApiKeyStore {
     internal fun saveLegacyKey(context: Context, key: String) {
         val prefs = getPrefs(context)
         val trimmed = key.trim()
-        require(trimmed.length <= 512) { "GEMINI API key is too long." }
+        validateGeminiApiKey(trimmed)
         if (trimmed.isEmpty()) {
             check(prefs.edit().remove(ENCRYPTED_KEY).remove(IV_KEY).remove(LEGACY_KEY).commit()) {
                 "Could not remove the stored GEMINI API key."
