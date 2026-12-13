@@ -71,6 +71,22 @@ test('X OAuth uses PKCE, persists encrypted refresh credentials and refreshes ac
   assert.equal((await manager.status('owner-uid-123')).connected, false);
 });
 
+test('X OAuth rejects oversized token responses before parsing', async () => {
+  const collection = fakeCollection();
+  const manager = createXOAuthManager({
+    collection, clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
+    encryptionKey: KEY,
+    fetchImpl: async () => new Response('x'.repeat(64 * 1024 + 1), { status: 200 })
+  });
+  const start = await manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  await assert.rejects(
+    () => manager.complete('authorization-code-12345', state),
+    /oversized token response/
+  );
+});
+
 test('X OAuth state is single-use and callback replay is rejected', async () => {
   const manager = createXOAuthManager({
     collection: fakeCollection(), clientId: CLIENT_ID,
