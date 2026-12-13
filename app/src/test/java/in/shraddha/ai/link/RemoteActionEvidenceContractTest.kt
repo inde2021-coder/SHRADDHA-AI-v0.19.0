@@ -100,9 +100,18 @@ class RemoteActionEvidenceContractTest {
             .put("target_application", "http://www.akkps.ngo/runner/plots/123"))
         val wrongRoute = payload().put("evidence", payload().getJSONObject("evidence")
             .put("target_application", "https://www.akkps.ngo/admin"))
+        val dotSegmentTraversal = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner/../admin"))
+        val encodedTraversal = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner/%2e%2e/admin"))
+        val backslashPath = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner\\\\admin"))
         assertNull(RemoteActionEvidenceContract.parse(wrongHost, "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(wrongScheme, "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(wrongRoute, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(dotSegmentTraversal, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(encodedTraversal, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(backslashPath, "0123456789abcdef01234567", "akkps_workflow"))
     }
 
     @Test fun rejectsUntrustedSourcesAndMalformedFingerprints() {
