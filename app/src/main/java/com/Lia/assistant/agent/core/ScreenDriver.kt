@@ -70,7 +70,9 @@ class AccessibilityScreenDriver : ScreenDriver {
             }
         }
 
-        lastObservationStamp = System.currentTimeMillis()
+        // Millisecond wall-clock timestamps can collide when captures happen quickly.
+        // Keep stamps strictly increasing so an older observation can never look current.
+        lastObservationStamp = maxOf(System.currentTimeMillis(), lastObservationStamp + 1L)
         val metrics = service.resources.displayMetrics
         return CapturedScreen(
             rawElements = elements,
@@ -83,7 +85,7 @@ class AccessibilityScreenDriver : ScreenDriver {
     }
 
     override suspend fun clickElement(observation: ScreenObservation, element: UiElement): DriverResult {
-        if (observation.windowStamp < lastObservationStamp) {
+        if (observation.windowStamp != lastObservationStamp || observation.packageName.isBlank()) {
             return DriverResult.STALE
         }
         val service = NovaAccessibilityService.instance ?: return DriverResult.FAILED
