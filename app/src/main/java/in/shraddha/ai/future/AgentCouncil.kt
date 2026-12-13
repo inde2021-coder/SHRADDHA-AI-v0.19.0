@@ -90,6 +90,9 @@ object AgentCouncil {
         require(localAnalysis.decision != IndependentDecision.REFUSE) {
             "Local safety analysis refused this request: sensitive credential or secret handling is not permitted."
         }
+        require(localAnalysis.decision != IndependentDecision.CLARIFY) {
+            localAnalysis.clarification ?: "The request needs clarification before planning."
+        }
         return CouncilPlan(boundedGoal, roles, listOf(
             "Each role runs through the configured provider; no fictitious external agents are contacted.",
             "A failed provider call stops the pipeline; partial output is labelled incomplete.",
@@ -141,7 +144,7 @@ object AgentCouncil {
             $analysisContext
         """.trimIndent()
         plan.roles.forEachIndexed { index, role ->
-            if (!shouldContinue()) throw CancellationException("Multi-agent task cancelled between stages")
+            if (!shouldContinue()) throw IllegalStateException("Multi-agent task stopped between stages; partial output was discarded.")
             onProgress(role.name, index + 1, plan.roles.size)
             val previous = outputs.joinToString("\n\n") { "### ${it.role}\n${it.output.take(5000)}" }
             val prompt = buildString {
@@ -168,7 +171,7 @@ object AgentCouncil {
             }
             val result = executor(role, system, prompt).trim()
             if (!shouldContinue()) {
-                throw CancellationException("Multi-agent task cancelled after provider response for " + role.name)
+                throw IllegalStateException("Multi-agent task stopped after provider response for " + role.name + "; partial output was discarded.")
             }
             require(AgentCouncilInputPolicy.isSafeStageOutput(result)) {
                 "${role.name} returned empty, oversized or hidden-control output; pipeline stopped."
