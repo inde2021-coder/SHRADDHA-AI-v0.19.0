@@ -88,7 +88,9 @@ class OperatorActionJournal(context: Context) {
             element.text.contains(expected, true) || element.description.contains(expected, true)
         }
         val existing = getResult(workflowId).getOrElse { return false }
-        if (existing != null && existing.state !in setOf("VERIFIED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED")) return false
+        if (existing != null && existing.state !in setOf(
+                "VERIFIED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED"
+            )) return false
         val entry = OperatorActionJournalEntry(
             workflowId = workflowId,
             stepId = action.id,
