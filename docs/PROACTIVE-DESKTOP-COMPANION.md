@@ -41,7 +41,8 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 
 ## Implemented in the current feature branch
 - Windows `GetLastInputInfo` adapter and SQLite state for explicit opt-in, away/return transitions, cooldowns and daily notification caps.
-- Local settings window: launch `shraddha_pc_companion.py --presence-settings` to configure thresholds, quiet hours, pause, snooze and clear local history. Changes are read by the running monitor on its next poll.
+- Local settings window: launch `shraddha_pc_companion.py --presence-settings` to configure thresholds, quiet hours, pause, snooze, clear local history, and an independent opt-in for timestamp-only activity sharing with mutually verified paired Android devices. Changes are read by the running monitor on its next poll.
+- When paired-device activity sharing is enabled, the Windows companion sends a coarse timestamp at most every 30 seconds while the PC is recently active. It does not send input events, titles, screenshots, audio, or user content.
 - CLI opt-in via `--proactive-presence`; disabled unless this flag is supplied and the user confirms the privacy prompt.
 - Configurable away/long-absence thresholds, polling interval, cooldown, daily cap and local quiet-hours command-line values; full-screen foreground windows suppress reminders using window bounds only, and a manual focus-suppression flag is available.
 - The local monitor runs alongside the authenticated relay loop and survives relay reconnects; it does not require or upload presence data to the relay.
