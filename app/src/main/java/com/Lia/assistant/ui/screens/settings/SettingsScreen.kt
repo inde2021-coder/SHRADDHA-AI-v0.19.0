@@ -175,6 +175,8 @@ private fun SettingsScreenContent(
                 voiceActionEntry = refreshed.getOrNull()
                 voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
                 wellbeingPairedDevices = DeviceLinkManager.pairedDevices()
+                wellbeingActivitySyncEnabled = wellbeingStore.isActivitySyncEnabled()
+                wellbeingEnabled = wellbeingStore.settings().enabled
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
