@@ -155,6 +155,10 @@ class UserBackupManagerInstrumentedTest {
                     JSONObject().put("id", "node-a").put("label", 123).put("updatedAt", 1L)
                 )).put("edges", JSONArray())),
             JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", JSONObject().put("nodes", JSONArray().put(
+                    JSONObject().put("id", "node-a").put("label", "hidden\u202Elabel").put("updatedAt", 1L)
+                )).put("edges", JSONArray())),
+            JSONObject().put("schema", "shraddha-backup-v3")
                 .put("knowledgeGraph", graph)
                 .put("tasks", JSONArray().put(
                     JSONObject().put("id", "99").put("title", "Task").put("dueAt", 1_900_000_000_000L)
