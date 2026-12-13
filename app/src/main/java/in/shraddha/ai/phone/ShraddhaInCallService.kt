@@ -19,7 +19,15 @@ class ShraddhaInCallService : InCallService() {
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
-        activeCall = call
+        // A newly added ringing/held secondary call must not steal the active-call
+        // controls from an already connected conversation.
+        val addedState = currentCallState(call)
+        val current = activeCall
+        if (addedState == Call.STATE_ACTIVE || current == null ||
+            currentCallState(current) == Call.STATE_DISCONNECTED
+        ) {
+            activeCall = call
+        }
         service = this
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
