@@ -47,6 +47,17 @@ class WorkflowCheckpointPolicyTest {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(beforeScreenFingerprint = "x".repeat(129))))
     }
 
+
+    @Test fun rejectsControlCharactersAndMalformedRecoveryFingerprints() {
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(workflowName = "Submit\u202Eform")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(workflowName = "Submit\nform")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(expectedText = "Saved\u0000")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(beforeScreenFingerprint = "not-a-sha")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(
+            expectedText = "Saved", beforeScreenFingerprint = "", expectedTextAbsentBefore = true
+        )))
+    }
+
     @Test fun acceptsManualAuthenticationWaitCheckpoint() {
         assertTrue(WorkflowCheckpointPolicy.isValid(checkpoint(state = "WAITING_AUTHENTICATION")))
     }
