@@ -70,7 +70,7 @@ class WorkflowContext:
             return self.get(match.group(1))
 
         resolved = _REFERENCE.sub(replace, template)
-        if "\${" in resolved:
+        if "${" in resolved:
             raise ValueError("malformed_context_variable")
         if _SENSITIVE.search(resolved):
             raise ValueError("sensitive_resolved_command_blocked")
