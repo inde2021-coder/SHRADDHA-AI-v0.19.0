@@ -8,6 +8,23 @@ import org.junit.Test
 class PawariCorpusRegistryTest {
 
     @Test
+    fun openBibleStoriesIsFreeButKeptSeparateUntilDialectReview() {
+        val source = PawariCorpusRegistry.get("open-bible-stories-powari")
+        assertNotNull(source)
+        assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, source?.accessState)
+        assertTrue(source?.description?.contains("CC BY-SA 4.0") == true)
+        assertTrue(source?.locality?.contains("exact Balaghat–Seoni match not established") == true)
+    }
+
+    @Test
+    fun powariHanaIsReferenceOnlyUntilRightsAreGranted() {
+        val source = PawariCorpusRegistry.get("powari-hana-chhayabai-paradhi")
+        assertNotNull(source)
+        assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, source?.accessState)
+        assertTrue(source?.description?.contains("does not grant redistribution") == true)
+    }
+
+    @Test
     fun officialLdcIlPowariCorpusIsListedAsAcquisitionRequired() {
         val source = PawariCorpusRegistry.get("ldcil-mtpc-1501")
         assertNotNull(source)
