@@ -170,7 +170,7 @@ fun YouTubePublishScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
+            OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
             Text("YouTube Publishing", modifier = Modifier.padding(top = 12.dp))
         }
         Text("YouTube Data API v3 • resumable upload")
