@@ -27,6 +27,34 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
+internal fun normalizeRelayBaseUrl(raw: String): String {
+    val input = raw.trim()
+    require(input.length in 10..500 && input.none {
+        it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+    }) { "Relay URL is invalid." }
+    val uri = java.net.URI(input)
+    val host = uri.host ?: throw IllegalArgumentException("Relay URL hostname is invalid.")
+    require(uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null &&
+        uri.query == null && uri.fragment == null && (uri.path.isNullOrBlank() || uri.path == "/") &&
+        (uri.port == -1 || uri.port in 1..65535)
+    ) { "Relay URL must be an HTTPS origin without credentials, paths, query or fragments." }
+    val expectedAuthority = host + if (uri.port == -1) "" else ":${uri.port}"
+    require(uri.rawAuthority.equals(expectedAuthority, ignoreCase = true)) {
+        "Relay URL authority is ambiguous or contains an empty/noncanonical port."
+    }
+    val normalizedHost = if (host.startsWith("[") && host.endsWith("]")) host.lowercase()
+        else java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase()
+    return "https://$normalizedHost" + if (uri.port == -1) "" else ":${uri.port}"
+}
+
+private fun sanitizeVisionText(value: String, maxLength: Int): String =
+    value.filterNot { character ->
+        val type = Character.getType(character.code)
+        (type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t')) ||
+            (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+    }.take(maxLength).trim()
+
 /** Authenticated relay client. Deploy behind HTTPS/WSS; never use an untrusted relay. */
 object DeviceLinkManager {
     // Keep the long-lived WebSocket separate from bounded REST calls.
@@ -200,16 +228,7 @@ object DeviceLinkManager {
         saveAndConnect(credentials.baseUrl, pair, done)
     }
 
-    private fun normalizedRelayBaseUrl(raw: String): String {
-        val url = raw.trim().trimEnd('/')
-        require(url.length in 10..500 && !url.contains(" ")) { "Relay URL is invalid." }
-        val uri = java.net.URI(url)
-        require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null) { "A secure HTTPS relay URL is required." }
-        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
-            "Relay URL must not contain credentials, query parameters or fragments."
-        }
-        return url
-    }
+    private fun normalizedRelayBaseUrl(raw: String): String = normalizeRelayBaseUrl(raw)
 
     fun createSession(baseUrl: String, name: String, done: (Result<PairResult>) -> Unit) {
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
@@ -834,11 +853,11 @@ object DeviceLinkManager {
         val body = JSONObject().put("provider", normalizedProvider).put("prompt", prompt.take(12000))
         val builder = Request.Builder().url("$safeBaseUrl/api/chat")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         val aiCall = visionClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
-                JSONObject(raw).optString("error", "HTTP ${response.code}")
+                sanitizeVisionText(JSONObject(raw).optString("error", "HTTP ${response.code}"), 240)
             }.getOrDefault("HTTP ${response.code}"))) else runCatching {
                 JSONObject(raw).let { body ->
                     val actual = body.optString("provider", provider)
@@ -999,7 +1018,7 @@ object DeviceLinkManager {
     }
 
     fun compareProviders(baseUrl: String, gatewayToken: String, providers: List<String>, prompt: String, done: (Result<String>) -> Unit) {
-        postAuthenticated(baseUrl, "/api/ai/compare", gatewayToken, JSONObject().put("providers", org.json.JSONArray(providers.distinct().take(3))).put("prompt", prompt.take(4000)), done)
+        postAuthenticated(baseUrl, "/api/ai/compare", gatewayToken, JSONObject().put("providers", org.json.JSONArray(providers.distinct().take(3))).put("prompt", safePrompt), done)
     }
 
     private fun postAuthenticated(
@@ -1049,7 +1068,14 @@ object DeviceLinkManager {
             "AUTO", "GROQ", "PERPLEXITY" -> "auto"
             else -> "auto"
         }
-        if (prompt.isBlank() || jpeg.isEmpty()) {
+        val safePrompt = sanitizeVisionText(prompt, 4_000)
+        val safeToken = runCatching {
+            require(gatewayToken.length in 16..512 && gatewayToken.all { it.code in 0x21..0x7e }) {
+                "A valid gateway session token is required."
+            }
+            gatewayToken
+        }.getOrElse { done(Result.failure(it)); return }
+        if (safePrompt.isBlank() || jpeg.isEmpty()) {
             done(Result.failure(IllegalArgumentException("A prompt and image are required.")))
             return
         }
@@ -1068,9 +1094,10 @@ object DeviceLinkManager {
                 JSONObject(raw).optString("error", "HTTP ${response.code}")
             }.getOrDefault("HTTP ${response.code}"))) else runCatching {
                 JSONObject(raw).let { body ->
-                    val actual = body.optString("provider", provider)
+                    val actual = sanitizeVisionText(body.optString("provider", provider), 32)
+                    val answer = sanitizeVisionText(body.getString("answer"), 4_000)
                     val route = if (body.optString("routing") == "automatic_failover") "Auto vision route → $actual" else "Vision provider → $actual"
-                    "$route\n\n${body.getString("answer")}"
+                    "$route\n\n$answer"
                 }
             }
         }
