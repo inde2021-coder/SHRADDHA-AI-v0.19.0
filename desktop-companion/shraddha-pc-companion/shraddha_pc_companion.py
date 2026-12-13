@@ -2892,6 +2892,7 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
                 quiet_hours=quiet,
                 focus_suppressed=(
                     args.presence_focus_suppressed
+                    or settings["focus_suppressed"]
                     or await asyncio.to_thread(windows_fullscreen_focus)
                     or await asyncio.to_thread(windows_meeting_app_active)
                 ),
