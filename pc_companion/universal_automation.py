@@ -10,6 +10,7 @@ try:
     from .whatsapp_web_adapter import WhatsAppWebAdapter
     from .gmail_web_adapter import GmailWebAdapter
     from .instagram_web_adapter import InstagramWebAdapter
+    from .social_text_publishers import FacebookWebAdapter, XWebAdapter
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
@@ -19,6 +20,7 @@ except ImportError:
     from whatsapp_web_adapter import WhatsAppWebAdapter
     from gmail_web_adapter import GmailWebAdapter
     from instagram_web_adapter import InstagramWebAdapter
+    from social_text_publishers import FacebookWebAdapter, XWebAdapter
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
@@ -36,6 +38,10 @@ def build_default_registry(browser_page=None):
             registry.register(GmailWebAdapter(browser_page))
         if host in {"www.instagram.com", "instagram.com"}:
             registry.register(InstagramWebAdapter(browser_page))
+        if host in {"facebook.com", "www.facebook.com"}:
+            registry.register(FacebookWebAdapter(browser_page))
+        if host in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
+            registry.register(XWebAdapter(browser_page))
     else:
         registry.mark_unavailable("browser.navigation", "Open the visible General Website Workspace first.")
         registry.mark_unavailable("browser.page", "Open the visible General Website Workspace first.")
@@ -45,6 +51,8 @@ def build_default_registry(browser_page=None):
         "instagram.feed": "Open Instagram in the visible workspace and sign in manually; only exact-count Reel likes are currently supported.",
         "instagram.post": "No approved Instagram post adapter is connected in this runtime.",
         "instagram.profile": "Open Instagram in the visible workspace and sign in manually; profile follow is supported on a unique profile page.",
+        "facebook.publish": "Open Facebook in the visible workspace and sign in manually.",
+        "x.publish": "Open X in the visible workspace and sign in manually.",
         "email.send": "Open Gmail in the visible workspace and sign in manually.",
     }
     for capability, reason in unavailable.items():
