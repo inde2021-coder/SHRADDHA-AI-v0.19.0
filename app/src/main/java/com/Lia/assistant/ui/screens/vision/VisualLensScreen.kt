@@ -68,6 +68,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private class BoundedWipingByteArrayOutputStream(private val maxBytes: Int) : ByteArrayOutputStream() {
     @Synchronized
@@ -110,6 +112,8 @@ fun VisualLensScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val cameraExecutor: ExecutorService = remember { Executors.newSingleThreadExecutor() }
+    val screenDisposed = remember { AtomicBoolean(false) }
+    val activeCaptureFile = remember { AtomicReference<File?>(null) }
     val assistantName = NovaPreferences.getString(
         context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME
     ).trim().ifBlank { AssistantBrand.FULL_NAME }
@@ -152,8 +156,15 @@ fun VisualLensScreen(navController: NavController) {
         else controller.unbind()
         onDispose { controller.unbind() }
     }
-    DisposableEffect(cameraExecutor) {
-        onDispose { cameraExecutor.shutdown() }
+    DisposableEffect(cameraExecutor, screenDisposed, activeCaptureFile) {
+        onDispose {
+            screenDisposed.set(true)
+            val pendingFile = activeCaptureFile.getAndSet(null)
+            pendingFile?.delete()
+            // Keep the callback executor alive until an in-flight CameraX callback
+            // arrives; that callback performs a second file deletion and shuts it down.
+            if (pendingFile == null) cameraExecutor.shutdown()
+        }
     }
     LaunchedEffect(context) {
         while (true) {
@@ -187,13 +198,20 @@ fun VisualLensScreen(navController: NavController) {
             answer = "पहले Settings में सुरक्षित HTTPS AI backend URL और gateway token सेट करें।"
             return
         }
-        if (busy) return
+        if (busy || screenDisposed.get()) return
         busy = true
         answer = "कैमरा तस्वीर ले रहा है…"
         val file = File(context.cacheDir, "shraddha-visual-lens-${System.currentTimeMillis()}.jpg")
+        activeCaptureFile.set(file)
         val output = ImageCapture.OutputFileOptions.Builder(file).build()
         controller.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                if (screenDisposed.get()) {
+                    file.delete()
+                    activeCaptureFile.compareAndSet(file, null)
+                    cameraExecutor.shutdown()
+                    return
+                }
                 var bitmap: Bitmap? = null
                 var compressedForCleanup: ByteArray? = null
                 try {
@@ -227,12 +245,17 @@ fun VisualLensScreen(navController: NavController) {
                     bitmap.recycle()
                     bitmap = null
                     val provider = NovaPreferences.getString(context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI")
+                    if (screenDisposed.get()) {
+                        compressed.fill(0)
+                        compressedForCleanup = null
+                        return
+                    }
                     DeviceLinkManager.analyzeScreen(
                         config.baseUrl, config.gatewayToken, provider, prompt, compressed, "general"
                     ) { result ->
                         compressed.fill(0)
                         compressedForCleanup = null
-                        mainHandler.post {
+                        if (!screenDisposed.get()) mainHandler.post {
                             answer = result.fold(
                                 onSuccess = { safeVisualQuestion(it, 4_000) },
                                 onFailure = { "AI से दृश्य समझने में समस्या: ${safeVisualQuestion(it.message.orEmpty()).take(240).ifBlank { "नेटवर्क या provider त्रुटि" }}" }
@@ -244,21 +267,25 @@ fun VisualLensScreen(navController: NavController) {
                     compressedForCleanup?.fill(0)
                     compressedForCleanup = null
                     bitmap?.recycle()
-                    mainHandler.post {
+                    if (!screenDisposed.get()) mainHandler.post {
                         answer = "तस्वीर का विश्लेषण शुरू नहीं हो पाया: ${safeVisualQuestion(error.message.orEmpty()).take(240).ifBlank { "अनजान त्रुटि" }}"
                         busy = false
                     }
                 } finally {
                     file.delete()
+                    activeCaptureFile.compareAndSet(file, null)
+                    if (screenDisposed.get()) cameraExecutor.shutdown()
                 }
             }
 
             override fun onError(exception: ImageCaptureException) {
                 file.delete()
-                mainHandler.post {
-                    answer = "कैमरा तस्वीर नहीं ले पाया: ${exception.message ?: "कैमरा त्रुटि"}"
+                activeCaptureFile.compareAndSet(file, null)
+                if (!screenDisposed.get()) mainHandler.post {
+                    answer = "कैमरा तस्वीर नहीं ले पाया: ${safeVisualQuestion(exception.message.orEmpty()).take(240).ifBlank { "कैमरा त्रुटि" }}"
                     busy = false
                 }
+                if (screenDisposed.get()) cameraExecutor.shutdown()
             }
         })
     }
