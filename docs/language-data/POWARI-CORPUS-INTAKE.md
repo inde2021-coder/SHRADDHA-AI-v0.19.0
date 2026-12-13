@@ -1,11 +1,12 @@
-# Approved Powari corpus intake — Balaghat and Seoni
+# Approved Powari corpus intake — 36-kul Parmar/Powar/Panwar community
 
 This directory is the controlled intake location for authorised Powari/Pawari material. It currently contains a TSV header template only; it does not contain a licensed language corpus.
 
 ## Source identity
 
 - Product language name: **पोवारी (Powari)**.
-- Keep BALAGHAT_MP and SEONI_MP as separate locality partitions.
+- Target: the Powari language of the 36-kul Parmar (परमार) / Powar (पोवार) / Panwar (पंवार) community in the Wainganga region.
+- Keep BALAGHAT_MP, SEONI_MP, GONDIA_MH and BHANDARA_MH as four separate locality partitions; do not merge locality variants.
 - Do not merge Bhoyari, Datia/Bundeli Pawari, or other similarly named varieties without evidence and community confirmation.
 - Record tehsil/village when contributors permit it. Do not infer a speaker's locality from a book title or publisher address.
 
@@ -28,7 +29,7 @@ The CIIL/LDC-IL catalogue page for The Mother Tongue Parallel Text Corpus of Ind
 ## Import procedure
 
 1. Obtain data and written licence/consent documents.
-2. Verify exact dialect/locality with a fluent Balaghat or Seoni speaker.
+2. Verify exact dialect/locality with a fluent Balaghat, Seoni, Gondia or Bhandara speaker.
 3. Populate a copy of approved-corpus-template.tsv; never overwrite the header template.
 4. Validate all permission columns and source metadata.
 5. Run duplicate, encoding, script, empty-field and locality-leakage checks.
@@ -41,7 +42,7 @@ The CIIL/LDC-IL catalogue page for The Mother Tongue Parallel Text Corpus of Ind
 - Template: added.
 - LDC-IL Pawari/Powari catalogue entry: identified.
 - Commercial corpus licence: not yet acquired.
-- Exact Balaghat/Seoni provenance from LDC-IL: not yet confirmed.
+- Exact Balaghat/Seoni/Gondia/Bhandara provenance from LDC-IL: not yet confirmed.
 - Seoni dictionary and published books/audio: permission not yet obtained.
 - Production corpus import: NONE.
 - ASR/TTS: not enabled; native speech data and rights are not verified.
