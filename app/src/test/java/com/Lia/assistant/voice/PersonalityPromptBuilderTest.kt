@@ -65,7 +65,7 @@ class PersonalityPromptBuilderTest {
         ConversationMemory.clear()
     }
     @Test
-    fun pawariPromptDoesNotPretendTheDialectModelExists() {
+    fun pawariPromptsAttemptLocalTextAndVoiceWithoutClaimingVerifiedModels() {
         val prompt = PersonalityPromptBuilder.build(
             personality = Personality.NORMAL,
             language = LanguagePreference.PAWARI,
