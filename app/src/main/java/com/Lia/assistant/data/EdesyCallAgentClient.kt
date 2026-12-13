@@ -65,13 +65,8 @@ object EdesyCallAgentClient {
             .header("Authorization", "Bearer ${validatedToken(token)}")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build())
 
-    private fun validatedToken(token: String): String {
-        val clean = token.trim()
-        require(clean.length in 20..512 && clean == token) {
-            "Password session token must contain 20-512 characters without surrounding whitespace."
-        }
-        return clean
-    }
+    private fun validatedToken(token: String): String =
+        VoiceGatewaySettings.validateGatewaySessionToken(token, minLength = 20)
 
     private fun endpoint(baseUrl: String, path: String): String {
         require(path in setOf(
@@ -89,7 +84,7 @@ object EdesyCallAgentClient {
                 val message = runCatching {
                     JSONObject(raw).optString("error", "Backend request failed (${response.code}).")
                 }.getOrDefault("Backend request failed (${response.code}).")
-                throw IllegalStateException(message.take(240))
+                throw IllegalStateException(`in`.shraddha.ai.future.safeBackgroundAgentError(IllegalStateException(message)).take(240))
             }
             JSONObject(raw)
         }
