@@ -94,7 +94,7 @@ object PawariPhrasebook {
     ): Boolean {
         val source = clean(sourceText) ?: return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val array = runCatching { JSONArray(prefs.getString(KEY_ENTRIES, "[]")) }.getOrDefault(JSONArray())
+        val array = storedEntries(prefs)
         val retained = JSONArray()
         var removed = false
         for (index in 0 until array.length()) {
