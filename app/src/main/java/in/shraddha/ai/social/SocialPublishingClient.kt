@@ -640,10 +640,13 @@ object SocialPublishingClient {
     suspend fun startXOAuth(context: Context): String {
         return withContext(Dispatchers.IO) {
             val result = request(context, "/api/social/x/oauth/start", JSONObject())
-            result.getString("authorizationUrl").also { url ->
-                require(url.startsWith("https://twitter.com/i/oauth2/authorize?") || url.startsWith("https://x.com/i/oauth2/authorize?")) {
-                    "The gateway returned an unexpected X authorization URL."
-                }
+            result.getString("authorizationUrl").also { value ->
+                val uri = java.net.URI(value)
+                require(uri.scheme == "https" && uri.host in setOf("twitter.com", "x.com") &&
+                    uri.rawUserInfo == null && uri.port in listOf(-1, 443) &&
+                    uri.rawPath == "/i/oauth2/authorize" && !uri.rawQuery.isNullOrBlank() &&
+                    uri.fragment == null
+                ) { "The gateway returned an unexpected X authorization URL." }
             }
         }
     }
@@ -659,12 +662,22 @@ object SocialPublishingClient {
     }
 
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
+        require(path in setOf(
+            "/api/social/publish",
+            "/api/social/schedule",
+            "/api/social/schedule/list",
+            "/api/social/schedule/cancel",
+            "/api/social/x/oauth/start",
+            "/api/social/x/oauth/status",
+            "/api/social/x/oauth/disconnect"
+        )) { "Social gateway endpoint is not allowed." }
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
-        require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+        require(config.gatewayToken.isNotBlank()) {
             "Configure the secure HTTPS gateway and token in Settings."
         }
-        val builder = Request.Builder().url(config.baseUrl.trimEnd('/') + path)
+        val trustedBaseUrl = VoiceGatewaySettings.validateBaseUrl(config.baseUrl)
+        val builder = Request.Builder().url(trustedBaseUrl + path)
             .header("Authorization", "Bearer " + config.gatewayToken)
         if (methodGet) builder.get() else builder.post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         if (!firebaseIdToken.isNullOrBlank()) builder.header("X-Firebase-ID-Token", firebaseIdToken)
