@@ -246,13 +246,25 @@ class LiveAudioIO(
         return runCatching {
             synchronized(speakerLock) {
                 val track = getOrCreateSpeakerLocked()
-                var offset = 0
-                while (offset < pcmBytes.size) {
-                    val written = track.write(pcmBytes, offset, pcmBytes.size - offset, AudioTrack.WRITE_BLOCKING)
-                    check(written > 0) { "Speaker playback failed (AudioTrack code $written)." }
-                    offset += written
+                try {
+                    var offset = 0
+                    while (offset < pcmBytes.size) {
+                        val written = track.write(pcmBytes, offset, pcmBytes.size - offset, AudioTrack.WRITE_BLOCKING)
+                        check(written > 0) { "Speaker playback failed (AudioTrack code $written)." }
+                        offset += written
+                    }
+                    calculateRms(pcmBytes)
+                } catch (error: Exception) {
+                    // AudioTrack can become permanently invalid (for example ERROR_DEAD_OBJECT).
+                    // Do not retain it: the next audio chunk must be able to create a fresh track.
+                    if (audioTrack === track) {
+                        audioTrack = null
+                        runCatching { track.pause() }
+                        runCatching { track.flush() }
+                        runCatching { track.release() }
+                    }
+                    throw error
                 }
-                calculateRms(pcmBytes)
             }
         }
     }
