@@ -72,11 +72,14 @@ class GmailWebAdapter:
         to_field = self._field("To recipients")
         to_field.fill(recipient, timeout=10000)
         to_field.press("Enter", timeout=5000)
+        recipient_chip = self.page.get_by_text(recipient, exact=True)
+        if recipient_chip.count() != 1 or not recipient_chip.is_visible():
+            raise RuntimeError("gmail_recipient_chip_not_resolved_uniquely")
         subject_field = self._field("Subject")
         subject_field.fill(args["subject"], timeout=10000)
         body_field = self._field("Message Body")
         body_field.fill(args["body"], timeout=10000)
-        if (to_field.input_value(timeout=5000).strip().casefold() != recipient.casefold()
+        if (recipient_chip.count() != 1
                 or subject_field.input_value(timeout=5000) != args["subject"]
                 or body_field.input_value(timeout=5000) != args["body"]):
             raise RuntimeError("gmail_composed_fields_did_not_match_exact_request")
