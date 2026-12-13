@@ -6,6 +6,8 @@ import `in`.shraddha.ai.future.OnlineAiConsent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +16,7 @@ import java.io.File
 import java.util.UUID
 
 object ForgeController {
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var buildJob: Job? = null
 
     private val _state = MutableStateFlow(ForgeUiState())
@@ -83,14 +85,24 @@ object ForgeController {
 
         buildJob?.cancel()
         buildJob = scope.launch {
-            val started = `in`.shraddha.ai.future.MainBrain.forgeWebsite(
-                context = context,
-                prompt = trimmed,
-                isEdit = false,
-                initialHtml = null,
-                buildId = buildId
-            )
-            if (!started) updateBuildState(buildId) { it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.") }
+            try {
+                val started = `in`.shraddha.ai.future.MainBrain.forgeWebsite(
+                    context = context,
+                    prompt = trimmed,
+                    isEdit = false,
+                    initialHtml = null,
+                    buildId = buildId
+                )
+                if (!started) updateBuildState(buildId) {
+                    it.copy(phase = ForgePhase.FAILED, error = "Main Brain scheduler is busy. Try again after the current task finishes.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                updateBuildState(buildId) {
+                    it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Website generation failed unexpectedly.")
+                }
+            }
         }
 
         return ForgeStartResult.Started("Starting the Forge for '$trimmed'.")
