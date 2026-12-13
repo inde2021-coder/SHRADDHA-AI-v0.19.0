@@ -99,15 +99,11 @@ object PasswordProtectedApiKeyVault {
             return false
         }
         return try {
-            val encrypted = decodeBounded(checkText, CHECK_TEXT.toByteArray(Charsets.UTF_8).size + GCM_TAG_BYTES)
-            val iv = decodeBounded(ivText, GCM_IV_BYTES)
-            require(encrypted.size == CHECK_TEXT.toByteArray(Charsets.UTF_8).size + GCM_TAG_BYTES && iv.size == GCM_IV_BYTES)
-            val clear = try {
-                decrypt(key, encrypted, iv, "vault-check")
-            } finally {
-                encrypted.fill(0)
-                iv.fill(0)
-            }
+            val clear = decryptStoredRecord(
+                key, checkText, ivText, "vault-check",
+                CHECK_TEXT.toByteArray(Charsets.UTF_8).size + GCM_TAG_BYTES
+            )
+            require(clear.size == CHECK_TEXT.toByteArray(Charsets.UTF_8).size)
             try {
                 if (!MessageDigest.isEqual(clear, CHECK_TEXT.toByteArray(Charsets.UTF_8))) return false
                 sessionKey?.fill(0)
@@ -205,15 +201,7 @@ object PasswordProtectedApiKeyVault {
         require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
             "Saved $id key metadata is incomplete; existing data was preserved."
         }
-        val encrypted = decodeBounded(cipherText, MAX_ENCRYPTED_KEY_BYTES)
-        val iv = decodeBounded(ivText, GCM_IV_BYTES)
-        require(encrypted.size in GCM_TAG_BYTES..MAX_ENCRYPTED_KEY_BYTES && iv.size == GCM_IV_BYTES)
-        val clear = try {
-            decrypt(key, encrypted, iv, id)
-        } finally {
-            encrypted.fill(0)
-            iv.fill(0)
-        }
+        val clear = decryptStoredRecord(key, cipherText, ivText, id, MAX_ENCRYPTED_KEY_BYTES)
         return try {
             String(clear, Charsets.UTF_8)
         } finally {
@@ -242,15 +230,7 @@ object PasswordProtectedApiKeyVault {
                 require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
                     "Incomplete encrypted key record: $id"
                 }
-                val encrypted = decodeBounded(cipherText, MAX_ENCRYPTED_KEY_BYTES)
-                val iv = decodeBounded(ivText, GCM_IV_BYTES)
-                require(encrypted.size in GCM_TAG_BYTES..MAX_ENCRYPTED_KEY_BYTES && iv.size == GCM_IV_BYTES)
-                val clear = try {
-                    decrypt(oldKey, encrypted, iv, id)
-                } finally {
-                    encrypted.fill(0)
-                    iv.fill(0)
-                }
+                val clear = decryptStoredRecord(oldKey, cipherText, ivText, id, MAX_ENCRYPTED_KEY_BYTES)
                 try {
                     val replacement = encrypt(newKey, clear, id)
                     try {
@@ -315,6 +295,30 @@ object PasswordProtectedApiKeyVault {
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
         cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
         return cipher.doFinal(clear) to cipher.iv
+    }
+
+    private fun decryptStoredRecord(
+        key: ByteArray,
+        ciphertextText: String,
+        ivText: String,
+        aad: String,
+        maxCipherBytes: Int
+    ): ByteArray {
+        val encrypted = decodeBounded(ciphertextText, maxCipherBytes)
+        try {
+            require(encrypted.size in GCM_TAG_BYTES..maxCipherBytes) {
+                "Encrypted vault record has an invalid size."
+            }
+            val iv = decodeBounded(ivText, GCM_IV_BYTES)
+            try {
+                require(iv.size == GCM_IV_BYTES) { "Encrypted vault record has an invalid IV." }
+                return decrypt(key, encrypted, iv, aad)
+            } finally {
+                iv.fill(0)
+            }
+        } finally {
+            encrypted.fill(0)
+        }
     }
 
     private fun decrypt(key: ByteArray, encrypted: ByteArray, iv: ByteArray, aad: String): ByteArray {
