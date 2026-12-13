@@ -1252,12 +1252,10 @@ class GeneralBrowserWindow:
         idempotency_key = secrets.token_urlsafe(18).replace("-", "_")
         try:
             try:
-                from .universal_task_planner import plan_command
-                from .universal_automation import run_universal_command
+                from .universal_automation import preview_universal_command, run_universal_command
             except ImportError:
-                from universal_task_planner import plan_command
-                from universal_automation import run_universal_command
-            plan = plan_command(command, request_id)
+                from universal_automation import preview_universal_command, run_universal_command
+            plan = preview_universal_command(command, request_id, peer_id="local-desktop")
             if plan.requires_confirmation:
                 summary = "\n".join(
                     f"- {step.action}: {step.target} {step.arguments}"
@@ -1274,7 +1272,7 @@ class GeneralBrowserWindow:
             journal = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "universal-workflows.sqlite3"
             result = run_universal_command(
                 command, request_id, idempotency_key, journal,
-                browser_page=self.page, confirmed=True,
+                browser_page=self.page, confirmed=True, peer_id="local-desktop",
             )
             self._show("Universal command result:\n" + str(result.to_dict()))
         except Exception as exc:
