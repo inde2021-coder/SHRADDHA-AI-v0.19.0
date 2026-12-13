@@ -76,8 +76,8 @@ class ProjectPlanStore(context: Context) {
         plans.forEach { values[key(it.id)] = encode(it) }
         workflows.forEach { values["project_workflow_${it.projectId}"] = encodeWorkflow(it) }
         values[INDEX_KEY] = JSONArray(plans.sortedByDescending { it.createdAt }.map { it.id }).toString()
-        val oldPlanKeys = store.getAllWithPrefixes(setOf("project_plan_")).getOrThrow().keys - INDEX_KEY
-        val oldWorkflowKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
+        val oldPlanKeys = store.getKeysWithPrefixes(setOf("project_plan_")).getOrThrow() - INDEX_KEY
+        val oldWorkflowKeys = store.getKeysWithPrefixes(setOf("project_workflow_")).getOrThrow()
         val obsoleteKeys = (oldPlanKeys - values.keys) + (oldWorkflowKeys - values.keys)
         store.putAllAndRemove(values, obsoleteKeys).getOrThrow()
     }
@@ -203,7 +203,7 @@ class ProjectPlanStore(context: Context) {
         val existingIds = existing.map { it.id }.toSet()
         require(imported.none { it.id in existingIds }) { "A project with the same ID already exists. Nothing was imported." }
         require(existing.size + imported.size <= MAX_PLANS) { "Import would exceed the $MAX_PLANS project limit." }
-        val existingWorkflowKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
+        val existingWorkflowKeys = store.getKeysWithPrefixes(setOf("project_workflow_")).getOrThrow()
         require(importedWorkflows.none { "project_workflow_${it.projectId}" in existingWorkflowKeys }) {
             "A workflow with the same project ID already exists. Nothing was imported."
         }
