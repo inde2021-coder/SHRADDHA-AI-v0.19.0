@@ -60,6 +60,9 @@ class ChatHistoryStore(context: android.content.Context) {
                 require(sameIdRecord != null && sameIdRecord.id == conversation.id) {
                     "The existing encrypted conversation is damaged; refusing to overwrite it."
                 }
+                // Chat replies can finish out of order. An older snapshot must never
+                // overwrite a newer transcript that was already committed for this ID.
+                if (sameIdRecord.updatedAt > conversation.updatedAt) return@runCatching
             }
             val all = decodeValidRecords(existing)
             val retained = (all.filterNot { it.id == conversation.id } + conversation)
