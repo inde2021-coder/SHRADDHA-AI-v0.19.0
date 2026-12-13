@@ -8,11 +8,13 @@ import org.junit.Test
 
 class SocialShareHandoffTest {
     @Test fun handoffExposesOnlyExistingPrivateInboxFilesAndConsumesOnce() {
-        val first = File.createTempFile("shraddha-share-", ".jpg")
-        val second = File.createTempFile("shraddha-share-", ".mp4")
-        val missing = File(first.parentFile, "missing-shraddha-share-${System.nanoTime()}.png")
+        val directory = kotlin.io.path.createTempDirectory("shraddha-share-test").toFile()
+        val inboxRoot = File(directory, "SharedInbox").apply { mkdirs() }
+        val first = File.createTempFile("share_", ".jpg", inboxRoot).apply { writeBytes(byteArrayOf(1)) }
+        val second = File.createTempFile("share_", ".mp4", inboxRoot).apply { writeBytes(byteArrayOf(2)) }
+        val missing = File(inboxRoot, "missing-shraddha-share-${System.nanoTime()}.png")
         try {
-            SocialShareHandoff.requestPublisher(listOf(first, missing, second))
+            SocialShareHandoff.requestPublisher(listOf(first, missing, second), inboxRoot)
             assertTrue(SocialShareHandoff.openPublisher)
             assertEquals(2, SocialShareHandoff.pendingPaths.size)
             SocialShareHandoff.consumePublisherRequest()
@@ -24,6 +26,7 @@ class SocialShareHandoffTest {
         } finally {
             first.delete()
             second.delete()
+            directory.deleteRecursively()
             SocialShareHandoff.consumePublisherRequest()
             SocialShareHandoff.consumeFiles()
         }
