@@ -171,6 +171,7 @@ test('X OAuth validates owner document IDs and callback code controls', async ()
   const start = await manager.start('owner-uid-123');
   const state = new URL(start.authorizationUrl).searchParams.get('state');
   await assert.rejects(() => manager.complete('bad\u202Ecode', state), /callback parameters/);
+});
 
 test('concurrent X API calls share one refresh-token rotation', async () => {
   const collection = fakeCollection();
