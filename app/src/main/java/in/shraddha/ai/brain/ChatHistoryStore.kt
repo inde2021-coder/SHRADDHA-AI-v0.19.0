@@ -63,6 +63,20 @@ class ChatHistoryStore(context: android.content.Context) {
                 // Chat replies can finish out of order. An older snapshot must never
                 // overwrite a newer transcript that was already committed for this ID.
                 if (sameIdRecord.updatedAt > conversation.updatedAt) return@runCatching
+                if (sameIdRecord.updatedAt == conversation.updatedAt &&
+                    sameIdRecord.messages != conversation.messages
+                ) {
+                    // Millisecond timestamps can collide when two replies/snapshots are
+                    // committed in the same tick. Accept only an append-only extension;
+                    // a stale or divergent snapshot must not erase messages already saved.
+                    val existingMessages = sameIdRecord.messages
+                    val incomingMessages = conversation.messages
+                    val isAppendOnly = incomingMessages.size > existingMessages.size &&
+                        incomingMessages.take(existingMessages.size) == existingMessages
+                    require(isAppendOnly) {
+                        "Conflicting conversation snapshots share the same update timestamp; refusing to overwrite the saved transcript."
+                    }
+                }
             }
             val all = decodeValidRecords(existing)
             val retained = (all.filterNot { it.id == conversation.id } + conversation)
