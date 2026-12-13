@@ -84,3 +84,7 @@ python docs/curriculum/validate_pawari_dataset.py docs/curriculum/PAWARI-FIELD-C
 ```
 
 To additionally verify that referenced audio files exist and match their SHA-256 digests, run the validator with `--audio-root /path/to/private/audio`. Keep raw audio in access-controlled storage; do not commit recordings to the public repository. The validator checks metadata and split leakage only. It cannot establish that consent is authentic, the licence is sufficient, the transcript is correct, or the community has approved a release.
+
+The in-app phrasebook can be reviewed and individual entries deleted from Settings for the selected locality. Corrections remain on-device unless the separate cloud-sharing switch is enabled; deleting a phrase removes it from future prompt context but does not recall text already sent to a provider.
+
+Validator unit tests are provided in `docs/curriculum/test_validate_pawari_dataset.py`. Run them only during the consolidated verification phase with `python -m unittest discover -s docs/curriculum -p 'test_validate_pawari_dataset.py'`.
