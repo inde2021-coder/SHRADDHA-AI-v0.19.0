@@ -177,6 +177,57 @@ object PluginActionPolicy {
 object DeclarativePluginRuntime {
     fun execute(context: Context, action: AuthorizedPluginAction, userConfirmed: Boolean): Result<String> = runCatching {
         require(userConfirmed) { "Explicit confirmation is required before running a plugin action." }
+        // Keep the execution boundary safe even if a future caller constructs the
+        // data class directly instead of going through PluginActionPolicy.parse().
+        val supportedCapabilities = setOf("create_note", "show_notification", "copy_text", "open_https_url")
+        require(action.pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}")) &&
+            action.actionIndex >= 0 &&
+            action.capabilities.isNotEmpty() &&
+            action.capabilities.size <= supportedCapabilities.size &&
+            action.capabilities.all { it in supportedCapabilities } &&
+            action.type in supportedCapabilities &&
+            action.type in action.capabilities) {
+            "Plugin action identity or declared capability is invalid."
+        }
+        require(action.title.isNotBlank() && action.title.length <= 120 && action.body.length <= 4000) {
+            "Plugin action content is invalid."
+        }
+        when (action.type) {
+            "show_notification" -> require(action.title.length <= 80 && action.body.length <= 240) {
+                "Plugin notification content is invalid."
+            }
+            "copy_text" -> require(action.title.length <= 80 && action.body.isNotEmpty()) {
+                "Plugin clipboard content is invalid."
+            }
+            "open_https_url" -> {
+                require(action.title.length <= 80 && !action.url.isNullOrBlank() && action.url.length <= 2048) {
+                    "Plugin URL action is invalid."
+                }
+                val uri = java.net.URI(action.url)
+                val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty().removeSuffix(".")
+                val numericAddressHost = Regex("^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\\\.(?:0x[0-9a-f]+|[0-9]+))*$", RegexOption.IGNORE_CASE)
+                    .matches(host)
+                val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
+                    .any(host::endsWith)
+                val sensitiveQueryKeys = setOf(
+                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                    "authorization", "session", "sessionid", "session_token", "auth_token", "state", "nonce", "ticket", "jwt", "signature", "sig"
+                )
+                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
+                    runCatching {
+                        java.net.URLDecoder.decode(part.substringBefore("="), Charsets.UTF_8.name())
+                            .lowercase(java.util.Locale.ROOT)
+                    }.getOrDefault("")
+                }
+                require(uri.scheme.equals("https", true) && host.contains('.') &&
+                    host != "localhost" && !blockedLocalSuffix && !numericAddressHost && !host.contains(':') &&
+                    uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawFragment == null &&
+                    queryKeys.none { it in sensitiveQueryKeys }) {
+                    "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
+                }
+            }
+        }
         when (action.type) {
             "create_note" -> {
                 val key = "plugin_note_" + UUID.randomUUID().toString().replace("-", "")
