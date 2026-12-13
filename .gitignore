@@ -1,0 +1,21 @@
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+.env
+node_modules/
+local.properties
+.env
+**/.env
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/node_modules/
+**/build/
+*.keystore
+*.jks
+
+# Biometric ONNX models are downloaded on demand and must never be bundled from a local cache.
+app/src/main/assets/biometric-models/*.onnx
+app/src/main/assets/biometric-models/*.part

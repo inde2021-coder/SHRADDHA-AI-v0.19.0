@@ -1,0 +1,215 @@
+import java.util.Properties
+import java.io.File
+import org.gradle.api.tasks.Sync
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val firebaseLocalProperties = Properties().apply {
+    val configFile = rootProject.file("local.properties")
+    if (configFile.exists()) configFile.inputStream().use { load(it) }
+}
+fun firebaseConfigValue(name: String): String =
+    (System.getenv(name) ?: firebaseLocalProperties.getProperty(name) ?: "")
+        .replace("\\", "\\\\").replace("\"", "\\\"")
+
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { !it.isNullOrBlank() }
+
+android {
+    namespace = "in.shraddha.ai"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "in.shraddha.ai"
+        minSdk = 26
+        targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        versionCode = 22
+        versionName = "0.19.2"
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfigValue("FIREBASE_API_KEY").ifBlank { "AIzaSyA84S0TYemtRmhz81XmepCCsxkALjFM-rw" }}\"")
+        // Public trust configuration only; private release keys remain outside the repository.
+        buildConfigField("String", "RELEASE_ROOT_KEY_ID", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_KEY_ID")}\"")
+        buildConfigField("String", "RELEASE_ROOT_PUBLIC_KEY_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64")}\"")
+        buildConfigField("String", "RELEASE_SIGNING_KEY_ID", "\"${firebaseConfigValue("SHRADDHA_RELEASE_SIGNING_KEY_ID")}\"")
+        buildConfigField("String", "RELEASE_SIGNING_PUBLIC_KEY_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64")}\"")
+        buildConfigField("String", "RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64")}\"")
+        buildConfigField("String", "RELEASE_MANIFEST_URL", "\"${firebaseConfigValue("SHRADDHA_RELEASE_MANIFEST_URL")}\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseConfigValue("FIREBASE_APP_ID").ifBlank { "1:478972450737:android:84ee734a71e245cb3ccf90" }}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseConfigValue("FIREBASE_PROJECT_ID").ifBlank { "shraddha-ai-1d3bf" }}\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"${firebaseConfigValue("FIREBASE_SENDER_ID").ifBlank { "478972450737" }}\"")
+        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"${firebaseConfigValue("FIREBASE_STORAGE_BUCKET").ifBlank { "shraddha-ai-1d3bf.firebasestorage.app" }}\"")
+        buildConfigField("String", "FIREBASE_DATABASE_URL", "\"${firebaseConfigValue("FIREBASE_DATABASE_URL").ifBlank { "https://shraddha-ai-1d3bf-default-rtdb.firebaseio.com" }}\"")
+        // Optional device-specific APK: pass -PshraddhaAbi=arm64-v8a for modern Android phones.
+        val requestedAbis = providers.gradleProperty("shraddhaAbi").orNull
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+        if (requestedAbis.isNotEmpty()) ndk { abiFilters += requestedAbis }
+    }
+    // Keep APK packaging deterministic. Play App Bundles generate device-specific
+    // ABI/configuration splits automatically; a manual ABI split here duplicates
+    // resource outputs in buildReleasePreBundle on the current AGP toolchain.
+    
+    // Compress native shared libraries in sideload APKs to reduce download size.
+    // Android extracts these libraries at install time; AAB delivery remains device-targeted.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // Sherpa-ONNX and ONNX Runtime both publish this native library.
+            // Keep one copy in the APK; runtime smoke tests validate the selected ABI.
+            pickFirsts += "**/libonnxruntime.so"
+        }
+    }
+
+    // Release signing is configured only when CI signing secrets are present.
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = File(requireNotNull(releaseKeystorePath))
+                // Match the actual JKS/PKCS12 container detected by the release workflow.
+                storeType = System.getenv("ANDROID_KEYSTORE_TYPE")?.takeIf { it.isNotBlank() }
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    // Exclude stale models generated by older builds on existing developer machines.
+
+    buildFeatures { buildConfig = true; compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// Build a filtered, deterministic asset source directory. AGP 9 removed the
+// PatternFilterable exclude DSL from AndroidSourceDirectorySet, so filtering is
+// performed by Gradle Sync while preserving the original APK-relative paths.
+val filteredMainAssets = layout.buildDirectory.dir("generated/filteredMainAssets")
+val prepareMainAssets = tasks.register<Sync>("prepareMainAssets") {
+    from("src/main/assets") {
+        exclude("biometric-models/*.onnx", "biometric-models/*.part")
+    }
+    from("../docs/curriculum")
+    into(filteredMainAssets)
+}
+android.sourceSets.getByName("main").assets.setSrcDirs(listOf(filteredMainAssets))
+tasks.named("preBuild").configure { dependsOn(prepareMainAssets) }
+
+// sherpa-onnx Android AAR bundles the Kotlin API itself. Exclude its JVM jar
+// across every configuration so no transitive path reintroduces duplicate classes.
+configurations.configureEach {
+    exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
+    implementation(composeBom)
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.compose.ui:ui")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    // Google Identity Services authorization for user-consented YouTube upload scope.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
+    // Google Home Mobile SDK: native Matter QR/manual-code commissioning.
+    implementation("com.google.android.gms:play-services-home:16.0.0")
+    // Official Android Matter commissioning flow.
+    implementation("androidx.biometric:biometric:1.1.0")
+    // Camera and on-device face analysis used by the consent-gated People Memory capture flow.
+    val cameraXVersion = "1.4.1"
+    implementation("com.google.guava:guava:33.3.1-android")
+    implementation("androidx.camera:camera-core:$cameraXVersion")
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+    // ARCore world tracking and optional depth mapping (supported devices only).
+    implementation("com.google.ar:core:1.49.0")
+    // TLS MQTT client for explicitly configured local smart-home brokers.
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.android.gms:play-services-tasks:18.2.0")
+    // Prefixed WebRTC API avoids collisions with other bundled org.webrtc namespaces.
+    implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
+    // Java API and native runtime for consent-gated local biometric ONNX models.
+    // Keep the Java JNI bridge paired with its own libonnxruntime.so.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
+    // Runtime only; selected models are downloaded on demand and SHA-256 verified.
+    // Native Android/JNI runtime for verified app-private IndicConformer models.
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.1") {
+        // The Android AAR already contains the JNI-backed Kotlin API; avoid its duplicate JVM jar.
+        exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
+    }
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.2.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // BZip2 + TAR extraction for the pinned, integrity-checked Hindi offline voice pack.
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    implementation("com.google.mlkit:object-detection:17.0.2")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-database")
+    implementation("com.google.firebase:firebase-storage")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

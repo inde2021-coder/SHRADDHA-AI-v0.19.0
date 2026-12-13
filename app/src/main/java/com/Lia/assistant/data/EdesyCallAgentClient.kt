@@ -1,0 +1,92 @@
+package com.Lia.assistant.data
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/** Authenticated client for the backend's Edesy inbound-call readiness and history APIs. */
+object EdesyCallAgentClient {
+    private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun status(baseUrl: String, gatewayToken: String): JSONObject =
+        get(baseUrl, gatewayToken, "/api/telephony/edesy/status")
+
+    suspend fun calls(baseUrl: String, gatewayToken: String): JSONObject =
+        get(baseUrl, gatewayToken, "/api/telephony/edesy/calls")
+
+    suspend fun preflight(baseUrl: String, gatewayToken: String): JSONObject =
+        post(baseUrl, gatewayToken, "/api/telephony/edesy/preflight",
+            JSONObject().put("sample_rate", 16000).put("seconds", 2))
+
+    private suspend fun passwordSession(context: Context): Pair<String, String> = withContext(Dispatchers.IO) {
+        val config = VoiceGatewaySettings.get(context.applicationContext)
+        require(config.readError == null) {
+            config.readError ?: "Secure backend settings could not be read."
+        }
+        require(config.baseUrl.startsWith("https://") && config.gatewayToken.length >= 20) {
+            "पहले Settings → Secure Voice Backend में username और password से login करें।"
+        }
+        config.baseUrl to config.gatewayToken
+    }
+
+    suspend fun status(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return status(baseUrl, token)
+    }
+
+    suspend fun calls(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return calls(baseUrl, token)
+    }
+
+    suspend fun preflight(context: Context): JSONObject {
+        val (baseUrl, token) = passwordSession(context)
+        return preflight(baseUrl, token)
+    }
+
+    private suspend fun get(baseUrl: String, token: String, path: String): JSONObject =
+        execute(Request.Builder().url(endpoint(baseUrl, path))
+            .header("Authorization", "Bearer ${validatedToken(token)}").get().build())
+
+    private suspend fun post(baseUrl: String, token: String, path: String, body: JSONObject): JSONObject =
+        execute(Request.Builder().url(endpoint(baseUrl, path))
+            .header("Authorization", "Bearer ${validatedToken(token)}")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build())
+
+    private fun validatedToken(token: String): String =
+        VoiceGatewaySettings.validateGatewaySessionToken(token, minLength = 20)
+
+    private fun endpoint(baseUrl: String, path: String): String {
+        require(path in setOf(
+            "/api/telephony/edesy/status",
+            "/api/telephony/edesy/calls",
+            "/api/telephony/edesy/preflight"
+        )) { "Phone Call Agent endpoint is not allowed." }
+        return VoiceGatewaySettings.validateBaseUrl(baseUrl) + path
+    }
+
+    private suspend fun execute(request: Request): JSONObject = withContext(Dispatchers.IO) {
+        client.newCall(request).execute().use { response ->
+            val raw = BoundedHttpResponse.read(response.body)
+            if (!response.isSuccessful) {
+                val message = runCatching {
+                    JSONObject(raw).optString("error", "Backend request failed (${response.code}).")
+                }.getOrDefault("Backend request failed (${response.code}).")
+                throw IllegalStateException(`in`.shraddha.ai.future.safeBackgroundAgentError(IllegalStateException(message)).take(240))
+            }
+            JSONObject(raw)
+        }
+    }
+}

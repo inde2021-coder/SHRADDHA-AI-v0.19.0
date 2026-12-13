@@ -1,0 +1,20 @@
+name: Main Branch Test Matrix (companion status)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  companion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain single-shard validation
+        run: echo "The integrated main branch is tested by all-branches-test.yml; no duplicate matrix is required."

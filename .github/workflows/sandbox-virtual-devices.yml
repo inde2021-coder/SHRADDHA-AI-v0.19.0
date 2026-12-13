@@ -1,0 +1,77 @@
+name: Sandbox virtual devices
+
+on:
+  # The consolidated Main verification boots the required Android emulator once.
+  # Keep the multi-API sandbox available for explicit diagnostics.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-virtual-devices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-emulator:
+    name: Android API ${{ matrix.api }} emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Emulator 37.3+ requires explicit opt-in when this hosted runner has no KVM.
+      ANDROID_I_WANT_MY_TCG: "yes"
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - api: 35
+            profile: pixel_2
+          - api: 34
+            profile: pixel_2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: Boot Android virtual device and run unit tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-api-${{ matrix.api }}-diagnostics
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-virtual-runner:
+    name: Windows virtual runner smoke check
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify Windows runner environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Write-Host "OS: $([System.Environment]::OSVersion.VersionString)"
+          Write-Host "Architecture: $env:PROCESSOR_ARCHITECTURE"
+          Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+          if (-not (Test-Path ".git")) { throw "Repository checkout missing" }
