@@ -76,11 +76,16 @@ object PasswordProtectedApiKeyVault {
                 derivedKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check"
             )
             encryptedCheck = checkRecord
-            check(prefs(context).edit()
+            val preferences = prefs(context)
+            val committed = preferences.edit()
                 .putString(SALT, encode(salt))
                 .putString(CHECK, encode(checkRecord.first))
                 .putString(CHECK_IV, encode(checkRecord.second))
-                .commit()) { "Could not create the API-key vault." }
+                .commit()
+            if (!committed) {
+                preferences.edit().remove(SALT).remove(CHECK).remove(CHECK_IV).commit()
+                error("Could not create the API-key vault.")
+            }
             sessionKey = derivedKey.copyOf()
         } finally {
             encryptedCheck?.first?.fill(0)
@@ -237,6 +242,9 @@ object PasswordProtectedApiKeyVault {
         val newSalt = ByteArray(SALT_BYTES).also(random::nextBytes)
         var newKey: ByteArray? = null
         val store = prefs(context)
+        val originalEntries = store.all.mapValues { (name, value) ->
+            value as? String ?: error("Unexpected non-text vault preference: $name")
+        }
         val editor = store.edit()
         try {
             val derivedNewKey = derive(newPassword, newSalt)
@@ -271,7 +279,12 @@ object PasswordProtectedApiKeyVault {
                 editor.putString(SALT, encode(newSalt))
                     .putString(CHECK, encode(checkRecord.first))
                     .putString(CHECK_IV, encode(checkRecord.second))
-                check(editor.commit()) { "Could not update the vault password." }
+                if (!editor.commit()) {
+                    val rollback = store.edit().clear()
+                    originalEntries.forEach { (name, value) -> rollback.putString(name, value) }
+                    rollback.commit()
+                    error("Could not update vault password; the previous encrypted records were restored.")
+                }
                 sessionKey?.fill(0)
                 sessionKey = derivedNewKey.copyOf()
             } finally {
