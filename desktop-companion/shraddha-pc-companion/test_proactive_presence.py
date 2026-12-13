@@ -228,6 +228,7 @@ class PresenceStoreTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         for option in (
+            "--presence-settings",
             "--proactive-presence",
             "--proactive-return-to",
             "--disable-proactive-presence",
