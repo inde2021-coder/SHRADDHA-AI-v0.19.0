@@ -85,6 +85,8 @@ class ShraddhaInCallService : InCallService() {
             runCatching { call.disconnect() }
         }
         isMuted = false
+        runCatching { setMuted(false) }
+        sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
     }
 
     private fun saveEvent(call: Call, state: Int) {
