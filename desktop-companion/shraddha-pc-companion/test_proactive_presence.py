@@ -22,6 +22,7 @@ class ProactiveReturnPayloadTests(unittest.TestCase):
         first = build_proactive_return_payload(1_800_000_000_000)
         second = build_proactive_return_payload(1_800_000_000_000)
         self.assertEqual(first["createdAt"], 1_800_000_000_000)
+        self.assertIn("selected language (Hindi or English)", first["prompt"])
         self.assertIn("explicitly saved memory", first["prompt"])
         self.assertIn("greet neutrally", first["prompt"])
         self.assertIn("Do not infer where the user was", first["prompt"])
