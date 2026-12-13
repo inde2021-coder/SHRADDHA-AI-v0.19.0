@@ -84,6 +84,13 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "C:/Windows")))
     }
 
+    @Test fun alignsBroadFinancialTermsWithWindowsCompanionSecretPolicy() {
+        listOf("bank", "payment", "account", "card", "UPI", "PIN").forEach { value ->
+            assertFalse("Sensitive financial term must be blocked: $value",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
+        }
+    }
+
     @Test fun rejectsUnicodeAndSpacingObfuscatedSecretsOnAndroidReceiver() {
         val blocked = listOf(
             "o\u200Btp 123456",
