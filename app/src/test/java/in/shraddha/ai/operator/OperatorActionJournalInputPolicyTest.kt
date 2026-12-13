@@ -21,7 +21,7 @@ class OperatorActionJournalInputPolicyTest {
             expectedVisibleText = "Message sent"
         )
         assertTrue(OperatorActionJournalInputPolicy.isValid("workflow-1", "step-1", step))
-        assertFalse(OperatorActionJournalInputPolicy.isValid("workflow-1\\u202E", "step-1", step))
-        assertFalse(OperatorActionJournalInputPolicy.isValid("workflow-1", "step-1\\u0000", step))
+        assertFalse(OperatorActionJournalInputPolicy.isValid("workflow-1\u202E", "step-1", step))
+        assertFalse(OperatorActionJournalInputPolicy.isValid("workflow-1", "step-1\u0000", step))
     }
 }
