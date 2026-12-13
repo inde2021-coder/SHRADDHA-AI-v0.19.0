@@ -50,7 +50,7 @@ object RemoteActionEvidenceContract {
             uri.host?.lowercase() in setOf("akkps.ngo", "www.akkps.ngo") &&
             uri.userInfo == null && uri.port in setOf(-1, 443) &&
             uri.rawUserInfo == null && uri.fragment == null &&
-            '\\\\' !in rawPath && '%' !in rawPath &&
+            '\\' !in rawPath && '%' !in rawPath &&
             segments.isNotEmpty() && segments.first() == "runner" &&
             segments.drop(1).all { it.isNotEmpty() && it != "." && it != ".." }
     }.getOrDefault(false)
