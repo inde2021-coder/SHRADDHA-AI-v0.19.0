@@ -284,7 +284,13 @@ def validate_remote_action(action):
         # DNS treats a final root dot as equivalent to the undotted hostname.
         # Normalize before local-host suffix checks to prevent localhost./printer.local. bypasses.
         host = parsed.hostname.casefold().rstrip(".")
-        if not host or host == "localhost" or host.endswith((".local", ".internal")):
+        # Browsers normalize shortened, integer, hexadecimal and octal IPv4
+        # host forms; reject them before the browser can reinterpret them as loopback.
+        numeric_address_host = re.fullmatch(
+            r"(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*", host
+        ) is not None
+        if (not host or host == "localhost" or host.endswith(".localhost") or
+                host.endswith((".local", ".internal")) or numeric_address_host):
             return None
         try:
             address = ipaddress.ip_address(host)
