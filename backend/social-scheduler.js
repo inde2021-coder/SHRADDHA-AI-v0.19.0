@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { validateScheduleIntent } from './social-publishing.js';
 
 const DISPATCH_LEASE_MS = 5 * 60 * 1000;
@@ -16,6 +17,26 @@ function boundedStoredText(value, maxLength) {
     !/[\p{Cc}\p{Cf}]/u.test(value) ? value : '';
 }
 
+function trustedProviderResultUrl(value, platform) {
+  if (typeof value !== 'string' || value.length < 8 || value.length > 2048 ||
+      /[\\s\\p{Cc}\\p{Cf}\\\\]/u.test(value)) return '';
+  if (platform === 'bluesky') {
+    return /^at:\/\/did:[a-z0-9]+:[A-Za-z0-9._:%-]+\/app\.bsky\.feed\.post\/[A-Za-z0-9]+$/.test(value)
+      ? value : '';
+  }
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const blocked = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
+        (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
+        host.startsWith('[') || isIP(host) !== 0 || blocked.some(suffix => host.endsWith(suffix))) return '';
+    return url.toString();
+  } catch {
+    return '';
+  }
+}
+
 function boundedPublishResult(value, expectedPlatform) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const result = { ok: source.ok === true, platform: expectedPlatform };
@@ -24,6 +45,9 @@ function boundedPublishResult(value, expectedPlatform) {
     const field = source[key];
     if (key === 'messageId' && Number.isSafeInteger(field) && field >= 0) {
       result[key] = String(field);
+    } else if (key === 'url') {
+      const trustedUrl = trustedProviderResultUrl(field, expectedPlatform);
+      if (trustedUrl) result[key] = trustedUrl;
     } else if (typeof field === 'string' && field.length > 0 && field.length <= maxLength &&
         !/[\p{Cc}\p{Cf}]/u.test(field)) {
       result[key] = field;
