@@ -201,7 +201,7 @@ class PresenceStore:
                 (self.clock(),),
             )
             db.execute("DELETE FROM presence_settings WHERE key='snooze_until'")
-            db.execute("UPDATE presence_settings SET value='0' WHERE key='paused'")
+            db.execute("UPDATE presence_settings SET value='0' WHERE key IN ('paused','share_activity')")
 
     def get_settings(self) -> dict:
         defaults = {
