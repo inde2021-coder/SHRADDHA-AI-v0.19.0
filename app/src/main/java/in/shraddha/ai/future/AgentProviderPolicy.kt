@@ -31,7 +31,7 @@ object AgentProviderPolicy {
         }
         val allowedRoles = setOf("Planner", "Researcher", "Critic", "Verifier")
         require(roleNames.all { name ->
-            name in allowedRoles || name.matches(Regex("(?i)Specialist [1-5]"))
+            name in allowedRoles || name.equals("Specialist", true) || name.matches(Regex("(?i)Specialist [1-5]"))
         }) { "The council contains an unsupported agent role." }
         val available = providers.map { it.trim().uppercase(Locale.ROOT) }.distinct()
         require(available.isNotEmpty() && available.size <= 5 && available.all { it in supportedProviders }) {
