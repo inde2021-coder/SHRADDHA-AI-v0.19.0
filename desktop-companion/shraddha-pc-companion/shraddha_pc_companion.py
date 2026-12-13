@@ -2814,7 +2814,7 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
     from proactive_presence import (
         PresenceStore, build_proactive_return_payload, default_state_path,
         is_quiet_hours, show_presence_notification, windows_fullscreen_focus,
-        windows_idle_seconds,
+        windows_meeting_app_active, windows_idle_seconds,
     )
 
     target_id = str(args.proactive_return_to or "")
@@ -2893,6 +2893,7 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
                 focus_suppressed=(
                     args.presence_focus_suppressed
                     or await asyncio.to_thread(windows_fullscreen_focus)
+                    or await asyncio.to_thread(windows_meeting_app_active)
                 ),
             )
         if decision is not None and decision.should_notify:
