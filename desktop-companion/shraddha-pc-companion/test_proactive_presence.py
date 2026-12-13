@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from proactive_presence import PresenceStore, build_proactive_return_payload, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds
+from proactive_presence import PresenceStore, build_proactive_return_payload, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds, is_meeting_process_name
 
 
 class FakeClock:
@@ -165,6 +165,20 @@ class PresenceStoreTests(unittest.TestCase):
         self.assertTrue(self.store.evaluate(idle_seconds=0).should_notify)
         reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
         self.assertEqual(reopened.settings()["last_notification_reason"], "short_return")
+
+    def test_meeting_process_detection_uses_only_executable_name(self):
+        self.assertTrue(is_meeting_process_name("C:/Program Files/Microsoft Teams/ms-teams.exe"))
+        self.assertTrue(is_meeting_process_name("zoom.exe"))
+        self.assertFalse(is_meeting_process_name("chrome.exe"))
+        self.assertFalse(is_meeting_process_name(""))
+
+    def test_last_notification_reason_is_persisted_for_local_explanation(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.assertTrue(self.store.evaluate(idle_seconds=0).should_notify)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertEqual(reopened.get_settings()["last_notification_reason"], "short_return")
 
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
