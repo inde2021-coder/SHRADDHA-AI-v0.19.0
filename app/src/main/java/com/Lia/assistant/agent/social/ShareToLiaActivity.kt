@@ -23,6 +23,11 @@ import java.util.UUID
  */
 class ShareToLiaActivity : Activity() {
 
+    companion object {
+        private const val MAX_VISIBLE_INBOX_ITEMS = 30
+        private const val MAX_PREVIEW_DIMENSION = 512
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val inbox = File(filesDir, "SharedInbox").apply { mkdirs() }
@@ -144,7 +149,13 @@ class ShareToLiaActivity : Activity() {
             setTextColor(0xFF8EDFE0.toInt())
             setPadding(0, 0, 0, 18)
         })
-        val files = inbox.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty()
+        // Keep the inbox screen bounded even when the user has accumulated many old shares.
+        val files = inbox.listFiles()?.asSequence()
+            ?.filter { it.isFile }
+            ?.sortedByDescending { it.lastModified() }
+            ?.take(MAX_VISIBLE_INBOX_ITEMS)
+            ?.toList()
+            .orEmpty()
         if (files.isEmpty()) {
             root.addView(TextView(this).apply {
                 text = "यहाँ image और video share करें। Files केवल Shraddha AI के private app storage में रखी जाती हैं।"
@@ -166,11 +177,11 @@ class ShareToLiaActivity : Activity() {
                 runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(file.absolutePath, bounds)
-                    require(bounds.outWidth in 1..100_000 && bounds.outHeight in 1..100_000) {
+                    require(bounds.outWidth in 1..20_000 && bounds.outHeight in 1..20_000) {
                         "Image dimensions are outside the safe preview range."
                     }
                     var sample = 1
-                    while ((bounds.outWidth / sample > 720 || bounds.outHeight / sample > 720) &&
+                    while ((bounds.outWidth / sample > MAX_PREVIEW_DIMENSION || bounds.outHeight / sample > MAX_PREVIEW_DIMENSION) &&
                         sample <= (1 shl 29)) {
                         sample *= 2
                     }
