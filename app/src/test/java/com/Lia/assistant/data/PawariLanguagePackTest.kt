@@ -24,6 +24,22 @@ class PawariLanguagePackTest {
     }
 
     @Test
+    fun powariTargetsThe36KulCommunityAcrossFourSeparateDistrictProfiles() {
+        assertEquals("पोवारी / Powari (36 कुल पंवार समाज)", PawariLanguagePack.DISPLAY_NAME)
+        assertEquals("powari-36-kul-panwar-balaghat-seoni-gondia-bhandara", PawariLanguagePack.DATASET_ID)
+        val profiles = listOf(
+            PawariDialectProfile.BALAGHAT_MP,
+            PawariDialectProfile.SEONI_MP,
+            PawariDialectProfile.GONDIA_MH,
+            PawariDialectProfile.BHANDARA_MH
+        )
+        assertEquals(4, profiles.map { it.id }.distinct().size)
+        profiles.forEach { profile ->
+            assertTrue(PawariLanguagePack.promptInstructions(profile).contains("36-kul Parmar"))
+            assertTrue(PawariLanguagePack.promptInstructions(profile).contains(profile.displayName))
+        }
+    }
+    @Test
     fun unsupportedAudioCapabilitiesAreNeverAdvertisedAsReady() {
         assertEquals(
             PawariLanguagePack.CapabilityState.NOT_AVAILABLE,
