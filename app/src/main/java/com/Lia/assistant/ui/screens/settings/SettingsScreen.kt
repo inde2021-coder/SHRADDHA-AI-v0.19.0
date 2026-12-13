@@ -427,7 +427,7 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
-                        title = "पवारी ज्ञानदीप — डॉ. डी. बी. टेम्भरे (2021)",
+                        title = "पवारी ज्ञानदीप — डॉ. ज्ञानेश्वर बापुजी टेंभरे",
                         subtitle = "व्याकरण, लोकसाहित्य और शब्दकोश • विदर्भ–महाकौशल का पवार समाज",
                         icon = Icons.Default.Language,
                         onClick = {
