@@ -16,6 +16,7 @@ class FakeAdapter:
         self.verified = verified
         self.observations = 0
         self.executions = 0
+        self.on_verify = None
 
     def observe(self, step):
         self.observations += 1
@@ -26,6 +27,8 @@ class FakeAdapter:
         return {"sent": True, "message": step["arguments"]["message"]}
 
     def verify(self, step, before, execution):
+        if self.on_verify:
+            self.on_verify()
         return self.verified and before["fresh"] and execution["sent"]
 
 
@@ -237,6 +240,22 @@ class UniversalWorkflowEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(LookupError, "unsupported_capability"):
             engine.execute(self.plan, "idempotency_123456")
         self.assertEqual(self.adapter.executions, 0)
+
+    def test_pause_and_resume_continue_only_at_safe_step_boundary(self):
+        plan = plan_command(
+            'WhatsApp पर Rahul को "first" भेजो; WhatsApp पर Rahul को "second" भेजो',
+            "request_123456789",
+        )
+        self.adapter.on_verify = lambda: self.engine.pause(plan.request_id)
+        paused = self.engine.execute(plan, "idempotency_123456")
+        self.assertEqual(paused.outcome, "PAUSED")
+        self.assertEqual(paused.completed_steps, 1)
+        self.assertEqual(self.adapter.executions, 1)
+        self.adapter.on_verify = None
+        resumed = self.engine.resume(plan, "idempotency_123456")
+        self.assertEqual(resumed.outcome, "VERIFIED")
+        self.assertEqual(resumed.completed_steps, 2)
+        self.assertEqual(self.adapter.executions, 2)
 
     def test_restart_marks_running_workflow_uncertain_without_replay(self):
         with self.engine._connect() as db:
