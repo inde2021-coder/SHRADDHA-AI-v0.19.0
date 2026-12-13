@@ -648,7 +648,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .show()
             return
         }
-        val historyItems = (0 until entries.length()).mapNotNull { index ->
+        val historyItems = (0 until entries.length().coerceAtMost(MAX_HISTORY_ITEMS)).mapNotNull { index ->
             entries.optJSONObject(index)?.let(::sanitizeHistoryEntry)
         }
         if (historyItems.isEmpty()) {
@@ -840,7 +840,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                 require(raw.length <= MAX_HISTORY_JSON_CHARS) { "Download history exceeds the safe read limit." }
                 org.json.JSONArray(raw)
             }.getOrNull() ?: return "Download history unavailable"
-            for (index in 0 until entries.length()) {
+            for (index in 0 until entries.length().coerceAtMost(MAX_HISTORY_ITEMS)) {
                 val item = entries.optJSONObject(index) ?: continue
                 val savedUri = item.optString("uri")
                 val rawFileName = item.optString("name")
@@ -861,7 +861,8 @@ class OfficialLibraryDownloadActivity : Activity() {
                     if (!documentAvailable) continue
                     val fileName = safeFileName
                     val bytes = item.optLong("bytes")
-                    val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
+                    if (bytes !in 1L..MAX_DOWNLOAD_BYTES) continue
+                    val size = String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
                     val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
                     return if (item.optBoolean("integrityVerified", false) && digestValid) {
                         "Downloaded • $fileName • $size • SHA-256 verified at save time"
