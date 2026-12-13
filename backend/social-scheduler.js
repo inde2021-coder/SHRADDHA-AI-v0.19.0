@@ -70,7 +70,11 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
 
   async function schedule(uid, body) {
     requireOwnerUid(uid);
-    const intent = validateScheduleIntent(body, now());
+    const currentTime = now();
+    if (!Number.isSafeInteger(currentTime) || currentTime < 1) {
+      throw new Error('Scheduler clock returned an invalid timestamp');
+    }
+    const intent = validateScheduleIntent(body, currentTime);
     const id = uid + '_' + intent.idempotencyKey;
     const ref = collection.doc(id);
     const db = collection.firestore;
