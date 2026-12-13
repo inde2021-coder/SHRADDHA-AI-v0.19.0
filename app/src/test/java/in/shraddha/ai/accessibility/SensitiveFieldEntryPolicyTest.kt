@@ -14,6 +14,8 @@ class SensitiveFieldEntryPolicyTest {
     @Test fun rejectsMalformedPackageAndUnboundedOrControlLabels() {
         assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("com"))
         assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("../com.example.app"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("com.1example.app"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("a".repeat(256)))
         assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel(" "))
         assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel("OTP\nfield"))
         assertFalse(SensitiveFieldEntryPolicy.isValidSecretLength(0))
@@ -31,7 +33,7 @@ class SensitiveFieldEntryPolicyTest {
             "com.example.bank", "com.example.other", "com.example.bank", 2_000L, 1_999L
         ))
         assertFalse(SensitiveFieldEntryPolicy.shouldAttempt(
-            "com.example.bank", "com.example.bank", "com.example.bank", 2_000L, 2_001L
+            "com.example.bank", "com.example.bank", "com.example.bank", 2_000L, 2_000L
         ))
     }
 }
