@@ -209,6 +209,14 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                        recipient=recipient, require_unique_target=True))
 
     if not steps:
+        match = re.match(r"(?is)^publish\s+(?:this\s+)?instagram\s+post\s+with\s+caption\s*:\s*(.+?)\s+media\s*:\s*(.+)$", text)
+        if match:
+            caption = _safe_text(match.group(1), "caption", 2000)
+            media = _safe_text(match.group(2), "media_path", 260)
+            steps.append(_step("instagram.publish", "publish_media", "instagram_feed",
+                               caption=caption, media_path=media,
+                               requires_confirmation=True, public_post=True))
+    if not steps:
         match = re.match(r"(?is)^reply\s+to\s+([^\s<>]+@[^\s<>]+\.[A-Z]{2,})\s+(?:with|:)\s*(.+)$", text)
         if match:
             sender = _safe_text(match.group(1), "sender", 160)
