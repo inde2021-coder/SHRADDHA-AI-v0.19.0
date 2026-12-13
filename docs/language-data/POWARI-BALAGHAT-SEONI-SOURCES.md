@@ -219,3 +219,8 @@ A local-only contribution store is now implemented for folk songs, wedding songs
 The context-aware Powari prompt overload appends only records that pass all approval gates: consent recorded, rights cleared and review state APPROVED_FOR_APP. Unapproved records stay out of the model prompt. The original prompt API remains available for callers that do not have an Android Context; callers must use the context-aware overload to enable approved community examples. This implementation provides storage and prompt gating, not yet a dedicated contributor UI or remote sync.
 
 Tests were added for genre coverage, the approval gate and the four distinct locality IDs. Per the user's instruction, no tests or builds have been executed.
+
+
+## 27. Runtime integration and cloud-sharing privacy gate
+
+The context-aware Powari prompt path is now wired into both typed Chat and the live Voice prompt builder. Approved local folk examples are included only for the selected locality. An additional privacy gate checks the existing separate Pawari cloud-sharing preference before appending any stored contribution to a cloud prompt. Local device-storage consent is not treated as cloud-sharing consent. The default legacy prompt path remains available for callers without Android Context and includes no locally stored contributor material.
