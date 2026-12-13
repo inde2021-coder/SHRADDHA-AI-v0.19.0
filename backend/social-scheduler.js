@@ -158,17 +158,19 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         if (!result || result.ok !== true || result.confirmedPreview !== true) {
           throw new Error('The provider did not confirm successful publication of the approved preview.');
         }
-        await collection.firestore.runTransaction(async tx => {
+        const recorded = await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
-          if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return;
+          if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return false;
           tx.update(ref, { status: 'published', result: boundedPublishResult(result, claimed.platform), publishedAtMs: now(), claimToken: null });
+          return true;
         });
-        summary.published++;
+        if (recorded) summary.published++;
+        else summary.skipped++;
       } catch (error) {
         const needsManualReview = error?.ambiguousOutcome === true;
-        await collection.firestore.runTransaction(async tx => {
+        const recorded = await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
-          if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return;
+          if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return false;
           tx.update(ref, {
             status: needsManualReview ? 'needs_review' : 'failed',
             lastError: needsManualReview
@@ -177,8 +179,10 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
             failedAtMs: now(),
             claimToken: null
           });
+          return true;
         });
-        if (needsManualReview) summary.needsReview++;
+        if (!recorded) summary.skipped++;
+        else if (needsManualReview) summary.needsReview++;
         else summary.failed++;
       }
     }
