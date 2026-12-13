@@ -162,6 +162,9 @@ class OfflineIndicVoiceSession(
                 while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
             }
         }
+        // Muting is also an immediate playback stop: never keep speaking an
+        // already-generated answer after the user has muted the offline session.
+        if (value) OfflineShraddhaVoiceRuntime.stop()
     }
 
     private fun decodeSegment(pcm: FloatArray, epoch: Long, language: IndicConformerRuntime.Language) {
