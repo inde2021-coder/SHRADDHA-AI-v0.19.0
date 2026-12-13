@@ -64,4 +64,4 @@ A district profile remains **COLLECTION / NOT MODEL-VERIFIED** until:
 - ASR/TTS/translation evaluation is run on held-out local data;
 - community reviewers approve the specific dataset and model version.
 
-No Pawari ASR, TTS or translation capability should be advertised as verified before these gates pass.
+Shraddha may offer clearly labelled best-effort text replies through its general language model, but this is experimental and is not a trained or verified Pawari model. No Pawari ASR, TTS or translation capability should be advertised as verified before these gates pass.
