@@ -111,6 +111,40 @@ object RemoteActionRequestPolicy {
         }
     }
 
+    /**
+     * Outbound Windows adapter contract. These extra postcondition fields are
+     * intentionally separate from the Android receiver allowlist above.
+     */
+    fun isValidWindowsAction(action: Map<String, Any?>): Boolean {
+        val kind = action["kind"] as? String ?: return false
+        fun exact(vararg fields: String) = action.keys == fields.toSet()
+        fun visibleText(): Boolean = safeText(action["expectedVisibleText"], 120, rejectSensitive = true)
+        return when (kind) {
+            "open_app" -> isValid(action)
+            "type" -> exact("kind", "target", "text") &&
+                safeText(action["target"], 120, rejectSensitive = true) &&
+                safeText(action["text"], 2000, rejectSensitive = true)
+            "click_text" -> exact(
+                "kind", "text", "expectedVisibleText", "requiredContextText",
+                "expectedMessageText", "explicitlyAuthorizedByUser"
+            ) &&
+                safeText(action["text"], 120, rejectSensitive = true) &&
+                safeText(action["expectedVisibleText"], 120, rejectSensitive = true) &&
+                safeText(action["requiredContextText"], 160, rejectSensitive = true, allowBlank = true) &&
+                safeText(action["expectedMessageText"], 2000, rejectSensitive = true, allowBlank = true) &&
+                action["explicitlyAuthorizedByUser"] is Boolean
+            "swipe" -> exact("kind", "x1", "y1", "x2", "y2", "expectedVisibleText") &&
+                listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) } && visibleText()
+            "scroll" -> {
+                val amount = action["amount"] as? Int
+                exact("kind", "amount", "expectedVisibleText") &&
+                    amount != null && amount in -20..20 && amount != 0 && visibleText()
+            }
+            "home", "back" -> exact("kind", "expectedVisibleText") && visibleText()
+            else -> false
+        }
+    }
+
     private fun normalized(value: Any?): Boolean {
         val number = value as? Number ?: return false
         val double = number.toDouble()
@@ -136,9 +170,14 @@ object RemoteActionRequestPolicy {
         return false
     }
 
-    private fun safeText(value: Any?, maxLength: Int, rejectSensitive: Boolean): Boolean {
+    private fun safeText(
+        value: Any?,
+        maxLength: Int,
+        rejectSensitive: Boolean,
+        allowBlank: Boolean = false
+    ): Boolean {
         val text = value as? String ?: return false
-        if (text.isBlank() || text.length > maxLength) return false
+        if ((!allowBlank && text.isBlank()) || text.length > maxLength) return false
         return !rejectSensitive || !containsSensitiveText(text)
     }
 }
