@@ -3,7 +3,8 @@ package `in`.shraddha.ai.accessibility
 /** Pure validation for the short-lived, user-approved sensitive-field handoff. */
 internal object SensitiveFieldEntryPolicy {
     fun isValidPackageName(value: String): Boolean =
-        value.length <= 255 && value.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+        value.length in 3..255 && value.split('.').size >= 2 &&
+            value.split('.').all { segment -> segment.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")) }
 
     fun isValidTargetLabel(value: String): Boolean =
         value.isNotBlank() && value.trim().length <= 128 &&
@@ -21,5 +22,5 @@ internal object SensitiveFieldEntryPolicy {
         isValidPackageName(expectedPackage) &&
             eventPackage == expectedPackage &&
             activeWindowPackage == expectedPackage &&
-            now <= expiresAt
+            now < expiresAt
 }
