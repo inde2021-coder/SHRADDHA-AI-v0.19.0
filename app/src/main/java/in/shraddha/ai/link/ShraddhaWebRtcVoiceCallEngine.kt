@@ -317,7 +317,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         previousSpeakerState = audioManager.isSpeakerphoneOn
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         audioManager.isSpeakerphoneOn = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val focusResult = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -327,11 +327,15 @@ class ShraddhaWebRtcVoiceCallEngine(
                 )
                 .setOnAudioFocusChangeListener { }
                 .build()
-            audioFocusRequest = request
-            audioManager.requestAudioFocus(request)
+            val result = audioManager.requestAudioFocus(request)
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) audioFocusRequest = request
+            result
         } else {
             @Suppress("DEPRECATION")
             audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN)
+        }
+        check(focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            "Audio focus is unavailable; ending the call setup to avoid competing with another active audio session."
         }
         val iceServers = DeviceLinkManager.currentIceServers().flatMap { config ->
             config.urls.map { url ->
