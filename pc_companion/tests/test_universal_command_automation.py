@@ -212,8 +212,8 @@ class RuntimeCapabilityDiscoveryTests(unittest.TestCase):
         registry = build_default_registry(page)
         items = {cap.name: cap for cap in registry.inventory()}
         self.assertTrue(items["instagram.feed"].available)
-        self.assertFalse(items["instagram.share"].available)
-        self.assertIn("not yet connected", items["instagram.share"].reason)
+        self.assertTrue(items["instagram.share"].available)
+        self.assertEqual(items["instagram.share"].adapter_name, "instagram_web")
 
 
 class FakeLocator:
