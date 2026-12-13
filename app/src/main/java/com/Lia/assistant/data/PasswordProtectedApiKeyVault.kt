@@ -103,7 +103,6 @@ object PasswordProtectedApiKeyVault {
                 key, checkText, ivText, "vault-check",
                 CHECK_TEXT.toByteArray(Charsets.UTF_8).size + GCM_TAG_BYTES
             )
-            require(clear.size == CHECK_TEXT.toByteArray(Charsets.UTF_8).size)
             try {
                 if (!MessageDigest.isEqual(clear, CHECK_TEXT.toByteArray(Charsets.UTF_8))) return false
                 sessionKey?.fill(0)
