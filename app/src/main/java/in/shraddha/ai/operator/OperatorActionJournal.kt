@@ -26,6 +26,18 @@ data class OperatorActionJournalEntry(
 class OperatorActionJournal(context: Context) {
     private val encrypted = EncryptedFeatureStore(context.applicationContext)
 
+    private fun journalTargetClass(label: String): String {
+        val normalized = label.lowercase(java.util.Locale.ROOT)
+        val externalActionWords = listOf(
+            "send", "भेज", "सेंड", "पाठवा", "like", "लाइक", "follow", "फॉलो",
+            "share", "शेयर", "सामायिक", "forward", "फॉरवर्ड", "comment", "कमेंट",
+            "submit", "सबमिट", "publish", "post", "unfollow", "delete", "remove",
+            "pay", "transfer", "purchase", "buy", "भुगतान", "पेमेंट", "भरणा",
+            "खरेदी", "हटाओ", "हटवा", "मिटाओ", "मिटवा", "जमा करो", "प्रकाशित"
+        )
+        return if (externalActionWords.any(normalized::contains)) "__manual_review__" else ""
+    }
+
     fun begin(workflowId: String, action: PlannedOperatorAction): Boolean {
         val before = ShraddhaAccessibilityService.captureVisibleScreen() ?: return false
         val expected = action.step.expectedVisibleText.trim().take(160)
@@ -38,7 +50,7 @@ class OperatorActionJournal(context: Context) {
             workflowId = workflowId,
             stepId = action.id,
             action = action.step.action.name,
-            targetLabel = action.step.target.take(160),
+            targetLabel = journalTargetClass(action.step.target),
             packageName = before.packageName,
             beforeFingerprint = fingerprint(before),
             expectedVisibleText = expected,
@@ -187,7 +199,7 @@ class OperatorActionJournal(context: Context) {
                 "submit", "सबमिट", "publish", "post", "unfollow", "follow",
                 "delete", "remove", "pay", "transfer", "purchase", "buy",
                 "भुगतान", "पेमेंट", "भरणा", "खरेदी", "हटाओ", "हटवा", "मिटाओ", "मिटवा",
-                "जमा करो", "प्रकाशित"
+                "जमा करो", "प्रकाशित", "__manual_review__"
             ).any { target.contains(it) }
             // Generic visible text cannot prove a social/external side effect after a
             // process death. These actions always require a person to inspect the target
