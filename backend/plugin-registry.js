@@ -55,6 +55,7 @@ export function validatePluginManifest(manifest) {
   if (!Array.isArray(manifest.actions) || manifest.actions.length > 20) throw new Error('Plugin actions are invalid');
   for (const action of manifest.actions) {
     if (!action || typeof action !== 'object' || Array.isArray(action) || !ACTIONS.has(action.type)) throw new Error('Plugin action is not allowed');
+    if (!manifest.capabilities.includes(action.type)) throw new Error('Plugin action requires a capability not declared by the manifest');
     const allowedActionFields = action.type === 'open_https_url' ? ['type', 'title', 'url'] : ['type', 'title', 'body'];
     if (Object.keys(action).some(key => !allowedActionFields.includes(key))) throw new Error('Plugin action contains an unsupported field');
     if (action.type === 'create_note' && (Object.keys(action).some(key => !['type', 'title', 'body'].includes(key)) || typeof action.title !== 'string' || action.title.length > 120 || typeof action.body !== 'string' || action.body.length > 4000)) throw new Error('Plugin note action is invalid');
