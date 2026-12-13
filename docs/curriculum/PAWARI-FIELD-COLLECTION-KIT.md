@@ -74,3 +74,13 @@ The Android Settings screen includes a local Pawari phrase-correction form. It s
 Phrasebook entries are excluded from live cloud voice prompts by default. A separate Settings control must be explicitly enabled before the selected locality's speaker-corrected examples are shared with the cloud AI. Turning that control off keeps future prompts from including the phrasebook; it does not delete locally stored corrections. Users should not enter identifying or sensitive personal information in phrase notes.
 
 These in-app corrections are reference hints, not a substitute for the formal consent, dual-review, provenance and release gates above. They must not be described as verified training data or proof of ASR/TTS capability.
+
+## Metadata validation before review or training
+
+The CSV template includes separate `consent_model_training` and `consent_commercial_training` fields, plus `audio_sha256`. Do not treat commercial-training permission as a substitute for general model-training permission. Validate a collection export with:
+
+```bash
+python docs/curriculum/validate_pawari_dataset.py docs/curriculum/PAWARI-FIELD-COLLECTION-TEMPLATE.csv
+```
+
+To additionally verify that referenced audio files exist and match their SHA-256 digests, run the validator with `--audio-root /path/to/private/audio`. Keep raw audio in access-controlled storage; do not commit recordings to the public repository. The validator checks metadata and split leakage only. It cannot establish that consent is authentic, the licence is sufficient, the transcript is correct, or the community has approved a release.
