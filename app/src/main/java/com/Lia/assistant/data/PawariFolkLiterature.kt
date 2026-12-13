@@ -88,6 +88,22 @@ object PawariFolkLiterature {
         return prefs.edit().putString(KEY_RECORDS, bounded.toString()).commit()
     }
 
+    /** Delete every locally stored contribution for a selected locality. */
+    @Synchronized
+    fun clearContributions(context: Context, locality: PawariDialectProfile): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        val retained = JSONArray()
+        var removed = false
+        for (i in 0 until stored.length()) {
+            val item = stored.optJSONObject(i) ?: continue
+            if (item.optString("localityId") == locality.id) removed = true
+            else retained.put(item)
+        }
+        return if (removed) prefs.edit().putString(KEY_RECORDS, retained.toString()).commit() else true
+    }
+
     /** Returns records for one locality; unapproved records remain private intake only. */
     fun contributions(context: Context, locality: PawariDialectProfile): List<IntakeRecord> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
