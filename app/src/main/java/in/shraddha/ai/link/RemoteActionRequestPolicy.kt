@@ -179,6 +179,7 @@ object RemoteActionRequestPolicy {
                         action = "click_text",
                         target = text,
                         expectedVisibleText = action["expectedVisibleText"] as String,
+                        expectedMessageText = action["expectedMessageText"] as String,
                         explicitlyAuthorizedByUser = authorized,
                         requiredContextText = action["requiredContextText"] as String
                     ).risk == OperatorSafetyPolicy.Risk.LOW
