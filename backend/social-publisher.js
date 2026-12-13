@@ -11,6 +11,7 @@ function fail(status, message, extra = {}) {
   const error = new Error(message);
   error.statusCode = status;
   error.details = extra;
+  error.ambiguousOutcome = /outcome is unknown|outcome is uncertain|could not be reached/i.test(message);
   throw error;
 }
 
