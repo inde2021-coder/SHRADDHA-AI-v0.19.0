@@ -193,4 +193,16 @@ class PasswordProtectedApiKeyVaultTest {
         }.isFailure)
     }
 
+    @Test
+    fun unlockRejectsOversizedAndMalformedPasswordsBeforeDerivation() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.lock()
+        val oversized = ("A1" + "x".repeat(10_000)).toCharArray()
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, oversized))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+        oversized.fill('\u0000')
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, "Password123\u202E".toCharArray()))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+    }
+
 }
