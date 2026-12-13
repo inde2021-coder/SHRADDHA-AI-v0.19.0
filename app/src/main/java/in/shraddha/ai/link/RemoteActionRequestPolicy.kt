@@ -58,7 +58,12 @@ object RemoteActionRequestPolicy {
                 val content = action["content"] as? String ?: return false
                 path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) &&
                     path.split("/").none { it == "." || it == ".." } && content.isNotBlank() &&
-                    content.toByteArray(Charsets.UTF_8).size <= 128_000
+                    content.length <= 128_000 && content.toByteArray(Charsets.UTF_8).size <= 128_000 &&
+                    content.none {
+                        val type = Character.getType(it.code)
+                        (type == Character.CONTROL.toInt() && it !in charArrayOf('\n', '\r', '\t')) ||
+                            type == Character.FORMAT.toInt()
+                    }
             }
             "browser_read" -> true
             "browser_extract" -> {
@@ -80,18 +85,33 @@ object RemoteActionRequestPolicy {
                             Character.getType(it.code) == Character.FORMAT.toInt()
                     }) return false
                 val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-                val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
+                val rawHost = uri.host?.lowercase(Locale.ROOT) ?: return false
+                val trailingDots = rawHost.length - rawHost.trimEnd('.').length
+                if (trailingDots > 1) return false
+                val host = rawHost.removeSuffix(".")
+                val authority = uri.rawAuthority.orEmpty()
+                val labels = host.split('.')
+                val validDnsName = host.length in 1..253 && labels.size >= 2 &&
+                    labels.all { label ->
+                        label.length in 1..63 &&
+                            label.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"))
+                    }
                 // A fully-qualified trailing dot is DNS-equivalent to the undotted host;
-                // normalize it before blocking localhost and private-network suffixes.
-                // Browsers accept non-canonical IPv4 forms (integer, shortened,
-                // hexadecimal and octal components); reject every numeric host form.
+                // retain it only when the raw authority matches exactly.
+                // Browsers accept non-canonical IPv4 forms; reject numeric host variants.
                 val numericAddressHost = host.matches(
                     Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
                 )
+                val authorityMatches = authority.equals(rawHost, true) ||
+                    authority.equals("$rawHost:443", true)
+                val blockedSuffixes = listOf(
+                    ".localhost", ".local", ".internal", ".lan", ".home",
+                    ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
+                )
                 if (!uri.scheme.equals("https", true) || uri.userInfo != null ||
-                    uri.port !in listOf(-1, 443) || host == "localhost" ||
-                    host.endsWith(".localhost") || host.endsWith(".local") ||
-                    host.endsWith(".internal") || numericAddressHost || host.contains(":")) return false
+                    uri.port !in listOf(-1, 443) || !authorityMatches || !validDnsName ||
+                    host == "localhost" || blockedSuffixes.any { host.endsWith(it) } ||
+                    numericAddressHost || host.contains(":")) return false
                 val sensitiveKeys = setOf(
                     "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
                     "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
@@ -110,8 +130,8 @@ object RemoteActionRequestPolicy {
             }
             "open_app" -> {
                 val name = action["appName"] as? String
-                name != null && name.isNotBlank() && name.length <= 80 &&
-                    name.none { it == '/' || it == '\\' || it == ':' || it.code == 0 } &&
+                name != null && safeText(name, 80, rejectSensitive = false) &&
+                    name.none { it == '/' || it == '\\' || it == ':' } &&
                     !name.contains("..")
             }
             "home", "back", "scroll" -> true
