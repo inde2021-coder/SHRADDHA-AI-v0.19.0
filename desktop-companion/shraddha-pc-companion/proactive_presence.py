@@ -150,8 +150,35 @@ class PresenceStore:
                 last_notification REAL NOT NULL DEFAULT 0,
                 last_local_date TEXT NOT NULL DEFAULT '',
                 notifications_today INTEGER NOT NULL DEFAULT 0,
-                away_since REAL NOT NULL DEFAULT 0
+                away_since REAL NOT NULL DEFAULT 0,
+                paused INTEGER NOT NULL DEFAULT 0,
+                snoozed_until REAL NOT NULL DEFAULT 0,
+                away_after_seconds INTEGER NOT NULL DEFAULT 120,
+                long_absence_seconds INTEGER NOT NULL DEFAULT 172800,
+                cooldown_seconds INTEGER NOT NULL DEFAULT 3600,
+                daily_limit INTEGER NOT NULL DEFAULT 3,
+                quiet_start TEXT NOT NULL DEFAULT '22:00',
+                quiet_end TEXT NOT NULL DEFAULT '08:00',
+                meeting_suppressed INTEGER NOT NULL DEFAULT 0,
+                focus_suppressed INTEGER NOT NULL DEFAULT 0
             )""")
+            # Upgrade databases created by earlier companion builds in place.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(presence)")}
+            migrations = {
+                "paused": "INTEGER NOT NULL DEFAULT 0",
+                "snoozed_until": "REAL NOT NULL DEFAULT 0",
+                "away_after_seconds": "INTEGER NOT NULL DEFAULT 120",
+                "long_absence_seconds": "INTEGER NOT NULL DEFAULT 172800",
+                "cooldown_seconds": "INTEGER NOT NULL DEFAULT 3600",
+                "daily_limit": "INTEGER NOT NULL DEFAULT 3",
+                "quiet_start": "TEXT NOT NULL DEFAULT '22:00'",
+                "quiet_end": "TEXT NOT NULL DEFAULT '08:00'",
+                "meeting_suppressed": "INTEGER NOT NULL DEFAULT 0",
+                "focus_suppressed": "INTEGER NOT NULL DEFAULT 0",
+            }
+            for name, definition in migrations.items():
+                if name not in columns:
+                    db.execute(f"ALTER TABLE presence ADD COLUMN {name} {definition}")
             db.execute(
                 "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
                 (self.clock(),),
@@ -182,6 +209,53 @@ class PresenceStore:
                 (int(enabled), int(enabled), self.clock(), int(enabled), int(enabled)),
             )
 
+    def settings(self) -> dict:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT enabled,paused,snoozed_until,away_after_seconds,long_absence_seconds,"
+                "cooldown_seconds,daily_limit,quiet_start,quiet_end,meeting_suppressed,focus_suppressed "
+                "FROM presence WHERE id=1"
+            ).fetchone()
+        keys = ("enabled", "paused", "snoozed_until", "away_after_seconds",
+                "long_absence_seconds", "cooldown_seconds", "daily_limit",
+                "quiet_start", "quiet_end", "meeting_suppressed", "focus_suppressed")
+        return dict(zip(keys, row))
+
+    def update_settings(
+        self, *, away_after_seconds: int, long_absence_seconds: int,
+        cooldown_seconds: int, daily_limit: int, quiet_start: str,
+        quiet_end: str, meeting_suppressed: bool, focus_suppressed: bool
+    ) -> None:
+        if not 60 <= int(away_after_seconds) <= 86400:
+            raise ValueError("Away threshold must be 60–86400 seconds.")
+        if not 3600 <= int(long_absence_seconds) <= 30 * 86400:
+            raise ValueError("Long-absence threshold must be 1–720 hours.")
+        if not 0 <= int(cooldown_seconds) <= 30 * 86400:
+            raise ValueError("Cooldown must be 0–30 days.")
+        if not 1 <= int(daily_limit) <= 24:
+            raise ValueError("Daily notification cap must be 1–24.")
+        is_quiet_hours(start=quiet_start, end=quiet_end)
+        with self._connect() as db:
+            db.execute(
+                "UPDATE presence SET away_after_seconds=?,long_absence_seconds=?,"
+                "cooldown_seconds=?,daily_limit=?,quiet_start=?,quiet_end=?,"
+                "meeting_suppressed=?,focus_suppressed=? WHERE id=1",
+                (int(away_after_seconds), int(long_absence_seconds), int(cooldown_seconds),
+                 int(daily_limit), quiet_start, quiet_end, int(meeting_suppressed),
+                 int(focus_suppressed)),
+            )
+
+    def set_paused(self, paused: bool) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE presence SET paused=? WHERE id=1", (int(paused),))
+
+    def snooze(self, minutes: int) -> None:
+        if not 1 <= int(minutes) <= 7 * 24 * 60:
+            raise ValueError("Snooze must be between 1 minute and 7 days.")
+        with self._connect() as db:
+            db.execute("UPDATE presence SET snoozed_until=? WHERE id=1",
+                       (self.clock() + int(minutes) * 60,))
+
     def record_activity(self, at: Optional[float] = None) -> None:
         now = self.clock() if at is None else float(at)
         if now > self.clock() + 60 or now < self.clock() - 120:
@@ -207,16 +281,26 @@ class PresenceStore:
         daily_limit: int = 3,
         quiet_hours: bool = False,
         focus_suppressed: bool = False,
+        meeting_suppressed: bool = False,
     ) -> PresenceDecision:
         now = self.clock()
         with self._connect() as db:
             row = db.execute(
                 "SELECT enabled,last_activity,last_notification,last_local_date,"
-                "notifications_today,away_since FROM presence WHERE id=1"
+                "notifications_today,away_since,paused,snoozed_until,meeting_suppressed,focus_suppressed "
+                "FROM presence WHERE id=1"
             ).fetchone()
-            enabled, last_activity, last_notice, day, count, away_since = row
+            enabled, last_activity, last_notice, day, count, away_since, paused, snoozed_until, meeting_mode, focus_mode = row
             if not enabled:
                 return PresenceDecision("disabled", False, "opt_in_disabled")
+            if paused:
+                return PresenceDecision("paused", False, "paused_by_user")
+            if now < snoozed_until:
+                return PresenceDecision("snoozed", False, "snoozed_by_user")
+            if meeting_mode or meeting_suppressed:
+                return PresenceDecision("suppressed", False, "meeting_mode")
+            if focus_mode:
+                focus_suppressed = True
             if idle_seconds is None:
                 return PresenceDecision("unknown", False, "idle_signal_unavailable")
             if idle_seconds < 0:
