@@ -6,10 +6,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import java.net.HttpURLConnection
+import java.io.ByteArrayInputStream
 import java.net.URL
 import java.security.MessageDigest
 import android.view.ViewGroup
 import android.webkit.DownloadListener
+import android.webkit.CookieManager
+import android.webkit.WebResourceResponse
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
@@ -113,12 +116,35 @@ class OfficialLibraryDownloadActivity : Activity() {
             domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
+            geolocationEnabled = false
+            mediaPlaybackRequiresUserGesture = true
+            cacheMode = WebSettings.LOAD_NO_CACHE
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
         }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false)
         browser.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString()
+                val allowed = if (request.isForMainFrame) {
+                    OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url)
+                } else {
+                    OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl(url)
+                }
+                if (!allowed) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             @Deprecated("Deprecated in Android 7; retained for older WebView versions")
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
                 if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url)) {
