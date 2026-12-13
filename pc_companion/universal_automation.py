@@ -68,10 +68,15 @@ def clear_peer_context(peer_id):
 
 
 def run_universal_command(command, request_id, idempotency_key, journal_path,
-                          browser_page=None, confirmed=False, peer_id=None):
-    """Plan and execute one instruction; missing integrations fail before side effects."""
+                          browser_page=None, confirmed=False, peer_id="local-desktop"):
+    """Plan and execute one instruction; remember only verified follow-up recipients."""
     context = _CONTEXT_STORE.for_peer(peer_id) if peer_id is not None else None
     plan = plan_command(command, request_id, context=context)
     registry = build_default_registry(browser_page)
     engine = UniversalWorkflowEngine(registry, Path(journal_path))
-    return engine.execute(plan, idempotency_key, confirmed=confirmed)
+    result = engine.execute(plan, idempotency_key, confirmed=confirmed)
+    if result.outcome == "VERIFIED" and context is not None:
+        for step in plan.steps:
+            if step.capability in {"whatsapp.messaging", "email.send"}:
+                context.set("recipient", step.target)
+    return result
