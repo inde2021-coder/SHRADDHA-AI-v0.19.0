@@ -175,6 +175,15 @@ A curated, searchable subset is represented in `PawariGyandeepLexicon.kt` and ex
 
 The source covers the wider Vidarbha–Mahakaushal region; the excerpt does not identify each word's village or district. Keep the entries tagged `BOOK_EXCERPT_LOCALITY_REVIEW_REQUIRED`; do not merge them into the approved speaker phrasebook or claim validation for Balaghat, Seoni, Gondia or Bhandara. OCR spellings are retained where legible; uncertain OCR forms were excluded from the curated list.
 
-The supplied excerpt contains word lists, glosses and antonym/synonym pairs, but no conversational sentence examples. Do not invent sample sentences and attribute them to the book. Archive.org availability does not itself grant reproduction, redistribution or model-training rights; obtain rights-holder permission before expanding this excerpt from additional pages or redistributing more of the book.
+The excerpt pasted in chat contains word lists, glosses and antonym/synonym pairs, but no sentence examples. The full Archive.org OCR also contains a grammar chapter with sentence examples and sections on Powari folk songs, prose, idioms, sayings and riddles. The app currently includes only a compact grammar summary and one short representative sentence, not a transcription of those chapters. Do not invent sample sentences and attribute them to the book. Archive.org availability does not itself grant reproduction, redistribution or model-training rights; obtain rights-holder permission before expanding this excerpt from additional pages or redistributing more of the book.
 
 Source: https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22/page/6/mode/1up
+
+
+## 23. Full-text OCR review: grammar and sentence material
+
+The complete Archive.org OCR was located and reviewed for structure. It confirms that the book has a language/grammar section and folk-literature material, not merely the dictionary pages. The grammar section discusses phonology/letters, nouns, pronouns, gender, number, verbs, adverbs, sentence use and case relations. The folk-literature contents include wedding songs, other folk songs, prose compositions, idioms, sayings and riddles.
+
+The Powari prompt now receives a short, explicitly unverified summary of the grammar chapter alongside the vocabulary candidates, plus one short example sentence from the grammar discussion. The Settings reference dialog also displays that summary and example. The example is a teaching reference, not a verified modern sentence for every locality. The author frames the grammar outline by comparison with Hindi and acknowledges that it needs expert refinement; therefore, do not treat it as a complete normative grammar or as proof that all forms are shared across Balaghat, Seoni, Gondia and Bhandara.
+
+Full OCR source: https://archive.org/stream/pawari-gyandeep-d-b-tembhare-5-7-22/pawari%20gyandeep-%20d%20b%20tembhare%205-7-22_djvu.txt
