@@ -76,6 +76,7 @@ class GmailWebAdapter:
         action = step.get("action")
         target = step.get("target")
         args = step.get("arguments", {})
+        attachment_name = None
         if action == "send_email":
             if not isinstance(target, str) or not _EMAIL.fullmatch(target.strip()):
                 raise ValueError("gmail_requires_one_exact_email_address")
@@ -85,7 +86,7 @@ class GmailWebAdapter:
                     or _SENSITIVE.search(subject) or _SENSITIVE.search(body)):
                 raise ValueError("invalid_or_sensitive_email_content")
             if args.get("attachment") is not None:
-                self._attachment_path(args["attachment"])
+                attachment_name = self._attachment_path(args["attachment"]).name
             self._button("Compose")
         elif action == "reply_email":
             if not isinstance(target, str) or not _EMAIL.fullmatch(target.strip()):
@@ -107,6 +108,7 @@ class GmailWebAdapter:
             "origin": self.page.url,
             "action": action,
             "target": target.strip().casefold(),
+            "attachment_name": attachment_name,
             "toast_count_before": self._toast_count(),
         }
 
@@ -180,10 +182,7 @@ class GmailWebAdapter:
             isinstance(execution, dict)
             and execution.get("recipient") == step["target"].strip().casefold()
             and execution.get("action") == step.get("action")
-            and execution.get("attachment_name") == (
-                Path(self._attachment_path(step["arguments"]["attachment"])).name
-                if step.get("arguments", {}).get("attachment") is not None else None
-            )
+            and execution.get("attachment_name") == before.get("attachment_name")
             and type(execution.get("message_sent_toast_count")) is int
             and execution["message_sent_toast_count"] > before.get("toast_count_before", 0)
             and execution.get("send_button_count_after") == 0
