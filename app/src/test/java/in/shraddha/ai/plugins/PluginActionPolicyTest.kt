@@ -108,7 +108,7 @@ class PluginActionPolicyTest {
             "https://hidden.onion",
             "https://developer.android.com:",
             "https://developer.android.com/#",
-            "https://developer\\\\.android.com"
+            "https://developer\\.android.com"
         )) {
             val bad = response("open_https_url").put(
                 "action", JSONObject().put("type", "open_https_url").put("title", "Docs").put("url", url)
