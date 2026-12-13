@@ -15,6 +15,15 @@ class OperatorActionJournalInputPolicyTest {
     }
 
     @Test
+    fun allowsRestartOnlyAfterVerifiedCompletionOrManualNoExecution() {
+        assertTrue(OperatorActionJournalInputPolicy.canBeginFromExistingState(null))
+        listOf("VERIFIED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED")
+            .forEach { assertTrue(OperatorActionJournalInputPolicy.canBeginFromExistingState(it)) }
+        listOf("EXECUTING", "FAILED", "MANUALLY_REVIEW_REQUIRED", "UNKNOWN")
+            .forEach { assertFalse(OperatorActionJournalInputPolicy.canBeginFromExistingState(it)) }
+    }
+
+    @Test
     fun acceptsBoundedSafeJournalIdentityAndPostcondition() {
         val step = OperatorStep(
             action = OperatorActionType.CLICK_TEXT,
