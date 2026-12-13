@@ -4,6 +4,8 @@ import android.content.pm.PackageManager
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -40,9 +42,14 @@ class SecureFieldEntryActivityInstrumentedTest {
                 visit(root)
 
                 assertTrue("Expected package, field label and secret inputs", edits.size >= 3)
+                val secretField = edits.firstOrNull { it.hint?.contains("Password / OTP") == true }
+                assertNotNull("Secret input must be present", secretField)
                 assertTrue("Secret input must use password masking",
-                    edits.any { it.hint?.contains("Password / OTP") == true &&
-                        (it.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) == InputType.TYPE_TEXT_VARIATION_PASSWORD })
+                    (secretField!!.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) == InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                assertTrue("Secure entry must disable screenshots and task previews",
+                    activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                assertTrue("Keyboard must not learn the one-time secret",
+                    secretField.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
                 assertTrue("One-time purpose must be visible",
                     labels.any { it.contains("ONE-TIME SECURE FIELD ENTRY") })
                 assertTrue("Target-scoped privacy notice must be visible",
