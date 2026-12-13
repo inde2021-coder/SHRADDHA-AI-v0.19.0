@@ -219,11 +219,13 @@ object PasswordProtectedApiKeyVault {
         require(unlock(context, currentPassword)) { "Current vault password is incorrect." }
         validatePassword(newPassword)
         val oldKey = requireUnlocked().copyOf()
-        val newSalt = ByteArray(16).also(random::nextBytes)
-        val newKey = derive(newPassword, newSalt)
+        val newSalt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        var newKey: ByteArray? = null
         val store = prefs(context)
         val editor = store.edit()
         try {
+            val derivedNewKey = derive(newPassword, newSalt)
+            newKey = derivedNewKey
             val providers = store.all.keys
                 .filter { it.startsWith("key_") || it.startsWith("iv_") }
                 .map { it.removePrefix("key_").removePrefix("iv_") }
@@ -237,7 +239,7 @@ object PasswordProtectedApiKeyVault {
                 }
                 val clear = decryptStoredRecord(oldKey, cipherText, ivText, id, MAX_ENCRYPTED_KEY_BYTES)
                 try {
-                    val replacement = encrypt(newKey, clear, id)
+                    val replacement = encrypt(derivedNewKey, clear, id)
                     try {
                         editor.putString("key_$id", encode(replacement.first))
                             .putString("iv_$id", encode(replacement.second))
@@ -249,21 +251,21 @@ object PasswordProtectedApiKeyVault {
                     clear.fill(0)
                 }
             }
-            val checkRecord = encrypt(newKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
+            val checkRecord = encrypt(derivedNewKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
             try {
                 editor.putString(SALT, encode(newSalt))
                     .putString(CHECK, encode(checkRecord.first))
                     .putString(CHECK_IV, encode(checkRecord.second))
                 check(editor.commit()) { "Could not update the vault password." }
                 sessionKey?.fill(0)
-                sessionKey = newKey.copyOf()
+                sessionKey = derivedNewKey.copyOf()
             } finally {
                 checkRecord.first.fill(0)
                 checkRecord.second.fill(0)
             }
         } finally {
             oldKey.fill(0)
-            newKey.fill(0)
+            newKey?.fill(0)
             newSalt.fill(0)
         }
     }
