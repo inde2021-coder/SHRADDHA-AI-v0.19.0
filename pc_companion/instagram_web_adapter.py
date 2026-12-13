@@ -81,6 +81,13 @@ class InstagramWebAdapter:
                 return locator
         raise LookupError("instagram_create_post_control_not_unique")
 
+    @staticmethod
+    def _read_text(locator):
+        try:
+            return locator.input_value(timeout=5000)
+        except Exception:
+            return locator.inner_text(timeout=5000)
+
     def _caption_box(self):
         for name in ("Write a caption...", "Write a caption"):
             locator = self.page.get_by_role("textbox", name=name, exact=True)
@@ -148,7 +155,7 @@ class InstagramWebAdapter:
             caption = step["arguments"]["caption"]
             caption_box = self._caption_box()
             caption_box.fill(caption, timeout=10000)
-            if caption_box.input_value(timeout=5000) != caption:
+            if self._read_text(caption_box) != caption:
                 raise RuntimeError("instagram_caption_did_not_match_exact_request")
             share_button = dialog.get_by_role("button", name="Share", exact=True)
             if share_button.count() != 1 or not share_button.is_visible() or not share_button.is_enabled():
