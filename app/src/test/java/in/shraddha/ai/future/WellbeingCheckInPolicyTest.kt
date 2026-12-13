@@ -66,4 +66,26 @@ class WellbeingCheckInPolicyTest {
         assertFalse(WellbeingCheckInPolicy.isSamePhoneNumber("+919876543210", "+919876543211"))
         assertFalse(WellbeingCheckInPolicy.isSamePhoneNumber("123", "123"))
     }
+
+    @Test fun destinationsPreservePriorityRequireConfirmationAndExcludeSelfCalls() {
+        assertEquals(
+            listOf("+919876543211"),
+            WellbeingCheckInPolicy.eligibleDestinations(
+                primary = "+919876543210",
+                primaryConfirmed = true,
+                alternate = "+919876543211",
+                alternateConfirmed = true,
+                callerSimNumber = "+91 98765-43210"
+            )
+        )
+        assertTrue(
+            WellbeingCheckInPolicy.eligibleDestinations(
+                primary = "+919876543210",
+                primaryConfirmed = false,
+                alternate = "",
+                alternateConfirmed = false,
+                callerSimNumber = ""
+            ).isEmpty()
+        )
+    }
 }
