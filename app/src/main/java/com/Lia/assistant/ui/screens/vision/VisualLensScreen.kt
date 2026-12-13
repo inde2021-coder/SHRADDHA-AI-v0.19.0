@@ -250,18 +250,23 @@ fun VisualLensScreen(navController: NavController) {
                         compressedForCleanup = null
                         return
                     }
-                    DeviceLinkManager.analyzeScreen(
-                        config.baseUrl, config.gatewayToken, provider, prompt, compressed, "general"
-                    ) { result ->
+                    try {
+                        DeviceLinkManager.analyzeScreen(
+                            config.baseUrl, config.gatewayToken, provider, prompt, compressed, "general"
+                        ) { result ->
+                            if (!screenDisposed.get()) mainHandler.post {
+                                answer = result.fold(
+                                    onSuccess = { safeVisualQuestion(it, 4_000) },
+                                    onFailure = { "AI से दृश्य समझने में समस्या: ${safeVisualQuestion(it.message.orEmpty()).take(240).ifBlank { "नेटवर्क या provider त्रुटि" }}" }
+                                )
+                                busy = false
+                            }
+                        }
+                    } finally {
+                        // analyzeScreen builds its request body synchronously; the source
+                        // JPEG buffer is no longer needed once it has returned.
                         compressed.fill(0)
                         compressedForCleanup = null
-                        if (!screenDisposed.get()) mainHandler.post {
-                            answer = result.fold(
-                                onSuccess = { safeVisualQuestion(it, 4_000) },
-                                onFailure = { "AI से दृश्य समझने में समस्या: ${safeVisualQuestion(it.message.orEmpty()).take(240).ifBlank { "नेटवर्क या provider त्रुटि" }}" }
-                            )
-                            busy = false
-                        }
                     }
                 } catch (error: Exception) {
                     compressedForCleanup?.fill(0)
