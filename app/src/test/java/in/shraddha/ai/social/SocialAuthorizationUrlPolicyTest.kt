@@ -5,6 +5,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class SocialAuthorizationUrlPolicyTest {
+    private val expectedGatewayBaseUrl = "https://app.example.com"
     private val validUrl = "https://twitter.com/i/oauth2/authorize" +
         "?response_type=code" +
         "&client_id=client_123456" +
@@ -16,7 +17,7 @@ class SocialAuthorizationUrlPolicyTest {
 
     @Test
     fun acceptsExpectedXAuthorizationCodePkceUrl() {
-        assertEquals(validUrl, validateXAuthorizationUrl(validUrl))
+        assertEquals(validUrl, validateXAuthorizationUrl(validUrl, expectedGatewayBaseUrl))
     }
 
     @Test
@@ -50,7 +51,7 @@ class SocialAuthorizationUrlPolicyTest {
         )
         cases.forEach { value ->
             try {
-                validateXAuthorizationUrl(value)
+                validateXAuthorizationUrl(value, expectedGatewayBaseUrl)
                 fail("Expected untrusted X authorization URL to be rejected.")
             } catch (_: Exception) {
                 // Expected validation failure.
