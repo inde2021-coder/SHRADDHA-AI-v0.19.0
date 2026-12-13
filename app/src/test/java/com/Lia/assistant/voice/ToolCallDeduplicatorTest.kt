@@ -22,6 +22,14 @@ class ToolCallDeduplicatorTest {
     }
 
     @Test
+    fun rejectsNonPositiveCapacityAtConstruction() {
+        listOf(0, -1).forEach { capacity ->
+            val error = runCatching { ToolCallDeduplicator(maxSize = capacity) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+        }
+    }
+
+    @Test
     fun testEvictionWhenExceedingCapacity() {
         val deduplicator = ToolCallDeduplicator(maxSize = 3)
 
