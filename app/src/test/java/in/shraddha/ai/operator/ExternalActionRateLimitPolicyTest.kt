@@ -96,6 +96,29 @@ class ExternalActionRateLimitPolicyTest {
     }
 
     @Test
+    fun actionControlWithArticlePrefixIsStillDetected() {
+        ExternalActionRateLimitPolicy.clearForTests()
+        repeat(5) { index ->
+            assertTrue(
+                ExternalActionRateLimitPolicy.tryAcquire(
+                    "com.instagram.android",
+                    OperatorActionType.CLICK_TEXT,
+                    "Tap the Like button",
+                    5_000L + index
+                ).allowed
+            )
+        }
+        assertFalse(
+            ExternalActionRateLimitPolicy.tryAcquire(
+                "com.instagram.android",
+                OperatorActionType.CLICK_TEXT,
+                "Tap the Like button",
+                5_010L
+            ).allowed
+        )
+    }
+
+    @Test
     fun longPressOnDestructiveControlUsesTheSameRateLimit() {
         ExternalActionRateLimitPolicy.clearForTests()
         repeat(5) { index ->
