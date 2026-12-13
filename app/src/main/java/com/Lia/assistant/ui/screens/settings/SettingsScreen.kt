@@ -1039,7 +1039,7 @@ private fun SettingsScreenContent(
             title = { Text("SIM wellbeing check-in") },
             text = {
                 Column {
-                    Text("After the selected inactivity period, Shraddha will show a check-in notification. Tapping it opens the system dialer on this Android phone. You select the SIM and tap Call to confirm. Carrier charges may apply. Destination numbers are format-checked only; OTP ownership verification is not implemented.", color = colors.textSecondary, fontSize = 12.sp)
+                    Text("After the selected inactivity period, Shraddha will show a check-in notification. Tapping it opens the system dialer on this Android phone. You select the SIM and tap Call to confirm. Carrier charges may apply. Destination numbers are format-checked only; OTP ownership verification is not implemented. Until group-wide caller election/failover exists, enable SIM check-in on only one paired phone.", color = colors.textSecondary, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(value = wellbeingPrimary, onValueChange = { wellbeingPrimary = it }, label = { Text("Primary destination number") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
