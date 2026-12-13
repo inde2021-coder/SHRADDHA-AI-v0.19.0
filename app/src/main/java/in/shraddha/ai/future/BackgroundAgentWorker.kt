@@ -23,13 +23,13 @@ internal fun isRetryableProviderFailure(error: Throwable): Boolean {
 /** Redact provider credentials and request URLs before persisting worker errors or exposing them to WorkManager. */
 internal fun safeBackgroundAgentError(error: Throwable): String {
     val raw = error.message.orEmpty()
-    val withoutUrls = raw.replace(Regex("(?i)https?://[^\\\\s]+"), "[URL redacted]")
+    val withoutUrls = raw.replace(Regex("(?i)https?://[^\\s]+"), "[URL redacted]")
     val withoutSecrets = withoutUrls
         .replace(
-            Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|token)\\\\s*[:=]\\\\s*[^\\\\s,;]+"),
+            Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|token)\\s*[:=]\\s*[^\\s,;]+"),
             "$1=[redacted]"
         )
-        .replace(Regex("(?i)\\\\bbearer\\\\s+[^\\\\s,;]+"), "Bearer [redacted]")
+        .replace(Regex("(?i)\\bbearer\\s+[^\\s,;]+"), "Bearer [redacted]")
     val safe = withoutSecrets.filterNot { character ->
         val type = Character.getType(character.code)
         type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t') ||
