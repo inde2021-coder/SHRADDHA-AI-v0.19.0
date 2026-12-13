@@ -2,7 +2,7 @@ package com.Lia.assistant.data
 
 /**
  * Curated vocabulary candidates transcribed from the user-provided excerpt of
- * Pawari Gyandeep (Dr. D. B. Tembhare, 2021), printed pages 195–198.
+ * Pawari Gyandeep (Dr. Gyaneshwar Bapuji Tembhare; first edition 2011, Archive record 2021), printed pages 195–198.
  *
  * These are book-sourced regional candidates, NOT locality-verified entries.
  * OCR spellings are retained where legible; uncertain OCR forms are excluded.
@@ -10,7 +10,7 @@ package com.Lia.assistant.data
  * Bhandara vocabulary without community review.
  */
 object PawariGyandeepLexicon {
-    const val SOURCE_TITLE = "पवारी ज्ञानदीप — डॉ. डी. बी. टेम्भरे (2021)"
+    const val SOURCE_TITLE = "पवारी ज्ञानदीप — डॉ. ज्ञानेश्वर बापुजी टेंभरे (प्रथम संस्करण 2011; Archive रिकॉर्ड 2021)"
     const val SOURCE_PAGES = "मुद्रित पृष्ठ 195–198"
     const val SOURCE_URL = "https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22/page/6/mode/1up"
     const val REVIEW_STATUS = "BOOK_EXCERPT_LOCALITY_REVIEW_REQUIRED"
