@@ -85,7 +85,7 @@ Safety and completion rules:
 - All capabilities are preflighted before the first side effect. Missing adapters are reported as unavailable.
 - A mutation is not reported VERIFIED unless the adapter independently observes its postcondition. Ambiguous dispatch becomes UNKNOWN; the engine never blindly retries.
 - Workflow idempotency, per-step SQLite journaling, rate limiting, cancellation, pause/resume at verified step boundaries, and crash recovery are implemented. Command text, recipient names, and message bodies are not written to the workflow journal.
-- Email attachments, Instagram share-to-contact and publishing, and additional third-party workflows are **not yet implemented**; the registry explicitly reports Instagram share unavailable rather than claiming partial success. Do not close issue #131 until those remaining requested workflows and their sanctioned adapter tests are complete.
+- Instagram share-to-contact and publishing, and additional third-party workflows are **not yet implemented**; the registry explicitly reports Instagram share unavailable rather than claiming partial success. Do not close issue #131 until those remaining requested workflows and their sanctioned adapter tests are complete.
 
 Run the companion suite with:
 
