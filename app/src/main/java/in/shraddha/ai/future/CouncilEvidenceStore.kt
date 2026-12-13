@@ -106,6 +106,7 @@ class CouncilEvidenceStore(context: Context) {
         val previousRaw = store.get(statusKey).getOrThrow()
         val previous = previousRaw
             .takeIf { it.isNotBlank() }
+            ?.also { validateBackupRecord(statusKey, it) }
             ?.let { JSONObject(it) }
         val record = JSONObject()
             .put("schemaVersion", 1)
