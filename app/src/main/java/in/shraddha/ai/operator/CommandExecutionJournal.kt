@@ -129,13 +129,13 @@ class CommandExecutionJournal(context: Context) {
         // Make cross-journal reconciliation safely retryable if the first durable write
         // succeeded but the companion journal write was interrupted.
         val expectedCode = safeCode(evidenceCode)
-        return plans.asSequence()
-            .filter { candidate -> candidate.steps.any { step ->
-                step.id == stepId && step.capability == capability &&
-                    step.state == verifiedState && step.resultCode == expectedCode
-            } }
-            .maxByOrNull { it.createdAt }
-            ?.steps?.firstOrNull { it.id == stepId && it.capability == capability }
+        val latestMatchingPlan = plans.firstOrNull { candidate ->
+            candidate.steps.any { step -> step.id == stepId && step.capability == capability }
+        } ?: return null
+        return latestMatchingPlan.steps.firstOrNull { step ->
+            step.id == stepId && step.capability == capability &&
+                step.state == verifiedState && step.resultCode == expectedCode
+        }
     }
 
     @Synchronized
