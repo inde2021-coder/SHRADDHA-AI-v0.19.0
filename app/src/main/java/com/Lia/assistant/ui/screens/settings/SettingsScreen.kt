@@ -79,6 +79,7 @@ import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.PawariDialectProfile
 import com.Lia.assistant.data.PersonalityRepository
+import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -129,6 +130,7 @@ private fun SettingsScreenContent(
     var gatewayTestStatus by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
     var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
+    var pawariCloudSharing by remember { mutableStateOf(PawariPhrasebook.isCloudSharingEnabled(context)) }
     androidx.compose.runtime.LaunchedEffect(context) {
         pawariProfile = PersonalityRepository.getPawariProfile(context)
     }
@@ -336,6 +338,19 @@ private fun SettingsScreenContent(
                             pawariProfile = next
                             settingsScope.launch {
                                 PersonalityRepository.setPawariProfile(context, next)
+                            }
+                        }
+                    )
+                }
+                if (appState.language == LanguagePreference.PAWARI) {
+                    NovaSettingsRow(
+                        title = "Share Pawari phrase corrections with cloud AI",
+                        subtitle = if (pawariCloudSharing) "On • speaker-corrected phrases may be included in live voice prompts" else "Off • phrase corrections stay on this phone",
+                        icon = Icons.Default.Security,
+                        onClick = {
+                            val next = !pawariCloudSharing
+                            if (PawariPhrasebook.setCloudSharingEnabled(context, next)) {
+                                pawariCloudSharing = next
                             }
                         }
                     )
