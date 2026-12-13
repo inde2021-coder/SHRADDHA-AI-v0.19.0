@@ -10,8 +10,8 @@ class InterruptedStepRecoveryTest {
             InterruptedStepRecovery.assess(
                 expectedText = "Message sent",
                 visibleText = listOf("Inbox", "Message sent successfully"),
-                beforeScreenFingerprint = "before123",
-                currentScreenFingerprint = "after456",
+                beforeScreenFingerprint = "a".repeat(64),
+                currentScreenFingerprint = "b".repeat(64),
                 expectedTextAbsentBefore = true
             )
         )
@@ -49,7 +49,7 @@ class InterruptedStepRecoveryTest {
             InterruptedStepRecovery.assess(
                 "Saved",
                 listOf("Saved"),
-                "sameFingerprint",
+                "a".repeat(64),
                 "sameFingerprint",
                 true
             )
