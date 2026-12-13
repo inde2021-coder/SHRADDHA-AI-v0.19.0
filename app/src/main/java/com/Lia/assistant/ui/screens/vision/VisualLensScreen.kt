@@ -69,7 +69,41 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
+private class BoundedWipingByteArrayOutputStream(private val maxBytes: Int) : ByteArrayOutputStream() {
+    @Synchronized
+    override fun write(value: Int) {
+        check(count < maxBytes) { "Compressed image exceeds the safe size limit." }
+        super.write(value)
+    }
+
+    @Synchronized
+    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+        check(length >= 0 && count <= maxBytes - length) {
+            "Compressed image exceeds the safe size limit."
+        }
+        super.write(buffer, offset, length)
+    }
+
+    @Synchronized
+    fun wipe() {
+        buf.fill(0)
+        reset()
+    }
+}
+
+private fun safeVisualQuestion(value: String): String =
+    value.filterNot { character ->
+        val type = Character.getType(character.code)
+        (type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t')) ||
+            (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+    }.take(1_000).trim()
+
 @Composable
+private const val MAX_SOURCE_IMAGE_BYTES = 25L * 1024L * 1024L
+private const val MAX_SOURCE_IMAGE_DIMENSION = 20_000
+private const val MAX_SOURCE_IMAGE_PIXELS = 120_000_000L
+private const val MAX_COMPRESSED_IMAGE_BYTES = 2_500_000
+
 fun VisualLensScreen(navController: NavController) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -141,7 +175,9 @@ fun VisualLensScreen(navController: NavController) {
             answer = "Visual Lens AI analysis के लिए Settings > Connections में Allow Online AI चालू करें। बिना अनुमति तस्वीर backend पर नहीं भेजी जाएगी।"
             return
         }
-        val prompt = question.trim().ifBlank { "इस तस्वीर में क्या दिखाई दे रहा है? महत्वपूर्ण वस्तुएँ, लिखावट और उपयोगी जानकारी हिंदी में बताओ।" }
+        val prompt = safeVisualQuestion(question).ifBlank {
+            "इस तस्वीर में क्या दिखाई दे रहा है? महत्वपूर्ण वस्तुएँ, लिखावट और उपयोगी जानकारी हिंदी में बताओ।"
+        }
         val config = VoiceGatewaySettings.get(context)
         if (config.readError != null) {
             answer = "AI कनेक्शन सेटिंग पढ़ने में समस्या: " + config.readError
@@ -158,30 +194,37 @@ fun VisualLensScreen(navController: NavController) {
         val output = ImageCapture.OutputFileOptions.Builder(file).build()
         controller.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                var sourceBytes: ByteArray? = null
                 var bitmap: Bitmap? = null
                 var compressedForCleanup: ByteArray? = null
                 try {
-                    sourceBytes = file.readBytes()
+                    require(file.length() in 1..MAX_SOURCE_IMAGE_BYTES) {
+                        "तस्वीर का आकार सुरक्षित सीमा से बड़ा है।"
+                    }
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
-                    val sample = maxOf(1, maxOf(bounds.outWidth / 1280, bounds.outHeight / 1280))
+                    BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    require(bounds.outWidth in 1..MAX_SOURCE_IMAGE_DIMENSION &&
+                        bounds.outHeight in 1..MAX_SOURCE_IMAGE_DIMENSION &&
+                        bounds.outWidth.toLong() * bounds.outHeight.toLong() <= MAX_SOURCE_IMAGE_PIXELS
+                    ) { "तस्वीर का resolution सुरक्षित सीमा से बड़ा है।" }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) {
+                        sample *= 2
+                    }
                     val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                    bitmap = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, options)
+                    bitmap = BitmapFactory.decodeFile(file.absolutePath, options)
                         ?: throw IllegalStateException("तस्वीर पढ़ी नहीं जा सकी")
-                    val compressed = ByteArrayOutputStream().use { stream ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)
+                    val stream = BoundedWipingByteArrayOutputStream(MAX_COMPRESSED_IMAGE_BYTES)
+                    val compressed = try {
+                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)) {
+                            "तस्वीर compress नहीं हो सकी।"
+                        }
                         stream.toByteArray()
+                    } finally {
+                        stream.wipe()
                     }
                     compressedForCleanup = compressed
                     bitmap.recycle()
                     bitmap = null
-                    sourceBytes.fill(0)
-                    sourceBytes = null
-                    if (compressed.size > 2_500_000) {
-                        compressed.fill(0)
-                        throw IllegalStateException("तस्वीर का आकार सुरक्षित सीमा से बड़ा है।")
-                    }
                     val provider = NovaPreferences.getString(context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI")
                     DeviceLinkManager.analyzeScreen(
                         config.baseUrl, config.gatewayToken, provider, prompt, compressed, "general"
@@ -190,19 +233,18 @@ fun VisualLensScreen(navController: NavController) {
                         compressedForCleanup = null
                         mainHandler.post {
                             answer = result.fold(
-                                onSuccess = { it },
-                                onFailure = { "AI से दृश्य समझने में समस्या: ${it.message ?: "नेटवर्क या provider त्रुटि"}" }
+                                onSuccess = { safeVisualQuestion(it).take(4_000) },
+                                onFailure = { "AI से दृश्य समझने में समस्या: ${safeVisualQuestion(it.message.orEmpty()).take(240).ifBlank { "नेटवर्क या provider त्रुटि" }}" }
                             )
                             busy = false
                         }
                     }
                 } catch (error: Exception) {
-                    sourceBytes?.fill(0)
                     compressedForCleanup?.fill(0)
                     compressedForCleanup = null
                     bitmap?.recycle()
                     mainHandler.post {
-                        answer = "तस्वीर का विश्लेषण शुरू नहीं हो पाया: ${error.message ?: "अनजान त्रुटि"}"
+                        answer = "तस्वीर का विश्लेषण शुरू नहीं हो पाया: ${safeVisualQuestion(error.message.orEmpty()).take(240).ifBlank { "अनजान त्रुटि" }}"
                         busy = false
                     }
                 } finally {
@@ -273,7 +315,7 @@ fun VisualLensScreen(navController: NavController) {
 
         OutlinedTextField(
             value = question,
-            onValueChange = { question = it },
+            onValueChange = { question = it.take(1_000) },
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy,
             singleLine = true,
