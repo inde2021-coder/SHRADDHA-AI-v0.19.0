@@ -10,7 +10,7 @@ class BackgroundAgentErrorPolicyTest {
         val safe = safeBackgroundAgentError(
             IllegalStateException(
                 "Request failed https://gateway.example.com/api?access_token=supersecret " +
-                    "Authorization: Bearer anothersecret\\u202E"
+                    "Authorization: Bearer anothersecret\u202E"
             )
         )
         assertTrue(safe.contains("[URL redacted]"))
@@ -18,7 +18,7 @@ class BackgroundAgentErrorPolicyTest {
         assertFalse(safe.contains("supersecret"))
         assertFalse(safe.contains("anothersecret"))
         assertFalse(safe.contains("gateway.example.com"))
-        assertFalse(safe.contains("\\u202E"))
+        assertFalse(safe.contains("\u202E"))
         assertTrue(safe.length <= 1_000)
     }
 }
