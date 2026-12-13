@@ -7,12 +7,18 @@ claims success from a toast alone.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import urlsplit
+
+try:
+    from .approved_paths import resolve_user_path
+except ImportError:
+    from approved_paths import resolve_user_path
 
 
 class InstagramWebAdapter:
     name = "instagram_web"
-    capabilities = {"instagram.feed", "instagram.post", "instagram.profile", "instagram.share"}
+    capabilities = {"instagram.feed", "instagram.post", "instagram.profile", "instagram.share", "instagram.publish"}
 
     def __init__(self, page):
         if page is None:
@@ -55,6 +61,35 @@ class InstagramWebAdapter:
             return True, unlike
         raise LookupError("instagram_reel_like_state_not_unique")
 
+    @staticmethod
+    def _media_path(relative_path):
+        if not isinstance(relative_path, str) or not relative_path.strip() or len(relative_path) > 260:
+            raise ValueError("invalid_instagram_media_path")
+        path = resolve_user_path(relative_path, "file")
+        if path.suffix.casefold() not in {".jpg", ".jpeg", ".png", ".mp4", ".mov"}:
+            raise ValueError("instagram_media_type_not_supported")
+        if path.stat().st_size > 100 * 1024 * 1024:
+            raise ValueError("instagram_media_exceeds_100mb")
+        if any(word in str(path).casefold() for word in ("password", "secret", "token", ".env")):
+            raise ValueError("sensitive_instagram_media_path_blocked")
+        return path
+
+    def _create_button(self):
+        for role, name in (("button", "Create"), ("link", "New post"), ("button", "New post")):
+            locator = self.page.get_by_role(role, name=name, exact=True)
+            if locator.count() == 1 and locator.is_visible() and locator.is_enabled():
+                return locator
+        raise LookupError("instagram_create_post_control_not_unique")
+
+    def _caption_box(self):
+        for name in ("Write a caption...", "Write a caption"):
+            locator = self.page.get_by_role("textbox", name=name, exact=True)
+            if locator.count() == 1 and locator.is_visible() and locator.is_enabled():
+                return locator
+        raise LookupError("instagram_caption_box_not_unique")
+
+    def _publish_toast_count(self):
+        return sum(self.page.get_by_text(label, exact=True).count() for label in ("Your post has been shared", "Post shared"))
     def observe(self, step):
         self._require_origin()
         action = step.get("action")
@@ -82,6 +117,60 @@ class InstagramWebAdapter:
             if following.count() == 1 and follow.count() == 0:
                 return {"url": self.page.url, "following_before": True}
             raise LookupError("instagram_follow_state_not_unique")
+        if action == "publish_media":
+            caption = step.get("arguments", {}).get("caption")
+            media_path = step.get("arguments", {}).get("media_path")
+            if not isinstance(caption, str) or not caption.strip() or len(caption) > 2000:
+                raise ValueError("invalid_instagram_caption")
+            media = self._media_path(media_path)
+            self._create_button()
+            return {
+                "origin": self.page.url,
+                "caption": caption,
+                "media_name": media.name,
+                "caption_count_before": self.page.get_by_text(caption, exact=True).count(),
+                "publish_toast_count_before": self._publish_toast_count(),
+            }
+        if action == "publish_media":
+            media = self._media_path(step["arguments"]["media_path"])
+            self._create_button().click(timeout=10000)
+            file_input = self.page.locator('input[type="file"]')
+            if file_input.count() != 1:
+                raise LookupError("instagram_media_file_input_not_unique")
+            file_input.set_input_files(str(media), timeout=20000)
+            dialog = self.page.get_by_role("dialog")
+            if dialog.count() != 1 or not dialog.is_visible():
+                raise LookupError("instagram_create_post_dialog_not_unique")
+            for _ in range(2):
+                next_button = dialog.get_by_role("button", name="Next", exact=True)
+                if next_button.count() == 1 and next_button.is_visible() and next_button.is_enabled():
+                    next_button.click(timeout=10000)
+            caption = step["arguments"]["caption"]
+            caption_box = self._caption_box()
+            caption_box.fill(caption, timeout=10000)
+            if caption_box.input_value(timeout=5000) != caption:
+                raise RuntimeError("instagram_caption_did_not_match_exact_request")
+            share_button = dialog.get_by_role("button", name="Share", exact=True)
+            if share_button.count() != 1 or not share_button.is_visible() or not share_button.is_enabled():
+                raise LookupError("instagram_publish_button_not_unique")
+            share_button.click(timeout=15000)
+            return {
+                "url": self.page.url,
+                "caption": caption,
+                "caption_count_after": self.page.get_by_text(caption, exact=True).count(),
+                "publish_toast_count_after": self._publish_toast_count(),
+                "dialog_count_after": self.page.get_by_role("dialog").count(),
+            }
+        if action == "publish_media":
+            return (
+                execution.get("url") == self.page.url == before.get("origin")
+                and execution.get("caption") == before.get("caption")
+                and type(execution.get("caption_count_after")) is int
+                and execution["caption_count_after"] > before.get("caption_count_before", 0)
+                and type(execution.get("publish_toast_count_after")) is int
+                and execution["publish_toast_count_after"] > before.get("publish_toast_count_before", 0)
+                and execution.get("dialog_count_after") == 0
+            )
         if action == "share":
             parsed = urlsplit(self.page.url)
             if not any(segment in parsed.path for segment in ("/p/", "/reel/")):
