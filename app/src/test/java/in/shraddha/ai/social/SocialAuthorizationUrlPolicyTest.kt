@@ -9,7 +9,7 @@ class SocialAuthorizationUrlPolicyTest {
     private val validUrl = "https://twitter.com/i/oauth2/authorize" +
         "?response_type=code" +
         "&client_id=client_123456" +
-        "&redirect_uri=https%3A%2F%2Fapp.example.com%2Foauth%2Fx" +
+        "&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fsocial%2Fx%2Foauth%2Fcallback" +
         "&scope=tweet.read%20tweet.write%20users.read%20media.write%20offline.access" +
         "&state=" + "s".repeat(43) +
         "&code_challenge=" + "c".repeat(43) +
