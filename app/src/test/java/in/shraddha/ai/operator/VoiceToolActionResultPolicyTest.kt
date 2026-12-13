@@ -10,10 +10,17 @@ class VoiceToolActionResultPolicyTest {
             "success",
             "needs_user_action",
             "confirmation_required",
-            "needs_clarification"
+            "needs_clarification",
+            "unsupported",
+            "blocked",
+            "draft"
         ).forEach { status ->
             assertEquals(status, "RESULT_RECORDED", VoiceToolActionResultPolicy.journalState(status))
         }
+        assertEquals(
+            "RESULT_RECORDED",
+            VoiceToolActionResultPolicy.journalState("success", "list_paired_devices", "")
+        )
     }
 
     @Test
@@ -33,6 +40,8 @@ class VoiceToolActionResultPolicyTest {
     @Test
     fun resultStatusMatchingIsCaseInsensitive() {
         assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("QUEUED"))
-        assertEquals("RESULT_RECORDED", VoiceToolActionResultPolicy.journalState("SUCCESS"))
+        assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("SUCCESS", "execute_social_media_task", "social_post_published"))
+        assertEquals("RESULT_RECORDED", VoiceToolActionResultPolicy.journalState("SUCCESS", "read_screen", "screen_read"))
+        assertEquals(true, VoiceToolActionResultPolicy.requiresManualVerification("success", "execute_social_media_task", "social_post_published"))
     }
 }
