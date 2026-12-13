@@ -30,6 +30,22 @@ function isValidProviderToken(value, minLength = 20, maxLength = 8192) {
     /^[!-~]+$/.test(value);
 }
 
+function validNumericProviderId(value, maxLength = 64) {
+  return (typeof value === 'string' || Number.isSafeInteger(value)) &&
+    /^[0-9]{1,64}$/.test(String(value)) && String(value).length <= maxLength;
+}
+
+function validBlueskyDid(value) {
+  return typeof value === 'string' && value.length <= 256 &&
+    /^did:[a-z0-9]+:[A-Za-z0-9._:%-]{3,220}$/.test(value);
+}
+
+function validBlueskyRecordUri(value, did) {
+  return typeof value === 'string' && value.length <= 1024 &&
+    value.startsWith('at://' + did + '/app.bsky.feed.post/') &&
+    /^at:\/\/did:[a-z0-9]+:[A-Za-z0-9._:%-]+\/app\.bsky\.feed\.post\/[A-Za-z0-9]+$/.test(value);
+}
+
 async function boundedProviderJson(response) {
   const declared = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(declared) && declared > MAX_PROVIDER_RESPONSE_BYTES) {
@@ -90,7 +106,8 @@ export async function publishSocialPost(body, intent, env = process.env, depende
   if (intent.platform === 'telegram') {
     const botToken = env.TELEGRAM_BOT_TOKEN || '';
     const chatId = env.TELEGRAM_CHAT_ID || '';
-    if (!/^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(botToken) || !chatId || chatId.length > 128) {
+    if (!/^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(botToken) ||
+        !(/^-?[0-9]{5,20}$/.test(chatId) || /^@[A-Za-z0-9_]{5,32}$/.test(chatId))) {
       fail(503, 'Telegram bot credentials and destination are not configured on the server');
     }
     if (body.mediaBase64 !== undefined) {
@@ -109,7 +126,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
       } catch { fail(502, 'Telegram media upload could not be reached'); }
       const result = await boundedProviderJson(upstream);
       if (!upstream.ok || result.ok !== true) fail(502, 'Telegram did not accept the media post');
-      return { ok: true, platform: 'telegram', mediaKind: media.kind, messageId: result.result?.message_id || null, confirmedPreview: true };
+      return { ok: true, platform: 'telegram', mediaKind: media.kind, messageId: validNumericProviderId(result.result?.message_id) ? String(result.result.message_id) : null, confirmedPreview: true };
     }
     let upstream;
     try {
@@ -222,7 +239,9 @@ export async function publishSocialPost(body, intent, env = process.env, depende
         body: JSON.stringify({ identifier: credentials.identifier, password: credentials.appPassword })
       });
       const session = await boundedProviderJson(login);
-      if (!login.ok || typeof session.accessJwt !== 'string' || typeof session.did !== 'string') fail(502, 'Bluesky authentication failed; check the app password and identifier');
+      if (!login.ok || !isValidProviderToken(session.accessJwt) || !validBlueskyDid(session.did)) {
+        fail(502, 'Bluesky authentication failed; check the app password and identifier');
+      }
       const post = await fetch('https://bsky.social/xrpc/com.atproto.repo.createRecord', {
         redirect: 'error',
         method: 'POST', headers: { authorization: 'Bearer ' + session.accessJwt, 'content-type': 'application/json' },
@@ -230,7 +249,9 @@ export async function publishSocialPost(body, intent, env = process.env, depende
         body: JSON.stringify({ repo: session.did, collection: 'app.bsky.feed.post', record: { '$type': 'app.bsky.feed.post', text: intent.text, createdAt: new Date().toISOString() } })
       });
       const result = await boundedProviderJson(post);
-      if (!post.ok || typeof result.uri !== 'string') fail(502, 'Bluesky did not accept the post');
+      if (!post.ok || !validBlueskyRecordUri(result.uri, session.did)) {
+        fail(502, 'Bluesky did not return a valid post reference');
+      }
       return { ok: true, platform: 'bluesky', postId: result.uri, url: result.uri, confirmedPreview: true };
     } catch (error) {
       if (error.statusCode) throw error;
@@ -262,7 +283,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
     }
     const result = await boundedProviderJson(upstream);
     const postId = result.data?.id;
-    if (!upstream.ok || typeof postId !== 'string') {
+    if (!upstream.ok || !validNumericProviderId(postId)) {
       fail(502, result.errors?.[0]?.message || 'X did not accept the post', { status: upstream.status });
     }
     return { ok: true, platform: 'x', postId, url: 'https://x.com/i/web/status/' + postId, confirmedPreview: true };
