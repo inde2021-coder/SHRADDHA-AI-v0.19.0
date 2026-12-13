@@ -49,8 +49,7 @@ internal object AgentCouncilInputPolicy {
             val type = Character.getType(character.code)
             (type == Character.CONTROL.toInt() &&
                 character !in charArrayOf('\n', '\r', '\t')) ||
-                character.code in 0x202A..0x202E || character.code in 0x2066..0x206F ||
-                character.code == 0x061C || character.code == 0x200E || character.code == 0x200F
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
         }) { "Council goal contains hidden control or bidirectional formatting characters." }
         return goal
     }
