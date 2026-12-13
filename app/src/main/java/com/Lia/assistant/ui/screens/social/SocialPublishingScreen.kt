@@ -513,6 +513,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             }
                         }
                     }
+                }, enabled = !busy) { Text("I VERIFIED NO POST EXISTS") }
             },
             dismissButton = { TextButton(onClick = { showManualRetryConfirm = false }, enabled = !busy) { Text("Cancel") } }
         )
