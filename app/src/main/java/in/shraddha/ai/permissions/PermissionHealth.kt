@@ -23,12 +23,25 @@ object PermissionHealth {
         }
         fun special(id: String, title: String, enabled: Boolean, action: String) = PermissionHealthItem(id, title, enabled, if (enabled) "चालू" else "बंद — " + action)
         val resolver = context.contentResolver
-        val accessibility = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        val accessibilityId = ComponentName(context, ShraddhaAccessibilityService::class.java).flattenToString()
-        val keyboards = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
-        val keyboardId = ComponentName(context, ShraddhaKeyboardService::class.java).flattenToString()
-        val listeners = Settings.Secure.getString(resolver, "enabled_notification_listeners").orEmpty()
-        val listenerId = ComponentName(context, ShraddhaNotificationListener::class.java).flattenToString()
+        fun enabledComponent(setting: String, component: ComponentName): Boolean {
+            val expected = component.flattenToString()
+            return Settings.Secure.getString(resolver, setting).orEmpty()
+                .split(':')
+                .mapNotNull(ComponentName::unflattenFromString)
+                .any { it == component && it.flattenToString().equals(expected, ignoreCase = true) }
+        }
+        val accessibilityEnabled = enabledComponent(
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ComponentName(context, ShraddhaAccessibilityService::class.java)
+        )
+        val keyboardEnabled = enabledComponent(
+            Settings.Secure.ENABLED_INPUT_METHODS,
+            ComponentName(context, ShraddhaKeyboardService::class.java)
+        )
+        val notificationListenerEnabled = enabledComponent(
+            "enabled_notification_listeners",
+            ComponentName(context, ShraddhaNotificationListener::class.java)
+        )
         return listOf(
             runtime("microphone", "माइक्रोफोन", Manifest.permission.RECORD_AUDIO),
             runtime("camera", "कैमरा", Manifest.permission.CAMERA),
@@ -37,9 +50,9 @@ object PermissionHealth {
             runtime("sms", "SMS sending", Manifest.permission.SEND_SMS),
             runtime("notifications", "Notifications", Manifest.permission.POST_NOTIFICATIONS, 33),
             special("overlay", "Floating AI Orb", Settings.canDrawOverlays(context), "Display over other apps खोलें"),
-            special("accessibility", "App control", accessibility.contains(accessibilityId, true), "Accessibility settings खोलें"),
-            special("keyboard", "Shraddha keyboard", keyboards.contains(keyboardId, true), "On-screen keyboard settings खोलें"),
-            special("notification_listener", "Notification reading", listeners.contains(listenerId, true), "Notification access settings खोलें")
+            special("accessibility", "App control", accessibilityEnabled, "Accessibility settings खोलें"),
+            special("keyboard", "Shraddha keyboard", keyboardEnabled, "On-screen keyboard settings खोलें"),
+            special("notification_listener", "Notification reading", notificationListenerEnabled, "Notification access settings खोलें")
         )
     }
 }
