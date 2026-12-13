@@ -389,7 +389,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
             }
             store.save_settings(new_settings)
             store.configure(enabled.get())
-            status.set("Saved. Presence remains OFF unless you explicitly enable it.")
+            status.set("Saved locally. " + ("Enabled." if enabled.get() else "Disabled."))
             messagebox.showinfo("Shraddha AI", "Proactive Companion settings saved locally.")
         except (ValueError, TypeError) as exc:
             messagebox.showerror("Invalid settings", str(exc))
