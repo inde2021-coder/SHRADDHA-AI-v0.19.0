@@ -149,7 +149,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 )
                 Text("Backend: ${savedGateway.baseUrl}", color = colors.textSecondary, fontSize = 11.sp)
                 NovaButton(
-                    text = "Refresh Password Session",
+                    text = "Reload Saved Password Session",
                     onClick = {
                         if (!loading) scope.launch {
                             loading = true
