@@ -635,7 +635,7 @@ object SocialPublishingClient {
         mediaKind: String?, mediaUrl: String?
     ): String {
         val canonical = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
-            .joinToString("\\u0000")
+            .joinToString("\u0000")
         val fingerprint = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
@@ -686,7 +686,7 @@ object SocialPublishingClient {
             // The backend has durably accepted the idempotent schedule request.
             // Clear only this local replay key after that acknowledgement.
             val fingerprint = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
-                .joinToString("\\u0000")
+                .joinToString("\u0000")
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(fingerprint.toByteArray(Charsets.UTF_8))
                 .joinToString("") { byte -> "%02x".format(byte) }
