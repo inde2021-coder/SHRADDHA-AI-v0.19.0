@@ -75,8 +75,25 @@ class ShareToLiaActivity : Activity() {
                 val input = contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("Shared file cannot be opened")
                 input.use { source ->
                     FileOutputStream(destination).use { output ->
+                        val header = ByteArray(12)
+                        var headerSize = 0
                         val buffer = ByteArray(32 * 1024)
                         try {
+                            // Read a complete bounded signature before writing any bytes to disk.
+                            while (headerSize < header.size) {
+                                val count = source.read(header, headerSize, header.size - headerSize)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                headerSize += count
+                            }
+                            if (!SharedMediaPolicy.hasExpectedSignature(mime, header, headerSize)) {
+                                throw IllegalArgumentException("The shared file content does not match its declared media type")
+                            }
+                            output.write(header, 0, headerSize)
+                            copied += headerSize.toLong()
+                            batchCopied += headerSize.toLong()
+                            if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
+                            if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
                             while (true) {
                                 val count = source.read(buffer)
                                 if (count < 0) break
@@ -89,6 +106,7 @@ class ShareToLiaActivity : Activity() {
                             output.flush()
                             output.fd.sync()
                         } finally {
+                            header.fill(0)
                             buffer.fill(0)
                         }
                     }
