@@ -73,9 +73,9 @@ class PersonalityPromptBuilderTest {
             recap = null,
             assistantName = "Shraddha AI"
         )
-        assertTrue(prompt.contains("LANGUAGE MODE: Powari/Pawari is selected as the response language"))
+        assertTrue(prompt.contains("LANGUAGE MODE: Powari (पोवारी) of the 36-kul Parmar/Powar/Panwar community is selected as a distinct community language"))
         assertTrue(prompt.contains("Do not silently replace Powari with standard Hindi, Marathi, or Hinglish"))
-        assertTrue(prompt.contains("Balaghat and Seoni locality labels are separate data partitions"))
+        assertTrue(prompt.contains("Keep all four locality partitions separate"))
         assertTrue(prompt.contains("Do not claim Powari speech recognition, translation, or voice synthesis is certified"))
 
         val textPrompt = ChatPromptBuilder.build(
