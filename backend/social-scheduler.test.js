@@ -185,3 +185,29 @@ test('stale dispatch claims move to manual review and are never blindly replayed
   assert.match(db.records.get(scheduled.id).lastError, /Verify the provider account/);
   assert.equal((await scheduler.dispatchDue(10)).needsReview, 0);
 });
+
+
+test('scheduled history rejects hidden Unicode controls in persisted content and receipts', async () => {
+  const db = new FakeDb();
+  db.records.set('firebaseUser123_legacy_hidden_123456', {
+    uid: 'firebaseUser123',
+    platform: 'telegram',
+    text: 'unsafe\u202Etext',
+    status: 'published',
+    scheduledAt: new Date('2026-11-23T07:00:00.000Z'),
+    result: {
+      ok: true,
+      postId: 'safe-post-id',
+      url: 'https://provider.example.com/post/\u202Ehidden',
+      accessToken: 'never-return-this'
+    },
+    lastError: 'hidden\u202Eerror'
+  });
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => ({ ok: true }) });
+  const [row] = await scheduler.list('firebaseUser123');
+  assert.equal(row.text, '');
+  assert.equal(row.result.postId, 'safe-post-id');
+  assert.equal(row.result.url, undefined);
+  assert.equal(row.result.accessToken, undefined);
+  assert.equal(row.lastError, '');
+});
