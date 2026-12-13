@@ -49,6 +49,22 @@ object PawariCorpusRegistry {
             accessState = AccessState.CREATOR_PERMISSION_REQUIRED
         ),
         Resource(
+            id = "project-vaani-mp",
+            title = "Project Vaani — Madhya Pradesh district speech data",
+            locality = "Madhya Pradesh district data; Pawari listing needs Balaghat/Seoni speaker and dialect verification",
+            description = "Project Vaani lists Pawari among MP speech varieties and publishes open datasets/models. Inspect district-level metadata and the dataset licence, then confirm whether recordings actually represent Powari of Balaghat–Seoni rather than another Pawari variety before any training use.",
+            url = "https://vaani.iisc.ac.in/",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
+            id = "ciil-national-tape-archive",
+            title = "CIIL Bhasha Sanchika — National Tape Archive",
+            locality = "Archive has place/speaker metadata; Powari/Balaghat/Seoni match not yet identified",
+            description = "CIIL describes archived word lists, sentence lists, grammar, pronunciation, stories and songs. Search for Powari/Pawari and Balaghat/Seoni records and request access/rights details before using any material.",
+            url = "https://sanchika.ciil.org/communities/d198c837-ee73-434c-88d4-6f950071af49",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
             id = "powari-shodh-patrika",
             title = "Pawari Shodh Patrika — dictionary and oral literature lead",
             locality = "Site mentions Wainganga (Balaghat–Seoni) and other regions; exact variety must be confirmed",
