@@ -116,6 +116,12 @@ class OperatorActivity : Activity() {
         val quietEnd = input("शांत समय समाप्त (HH:MM)", "%02d:%02d".format(
             current.quietEndMinutes / 60, current.quietEndMinutes % 60
         ))
+        val allowStalePeers = android.widget.CheckBox(this).apply {
+            text = "Offline paired devices के last-known activity से check-in की अनुमति (notification में STALE warning दिखेगी)"
+            isChecked = current.allowStalePeerCheckIn
+            setTextColor(Color.WHITE)
+        }
+        val stalePeerCount = store.stalePeerDeviceIds().size
         val device = input("इस फोन की caller device ID", current.callerDeviceId.ifBlank { deviceId }).apply {
             isFocusable = false
             isClickable = false
@@ -199,7 +205,8 @@ class OperatorActivity : Activity() {
                             quietEndMinutes = quietEndMinutes,
                             confirmPrimaryNumber = primaryConfirmed.isChecked,
                             confirmAlternateNumber = alternateConfirmed.isChecked,
-                            callerSimNumber = callerSim.text.toString()
+                            callerSimNumber = callerSim.text.toString(),
+                            allowStalePeerCheckIn = allowStalePeers.isChecked
                         )
                         if (!ok) {
                             threshold.error = "24–720 घंटे और सही फोन नंबर दर्ज करें"
