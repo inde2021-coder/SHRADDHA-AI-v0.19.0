@@ -9,7 +9,7 @@ class PawariLanguagePackTest {
 
     @Test
     fun languageIsASeparateSelectablePreference() {
-        assertEquals("पोवारी / Powari (बालाघाट–सिवनी)", LanguagePreference.PAWARI.displayName)
+        assertEquals("पोवारी / Powari (36 कुल पंवार समाज)", LanguagePreference.PAWARI.displayName)
         assertEquals(LanguagePreference.PAWARI, LanguagePreference.fromString("PAWARI"))
     }
 
@@ -20,7 +20,7 @@ class PawariLanguagePackTest {
         assertTrue(balaghat.contains("Balaghat, Madhya Pradesh"))
         assertTrue(seoni.contains("Seoni, Madhya Pradesh"))
         assertFalse(balaghat == seoni)
-        assertTrue(balaghat.contains("Never copy a phrase from another locality"))
+        assertTrue(balaghat.contains("Keep all four locality partitions separate"))
     }
 
     @Test
