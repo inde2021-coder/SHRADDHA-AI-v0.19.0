@@ -86,7 +86,7 @@ class MqttHomeAssistantBridge(context: Context) {
         try {
             client.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken?) {
-                    passwordChars.fill('\\u0000')
+                    passwordChars.fill('\u0000')
                     if (clientRef.get() === client) {
                         reportIfCurrent("MQTT TLS connection established.")
                     } else {
@@ -95,7 +95,7 @@ class MqttHomeAssistantBridge(context: Context) {
                     }
                 }
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                    passwordChars.fill('\\u0000')
+                    passwordChars.fill('\u0000')
                     if (clientRef.compareAndSet(client, null)) {
                         runCatching { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
                     }
@@ -104,7 +104,7 @@ class MqttHomeAssistantBridge(context: Context) {
                 }
             })
         } catch (error: Throwable) {
-            passwordChars.fill('\\u0000')
+            passwordChars.fill('\u0000')
             clientRef.compareAndSet(client, null)
             runCatching { client.disconnectForcibly(1_000L, 1_000L) }
             runCatching { client.close() }
