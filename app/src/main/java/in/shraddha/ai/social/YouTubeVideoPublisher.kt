@@ -170,7 +170,7 @@ class YouTubeVideoPublisher(
             .header("X-Upload-Content-Length", total.toString())
             .post(body)
             .build()
-        return client.newCall(request).execute().use { response ->
+        return withResponse(request) { response ->
             if (!response.isSuccessful) throw IllegalStateException("YouTube upload initialization failed (HTTP ${response.code}).")
             val location = response.header("Location") ?: throw IllegalStateException("YouTube did not return a resumable upload URL.")
             require(isTrustedUploadUrl(location)) { "YouTube returned an untrusted upload destination." }
@@ -207,7 +207,7 @@ class YouTubeVideoPublisher(
                         .header("Content-Range", "bytes $offset-$end/$total")
                         .put(body)
                         .build()
-                    client.newCall(request).execute().use { response ->
+                    withResponse(request) { response ->
                         if (response.code == 308) {
                             val acceptedRange = response.header("Range")
                                 ?: error("YouTube did not confirm the accepted byte range. Upload stopped safely; check upload status before retrying.")
