@@ -20,6 +20,56 @@ function seal(value, key) {
   return { iv: iv.toString('base64url'), ciphertext: ciphertext.toString('base64url'), tag: cipher.getAuthTag().toString('base64url') };
 }
 
+const MAX_X_OAUTH_RESPONSE_BYTES = 64 * 1024;
+
+async function readBoundedTokenResponse(response) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_X_OAUTH_RESPONSE_BYTES) {
+    fail(502, 'X OAuth returned an oversized token response');
+  }
+  const chunks = [];
+  let total = 0;
+  const append = chunk => {
+    const bytes = Buffer.from(chunk);
+    if (total + bytes.length > MAX_X_OAUTH_RESPONSE_BYTES) {
+      fail(502, 'X OAuth returned an oversized token response');
+    }
+    total += bytes.length;
+    chunks.push(bytes);
+  };
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        append(value);
+      }
+    } catch (error) {
+      if (error?.statusCode === 502) await reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      reader.releaseLock?.();
+    }
+  } else if (response.body?.[Symbol.asyncIterator]) {
+    for await (const chunk of response.body) append(chunk);
+  } else if (typeof response.text === 'function') {
+    append(Buffer.from(await response.text(), 'utf8'));
+  } else {
+    fail(502, 'X OAuth returned an unreadable token response');
+  }
+  try {
+    const value = JSON.parse(Buffer.concat(chunks, total).toString('utf8') || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      fail(502, 'X OAuth returned an invalid token response');
+    }
+    return value;
+  } catch (error) {
+    if (error?.statusCode) throw error;
+    fail(502, 'X OAuth returned an invalid token response');
+  }
+}
+
 function unseal(record, key) {
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(record.iv, 'base64url'));
   decipher.setAuthTag(Buffer.from(record.tag, 'base64url'));
@@ -105,10 +155,10 @@ export function createXOAuthManager({
           body, signal: AbortSignal.timeout(20000)
         });
       } catch { fail(502, 'X OAuth token exchange could not be reached'); }
-      const tokens = await response.json().catch(() => ({}));
+      const tokens = await readBoundedTokenResponse(response);
       const grantedScopes = new Set(String(tokens.scope || '').split(/\s+/).filter(Boolean));
-      if (!response.ok || typeof tokens.access_token !== 'string' || tokens.access_token.length < 20 ||
-          typeof tokens.refresh_token !== 'string' || tokens.refresh_token.length < 20 ||
+      if (!response.ok || typeof tokens.access_token !== 'string' || tokens.access_token.length < 20 || tokens.access_token.length > 4096 ||
+          typeof tokens.refresh_token !== 'string' || tokens.refresh_token.length < 20 || tokens.refresh_token.length > 4096 ||
           !['tweet.write', 'media.write'].every(scope => grantedScopes.has(scope))) {
         fail(502, tokens.error_description || 'X did not return valid offline-access credentials with tweet.write and media.write scopes. Check OAuth app permissions and callback URL.');
       }
@@ -144,7 +194,7 @@ export function createXOAuthManager({
           signal: AbortSignal.timeout(20000)
         });
       } catch { fail(502, 'X OAuth refresh could not be reached'); }
-      const refreshed = await response.json().catch(() => ({}));
+      const refreshed = await readBoundedTokenResponse(response);
       const refreshedScopes = new Set(String(refreshed.scope || tokens.scope || '').split(/\s+/).filter(Boolean));
       if (!response.ok || typeof refreshed.access_token !== 'string' ||
           refreshed.access_token.length < 20 || refreshed.access_token.length > 4096 ||
