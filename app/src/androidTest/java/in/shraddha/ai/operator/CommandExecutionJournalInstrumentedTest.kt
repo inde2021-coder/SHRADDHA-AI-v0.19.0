@@ -82,6 +82,32 @@ class CommandExecutionJournalInstrumentedTest {
         assertFalse(journal.hasUnresolvedSideEffects())
     }
 
+    @Test fun repeatedCrossJournalReconciliationIsIdempotentForTheLatestTask() {
+        val capability = "u_visible_0123456789abcdef0123456789abcdef"
+        val created = requireNotNull(journal.createPlanIfNew(
+            "Recover one interrupted task exactly once",
+            listOf(CommandTaskStep("visible_step_0", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(created.id, "visible_step_0"))
+        assertNotNull(journal.finish(
+            created.id, "visible_step_0", CommandStepState.UNCERTAIN, "process_interrupted"
+        ))
+
+        val first = journal.reconcileForCapability(
+            capability, "visible_step_0", CommandStepState.SUCCEEDED, "user_checked_target_app"
+        )
+        assertEquals(CommandStepState.SUCCEEDED, requireNotNull(first).state)
+
+        // If the companion journal write was interrupted after the command journal
+        // committed, the same attestation can safely be replayed as a metadata update.
+        val repeated = journal.reconcileForCapability(
+            capability, "visible_step_0", CommandStepState.SUCCEEDED, "user_checked_target_app"
+        )
+        assertEquals(CommandStepState.SUCCEEDED, requireNotNull(repeated).state)
+        assertEquals(first.resultCode, repeated.resultCode)
+        assertFalse(journal.hasUnresolvedSideEffects())
+    }
+
     @Test fun repeatedCapabilityAcrossHistoryReconcilesTheExactUncertainStep() {
         val capability = "u_visible_0123456789abcdef0123456789abcdef"
         val completed = requireNotNull(journal.createPlanIfNew(
