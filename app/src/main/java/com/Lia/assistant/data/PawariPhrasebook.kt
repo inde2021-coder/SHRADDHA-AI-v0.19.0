@@ -18,8 +18,17 @@ data class PawariPhrase(
 object PawariPhrasebook {
     private const val PREFS = "shraddha_pawari_phrasebook"
     private const val KEY_ENTRIES = "speaker_verified_entries"
+    private const val KEY_CLOUD_SHARING = "allow_cloud_phrasebook_context"
     private const val MAX_ENTRIES = 300
     private const val MAX_TEXT = 240
+
+    fun isCloudSharingEnabled(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CLOUD_SHARING, false)
+
+    fun setCloudSharingEnabled(context: Context, enabled: Boolean): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_CLOUD_SHARING, enabled).commit()
 
     fun entries(context: Context, locality: PawariDialectProfile): List<PawariPhrase> {
         val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
