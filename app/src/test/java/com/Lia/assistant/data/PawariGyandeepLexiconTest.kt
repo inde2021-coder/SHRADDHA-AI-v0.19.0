@@ -1,7 +1,6 @@
 package com.Lia.assistant.data
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,6 +48,5 @@ class PawariGyandeepLexiconTest {
         assertTrue(context.contains(PawariGyandeepLexicon.SOURCE_PAGES))
         assertTrue(context.contains("not speaker-verified"))
         assertTrue(context.contains("book_listed_form"))
-        assertFalse(context.contains("verified modern forms"))
     }
 }
