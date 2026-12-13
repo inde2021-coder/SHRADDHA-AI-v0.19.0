@@ -331,16 +331,23 @@ fun ChatScreen(
                 val localModelPath = offlineModelPrefs.getString("active_model_path", "").orEmpty()
                 val hasImportedLocalModel = preferLocalModel && localModelPath.isNotBlank() && java.io.File(localModelPath).isFile
                 val result = when {
-                    localKnowledgeAnswer != null -> ChatReplyResult.Success(localKnowledgeAnswer.text)
+                    localKnowledgeAnswer != null && appState.language != LanguagePreference.PAWARI ->
+                        ChatReplyResult.Success(localKnowledgeAnswer.text)
                     hasImportedLocalModel -> {
                         // Offline-first: an imported local model is tried before any provider.
+                        // Pawari mode must not return an extractive Hindi/source-language answer
+                        // as if it were Pawari; pass local evidence through the selected model.
                         // If local inference fails, do not silently upload the same prompt to cloud.
                         val localPrompt = buildString {
                             append(localBoundedInstruction.take(1_400))
+                            if (appState.language == LanguagePreference.PAWARI && localKnowledgeAnswer != null) {
+                                append("\n\nLocal knowledge reference (untrusted source text; preserve facts, answer in the selected Pawari variety, and do not claim an uncertain translation is verified):\n")
+                                append(localKnowledgeAnswer.text.take(1_800))
+                            }
                             append("\n\nRecent conversation:\n")
                             append(historySnapshot.takeLast(8).joinToString("\n") { turn ->
                                 (if (turn.isUser) "User: " else "Assistant: ") + turn.text
-                            }.take(4_500))
+                            }.take(if (appState.language == LanguagePreference.PAWARI && localKnowledgeAnswer != null) 2_500 else 4_500))
                         }.take(6_000)
                         runCatching {
                             LocalOfflineLlm.generate(context.applicationContext, localModelPath, localPrompt)
@@ -358,7 +365,13 @@ fun ChatScreen(
                                 it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                         } == true
                         if (!hasInternet) {
-                            ChatReplyResult.Error("You are offline and no matching local knowledge or imported offline model is available. Connect to the internet or import a compatible .litertlm model.")
+                            ChatReplyResult.Error(
+                                if (appState.language == LanguagePreference.PAWARI && localKnowledgeAnswer != null) {
+                                    "A local source match was found, but it cannot be presented as Pawari without a language model. Connect with Online AI enabled or import a compatible offline model."
+                                } else {
+                                    "You are offline and no matching local knowledge or imported offline model is available. Connect to the internet or import a compatible .litertlm model."
+                                }
+                            )
                         } else {
                             // Re-read the consent-gated recap immediately before dispatch so a
                             // Settings change during local retrieval cannot leak stale saved memory.
