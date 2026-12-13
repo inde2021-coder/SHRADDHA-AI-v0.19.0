@@ -332,6 +332,7 @@ object VoiceSessionManager {
         val ephemeralToken = try {
             `in`.shraddha.ai.future.MainBrainProviderGateway.fetchLiveVoiceToken(currentContext)
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
             val message = error.localizedMessage ?: "Secure Gemini Live connection unavailable"
             _lastError.value = message
