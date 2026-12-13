@@ -7,6 +7,7 @@ from pc_companion.universal_task_planner import plan_command
 from pc_companion.universal_workflow_engine import UniversalWorkflowEngine
 from pc_companion.playwright_browser_adapter import PlaywrightBrowserAdapter
 from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
+from pc_companion.gmail_web_adapter import GmailWebAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
 
 
@@ -319,6 +320,97 @@ class WhatsAppWebAdapterTests(unittest.TestCase):
         before = adapter.observe(step)
         execution = adapter.execute(step, before)
         self.assertFalse(adapter.verify(step, before, execution))
+
+class GmailFakeLocator:
+    def __init__(self, page, kind, available=True):
+        self.page, self.kind, self.available = page, kind, available
+
+    def count(self):
+        if self.kind == "send":
+            return 0 if self.page.sent else 1
+        if self.kind == "toast":
+            return 1 if self.page.sent else 0
+        return 1 if self.available else 0
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        if self.kind == "compose":
+            self.page.compose_open = True
+        elif self.kind == "send":
+            self.page.sent = True
+
+    def fill(self, value, timeout=0):
+        self.page.values[self.kind] = value
+
+    def press(self, key, timeout=0):
+        pass
+
+    def input_value(self, timeout=0):
+        return self.page.values.get(self.kind, "")
+
+
+class GmailFakePage:
+    url = "https://mail.google.com/mail/u/0/#inbox"
+
+    def __init__(self):
+        self.sent = False
+        self.compose_open = False
+        self.values = {}
+
+    def get_by_role(self, role, name, exact):
+        mapping = {
+            ("button", "Compose"): "compose",
+            ("textbox", "To recipients"): "to",
+            ("textbox", "Subject"): "subject",
+            ("textbox", "Message Body"): "body",
+            ("button", "Send"): "send",
+        }
+        kind = mapping.get((role, name))
+        return GmailFakeLocator(self, kind or "missing", available=kind is not None)
+
+    def get_by_text(self, text, exact):
+        return GmailFakeLocator(self, "toast" if text == "Message sent" else "missing",
+                                available=text == "Message sent")
+
+
+class GmailWebAdapterTests(unittest.TestCase):
+    def test_single_recipient_email_sends_and_requires_gmail_toast(self):
+        page = GmailFakePage()
+        adapter = GmailWebAdapter(page)
+        step = {
+            "action": "send_email",
+            "target": "rahul@example.com",
+            "arguments": {"subject": "Meeting", "body": "I will join at 5"},
+        }
+        before = adapter.observe(step)
+        execution = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, execution))
+        self.assertEqual(page.values["to"], "rahul@example.com")
+
+    def test_gmail_adapter_rejects_non_gmail_origin(self):
+        page = GmailFakePage()
+        page.url = "https://evil.example/"
+        adapter = GmailWebAdapter(page)
+        with self.assertRaises(PermissionError):
+            adapter.observe({
+                "action": "send_email", "target": "rahul@example.com",
+                "arguments": {"subject": "Meeting", "body": "Hello"},
+            })
+
+    def test_gmail_adapter_rejects_multiple_recipients(self):
+        page = GmailFakePage()
+        adapter = GmailWebAdapter(page)
+        with self.assertRaisesRegex(ValueError, "one_exact_email_address"):
+            adapter.observe({
+                "action": "send_email", "target": "rahul@example.com,other@example.com",
+                "arguments": {"subject": "Meeting", "body": "Hello"},
+            })
+
 
 class UniversalWorkflowEngineTests(unittest.TestCase):
     def setUp(self):
