@@ -131,6 +131,9 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
             if audio_name and not SHA256_RE.fullmatch(audio_hash):
                 errors.append(f"Line {line}: audio file requires a 64-character SHA-256 digest.")
             if audio_root is not None and audio_name:
+                if any(ord(char) < 32 or ord(char) == 127 for char in audio_name) or ":" in audio_name:
+                    errors.append(f"Line {line}: audio_filename contains unsupported control or drive characters.")
+                    continue
                 relative = Path(audio_name)
                 if relative.is_absolute() or ".." in relative.parts or "\\" in audio_name:
                     errors.append(f"Line {line}: audio_filename must be a safe relative path.")
