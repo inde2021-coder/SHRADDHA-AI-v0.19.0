@@ -3,6 +3,9 @@ import { isIP } from 'node:net';
 import { validateScheduleIntent } from './social-publishing.js';
 
 const DISPATCH_LEASE_MS = 5 * 60 * 1000;
+const SUPPORTED_PLATFORMS = new Set([
+  'telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram', 'x'
+]);
 
 const RESULT_STRING_LIMITS = Object.freeze({
   platform: 24,
@@ -38,7 +41,7 @@ function trustedProviderResultUrl(value, platform) {
     if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
         (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
         host.startsWith('[') || isIP(host) !== 0 || blocked.some(suffix => host.endsWith(suffix)) ||
-        (allowed && !allowed.includes(host))) return '';
+        (platform === 'mastodon' ? false : !allowed || !allowed.includes(host))) return '';
     return url.toString();
   } catch {
     return '';
@@ -131,7 +134,8 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
       const row = doc.data() || {};
       const status = ['pending', 'dispatching', 'published', 'failed', 'cancelled', 'needs_review'].includes(row.status)
         ? row.status : 'needs_review';
-      const platform = boundedStoredText(row.platform, 24);
+      const storedPlatform = boundedStoredText(row.platform, 24);
+      const platform = SUPPORTED_PLATFORMS.has(storedPlatform) ? storedPlatform : '';
       const allowedMediaKinds = platform === 'instagram'
         ? ['image', 'reel', 'story_image', 'story_video']
         : platform === 'facebook' ? ['image', 'video'] : [];
