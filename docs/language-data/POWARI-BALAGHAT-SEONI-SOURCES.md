@@ -108,3 +108,20 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
 12. **Historical naming distinction — Linguistic Survey of India.**
    - Grierson's 1904 survey includes a Balaghat specimen labelled Pōwāri and separately describes Datia Pawari as a Bundeli variety in later material. The old descriptions use colonial-era classifications and should not be treated as a modern authoritative grammar. Preserve the spelling distinction in source research and confirm every contributor's variety with contemporary local speakers.
    - Reference: https://ignca.gov.in/Asi_data/23429.pdf
+
+
+13. **Balaghat District Survey Report — geographic corroboration only.**
+   - Report: https://cdn.s3waas.gov.in/s35d44ee6f2c3f71b73125876103c8f6c4/uploads/2022/05/2022051491.pdf
+   - The district profile names Pawari among languages spoken in Balaghat. This supports the geographic lead for Balaghat, but it is not a language description, current vocabulary list, grammar, audio corpus, or reuse licence.
+   - Status: reference added to Shraddha AI's source registry; no language data extracted.
+
+14. **CIIL / SPPEL — community contribution route to Bhasha Sanchika.**
+   - SPPEL call: https://sppel.org/
+   - CIIL invites researchers, field linguists and institutions to submit raw linguistic data for long-term preservation in Bhasha Sanchika. The archive help page explains search, record metadata and access-restricted downloads.
+   - Potential contribution: consented Balaghat and Seoni word lists, elicited grammar, narratives and speaker recordings with locality and contributor metadata.
+   - Status: submission not made; ask CIIL about format, review, public/private access, licence and takedown terms first.
+
+15. **AdiVaani — community documentation partnership lead.**
+   - Portal: https://adivaani.tribal.gov.in/
+   - AdiVaani describes community-reviewed dictionary and verified-speaker audio contribution workflows. No live Powari dataset has been confirmed. Ask whether Balaghat–Seoni Powari can be nominated for documentation.
+   - Status: partnership lead only; no data imported.
