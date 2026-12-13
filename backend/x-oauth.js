@@ -133,8 +133,9 @@ export function createXOAuthManager({
   const client = String(clientId || '').trim();
   const redirect = String(redirectUri || '').trim();
   const key = encryptionKey(keyValue);
-  if (!stateCollection || typeof stateCollection.doc !== 'function') {
-    fail(503, 'A durable Firestore OAuth state collection is required');
+  if (!collection || typeof collection.doc !== 'function' || !collection.firestore ||
+      !stateCollection || typeof stateCollection.doc !== 'function' || !stateCollection.firestore) {
+    fail(503, 'Durable Firestore OAuth token and state collections are required');
   }
 
   function validateConfig() {
@@ -183,7 +184,7 @@ export function createXOAuthManager({
 
     async complete(code, state) {
       validateConfig();
-      if (typeof code !== 'string' || code.length < 4 || code.length > 2048 || /[\\s\\p{Cc}\\p{Cf}]/u.test(code) ||
+      if (typeof code !== 'string' || code.length < 4 || code.length > 2048 || /[\s\p{Cc}\p{Cf}]/u.test(code) ||
           typeof state !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(state)) fail(400, 'Invalid X OAuth callback parameters');
       const stateRef = stateCollection.doc(state);
       const record = await stateCollection.firestore.runTransaction(async tx => {
