@@ -861,7 +861,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     if (!documentAvailable) continue
                     val fileName = safeFileName
                     val bytes = item.optLong("bytes")
-                    if (bytes !in 1L..MAX_DOWNLOAD_BYTES) continue
+                    if (bytes !in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) continue
                     val size = String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
                     val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
                     return if (item.optBoolean("integrityVerified", false) && digestValid) {
