@@ -460,8 +460,10 @@ class GeminiLiveClient(
     fun disconnect() {
         connectionGeneration.incrementAndGet()
         isConnected.set(false)
+        // A close handshake can leave a stale authenticated socket alive while the
+        // peer is unreachable. Disconnect is used for stop/reconnect, so cancel it now.
         try {
-            webSocket?.close(1000, "Normal Closure")
+            webSocket?.cancel()
         } catch (_: Exception) {}
         webSocket = null
         deduplicator.clear()
