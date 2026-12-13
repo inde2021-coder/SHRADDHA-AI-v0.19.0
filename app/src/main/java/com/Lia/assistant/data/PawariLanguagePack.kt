@@ -8,7 +8,7 @@ package com.Lia.assistant.data
  * their locality. ASR/TTS capabilities are reported separately from text prompting.
  */
 object PawariLanguagePack {
-    const val LANGUAGE_ID = "pawari"
+    const val LANGUAGE_ID = "pav"
     const val DISPLAY_NAME = "पवारी / Pawari (बालाघाट–सिवनी)"
     const val SCRIPT_NAME = "देवनागरी"
     const val DATASET_ID = "pawari-balaghat-seoni-community"
