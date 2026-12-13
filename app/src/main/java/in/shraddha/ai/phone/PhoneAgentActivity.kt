@@ -237,7 +237,7 @@ class PhoneAgentActivity : AppCompatActivity() {
         val query = source?.getStringExtra(EXTRA_PENDING_CONTACT_QUERY)?.trim().orEmpty()
         if (query.isBlank()) return
         if (query.length > MAX_PENDING_CONTACT_QUERY_LENGTH ||
-            query.any { it.isISOControl() }
+            query.any { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
         ) {
             voiceStatus.text = "Contact query मान्य नहीं है। कृपया नाम दोबारा बोलें।"
             return
