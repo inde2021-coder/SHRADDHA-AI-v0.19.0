@@ -84,59 +84,61 @@ export async function publishXImagePost(body, intent, env = process.env) {
   }
   const media = validateMediaAttachment(body, 'x');
   try {
-  const form = new FormData();
-  const uploadBlob = new Blob([media.bytes], { type: media.mimeType });
-  media.bytes.fill(0);
-  form.set('media', uploadBlob, media.fileName);
-  form.set('media_category', 'tweet_image');
-  let upload;
-  try {
-    upload = await fetch('https://api.x.com/2/media/upload', {
-      redirect: 'error',
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + accessToken },
-      body: form,
-      signal: AbortSignal.timeout(45000)
-    });
-  } catch {
-    fail(502, 'X media upload outcome is unknown; inspect the account before retrying');
-  }
-  const uploaded = await boundedJson(upload);
-  const mediaId = uploaded.data?.id;
-  if (!upload.ok || typeof mediaId !== 'string' || !/^[0-9]{1,40}$/.test(mediaId)) {
-    fail(502, uploaded.errors?.[0]?.message || 'X did not accept the image upload');
-  }
+    const form = new FormData();
+    const uploadBlob = new Blob([media.bytes], { type: media.mimeType });
+    media.bytes.fill(0);
+    form.set('media', uploadBlob, media.fileName);
+    form.set('media_category', 'tweet_image');
+    let upload;
+    try {
+      upload = await fetch('https://api.x.com/2/media/upload', {
+        redirect: 'error',
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + accessToken },
+        body: form,
+        signal: AbortSignal.timeout(45000)
+      });
+    } catch {
+      fail(502, 'X media upload outcome is unknown; inspect the account before retrying');
+    }
+    const uploaded = await boundedJson(upload);
+    const mediaId = uploaded.data?.id;
+    if (!upload.ok || typeof mediaId !== 'string' || !/^[0-9]{1,40}$/.test(mediaId)) {
+      fail(502, uploaded.errors?.[0]?.message || 'X did not accept the image upload');
+    }
 
-  let publish;
-  try {
-    publish = await fetch('https://api.x.com/2/tweets', {
-      redirect: 'error',
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + accessToken,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({ text: intent.text, media: { media_ids: [mediaId] } }),
-      signal: AbortSignal.timeout(20000)
-    });
-  } catch {
-    fail(502, 'X image post outcome is unknown; inspect the account before retrying');
+    let publish;
+    try {
+      publish = await fetch('https://api.x.com/2/tweets', {
+        redirect: 'error',
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + accessToken,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ text: intent.text, media: { media_ids: [mediaId] } }),
+        signal: AbortSignal.timeout(20000)
+      });
+    } catch {
+      fail(502, 'X image post outcome is unknown; inspect the account before retrying');
+    }
+    const result = await boundedJson(publish);
+    const postId = result.data?.id;
+    if (!publish.ok || typeof postId !== 'string') {
+      fail(502, result.errors?.[0]?.message || 'X did not accept the image post');
+    }
+    return {
+      ok: true,
+      platform: 'x',
+      mediaKind: 'image',
+      postId,
+      url: 'https://x.com/i/web/status/' + postId,
+      confirmedPreview: true
+    };
+  } finally {
+    media.bytes.fill(0);
   }
-  const result = await boundedJson(publish);
-  const postId = result.data?.id;
-  if (!publish.ok || typeof postId !== 'string') {
-    fail(502, result.errors?.[0]?.message || 'X did not accept the image post');
-  }
-  return {
-    ok: true,
-    platform: 'x',
-    mediaKind: 'image',
-    postId,
-    url: 'https://x.com/i/web/status/' + postId,
-    confirmedPreview: true
-  };
 }
-
 
 async function waitForXMediaProcessing(endpoint, mediaId, processing, accessToken, label) {
   for (let attempt = 0; processing && processing.state !== 'succeeded' && attempt < 12; attempt++) {
@@ -190,7 +192,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
         body: form, signal: AbortSignal.timeout(45000)
       });
     } catch { fail(502, 'X GIF upload outcome is unknown; inspect the account before retrying'); }
-    const uploaded = await upload.json().catch(() => ({}));
+    const uploaded = await boundedJson(upload);
     mediaId = uploaded.data?.id;
     if (!upload.ok || typeof mediaId !== 'string' || !/^[0-9]{1,40}$/.test(mediaId)) {
       fail(502, uploaded.errors?.[0]?.message || 'X did not accept the GIF upload');
@@ -259,7 +261,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
       signal: AbortSignal.timeout(20000)
     });
   } catch { fail(502, 'X post outcome is unknown; inspect the account before retrying'); }
-  const result = await publish.json().catch(() => ({}));
+  const result = await boundedJson(publish);
   const postId = result.data?.id;
   if (!publish.ok || typeof postId !== 'string') fail(502, result.errors?.[0]?.message || 'X did not accept the media post');
   return { ok: true, platform: 'x', mediaKind: media.kind, postId, url: 'https://x.com/i/web/status/' + postId, confirmedPreview: true };
