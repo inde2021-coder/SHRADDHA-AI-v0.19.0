@@ -10,11 +10,37 @@ import org.json.JSONObject
  * Arguments and message bodies are deliberately never persisted.
  */
 internal object VoiceToolActionResultPolicy {
-    fun journalState(status: String): String = when (status.lowercase(java.util.Locale.ROOT)) {
-        "success", "needs_user_action", "confirmation_required", "needs_clarification" -> "RESULT_RECORDED"
-        "queued", "error", "failed", "verification_pending" -> "UNCERTAIN"
-        else -> "UNCERTAIN"
-    }
+    private val readOnlyTools = setOf(
+        "get_akkps_runner_inventory",
+        "list_paired_devices",
+        "hardware_status",
+        "read_screen",
+        "list_app_workflows",
+        "web_search",
+        "file_list",
+        "file_read",
+        "file_search"
+    )
+    private val readOnlyActions = setOf(
+        "phone_status",
+        "screen_read",
+        "screen_read_with_local_ocr",
+        "hardware_status"
+    )
+
+    fun journalState(status: String, tool: String = "", action: String = ""): String =
+        when (status.lowercase(java.util.Locale.ROOT)) {
+            "needs_user_action", "confirmation_required", "needs_clarification" -> "RESULT_RECORDED"
+            "success" -> if (
+                tool.lowercase(java.util.Locale.ROOT) in readOnlyTools ||
+                action.lowercase(java.util.Locale.ROOT) in readOnlyActions
+            ) "RESULT_RECORDED" else "UNCERTAIN"
+            else -> "UNCERTAIN"
+        }
+
+    fun requiresManualVerification(status: String, tool: String, action: String): Boolean =
+        status.equals("success", ignoreCase = true) &&
+            journalState(status, tool, action) == "UNCERTAIN"
 }
 
 class VoiceToolActionJournal(context: Context) {
@@ -57,7 +83,7 @@ class VoiceToolActionJournal(context: Context) {
         val completed = JSONObject()
             .put("task_id", current.taskId)
             .put("tool", current.tool)
-            .put("state", VoiceToolActionResultPolicy.journalState(status))
+            .put("state", VoiceToolActionResultPolicy.journalState(status, current.tool, action))
             .put("action", action)
             .put("result_status", status)
             .put("updated_at", System.currentTimeMillis())
