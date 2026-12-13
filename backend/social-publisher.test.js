@@ -304,6 +304,8 @@ test('Mastodon origin rejects noncanonical and private host forms', () => {
     assert.throws(() => validateMastodonOrigin(value));
   }
 
+});
+
 test('binary social media must match the declared container signature', () => {
   const valid = validateMediaAttachment({
     mediaKind: 'image',
@@ -327,8 +329,6 @@ test('Bluesky credentials reject hidden controls and malformed app passwords', (
   assert.throws(() => validateBlueskyCredentials('shraddha.example.com\u202E', 'abcd-efgh-ijkl-mnop'));
   assert.throws(() => validateBlueskyCredentials('shraddha.example.com', '----'));
   assert.throws(() => validateBlueskyCredentials('shraddha.example.com', 'a'.repeat(65)));
-});
-
 });
 
 test('Bluesky publisher validates session identity and exact returned post URI', async () => {
