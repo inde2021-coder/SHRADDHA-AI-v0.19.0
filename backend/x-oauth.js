@@ -148,6 +148,8 @@ export function createXOAuthManager({
     fail(503, 'Durable Firestore OAuth token and state collections are required');
   }
 
+  const refreshes = new Map();
+
   function validateConfig() {
     if (client.length < 8 || client.length > 256 || /[\s\p{Cc}\p{Cf}]/u.test(client)) {
       fail(503, 'X_OAUTH_CLIENT_ID is not configured correctly');
@@ -249,47 +251,57 @@ export function createXOAuthManager({
     async accessToken(uid) {
       validateConfig();
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
-      const snapshot = await collection.doc(uid).get();
-      if (!snapshot.exists) fail(409, 'Connect your X account with OAuth before publishing');
-      const stored = snapshot.data();
-      if (!stored || stored.version !== 1) fail(500, 'Saved X OAuth record has an unsupported version');
-      let tokens;
-      try { tokens = unseal(stored, key); } catch { fail(500, 'Saved X OAuth credentials could not be decrypted'); }
-      if (!validOAuthToken(tokens.accessToken) || !validOAuthToken(tokens.refreshToken) ||
-          !Number.isSafeInteger(tokens.expiresAt) || !validOAuthScope(tokens.scope)) {
-        fail(500, 'Saved X OAuth credentials are incomplete or malformed');
-      }
-      if (tokens.expiresAt > now() + 60_000) return tokens.accessToken;
-      let response;
+      const inFlight = refreshes.get(uid);
+      if (inFlight) return inFlight;
+      const refreshTask = (async () => {
+        const snapshot = await collection.doc(uid).get();
+        if (!snapshot.exists) fail(409, 'Connect your X account with OAuth before publishing');
+        const stored = snapshot.data();
+        if (!stored || stored.version !== 1) fail(500, 'Saved X OAuth record has an unsupported version');
+        let tokens;
+        try { tokens = unseal(stored, key); } catch { fail(500, 'Saved X OAuth credentials could not be decrypted'); }
+        if (!validOAuthToken(tokens.accessToken) || !validOAuthToken(tokens.refreshToken) ||
+            !Number.isSafeInteger(tokens.expiresAt) || !validOAuthScope(tokens.scope)) {
+          fail(500, 'Saved X OAuth credentials are incomplete or malformed');
+        }
+        if (tokens.expiresAt > now() + 60_000) return tokens.accessToken;
+        let response;
+        try {
+          response = await fetchImpl('https://api.x.com/2/oauth2/token', {
+            method: 'POST', redirect: 'error',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refreshToken, client_id: client }),
+            signal: AbortSignal.timeout(20000)
+          });
+        } catch { fail(502, 'X OAuth refresh could not be reached'); }
+        const refreshed = await readBoundedTokenResponse(response);
+        const nextScope = refreshed.scope === undefined ? tokens.scope : refreshed.scope;
+        const refreshedScopes = new Set((validOAuthScope(nextScope) ? nextScope : '').split(/\s+/).filter(Boolean));
+        if (!response.ok || !validOAuthToken(refreshed.access_token) ||
+            (refreshed.refresh_token !== undefined && !validOAuthToken(refreshed.refresh_token)) ||
+            !validOAuthScope(nextScope) ||
+            !['tweet.write', 'media.write'].every(scope => refreshedScopes.has(scope))) {
+          fail(401, 'X OAuth session expired or required tweet.write/media.write permissions are missing. Reconnect your X account.');
+        }
+        const expiresIn = Number(refreshed.expires_in);
+        if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 365 * 24 * 60 * 60) {
+          fail(502, 'X returned an invalid refreshed token lifetime');
+        }
+        const next = {
+          accessToken: refreshed.access_token,
+          refreshToken: typeof refreshed.refresh_token === 'string' ? refreshed.refresh_token : tokens.refreshToken,
+          expiresAt: now() + expiresIn * 1000,
+          scope: nextScope
+        };
+        await collection.doc(uid).set({ version: 1, ...seal(next, key), updatedAt: now() }, { merge: true });
+        return next.accessToken;
+      })();
+      refreshes.set(uid, refreshTask);
       try {
-        response = await fetchImpl('https://api.x.com/2/oauth2/token', {
-          method: 'POST', redirect: 'error',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refreshToken, client_id: client }),
-          signal: AbortSignal.timeout(20000)
-        });
-      } catch { fail(502, 'X OAuth refresh could not be reached'); }
-      const refreshed = await readBoundedTokenResponse(response);
-      const nextScope = refreshed.scope === undefined ? tokens.scope : refreshed.scope;
-      const refreshedScopes = new Set((validOAuthScope(nextScope) ? nextScope : '').split(/\s+/).filter(Boolean));
-      if (!response.ok || !validOAuthToken(refreshed.access_token) ||
-          (refreshed.refresh_token !== undefined && !validOAuthToken(refreshed.refresh_token)) ||
-          !validOAuthScope(nextScope) ||
-          !['tweet.write', 'media.write'].every(scope => refreshedScopes.has(scope))) {
-        fail(401, 'X OAuth session expired or required tweet.write/media.write permissions are missing. Reconnect your X account.');
+        return await refreshTask;
+      } finally {
+        if (refreshes.get(uid) === refreshTask) refreshes.delete(uid);
       }
-      const expiresIn = Number(refreshed.expires_in);
-      if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 365 * 24 * 60 * 60) {
-        fail(502, 'X returned an invalid refreshed token lifetime');
-      }
-      const next = {
-        accessToken: refreshed.access_token,
-        refreshToken: typeof refreshed.refresh_token === 'string' ? refreshed.refresh_token : tokens.refreshToken,
-        expiresAt: now() + expiresIn * 1000,
-        scope: nextScope
-      };
-      await collection.doc(uid).set({ version: 1, ...seal(next, key), updatedAt: now() }, { merge: true });
-      return next.accessToken;
     },
 
     async status(uid) {
@@ -300,6 +312,8 @@ export function createXOAuthManager({
 
     async disconnect(uid) {
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
+      const pendingRefresh = refreshes.get(uid);
+      if (pendingRefresh) await pendingRefresh.catch(() => {});
       await collection.doc(uid).delete();
       return { connected: false };
     }
