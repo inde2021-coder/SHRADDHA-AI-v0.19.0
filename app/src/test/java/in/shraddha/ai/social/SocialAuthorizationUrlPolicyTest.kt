@@ -20,6 +20,21 @@ class SocialAuthorizationUrlPolicyTest {
     }
 
     @Test
+    fun acceptsOnlyPrintableBoundedSocialGatewaySessions() {
+        val valid = "A".repeat(64)
+        assertEquals(valid, validateSocialGatewayToken(valid))
+        listOf("", "short", "token with spaces", "token\nwith-line-break", "token\u202Ehidden", "x".repeat(513))
+            .forEach { value ->
+                try {
+                    validateSocialGatewayToken(value)
+                    fail("Expected invalid social gateway session to be rejected.")
+                } catch (_: IllegalArgumentException) {
+                    // Expected validation failure.
+                }
+            }
+    }
+
+    @Test
     fun rejectsWrongOriginPathAndDuplicatedOrUnexpectedParameters() {
         val cases = listOf(
             validUrl.replace("twitter.com", "twitter.com.evil.example"),
