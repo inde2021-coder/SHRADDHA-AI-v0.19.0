@@ -183,6 +183,9 @@ class ProjectWorkflowStore(context: Context) {
         message: String
     ): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
+        require(message.length <= 1000 && message.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Workflow checkpoint message contains invalid control characters." }
         val current = load(plan.id).getOrThrow() ?: error("Start the workflow before recording a checkpoint.")
         validateSnapshotForPlan(plan, current)
         require(current.state == ProjectWorkflowState.RUNNING) { "Workflow is not running." }
