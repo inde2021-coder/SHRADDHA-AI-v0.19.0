@@ -418,7 +418,7 @@ fun ChatScreen(
                                     if (finalIdx != -1) messages[finalIdx] = messages[finalIdx].copy(isStreaming = false)
                                     isTyping = false
                                     // Speech output remains local and uses the installed offline voice pack.
-                                    MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply)) { speechResult ->
+                                    MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply), preferredLanguage = appState.language) { speechResult ->
                                         speechResult.exceptionOrNull()?.let { error ->
                                             android.widget.Toast.makeText(
                                                 context,
