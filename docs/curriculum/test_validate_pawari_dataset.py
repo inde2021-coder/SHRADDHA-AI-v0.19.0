@@ -62,6 +62,17 @@ class PawariDatasetValidatorTests(unittest.TestCase):
     def test_fully_consented_and_reviewed_record_is_metadata_valid(self) -> None:
         self.assertEqual([], self.validate_rows([self.row.copy()]))
 
+    def test_empty_dataset_is_rejected(self) -> None:
+        errors = self.validate_rows([])
+        self.assertTrue(any("contains no collection records" in error for error in errors))
+
+    def test_audio_path_parent_traversal_is_rejected(self) -> None:
+        row = self.row.copy()
+        row["audio_filename"] = "../outside.wav"
+        self.write_rows([row])
+        errors = validator.validate(self.csv_path, Path(self.temp.name) / "audio")
+        self.assertTrue(any("safe relative path" in error for error in errors))
+
     def test_blank_consent_is_not_treated_as_permission(self) -> None:
         row = self.row.copy()
         row["consent_voice_synthesis"] = ""
