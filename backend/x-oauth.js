@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 
 function fail(statusCode, message) {
   const error = new Error(message);
@@ -8,16 +9,40 @@ function fail(statusCode, message) {
 
 function encryptionKey(value) {
   const raw = String(value || '');
-  const key = /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
-  if (key.length !== 32) fail(503, 'X_OAUTH_ENCRYPTION_KEY must be a 32-byte base64 or 64-character hex key');
+  let key;
+  if (/^[a-f0-9]{64}$/i.test(raw)) {
+    key = Buffer.from(raw, 'hex');
+  } else if (/^[A-Za-z0-9+/]{43}=$/.test(raw)) {
+    key = Buffer.from(raw, 'base64');
+    if (key.toString('base64') !== raw) {
+      key.fill(0);
+      fail(503, 'X_OAUTH_ENCRYPTION_KEY must be canonical base64 or a 64-character hex key');
+    }
+  } else {
+    fail(503, 'X_OAUTH_ENCRYPTION_KEY must be a 32-byte base64 or 64-character hex key');
+  }
+  if (key.length !== 32) {
+    key.fill(0);
+    fail(503, 'X_OAUTH_ENCRYPTION_KEY must decode to exactly 32 bytes');
+  }
   return key;
 }
 
 function seal(value, key) {
+  const clear = Buffer.from(JSON.stringify(value), 'utf8');
+  if (clear.length > 16 * 1024) {
+    clear.fill(0);
+    fail(500, 'X OAuth record exceeds the encrypted storage limit');
+  }
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
-  return { iv: iv.toString('base64url'), ciphertext: ciphertext.toString('base64url'), tag: cipher.getAuthTag().toString('base64url') };
+  try {
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const ciphertext = Buffer.concat([cipher.update(clear), cipher.final()]);
+    return { iv: iv.toString('base64url'), ciphertext: ciphertext.toString('base64url'), tag: cipher.getAuthTag().toString('base64url') };
+  } finally {
+    clear.fill(0);
+    iv.fill(0);
+  }
 }
 
 const MAX_X_OAUTH_RESPONSE_BYTES = 64 * 1024;
@@ -27,54 +52,72 @@ async function readBoundedTokenResponse(response) {
   if (Number.isFinite(declared) && declared > MAX_X_OAUTH_RESPONSE_BYTES) {
     fail(502, 'X OAuth returned an oversized token response');
   }
+  if (!response.body?.getReader) {
+    fail(502, 'X OAuth returned an unsupported token response stream');
+  }
+  const reader = response.body.getReader();
   const chunks = [];
   let total = 0;
-  const append = chunk => {
-    const bytes = Buffer.from(chunk);
-    if (total + bytes.length > MAX_X_OAUTH_RESPONSE_BYTES) {
-      fail(502, 'X OAuth returned an oversized token response');
-    }
-    total += bytes.length;
-    chunks.push(bytes);
-  };
-  if (response.body?.getReader) {
-    const reader = response.body.getReader();
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        append(value);
-      }
-    } catch (error) {
-      if (error?.statusCode === 502) await reader.cancel().catch(() => {});
-      throw error;
-    } finally {
-      reader.releaseLock?.();
-    }
-  } else if (response.body?.[Symbol.asyncIterator]) {
-    for await (const chunk of response.body) append(chunk);
-  } else if (typeof response.text === 'function') {
-    append(Buffer.from(await response.text(), 'utf8'));
-  } else {
-    fail(502, 'X OAuth returned an unreadable token response');
-  }
   try {
-    const value = JSON.parse(Buffer.concat(chunks, total).toString('utf8') || '{}');
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      fail(502, 'X OAuth returned an invalid token response');
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const bytes = Buffer.from(value);
+      if (total + bytes.length > MAX_X_OAUTH_RESPONSE_BYTES) {
+        bytes.fill(0);
+        await reader.cancel().catch(() => {});
+        fail(502, 'X OAuth returned an oversized token response');
+      }
+      total += bytes.length;
+      chunks.push(bytes);
     }
-    return value;
-  } catch (error) {
-    if (error?.statusCode) throw error;
-    fail(502, 'X OAuth returned an invalid token response');
+    const raw = Buffer.concat(chunks, total);
+    try {
+      const value = JSON.parse(raw.toString('utf8') || '{}');
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        fail(502, 'X OAuth returned an invalid token response');
+      }
+      return value;
+    } catch (error) {
+      if (error?.statusCode) throw error;
+      fail(502, 'X OAuth returned an invalid token response');
+    } finally {
+      raw.fill(0);
+    }
+  } finally {
+    reader.releaseLock();
+    chunks.forEach(chunk => chunk.fill(0));
   }
 }
 
 function unseal(record, key) {
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(record.iv, 'base64url'));
-  decipher.setAuthTag(Buffer.from(record.tag, 'base64url'));
-  const clear = Buffer.concat([decipher.update(Buffer.from(record.ciphertext, 'base64url')), decipher.final()]);
-  try { return JSON.parse(clear.toString('utf8')); } finally { clear.fill(0); }
+  if (!record || typeof record !== 'object' ||
+      typeof record.iv !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(record.iv) ||
+      typeof record.tag !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(record.tag) ||
+      typeof record.ciphertext !== 'string' || !/^[A-Za-z0-9_-]{1,22000}$/.test(record.ciphertext)) {
+    fail(500, 'Saved X OAuth encrypted record is malformed');
+  }
+  const iv = Buffer.from(record.iv, 'base64url');
+  const ciphertext = Buffer.from(record.ciphertext, 'base64url');
+  const tag = Buffer.from(record.tag, 'base64url');
+  let clear;
+  try {
+    if (iv.length !== 12 || tag.length !== 16 || ciphertext.length < 1 ||
+        iv.toString('base64url') !== record.iv ||
+        tag.toString('base64url') !== record.tag ||
+        ciphertext.toString('base64url') !== record.ciphertext) {
+      fail(500, 'Saved X OAuth encrypted record is malformed');
+    }
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    clear = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return JSON.parse(clear.toString('utf8'));
+  } finally {
+    iv.fill(0);
+    ciphertext.fill(0);
+    tag.fill(0);
+    clear?.fill(0);
+  }
 }
 
 /** Server-side X OAuth 2.0 authorization-code + PKCE manager. Tokens are AES-GCM encrypted at rest. */
