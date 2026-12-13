@@ -54,8 +54,8 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
 
 7. **CIIL / LDC-IL — The Mother Tongue Parallel Text Corpus of India Vol. I (Catalogue 1501, released 20 March 2025).**
    - Dataset page: https://data.ldcil.org/the-mother-tongue-parallel-text-corpus-of-india-vol-I
-   - The official catalogue explicitly lists **Pawari/Powari** as language component no. 113 among 147 mother tongues. The product description says the collection covers 5,332 parallel sentences and 152 grammatical categories. Confirm the exact count and the Balaghat/Seoni provenance of the supplied Pawari component from its documentation before treating those counts as Powari-only facts.
-   - The page presents separate commercial and non-commercial user download routes and refers to LDC-IL's general terms. Its data-acquisition instructions say requesters must follow a manual process; text data are delivered through a confidential download link after processing. Contact LDC-IL and obtain the relevant undertaking/licence before importing or training.
+   - The official catalogue explicitly lists **Pawari/Powari** as language component no. 113 among 147 mother tongues. The product description states 5,332 sentences for each language component and 152 grammatical categories. These are not a verified Powari-only word count or proof of Balaghat/Seoni locality provenance.
+   - The current access guide describes separate commercial and non-commercial acquisition routes, a formal request/undertaking process, and approval before delivery. Commercial use is available under its commercial undertaking; non-commercial use is restricted and cannot be repurposed for commercial product development. Confirm model training/fine-tuning and offline Android redistribution permissions explicitly in writing. Contact: oic-ldcil@gov.in; +91-821-2345050 / +91-821-234-5007. Text delivery is by confidential link; larger speech data may require physical media.
    - Acquisition guide: https://data.ldcil.org/getting-data. The portal describes a formal request, undertakings and approval workflow; it lists oic-ldcil@gov.in as the data-portal query contact and +91-821-2345050 / +91-821-234-5007 as phone contacts.
    - Licence caution: the published non-commercial undertaking limits use to non-commercial purposes and named researchers associated with the same research institution. Commercial use requires the commercial request route and its documentation. Shraddha AI must not import or train on a non-commercial-only copy for commercial/product distribution.
    - Official resource catalogue: https://www.ldcil.org/resourcesParallelTextCorp.aspx
@@ -88,3 +88,9 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
 - Native-speaker validation: not yet obtained.
 - Approved production vocabulary/audio corpus: **not yet available**.
 - Therefore the application must continue to mark native Powari ASR/TTS and broad fluent generation as unverified until the permissions and community review gates are met.
+
+9. **Shraddha AI controlled corpus intake**
+   - Intake policy and status: `docs/language-data/POWARI-CORPUS-INTAKE.md`.
+   - TSV schema: `app/src/main/assets/language-data/powari-balaghat-seoni/approved-corpus-template.tsv`.
+   - Permission request drafts (not sent): `docs/language-data/POWARI-PERMISSION-REQUEST-DRAFTS.md`.
+   - Status: no externally sourced corpus has been imported; only speaker-entered local corrections remain in the app.
