@@ -100,6 +100,7 @@ class OfflineIndicVoiceSession(
         }
         if (!running.compareAndSet(false, true)) return
         val epoch = sessionEpoch.incrementAndGet()
+        muted = false
         appContext = context.applicationContext
         selectedLanguage = language
         commandRepeatGate.reset()
@@ -171,9 +172,9 @@ class OfflineIndicVoiceSession(
         }
         scope.launch {
             try {
-                if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!running.get() || sessionEpoch.get() != epoch || muted) return@launch
                 val transcript = IndicConformerRuntime.transcribe(context, language, pcm).trim()
-                if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!running.get() || sessionEpoch.get() != epoch || muted) return@launch
                 if (transcript.isBlank()) {
                     emitStatus("No speech recognized • keep speaking")
                     return@launch
@@ -253,7 +254,7 @@ class OfflineIndicVoiceSession(
                         )
                     })
                 )
-                if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!running.get() || sessionEpoch.get() != epoch || muted) return@launch
                 if (!brainOutcome.successful || brainOutcome.usedCloud) {
                     val fallbackText = brainOutcome.text.ifBlank {
                         "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
@@ -295,6 +296,10 @@ class OfflineIndicVoiceSession(
                             while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
                             decoding.set(false)
                         }
+                        null
+                    } else if (muted) {
+                        while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
+                        decoding.set(false)
                         null
                     } else {
                         val queued = if (pendingSegments.isEmpty()) null else pendingSegments.removeFirst()
