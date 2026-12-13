@@ -43,7 +43,7 @@ class WellbeingCheckInStore(context: Context) {
         quietEndMinutes: Int = 7 * 60
     ): Boolean {
         if (thresholdHours !in 24..720 ||
-            (enabled && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
+            (enabled && (!WellbeingCheckInPolicy.validPhoneNumber(primaryNumber) || callerDeviceId.isBlank())) ||
             (primaryNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
             (alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(alternateNumber)) ||
             quietStartMinutes !in 0..1439 || quietEndMinutes !in 0..1439) return false
@@ -91,11 +91,24 @@ class WellbeingCheckInStore(context: Context) {
         return decision == WellbeingCheckInPolicy.Decision.READY
     }
 
-    fun markPrompted(now: Long = System.currentTimeMillis()) {
+    /** Atomically reserve the daily prompt so concurrent WorkManager runs cannot duplicate it. */
+    fun claimPrompt(now: Long = System.currentTimeMillis()): Boolean = synchronized(promptLock) {
+        if (!shouldPrompt(now)) return@synchronized false
         val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
         val previous = if (prefs.getString("attempt_day", "") == day) prefs.getInt("attempts_today", 0) else 0
-        prefs.edit().putString("attempt_day", day).putInt("attempts_today", previous + 1).putLong("last_prompt_at", now).apply()
+        prefs.edit().putString("attempt_day", day).putInt("attempts_today", previous + 1).putLong("last_prompt_at", now).commit()
     }
+
+    @Deprecated("Use claimPrompt() to avoid duplicate notifications")
+    fun markPrompted(now: Long = System.currentTimeMillis()) {
+        synchronized(promptLock) {
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+            val previous = if (prefs.getString("attempt_day", "") == day) prefs.getInt("attempts_today", 0) else 0
+            prefs.edit().putString("attempt_day", day).putInt("attempts_today", previous + 1).putLong("last_prompt_at", now).commit()
+        }
+    }
+
+    private companion object { val promptLock = Any() }
 
     fun callIntent(context: Context, destination: String): Intent? {
         if (!WellbeingCheckInPolicy.validPhoneNumber(destination)) return null
