@@ -72,13 +72,13 @@ class WorkflowCheckpointPolicyTest {
             InterruptedStepRecovery.Decision.VERIFIED_COMPLETE,
             InterruptedStepRecovery.assess(
                 "Payment complete", listOf("Order status: Payment complete."),
-                "before-1", "after-2", true
+                "a".repeat(64), "b".repeat(64), true
             )
         )
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "OK", listOf("TOKEN"), "before-1", "after-2", true
+                "OK", listOf("TOKEN"), "a".repeat(64), "b".repeat(64), true
             )
         )
     }
@@ -87,19 +87,19 @@ class WorkflowCheckpointPolicyTest {
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "Saved", listOf("Saved"), "same", "same", true
+                "Saved", listOf("Saved"), "a".repeat(64), "a".repeat(64), true
             )
         )
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "Saved", listOf("Saved"), "before", "after", false
+                "Saved", listOf("Saved"), "a".repeat(64), "b".repeat(64), false
             )
         )
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "Saved", listOf("x".repeat(2_001)), "before", "after", true
+                "Saved", listOf("x".repeat(2_001)), "a".repeat(64), "b".repeat(64), true
             )
         )
     }
@@ -109,7 +109,7 @@ class WorkflowCheckpointPolicyTest {
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
                 "Payment complete", listOf("Payment complete"),
-                "before-screen", "", true
+                "a".repeat(64), "", true
             )
         )
     }
