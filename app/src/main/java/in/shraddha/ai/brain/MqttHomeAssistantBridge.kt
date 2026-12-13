@@ -102,8 +102,15 @@ class MqttHomeAssistantBridge(context: Context) {
         val client = clientRef.get() ?: error("Connect to the MQTT broker first.")
         require(client.isConnected) { "MQTT broker is not connected." }
         client.subscribe("${config.baseTopic}/+/state", 1, null, object : IMqttActionListener {
-            override fun onSuccess(asyncActionToken: IMqttToken?) { onStatus("Subscribed to approved device state topics.") }
-            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) { onStatus("MQTT subscription failed: ${exception?.message}") }
+            private fun report(message: String) {
+                if (clientRef.get() === client) runCatching { onStatus(message) }
+            }
+            override fun onSuccess(asyncActionToken: IMqttToken?) {
+                report("Subscribed to approved device state topics.")
+            }
+            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                report("MQTT subscription failed: ${exception?.message ?: "unknown error"}")
+            }
         })
     }
 
@@ -117,8 +124,15 @@ class MqttHomeAssistantBridge(context: Context) {
         val topic = "${config.baseTopic}/$deviceId/set"
         client.publish(topic, MqttMessage(command.toByteArray(Charsets.UTF_8)).apply { qos = 1; isRetained = false },
             null, object : IMqttActionListener {
-                override fun onSuccess(asyncActionToken: IMqttToken?) { onStatus("MQTT broker acknowledged command publication to $topic; device execution is not yet confirmed.") }
-                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) { onStatus("MQTT publish failed: ${exception?.message}") }
+                private fun report(message: String) {
+                    if (clientRef.get() === client) runCatching { onStatus(message) }
+                }
+                override fun onSuccess(asyncActionToken: IMqttToken?) {
+                    report("MQTT broker acknowledged command publication to $topic; device execution is not yet confirmed.")
+                }
+                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                    report("MQTT publish failed: ${exception?.message ?: "unknown error"}")
+                }
             })
     }
 
