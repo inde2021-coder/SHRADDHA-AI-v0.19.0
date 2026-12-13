@@ -27,9 +27,9 @@ internal object GeminiJsonPolicy {
             if (inString) {
                 when {
                     escaped -> escaped = false
-                    character == '\\\\' -> escaped = true
+                    character == '\\' -> escaped = true
                     character == '"' -> inString = false
-                    character.code < 0x20 && character !in charArrayOf('\\n', '\\r', '\\t') -> return false
+                    character.code < 0x20 && character !in charArrayOf('\n', '\r', '\t') -> return false
                 }
             } else {
                 when (character) {
@@ -43,7 +43,7 @@ internal object GeminiJsonPolicy {
                         if (depth < 0) return false
                     }
                     else -> if (character.code < 0x20 &&
-                        character !in charArrayOf(' ', '\\n', '\\r', '\\t')) return false
+                        character !in charArrayOf(' ', '\n', '\r', '\t')) return false
                 }
             }
         }
@@ -82,7 +82,7 @@ internal object GeminiJsonPolicy {
                     if (value.length > maxChars || value.any { character ->
                             val type = Character.getType(character.code)
                             (type == Character.CONTROL.toInt() &&
-                                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                                character !in charArrayOf('\n', '\r', '\t')) ||
                                 character in charArrayOf('\\u061C', '\\u200E', '\\u200F') ||
                                 character.code in 0x202A..0x202E || character.code in 0x2066..0x206F
                         }) return@runCatching false
