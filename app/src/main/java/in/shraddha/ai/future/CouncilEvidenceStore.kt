@@ -3,6 +3,7 @@ package `in`.shraddha.ai.future
 import android.content.Context
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Durable, device-local evidence for each background council stage.
@@ -48,11 +49,11 @@ class CouncilEvidenceStore(context: Context) {
         require(role in setOf("Planner", "Researcher", "Specialist 1", "Specialist 2", "Specialist 3", "Specialist 4", "Specialist 5", "Critic", "Verifier")) {
             "Council stage role is not part of the supported execution plan."
         }
-        val normalizedProvider = provider.uppercase()
+        val normalizedProvider = provider.uppercase(Locale.ROOT)
         require(normalizedProvider in AgentProviderPolicy.supportedProviders) {
             "Council stage provider is not supported."
         }
-        val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
+        val roleToken = role.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "_").take(12)
         require(roleToken.isNotBlank()) { "Council role is missing." }
         require(AgentCouncilInputPolicy.isSafeStageOutput(output)) {
             "Council stage output is empty, oversized or contains hidden controls."
@@ -68,7 +69,7 @@ class CouncilEvidenceStore(context: Context) {
             .put("provider", normalizedProvider)
             .put("output", output)
             .put("status", "COMPLETED")
-        if (inputFingerprint != null) record.put("inputFingerprint", inputFingerprint.lowercase())
+        if (inputFingerprint != null) record.put("inputFingerprint", inputFingerprint.lowercase(Locale.ROOT))
         record.put("completedAt", completedAt)
         store.put(prefix(taskId) + roleToken + "_a" + attempt, record.put("attempt", attempt).toString()).getOrThrow()
     }
@@ -195,7 +196,7 @@ class CouncilEvidenceStore(context: Context) {
             require(!record.has("elapsedMs") || record.optLong("elapsedMs", -1L) >= 0L)
         } else {
             val role = record.optString("role")
-            val provider = record.optString("provider").uppercase()
+            val provider = record.optString("provider").uppercase(Locale.ROOT)
             val roleToken = role.lowercase().replace(Regex("[^a-z0-9_-]"), "_").take(12)
             require(role in setOf("Planner", "Researcher", "Specialist 1", "Specialist 2", "Specialist 3", "Specialist 4", "Specialist 5", "Critic", "Verifier"))
             require(provider in AgentProviderPolicy.supportedProviders)
