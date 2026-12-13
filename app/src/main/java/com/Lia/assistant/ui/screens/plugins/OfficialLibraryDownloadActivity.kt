@@ -575,10 +575,17 @@ class OfficialLibraryDownloadActivity : Activity() {
         libraryTitle: String
     ): Boolean {
         return runCatching {
+            require(OfficialLibraryDownloadPolicy.safeDownloadFileName(fileName) == fileName) {
+                "History file name is invalid."
+            }
             require(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(destination.toString())) {
                 "History destination URI is not a safe Android document URI."
             }
+            require(bytes in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES)
             require(OfficialLibraryDownloadPolicy.isValidSha256(sha256)) { "History SHA-256 is invalid." }
+            require(isSafeHistoryText(libraryId, 128) && isSafeHistoryText(libraryTitle, 120))
+            require(sourceHost.length in 1..253 && sourceHost.matches(Regex("[A-Za-z0-9.-]+")) &&
+                !sourceHost.startsWith('.') && !sourceHost.endsWith('.') && !sourceHost.contains(".."))
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
             val rawPrevious = prefs.getString(HISTORY_KEY, "[]").orEmpty()
             require(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) {
@@ -836,7 +843,12 @@ class OfficialLibraryDownloadActivity : Activity() {
             for (index in 0 until entries.length()) {
                 val item = entries.optJSONObject(index) ?: continue
                 val savedUri = item.optString("uri")
-                if (item.optString("libraryId") == libraryId &&
+                val rawFileName = item.optString("name")
+                val safeFileName = OfficialLibraryDownloadPolicy.safeDownloadFileName(rawFileName)
+                    ?.takeIf { it == rawFileName } ?: continue
+                val storedLibraryId = item.optString("libraryId")
+                if (storedLibraryId == libraryId && storedLibraryId.length <= 128 &&
+                    storedLibraryId.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
                     OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(savedUri)) {
                     // A history record is not proof that the user-selected document still
                     // exists or that this app still has provider access. Check the descriptor
@@ -847,7 +859,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                             ?.use { true } ?: false
                     }.getOrDefault(false)
                     if (!documentAvailable) continue
-                    val fileName = item.optString("name").ifBlank { "File saved" }
+                    val fileName = safeFileName
                     val bytes = item.optLong("bytes")
                     val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
                     val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
