@@ -25,6 +25,22 @@ object PawariCorpusRegistry {
 
     val resources = listOf(
         Resource(
+            id = "open-bible-stories-powari",
+            title = "Open Bible Stories — Powari (50 stories)",
+            locality = "Published as language code pwr; includes multiple alternate variety names, exact Balaghat–Seoni match not established",
+            description = "Free 50-story reading resource under CC BY-SA 4.0, including commercial reuse subject to attribution and ShareAlike. The pwr page lists aliases including Bhoyari and Vyneganga Powari, so do not treat it as verified Balaghat/Seoni conversational corpus. Keep as a separately labelled reading resource until local speakers confirm variety and forms. Original work: unfoldingWord; https://openbibleStories.org. License: https://creativecommons.org/licenses/by-sa/4.0/.",
+            url = "https://openbibleStories.org/l/pwr/",
+            accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
+        ),
+        Resource(
+            id = "powari-hana-chhayabai-paradhi",
+            title = "पोवारी हाना — सौ. छायाबाई सुरेंद्र पारधी",
+            locality = "Powari literature; exact locality and individual proverb rights/reuse terms need confirmation",
+            description = "Publicly discoverable book/ebook listing of a 2023 Powari proverb collection. Public viewing or free access does not grant redistribution or model-training rights. Use as a bibliographic/source lead only until written permission and exact locality metadata are obtained.",
+            url = "https://www.slideshare.net/slideshow/powari-hanaebookpdf/260354306",
+            accessState = AccessState.CREATOR_PERMISSION_REQUIRED
+        ),
+        Resource(
             id = "ldcil-mtpc-1501",
             title = "CIIL / LDC-IL Mother Tongue Parallel Text Corpus of India, Vol. I",
             locality = "Powari/Pawari listed; exact Balaghat–Seoni provenance to confirm",
