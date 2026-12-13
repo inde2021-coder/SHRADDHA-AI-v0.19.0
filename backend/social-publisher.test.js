@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publishSocialPost } from './social-publisher.js';
 import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
-import { validateInstagramMediaUrl, validateMastodonOrigin, validateMediaAttachment } from './social-publishing.js';
+import { validateInstagramMediaUrl, validateMastodonOrigin, validateMediaAttachment, validateBlueskyCredentials } from './social-publishing.js';
 
 test('Telegram text publishing uses only configured server credentials', async () => {
   const previous = globalThis.fetch;
@@ -271,6 +271,17 @@ test('binary social media must match the declared container signature', () => {
     mimeType: 'image/png',
     mediaBase64: Buffer.from('plain-text-not-png').toString('base64')
   }, 'x'), /do not match the declared MIME type/);
+});
+
+
+test('Bluesky credentials reject hidden controls and malformed app passwords', () => {
+  assert.deepEqual(
+    validateBlueskyCredentials('shraddha.example.com', 'abcd-efgh-ijkl-mnop'),
+    { identifier: 'shraddha.example.com', appPassword: 'abcd-efgh-ijkl-mnop' }
+  );
+  assert.throws(() => validateBlueskyCredentials('shraddha.example.com\u202E', 'abcd-efgh-ijkl-mnop'));
+  assert.throws(() => validateBlueskyCredentials('shraddha.example.com', '----'));
+  assert.throws(() => validateBlueskyCredentials('shraddha.example.com', 'a'.repeat(65)));
 });
 
 });
