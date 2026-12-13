@@ -64,7 +64,8 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 
 ## In-app recovery UI
 - [ ] Open Settings → Universal Command Automation → Task Recovery & Verification.
-- [ ] Verify queued/ambiguous voice actions are shown as UNCERTAIN and never auto-replayed.
+- [ ] Verify queued/ambiguous voice actions and unverified side-effect success acknowledgements are shown as UNCERTAIN and never auto-replayed.
+- [ ] Verify read-only status/list/screen-inspection tools may complete without manual side-effect reconciliation, while message/send/publish/device mutation acknowledgements remain verification-pending until independently checked.
 - [ ] Inspect the target app, then mark the action complete; verify both command and voice journals reconcile.
 - [ ] Inspect a test action that did not occur, mark it not executed, and verify it becomes BLOCKED without dispatching a retry.
 - [ ] Verify interrupted Android and Windows workflows appear with the correct target package/device and offer resume/retry only after explicit user attestation.
