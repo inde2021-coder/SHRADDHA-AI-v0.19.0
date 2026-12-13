@@ -52,6 +52,14 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - Contact: bsigs@biblesociety.in / info@biblesociety.in; +91-080-41124714/15.
    - Confirm the exact Powari (Balaghat/Seoni) speech variety, contributor consent and written licensing before using any scripture text or audio. The BSI page states all rights reserved.
 
+7. **CIIL / LDC-IL — The Mother Tongue Parallel Text Corpus of India Vol. I (Catalogue 1501, released 20 March 2025).**
+   - Dataset page: https://data.ldcil.org/the-mother-tongue-parallel-text-corpus-of-india-vol-I
+   - The official catalogue explicitly lists **Pawari/Powari** as language component no. 113 among 147 mother tongues. The product description says the collection covers 5,332 parallel sentences and 152 grammatical categories. Confirm the exact count and the Balaghat/Seoni provenance of the supplied Pawari component from its documentation before treating those counts as Powari-only facts.
+   - The page presents separate commercial and non-commercial user download routes and refers to LDC-IL's general terms. Its data-acquisition instructions say requesters must follow a manual process; text data are delivered through a confidential download link after processing. Contact LDC-IL and obtain the relevant undertaking/licence before importing or training.
+   - Acquisition guide: https://data.ldcil.org/getting-data
+   - Official resource catalogue: https://www.ldcil.org/resourcesParallelTextCorp.aspx
+   - Status: identified, not acquired, not integrated as training data. Do not describe it as an open/free corpus or assume the licence permits commercial use.
+
 ## Data-use and validation rules
 
 - Public availability, free ebook access, search snippets, and audio playback do not grant permission to copy or train on content.
