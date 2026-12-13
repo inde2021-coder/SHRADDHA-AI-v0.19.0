@@ -97,6 +97,16 @@ class UniversalTaskPlannerTests(unittest.TestCase):
             "request_123456789",
         )
         self.assertEqual(plan.steps[0].arguments["attachment"], "Documents/report.pdf")
+    def test_youtube_upload_requires_explicit_audience_and_visibility(self):
+        plan = plan_command(
+            "upload youtube video Videos/demo.mp4 title: Demo description: A demo audience: not made for kids visibility: public",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].capability, "youtube.publish")
+        self.assertEqual(plan.steps[0].arguments["audience"], "not_made_for_kids")
+        self.assertEqual(plan.steps[0].arguments["visibility"], "public")
+        self.assertTrue(plan.requires_confirmation)
+
     def test_facebook_publish_command_requires_confirmation(self):
         plan = plan_command("publish facebook post: Store opens tomorrow", "request_123456789")
         self.assertEqual(plan.steps[0].capability, "facebook.publish")
