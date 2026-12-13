@@ -35,7 +35,6 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
         }
         val hasTelephony = applicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
         if (!hasTelephony) return Result.success()
-        if (!store.shouldPrompt()) return Result.success()
         val destination = listOf(settings.primaryNumber, settings.alternateNumber)
             .firstOrNull { WellbeingCheckInPolicy.validPhoneNumber(it) } ?: return Result.success()
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -81,8 +80,8 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
         }
         val notification = notificationBuilder.build()
         return try {
+            if (!store.claimPrompt()) return Result.success()
             manager.notify(4812, notification)
-            store.markPrompted()
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
