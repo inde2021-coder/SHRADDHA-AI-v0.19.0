@@ -17,7 +17,7 @@ data class PawariPhrase(
 
 object PawariPhrasebook {
     private const val PREFS = "shraddha_pawari_phrasebook"
-    private const val KEY_ENTRIES = "speaker_verified_entries"
+    private const val KEY_ENTRIES = "speaker_supplied_entries"
     private const val KEY_CLOUD_SHARING = "allow_cloud_phrasebook_context"
     private const val MAX_ENTRIES = 300
     private const val MAX_TEXT = 240
