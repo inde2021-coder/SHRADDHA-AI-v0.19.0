@@ -176,7 +176,7 @@ object WebsiteForgeClient {
             ForgeController.updateBuildState(buildId) {
                 it.copy(
                     phase = ForgePhase.FAILED,
-                    error = validation.exceptionOrNull()?.let(`in`.shraddha.ai.future::safeBackgroundAgentError) ?: "Generated website failed document validation."
+                    error = validation.exceptionOrNull()?.let { `in`.shraddha.ai.future.safeBackgroundAgentError(it) } ?: "Generated website failed document validation."
                 )
             }
             return true
