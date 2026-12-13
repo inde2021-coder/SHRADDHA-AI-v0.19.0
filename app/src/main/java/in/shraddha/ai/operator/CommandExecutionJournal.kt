@@ -70,7 +70,10 @@ class CommandExecutionJournal(context: Context) {
             }
             if (!safeToRetryWithoutReplay) return existing
         }
-        val plan = CommandTaskPlan(UUID.randomUUID().toString(), fingerprint, System.currentTimeMillis(),
+        // Monotonic creation timestamps preserve newest-first ordering even when
+        // multiple tasks are created within the same millisecond.
+        val createdAt = maxOf(now, (storedPlans.maxOfOrNull { it.createdAt } ?: 0L) + 1L)
+        val plan = CommandTaskPlan(UUID.randomUUID().toString(), fingerprint, createdAt,
             steps.map { it.copy(state = CommandStepState.PENDING, attempt = 0, resultCode = "") })
         return if (persist(plan)) plan else null
     }
