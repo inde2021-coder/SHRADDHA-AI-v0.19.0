@@ -96,6 +96,16 @@ class PresenceStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reopened.save_settings({**settings, "away_after_seconds": 20})
 
+    def test_paired_activity_sharing_is_off_by_default_and_persists(self):
+        self.assertFalse(self.store.get_settings()["share_activity"])
+        settings = self.store.get_settings()
+        settings["share_activity"] = True
+        self.store.save_settings(settings)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertTrue(reopened.get_settings()["share_activity"])
+        reopened.clear()
+        self.assertFalse(reopened.get_settings()["share_activity"])
+
     def test_pause_and_snooze_suppress_notifications(self):
         self.store.configure(True)
         settings = self.store.get_settings()
