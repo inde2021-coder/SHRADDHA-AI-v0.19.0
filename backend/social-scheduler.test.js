@@ -114,7 +114,7 @@ test('scheduled publish receipts persist only bounded provider identifiers', asy
   assert.equal(receipt.ok, true);
   assert.equal(receipt.platform, 'telegram');
   assert.equal(receipt.postId, 'provider-post-123');
-  assert.equal(receipt.url, 'https://provider.example/post/123');
+  assert.equal(receipt.url, undefined);
   assert.equal(receipt.accessToken, undefined);
   assert.equal(receipt.debug, undefined);
   assert.equal(receipt.messageId, '123');
@@ -248,7 +248,7 @@ test('scheduled history hides unsupported media types and unsafe persisted media
     mediaKind: 'image',
     mediaUrl: 'https://cdn.example.com/attacker.jpg',
     status: 'pending',
-    scheduledAt: { toDate: () => new Date('invalid') }
+    scheduledAt: new Date('invalid')
   });
   const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => ({ ok: true }) });
   const [row] = await scheduler.list('firebaseUser123');
