@@ -80,6 +80,15 @@ class UniversalTaskPlannerTests(unittest.TestCase):
         self.assertEqual(plan.steps[0].action, "send_email")
         self.assertTrue(plan.steps[0].arguments["send_after_compose"])
 
+    def test_instagram_publish_command_requires_confirmation_and_uses_workspace_path(self):
+        plan = plan_command(
+            "publish instagram post with caption: New collection media: Documents/photo.jpg",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].action, "publish_media")
+        self.assertTrue(plan.requires_confirmation)
+        self.assertEqual(plan.steps[0].arguments["media_path"], "Documents/photo.jpg")
+
     def test_gmail_attachment_command_uses_approved_relative_file_path(self):
         plan = plan_command(
             "send email to rahul@example.com subject: Report body: Attached attach: Documents/report.pdf",
@@ -928,6 +937,22 @@ class InstagramWebAdapterTests(unittest.TestCase):
         result = adapter.execute(step, before)
         self.assertTrue(adapter.verify(step, before, result))
         self.assertTrue(all(item.liked for item in page.items))
+
+    def test_publish_media_requires_confirmation_and_verifies_public_post(self):
+        page = InstagramFakePage(1, "https://www.instagram.com/")
+        adapter = InstagramWebAdapter(page)
+        step = {
+            "action": "publish_media", "target": "instagram_feed",
+            "arguments": {"caption": "New collection", "media_path": "Documents/photo.jpg"},
+        }
+        with tempfile.NamedTemporaryFile(suffix=".jpg") as media:
+            path = Path(media.name)
+            with patch("pc_companion.instagram_web_adapter.resolve_user_path", return_value=path):
+                before = adapter.observe(step)
+                result = adapter.execute(step, before)
+                self.assertTrue(adapter.verify(step, before, result))
+            self.assertEqual(page.media_name, path.name)
+            self.assertEqual(page.published_captions, ["New collection"])
 
     def test_share_current_post_to_one_exact_recipient_and_verify_sent_toast(self):
         page = InstagramFakePage(1, "https://www.instagram.com/p/post123/")
