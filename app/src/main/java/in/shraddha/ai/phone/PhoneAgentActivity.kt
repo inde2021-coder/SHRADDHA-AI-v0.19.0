@@ -27,13 +27,9 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 class PhoneAgentActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("phone_agent", Context.MODE_PRIVATE) }
