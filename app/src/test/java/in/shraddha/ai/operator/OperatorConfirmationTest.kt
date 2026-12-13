@@ -1,7 +1,7 @@
 package `in`.shraddha.ai.operator
 
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,9 +62,9 @@ class OperatorConfirmationTest {
         assertFalse(grant.consume(step, 999L))
     }
     @Test fun approvalRejectsHiddenUnicodeFormatControls() {
-        assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Se\u202End"), 1_000L))
-        assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(value = "hello\u2066world"), 1_000L))
-        assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Send\u0085"), 1_000L))
+        assertThrows(IllegalArgumentException::class.java) { OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Se\u202End"), 1_000L) }
+        assertThrows(IllegalArgumentException::class.java) { OperatorConfirmation.afterExplicitUserApproval(step.copy(value = "hello\u2066world"), 1_000L) }
+        assertThrows(IllegalArgumentException::class.java) { OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Send\u0085"), 1_000L) }
     }
 
 }
