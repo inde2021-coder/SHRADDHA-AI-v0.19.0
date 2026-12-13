@@ -66,7 +66,9 @@ class PawariCorpusRegistryTest {
         assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, source?.accessState)
         assertTrue(source?.description?.contains("2011 article") == true)
         assertTrue(source?.description?.contains("1974 book") == true)
-        assertTrue(source?.description?.contains("not an extracted vocabulary or grammar corpus") == true)
+        assertTrue(source?.description?.contains("three Powari language sections") == true)
+        assertTrue(source?.description?.contains("curated, locality-unverified subset") == true)
+        assertTrue(source?.description?.contains("written rights-holder permission") == true)
         assertTrue(source?.url?.contains("archive.org/details/pawari-gyandeep") == true)
     }
 
