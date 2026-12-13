@@ -213,6 +213,11 @@ internal object WorkflowStopPolicy {
 
 /** Shared validation for encrypted checkpoint reads and writes. */
 internal object WorkflowCheckpointPolicy {
+    private fun hasUnsafeControl(value: String): Boolean = value.any {
+        val type = Character.getType(it.code)
+        type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+    }
+
     private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
 
     fun isValidIdentity(packageName: String, workflowName: String): Boolean {
@@ -221,14 +226,14 @@ internal object WorkflowCheckpointPolicy {
         val validWorkflowName = workflowName.isNotBlank() &&
             workflowName == workflowName.trim() &&
             workflowName.length <= 120 &&
-            workflowName.none { it.isISOControl() }
+            !hasUnsafeControl(workflowName)
         return validPackage && validWorkflowName
     }
 
     fun isValid(checkpoint: WorkflowCheckpoint): Boolean {
         val validIdentity = isValidIdentity(checkpoint.packageName, checkpoint.workflowName)
         val validEvidence = checkpoint.expectedText.length <= 300 &&
-            checkpoint.expectedText.none { it.isISOControl() } &&
+            !hasUnsafeControl(checkpoint.expectedText) &&
             (checkpoint.beforeScreenFingerprint.isEmpty() ||
                 checkpoint.beforeScreenFingerprint.matches(Regex("[a-fA-F0-9]{64}"))) &&
             (!checkpoint.expectedTextAbsentBefore ||
