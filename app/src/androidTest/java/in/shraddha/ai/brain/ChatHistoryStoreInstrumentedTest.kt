@@ -102,7 +102,7 @@ class ChatHistoryStoreInstrumentedTest {
             store.save(conversation(8_000L, "previously saved complete reply")).getOrThrow()
             val oversized = conversation(9_000L, "large transcript").copy(
                 messages = List(100) { index ->
-                    ChatHistoryMessage("message_$index", "\\n".repeat(800), true, timestamp = 9_000L + index)
+                    ChatHistoryMessage("message_$index", "\n".repeat(800), true, timestamp = 9_000L + index)
                 }
             )
 
