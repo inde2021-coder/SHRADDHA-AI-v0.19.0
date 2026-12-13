@@ -217,7 +217,12 @@ export function createXOAuthManager({
       }
       let releaseCompletion;
       const completion = new Promise(resolve => { releaseCompletion = resolve; });
-      completions.set(record.uid, completion);
+      let ownerCompletions = completions.get(record.uid);
+      if (!ownerCompletions) {
+        ownerCompletions = new Set();
+        completions.set(record.uid, ownerCompletions);
+      }
+      ownerCompletions.add(completion);
       try {
         if (disconnecting.has(record.uid)) fail(409, 'X account is being disconnected; restart the connection if needed');
       let verifierRecord;
@@ -255,7 +260,9 @@ export function createXOAuthManager({
       }, { merge: true });
         return { uid: record.uid, connected: true };
       } finally {
-        if (completions.get(record.uid) === completion) completions.delete(record.uid);
+        const activeCompletions = completions.get(record.uid);
+        activeCompletions?.delete(completion);
+        if (activeCompletions?.size === 0) completions.delete(record.uid);
         releaseCompletion();
       }
     },
@@ -327,8 +334,8 @@ export function createXOAuthManager({
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       disconnecting.add(uid);
       try {
-        const pendingCompletion = completions.get(uid);
-        if (pendingCompletion) await pendingCompletion.catch(() => {});
+        const pendingCompletions = completions.get(uid);
+        if (pendingCompletions?.size) await Promise.all([...pendingCompletions].map(task => task.catch(() => {})));
         const pendingRefresh = refreshes.get(uid);
         if (pendingRefresh) await pendingRefresh.catch(() => {});
         await collection.doc(uid).delete();
