@@ -65,7 +65,7 @@ class PersonalityPromptBuilderTest {
         ConversationMemory.clear()
     }
     @Test
-    fun pawariPromptDoesNotPretendTheDialectModelExists() {
+    fun pawariPromptsAttemptLocalTextAndVoiceWithoutClaimingVerifiedModels() {
         val prompt = PersonalityPromptBuilder.build(
             personality = Personality.NORMAL,
             language = LanguagePreference.PAWARI,
@@ -73,8 +73,19 @@ class PersonalityPromptBuilderTest {
             recap = null,
             assistantName = "Shraddha AI"
         )
-        assertTrue(prompt.contains("Pawari/Powari model support is not verified"))
-        assertTrue(prompt.contains("Do not pretend to speak Pawari"))
+        assertTrue(prompt.contains("Balaghat–Seoni Pawari/Powari variety"))
+        assertTrue(prompt.contains("best-effort experimental spoken output"))
+        assertTrue(prompt.contains("Keep Balaghat and Seoni variants distinct"))
+        assertTrue(prompt.contains("never claim those models are verified"))
+
+        val textPrompt = ChatPromptBuilder.build(
+            personality = Personality.NORMAL,
+            language = LanguagePreference.PAWARI,
+            assistantName = "Shraddha AI"
+        )
+        assertTrue(textPrompt.contains("best-effort experimental TEXT response"))
+        assertTrue(textPrompt.contains("Do not silently substitute standard Hindi or Marathi"))
+        assertTrue(textPrompt.contains("dedicated voice support is not yet verified"))
     }
 
     @Test
