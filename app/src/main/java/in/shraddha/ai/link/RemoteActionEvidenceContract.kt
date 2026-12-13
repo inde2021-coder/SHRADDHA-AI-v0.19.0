@@ -42,6 +42,19 @@ object RemoteActionEvidenceContract {
             "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool"
         )
 
+    private fun isApprovedTargetApplication(value: String): Boolean = runCatching {
+        val uri = URI(value)
+        val rawPath = uri.rawPath ?: return@runCatching false
+        val segments = rawPath.split('/').drop(1)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host?.lowercase() in setOf("akkps.ngo", "www.akkps.ngo") &&
+            uri.userInfo == null && uri.port in setOf(-1, 443) &&
+            uri.rawUserInfo == null && uri.fragment == null &&
+            '\\\\' !in rawPath && '%' !in rawPath &&
+            segments.isNotEmpty() && segments.first() == "runner" &&
+            segments.drop(1).all { it.isNotEmpty() && it != "." && it != ".." }
+    }.getOrDefault(false)
+
     fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
         val raw = payload.optJSONObject("targetEvidence")
             ?: payload.optJSONObject("evidence")
@@ -63,13 +76,7 @@ object RemoteActionEvidenceContract {
         )
         val now = System.currentTimeMillis()
         val evidenceTimeFresh = evidence.observedAtEpochMs in (now - 10 * 60 * 1000L)..(now + 2 * 60 * 1000L)
-        val approvedTarget = runCatching {
-            val uri = URI(evidence.targetApplication)
-            uri.scheme.equals("https", ignoreCase = true) &&
-                uri.host?.lowercase() in setOf("akkps.ngo", "www.akkps.ngo") &&
-                uri.userInfo == null && uri.port in setOf(-1, 443) &&
-                (uri.path == "/runner" || uri.path.startsWith("/runner/"))
-        }.getOrDefault(false)
+        val approvedTarget = isApprovedTargetApplication(evidence.targetApplication)
         return evidence.takeIf {
             approvedTarget && it.source == "windows_browser_dom" &&
                 it.actionId == expectedActionId && actionIdPattern.matches(it.actionId) &&
