@@ -103,7 +103,16 @@ class WorkflowContextTests(unittest.TestCase):
     def test_follow_up_variable_is_resolved_without_persisting(self):
         context = WorkflowContext()
         context.set("recipient", "Rahul")
-        plan = plan_command('WhatsApp पर     def test_preflight_resolves_all_capabilities_before_execution(self):
+        self.assertEqual(context.resolve("send to \${recipient}"), "send to Rahul")
+
+    def test_unknown_variable_fails_closed(self):
+        context = WorkflowContext()
+        with self.assertRaisesRegex(ValueError, "unknown_context_variable"):
+            context.resolve("send to \${recipient}")
+
+
+class CapabilityRegistryTests(unittest.TestCase):
+    def test_preflight_resolves_all_capabilities_before_execution(self):
         registry = CapabilityRegistry()
         adapter = FakeAdapter()
         registry.register(adapter)
