@@ -2827,8 +2827,8 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
     pending_deadline = 0.0
     last_activity_sent = {}
     print(
-        "Shraddha proactive presence is ON (local idle timing only; no keys, titles, "
-        "screens, camera, or microphone are collected)."
+        "Shraddha proactive monitor is running. "
+        "Local reminders and paired-device activity sharing follow their separate opt-ins."
     )
     while True:
         # Never send to an unverified/offline peer. Keep a return suggestion briefly
