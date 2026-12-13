@@ -172,18 +172,6 @@ private fun SettingsScreenContent(
                 voiceActionEntry = refreshed.getOrNull()
                 voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
                 wellbeingPairedDevices = DeviceLinkManager.pairedDevices()
-                wellbeingPairedDevices = DeviceLinkManager.pairedDevices()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    DisposableEffect(lifecycleOwner, voiceActionJournal) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val refreshed = voiceActionJournal.latestResult()
-                voiceActionEntry = refreshed.getOrNull()
-                voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
