@@ -173,6 +173,44 @@ test('X OAuth validates owner document IDs and callback code controls', async ()
   await assert.rejects(() => manager.complete('bad\u202Ecode', state), /callback parameters/);
 });
 
+test('disconnect waits for an in-flight OAuth completion and removes its credentials', async () => {
+  const collection = fakeCollection();
+  let notifyFetchStarted;
+  let releaseResponse;
+  const fetchStarted = new Promise(resolve => { notifyFetchStarted = resolve; });
+  const responsePromise = new Promise(resolve => { releaseResponse = resolve; });
+  const manager = createXOAuthManager({
+    collection, clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example.com/api/social/x/oauth/callback',
+    encryptionKey: KEY,
+    fetchImpl: async () => {
+      notifyFetchStarted();
+      return responsePromise;
+    }
+  });
+  const start = await manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  const completing = manager.complete('authorization-code-12345', state);
+  await fetchStarted;
+
+  let disconnected = false;
+  const disconnecting = manager.disconnect('owner-uid-123').then(() => { disconnected = true; });
+  await Promise.resolve();
+  assert.equal(disconnected, false);
+
+  releaseResponse(new Response(JSON.stringify({
+    access_token: 'x-access-token-valid-abcdefghijklmnopqrstuvwxyz',
+    refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz',
+    expires_in: 3600,
+    scope: 'tweet.read tweet.write users.read media.write offline.access'
+  }), { status: 200 }));
+  await Promise.all([completing, disconnecting]);
+
+  assert.equal(disconnected, true);
+  assert.equal(collection.documents.has('owner-uid-123'), false);
+  assert.equal((await manager.status('owner-uid-123')).connected, false);
+});
+
 test('concurrent X API calls share one refresh-token rotation', async () => {
   const collection = fakeCollection();
   let now = 1_900_000_000_000;
@@ -210,4 +248,3 @@ test('concurrent X API calls share one refresh-token rotation', async () => {
   assert.equal(calls, 2);
 });
 
-});
