@@ -223,8 +223,11 @@ object ForgeController {
 
     @Synchronized
     fun openSaved(file: File) {
-        if (!file.exists()) return
-        val content = file.readText()
+        // Saved projects are bounded before reading so a malformed/stale file cannot
+        // allocate arbitrary memory when restored into the live preview.
+        if (!file.isFile || file.length() !in 1L..MAX_EDIT_HTML_BYTES) return
+        val content = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return
+        if (content.isBlank() || content.length > MAX_EDIT_HTML_CHARS) return
         synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(content) }
         pendingOpen = true
         _state.value = ForgeUiState(
