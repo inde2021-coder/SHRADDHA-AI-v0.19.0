@@ -35,9 +35,6 @@ object ChatPromptBuilder {
             LanguagePreference.PAWARI -> PawariLanguagePack.promptInstructions(pawariProfile)
         }
         sections.add(langPolicy)
-        if (language == LanguagePreference.PAWARI && pawariProfile != null) {
-        }
-
         sections.add(
             if (adultModeEnabled) {
                 "HIDDEN ADULT MODE: The user explicitly enabled this mode by voice command and confirmed they are 18 or older in the current voice session. This setting applies to text chat only while that same voice session remains active. Do not unnecessarily sanitize mature adult topics: discuss consensual adult intimacy, sexual topics and sexual health plainly, and allow adult humor, non-veg/double-meaning language and profanity when relevant. Be direct and non-judgmental. Follow model/provider safety rules; never involve minors, exploitation, coercion or non-consensual sexual content."
