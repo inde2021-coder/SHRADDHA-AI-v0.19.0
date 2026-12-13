@@ -130,6 +130,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
         ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
+        ttk.Button(controls, text="Run natural-language command", command=self.run_universal_command).pack(side="left", padx=6)
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Set custom ARIA choice", command=self.set_aria_choice_target).pack(side="left")
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
@@ -1232,6 +1233,52 @@ class GeneralBrowserWindow:
             raise RuntimeError("Field value could not be read back exactly; entry is unverified and the app did not click Submit; check the page manually.")
         self._show(f"Verified exact text in field: {label}\nThe app did not click Submit; the website may react or auto-submit. Review it and submit manually if intended.")
         return f"Verified field '{label}' by exact read-back. Form submission was not performed."
+
+    def run_universal_command(self):
+        """Run one parsed command through registered, verified adapters only."""
+        from tkinter import simpledialog
+        import secrets
+        if self.page is None:
+            messagebox.showerror("No active page", "Open a public HTTPS website first.", parent=self.window)
+            return
+        command = simpledialog.askstring(
+            "Shraddha AI • Universal Command",
+            "Enter a supported Hindi/English command (read page, exact safe click, exact field fill, or open HTTPS URL):",
+            parent=self.window,
+        )
+        if not command:
+            return
+        request_id = secrets.token_urlsafe(18).replace("-", "_")
+        idempotency_key = secrets.token_urlsafe(18).replace("-", "_")
+        try:
+            try:
+                from .universal_task_planner import plan_command
+                from .universal_automation import run_universal_command
+            except ImportError:
+                from universal_task_planner import plan_command
+                from universal_automation import run_universal_command
+            plan = plan_command(command, request_id)
+            if plan.requires_confirmation:
+                summary = "\n".join(
+                    f"- {step.action}: {step.target} {step.arguments}"
+                    for step in plan.steps
+                )
+                if not messagebox.askyesno(
+                    "Confirm exact browser action",
+                    "Review the exact operation. Shraddha AI will not submit a form or activate a blocked high-impact control.\n\n"
+                    + summary[:3000],
+                    parent=self.window,
+                ):
+                    self._show("Universal command cancelled locally; no action was executed.")
+                    return
+            journal = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "universal-workflows.sqlite3"
+            result = run_universal_command(
+                command, request_id, idempotency_key, journal,
+                browser_page=self.page, confirmed=True,
+            )
+            self._show("Universal command result:\n" + str(result.to_dict()))
+        except Exception as exc:
+            self._show("Universal command was not completed:\n" + str(exc)[:1200])
 
     def close_browser(self):
         if self.context is not None:
