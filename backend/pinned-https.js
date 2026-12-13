@@ -52,11 +52,15 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
     })
   ]).finally(() => clearTimeout(dnsTimer));
   const remainingMs = Math.max(1, timeoutMs - (Date.now() - startedAt));
-  const maxResponseBytes = options.maxResponseBytes || 1024 * 1024;
+  const requestedResponseLimit = Number(options.maxResponseBytes);
+  const maxResponseBytes = Number.isSafeInteger(requestedResponseLimit) && requestedResponseLimit > 0
+    ? Math.min(requestedResponseLimit, 1024 * 1024)
+    : 1024 * 1024;
 
   return new Promise((resolve, reject) => {
     let deadline;
     let settled = false;
+    let activeResponseChunks = [];
     const clearDeadline = () => { if (deadline) clearTimeout(deadline); };
     const fail = error => {
       if (settled) return;
@@ -82,30 +86,61 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
       }
     }, response => {
       const chunks = [];
+      activeResponseChunks = chunks;
       let total = 0;
+      let oversized = false;
       response.on('data', chunk => {
+        if (oversized || settled) return;
         total += chunk.length;
         if (total > maxResponseBytes) {
+          oversized = true;
+          chunks.forEach(part => part.fill(0));
+          chunks.length = 0;
           req.destroy(new Error('Mastodon response exceeded the configured size limit'));
           return;
         }
-        chunks.push(chunk);
+        chunks.push(Buffer.from(chunk));
       });
       response.on('end', () => {
-        const raw = Buffer.concat(chunks).toString('utf8');
+        if (settled || oversized) {
+          chunks.forEach(part => part.fill(0));
+          chunks.length = 0;
+          if (oversized && !settled) fail(new Error('Mastodon response exceeded the configured size limit'));
+          return;
+        }
+        const raw = Buffer.concat(chunks, total);
+        chunks.forEach(part => part.fill(0));
+        chunks.length = 0;
+        activeResponseChunks = [];
+        let consumed = false;
         succeed({
           ok: response.statusCode >= 200 && response.statusCode < 300,
           status: response.statusCode || 0,
           headers: response.headers,
-          json: async () => { try { return JSON.parse(raw); } catch { return {}; } }
+          json: async () => {
+            if (consumed) return {};
+            consumed = true;
+            try { return JSON.parse(raw.toString('utf8')); }
+            catch { return {}; }
+            finally { raw.fill(0); }
+          }
         });
       });
-      response.on('error', fail);
+      response.on('error', error => {
+        chunks.forEach(part => part.fill(0));
+        chunks.length = 0;
+        activeResponseChunks = [];
+        fail(error);
+      });
     });
     // setTimeout is an inactivity timeout; this absolute deadline also stops slow-drip responses.
     deadline = setTimeout(() => req.destroy(new Error('Mastodon request exceeded its total time limit')), remainingMs);
     req.setTimeout(remainingMs, () => req.destroy(new Error('Mastodon request timed out')));
-    req.on('error', fail);
+    req.on('error', error => {
+      activeResponseChunks.forEach(part => part.fill(0));
+      activeResponseChunks.length = 0;
+      fail(error);
+    });
     if (options.body !== undefined) req.write(options.body);
     req.end();
   });

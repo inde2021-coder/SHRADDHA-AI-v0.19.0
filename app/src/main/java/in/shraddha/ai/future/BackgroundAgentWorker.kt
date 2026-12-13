@@ -20,6 +20,26 @@ internal fun isRetryableProviderFailure(error: Throwable): Boolean {
     return MainBrainProviderGateway.isTransientProviderFailure(description)
 }
 
+/** Redact provider credentials and request URLs before persisting worker errors or exposing them to WorkManager. */
+internal fun safeBackgroundAgentError(error: Throwable): String {
+    val raw = error.message.orEmpty()
+    val withoutUrls = raw.replace(Regex("(?i)https?://[^\\s]+"), "[URL redacted]")
+    val withoutSecrets = withoutUrls
+        // Remove the entire bearer credential before the generic key/value pass;
+        // otherwise "Authorization: Bearer <secret>" can leave the token behind.
+        .replace(Regex("(?i)\\bbearer\\s+[^\\s,;]+"), "Bearer [redacted]")
+        .replace(
+            Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|token)\\s*[:=]\\s*[^\\s,;]+"),
+            "$1=[redacted]"
+        )
+    val safe = withoutSecrets.filterNot { character ->
+        val type = Character.getType(character.code)
+        type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t') ||
+            type == Character.FORMAT.toInt()
+    }.trim().take(1_000)
+    return safe.ifBlank { error.javaClass.simpleName.take(100).ifBlank { "Provider request failed." } }
+}
+
 /** Pure retry budget shared by the worker and regression tests. */
 internal object BackgroundCouncilRetryPolicy {
     const val MAX_ATTEMPTS = 3
@@ -44,7 +64,7 @@ class BackgroundAgentWorker(
         val scheduler = try {
             MainBrainSchedulerRuntime.get(applicationContext)
         } catch (error: Exception) {
-            val message = "Main Brain encrypted scheduler could not be restored; task was not executed: ${error.localizedMessage ?: error.javaClass.simpleName}"
+            val message = "Main Brain encrypted scheduler could not be restored; task was not executed: ${safeBackgroundAgentError(error)}"
             return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message.take(1000)))
         }
         val evidence = CouncilEvidenceStore(applicationContext)
@@ -119,7 +139,7 @@ class BackgroundAgentWorker(
             }
             scheduler.claimSpecific(schedulerTaskId)
         } catch (error: Exception) {
-            val message = "Main Brain could not safely claim the background council task: ${error.localizedMessage ?: error.javaClass.simpleName}"
+            val message = "Main Brain could not safely claim the background council task: ${safeBackgroundAgentError(error)}"
             return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message.take(1000)))
         }
         if (claimed == null) {
@@ -192,7 +212,7 @@ class BackgroundAgentWorker(
                 val savedProvider = latest.optString("provider").uppercase()
                 val savedOutput = latest.optString("output")
                 if (savedProvider.isBlank() || savedOutput.isBlank()) null
-                else role to CouncilSavedStage(savedProvider, savedOutput)
+                else role to CouncilSavedStage(savedProvider, savedOutput, latest.optString("inputFingerprint"))
             }.toMap()
 
         val runningStatus = evidence.saveStatus(
@@ -233,19 +253,20 @@ class BackgroundAgentWorker(
                         ).getOrThrow()
                     }
                 },
-                onStageCompleted = { role, stageProvider, output ->
+                onStageFingerprintCompleted = { role, stageProvider, output, inputFingerprint ->
                     evidence.saveStage(
                         taskId = schedulerTaskId,
                         goal = goal,
                         role = role,
                         provider = stageProvider,
                         output = output,
-                        attempt = attempt
+                        attempt = attempt,
+                        inputFingerprint = inputFingerprint
                     ).getOrThrow()
                     evidence.saveStatus(
                         schedulerTaskId,
                         "RUNNING",
-                        "Attempt ${attempt + 1}: $role output saved securely; next stage pending.",
+                        "Attempt ${attempt + 1}: $role output and dependency fingerprint saved securely; next stage pending.",
                         attempt = attempt
                     ).getOrThrow()
                 },
@@ -310,7 +331,7 @@ class BackgroundAgentWorker(
             // Provider adapters can throw before returning Result (for example, transport,
             // serialization, or callback failures). Do not leave the shared task RUNNING:
             // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
-            val message = (error.message ?: error.javaClass.simpleName).take(1000)
+            val message = safeBackgroundAgentError(error)
             val retryable = isRetryableProviderFailure(error)
             if (!isStopped && retryable && BackgroundCouncilRetryPolicy.mayRetry(claimed.executionAttempts)) {
                 runCatching {
@@ -360,15 +381,20 @@ class BackgroundAgentWorker(
         return try {
             result.fold(
             onSuccess = { report ->
-                val providerUsage = JSONObject()
-                    .put("calls", report.providerUsage.joinToString(",") { "${it.provider}:${it.calls}" })
-                    .put("tokens", JSONArray(tokenUsageRecords.map { usage ->
-                        JSONObject()
-                            .put("provider", usage.provider)
-                            .put("model", usage.model)
-                            .put("inputTokens", usage.inputTokens)
-                            .put("outputTokens", usage.outputTokens)
-                    })).toString()
+                // Persist cumulative usage across WorkManager retries and resumed stages.
+                // The execution report contains only calls from this attempt; usageCounts and
+                // tokenUsageRecords also include the securely restored evidence from prior attempts.
+                val providerUsage = synchronized(usageLock) {
+                    JSONObject()
+                        .put("calls", usageCounts.toSortedMap().entries.joinToString(",") { "${it.key}:${it.value}" })
+                        .put("tokens", JSONArray(tokenUsageRecords.toList().map { usage ->
+                            JSONObject()
+                                .put("provider", usage.provider)
+                                .put("model", usage.model)
+                                .put("inputTokens", usage.inputTokens)
+                                .put("outputTokens", usage.outputTokens)
+                        })).toString()
+                }
                 if (!report.completed) {
                     val message = "Local verification gate rejected the final answer. The task is not complete; review the saved report and evidence before continuing."
                     val saved = evidence.saveStatus(

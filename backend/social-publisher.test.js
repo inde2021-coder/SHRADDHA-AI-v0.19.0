@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publishSocialPost } from './social-publisher.js';
+import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
+import { validateInstagramMediaUrl, validateMastodonOrigin, validateMediaAttachment, validateBlueskyCredentials } from './social-publishing.js';
 
 test('Telegram text publishing uses only configured server credentials', async () => {
   const previous = globalThis.fetch;
@@ -21,22 +23,38 @@ test('Telegram text publishing uses only configured server credentials', async (
   } finally { globalThis.fetch = previous; }
 });
 
+test('social publisher rejects oversized provider responses before JSON parsing', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => new Response('x'.repeat(64 * 1024 + 1), { status: 200 });
+  try {
+    await assert.rejects(() => publishSocialPost({}, { platform: 'telegram', text: 'approved' }, {
+      TELEGRAM_BOT_TOKEN: '123456:abcdefghijklmnopqrstuvwxyz0123456789',
+      TELEGRAM_CHAT_ID: '-1001234567890'
+    }), /oversized response/);
+  } finally { globalThis.fetch = previous; }
+});
+
 test('Mastodon text publishing validates origin and returns accepted post id', async () => {
   const previous = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
-    assert.equal(String(url), 'https://mastodon.example/api/v1/statuses');
-    assert.equal(options.headers.authorization, 'Bearer server-token');
-    return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example/@user/123' }), { status: 200 });
+    assert.equal(String(url), 'https://mastodon.example.com/api/v1/statuses');
+    assert.equal(options.headers.authorization, 'Bearer server-token-abcdefghijklmnopqrstuvwxyz');
+    return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example.com/@user/123' }), { status: 200 });
   };
   try {
     const result = await publishSocialPost({}, { platform: 'mastodon', text: 'approved status' }, {
-      MASTODON_BASE_URL: 'https://mastodon.example', MASTODON_ACCESS_TOKEN: 'server-token', MASTODON_VISIBILITY: 'unlisted'
+      MASTODON_BASE_URL: 'https://mastodon.example.com', MASTODON_ACCESS_TOKEN: 'server-token-abcdefghijklmnopqrstuvwxyz', MASTODON_VISIBILITY: 'unlisted'
     }, {
       mastodonRequest: async (url, options) => {
-        assert.equal(url, 'https://mastodon.example/api/v1/statuses');
-        assert.equal(options.headers.authorization, 'Bearer server-token');
+        assert.equal(url, 'https://mastodon.example.com/api/v1/statuses');
+        assert.equal(options.headers.authorization, 'Bearer server-token-abcdefghijklmnopqrstuvwxyz');
         assert.equal(options.redirect, undefined);
-        return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example/@user/123' }), { status: 200 });
+        return {
+          ok: true,
+          status: 200,
+          headers: {},
+          json: async () => ({ id: '123', url: 'https://mastodon.example.com/@user/123' })
+        };
       }
     });
     assert.equal(result.postId, '123');
@@ -71,6 +89,51 @@ test('X transport failure is explicitly uncertain and not reported as success', 
     await assert.rejects(() => publishSocialPost({}, { platform: 'x', text: 'approved X post' }, {
       X_USER_ACCESS_TOKEN: 'x-user-access-token-abcdefghijklmnopqrstuvwxyz'
     }), /outcome is unknown/);
+  } finally { globalThis.fetch = previous; }
+});
+
+test('provider error messages are bounded and stripped of hidden Unicode controls', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    error: { message: 'provider says unsafe\u202E' + 'x'.repeat(600) }
+  }), { status: 400 });
+  try {
+    await assert.rejects(
+      () => publishSocialPost({}, { platform: 'facebook', text: 'approved Page post' }, {
+        FACEBOOK_PAGE_ID: '123456789',
+        FACEBOOK_PAGE_ACCESS_TOKEN: 'facebook-page-token-abcdefghijklmnopqrstuvwxyz',
+        META_GRAPH_API_VERSION: 'v24.0'
+      }),
+      error => {
+        assert.ok(error.message.length <= 240);
+        assert.equal(/[\p{Cc}\p{Cf}]/u.test(error.message), false);
+        return true;
+      }
+    );
+  } finally { globalThis.fetch = previous; }
+});
+
+test('X media provider errors are bounded and stripped of hidden Unicode controls', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    errors: [{ message: 'unsafe provider response\u202E' + 'x'.repeat(600) }]
+  }), { status: 400 });
+  try {
+    await assert.rejects(
+      () => publishXImagePost({
+        mediaKind: 'image',
+        mediaBase64: Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x01, 0x02]).toString('base64'),
+        mimeType: 'image/jpeg',
+        fileName: 'photo.jpg'
+      }, { mediaKind: 'image', text: 'approved image' }, {
+        X_USER_ACCESS_TOKEN: 'x-user-access-token-abcdefghijklmnopqrstuvwxyz'
+      }),
+      error => {
+        assert.ok(error.message.length <= 240);
+        assert.equal(/[\p{Cc}\p{Cf}]/u.test(error.message), false);
+        return true;
+      }
+    );
   } finally { globalThis.fetch = previous; }
 });
 
@@ -134,4 +197,224 @@ test('generic social publisher rejects YouTube rather than falling through to Ma
     () => publishSocialPost({}, { platform: 'youtube', text: 'Video title', mediaKind: 'video', mediaUrl: 'https://cdn.example/video.mp4' }, {}),
     /direct resumable publisher/
   );
+});
+
+
+const xMediaToken = 'x-user-access-token-abcdefghijklmnopqrstuvwxyz';
+const xImageBody = {
+  mediaKind: 'image',
+  mimeType: 'image/png',
+  mediaBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString('base64'),
+  fileName: 'photo.png'
+};
+
+test('X image publishing bounds provider responses and uses the verified upload receipt', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), redirect: init.redirect });
+    if (calls.length === 1) return new Response(JSON.stringify({ data: { id: '123456789' } }), { status: 200 });
+    return new Response(JSON.stringify({ data: { id: '987654321' } }), { status: 201 });
+  };
+  try {
+    const result = await publishXImagePost(xImageBody, { text: 'approved image post' }, { X_USER_ACCESS_TOKEN: xMediaToken });
+    assert.equal(result.postId, '987654321');
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.redirect === 'error'));
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('X image publishing rejects oversized upload receipts before attempting the post', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('x'.repeat(64 * 1024 + 1), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      () => publishXImagePost(xImageBody, { text: 'approved image post' }, { X_USER_ACCESS_TOKEN: xMediaToken }),
+      /oversized provider response/
+    );
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('X GIF publishing rejects oversized upload receipts', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('x'.repeat(64 * 1024 + 1), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      () => publishXVideoOrGifPost({
+        mediaKind: 'gif',
+        mimeType: 'image/gif',
+        mediaBase64: Buffer.from('GIF89a000').toString('base64'),
+        fileName: 'animation.gif'
+      }, { text: 'approved GIF post' }, { X_USER_ACCESS_TOKEN: xMediaToken }),
+      /oversized provider response/
+    );
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+
+test('public social media URLs reject IP literals, local suffixes, hidden controls and nonstandard ports', () => {
+  assert.equal(validateInstagramMediaUrl('https://cdn.example.com/media/photo.jpg'), 'https://cdn.example.com/media/photo.jpg');
+  for (const value of [
+    'http://cdn.example.com/photo.jpg',
+    'https://127.0.0.1/photo.jpg',
+    'https://2130706433/photo.jpg',
+    'https://127.1/photo.jpg',
+    'https://printer.local/photo.jpg',
+    'https://service.internal/photo.jpg',
+    'https://cdn.example.com:8443/photo.jpg',
+    'https://cdn.example.com:/photo.jpg',
+    'https://user:pass@cdn.example.com/photo.jpg',
+    'https://cdn.example.com/photo.jpg\u202E'
+  ]) {
+    assert.throws(() => validateInstagramMediaUrl(value));
+  }
+});
+
+test('Mastodon origin rejects noncanonical and private host forms', () => {
+  assert.equal(validateMastodonOrigin('https://mastodon.example.com'), 'https://mastodon.example.com');
+  for (const value of [
+    'http://mastodon.example',
+    'https://127.0.0.1',
+    'https://2130706433',
+    'https://127.1',
+    'https://printer.local',
+    'https://service.internal',
+    'https://mastodon.example.com:8443',
+    'https://mastodon.example.com:',
+    'https://user:pass@mastodon.example',
+    'https://mastodon.example.com/path',
+    'https://mastodon.example.com?token=secret'
+  ]) {
+    assert.throws(() => validateMastodonOrigin(value));
+  }
+
+});
+
+test('binary social media must match the declared container signature', () => {
+  const valid = validateMediaAttachment({
+    mediaKind: 'image',
+    mimeType: 'image/png',
+    mediaBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString('base64')
+  }, 'x');
+  valid.bytes.fill(0);
+  assert.throws(() => validateMediaAttachment({
+    mediaKind: 'image',
+    mimeType: 'image/png',
+    mediaBase64: Buffer.from('plain-text-not-png').toString('base64')
+  }, 'x'), /do not match the declared MIME type/);
+});
+
+
+test('Bluesky credentials reject hidden controls and malformed app passwords', () => {
+  assert.deepEqual(
+    validateBlueskyCredentials('shraddha.example.com', 'abcd-efgh-ijkl-mnop'),
+    { identifier: 'shraddha.example.com', appPassword: 'abcd-efgh-ijkl-mnop' }
+  );
+  assert.throws(() => validateBlueskyCredentials('shraddha.example.com\u202E', 'abcd-efgh-ijkl-mnop'));
+  assert.throws(() => validateBlueskyCredentials('shraddha.example.com', '----'));
+  assert.throws(() => validateBlueskyCredentials('shraddha.example.com', 'a'.repeat(65)));
+});
+
+test('Bluesky publisher validates session identity and exact returned post URI', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), authorization: options.headers?.authorization });
+    if (calls.length === 1) {
+      return new Response(JSON.stringify({
+        accessJwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkaWQ6cGxjOmFiY2RlZmdoaWprbG1ub3BxcnN0dXYifQ.signature',
+        did: 'did:plc:abcdefghijklmnopqrstuv'
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      uri: 'at://did:plc:abcdefghijklmnopqrstuv/app.bsky.feed.post/3lxyz123'
+    }), { status: 200 });
+  };
+  try {
+    const result = await publishSocialPost({}, { platform: 'bluesky', text: 'Approved post' }, {
+      BLUESKY_IDENTIFIER: 'shraddha.example.com',
+      BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop'
+    });
+    assert.equal(result.platform, 'bluesky');
+    assert.equal(result.postId, 'at://did:plc:abcdefghijklmnopqrstuv/app.bsky.feed.post/3lxyz123');
+    assert.match(calls[1].authorization, /^Bearer /);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('Bluesky publisher rejects malformed provider session tokens and DIDs', async () => {
+  const previous = globalThis.fetch;
+  for (const session of [
+    { accessJwt: 'token with spaces and enough length', did: 'did:plc:abcdefghijklmnopqrstuv' },
+    { accessJwt: 'A'.repeat(40), did: 'not-a-did' },
+    { accessJwt: 'A'.repeat(9000), did: 'did:plc:abcdefghijklmnopqrstuv' }
+  ]) {
+    globalThis.fetch = async () => new Response(JSON.stringify(session), { status: 200 });
+    try {
+      await assert.rejects(() => publishSocialPost({}, { platform: 'bluesky', text: 'Approved post' }, {
+        BLUESKY_IDENTIFIER: 'shraddha.example.com',
+        BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop'
+      }), /authentication failed/);
+    } finally {
+      globalThis.fetch = previous;
+    }
+  }
+});
+
+test('Telegram destination and X provider post identifiers are strictly validated', async () => {
+  const previous = globalThis.fetch;
+  try {
+    for (const chatId of ['@bad-name!', '12345\\nInjected', 'https://attacker.example']) {
+      await assert.rejects(() => publishSocialPost({}, { platform: 'telegram', text: 'approved' }, {
+        TELEGRAM_BOT_TOKEN: '123456:abcdefghijklmnopqrstuvwxyz0123456789',
+        TELEGRAM_CHAT_ID: chatId
+      }), /credentials and destination/);
+    }
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: { id: 'javascript:alert(1)' } }), { status: 200 });
+    await assert.rejects(() => publishSocialPost({}, { platform: 'x', text: 'approved X post' }, {
+      X_USER_ACCESS_TOKEN: 'x-user-access-token-abcdefghijklmnopqrstuvwxyz'
+    }), /did not accept the post/);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('Bluesky refuses a post reference belonging to another DID or collection', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({
+      accessJwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkaWQ6cGxjOmFiY2RlZmdoaWprbG1ub3BxcnN0dXYifQ.signature',
+      did: 'did:plc:abcdefghijklmnopqrstuv'
+    }), { status: 200 });
+    return new Response(JSON.stringify({
+      uri: 'at://did:plc:attackerabcdefghijkl/app.bsky.feed.post/3lxyz123'
+    }), { status: 200 });
+  };
+  try {
+    await assert.rejects(() => publishSocialPost({}, { platform: 'bluesky', text: 'Approved post' }, {
+      BLUESKY_IDENTIFIER: 'shraddha.example.com',
+      BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop'
+    }), /valid post reference/);
+  } finally {
+    globalThis.fetch = previous;
+  }
 });

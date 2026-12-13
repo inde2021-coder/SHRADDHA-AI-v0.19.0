@@ -32,8 +32,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.vision.LiveVisualTranslationSession as LiveVisualTranslationSession
 import com.google.android.material.card.MaterialCardView
-import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.tasks.await
+import `in`.shraddha.ai.social.SocialPublishingClient
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
@@ -51,6 +50,7 @@ import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.RemoteCameraService
 import org.json.JSONObject
 import org.json.JSONArray
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.biometric.BiometricConsentVault
 import `in`.shraddha.ai.biometric.BiometricCaptureActivity
@@ -1478,11 +1478,7 @@ class MainActivity : AppCompatActivity() {
                 `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("workflow_preview","created",name)
             })
         }
-        section(root, "AUTHORIZED SOCIAL PUBLISHING", "Telegram, Mastodon, Bluesky या LinkedIn पर user-confirmed post भेजें। Credentials केवल backend environment में रहेंगी; publish से पहले exact preview की पुष्टि जरूरी है।") {
-            val endpoint = edit("Secure backend URL (HTTPS)", "https://your-domain.example")
-            val tokenField = edit("Gateway token", "Server gateway token").apply {
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            }
+        section(root, "AUTHORIZED SOCIAL PUBLISHING", "Telegram, Mastodon, Bluesky या LinkedIn पर user-confirmed post भेजें। पहले Settings में Shraddha AI username/password से secure backend login करें; अलग Google/Gmail login या manual gateway-token copy की जरूरत नहीं है।") {
             val platform = Spinner(this@MainActivity).apply {
                 adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("telegram", "mastodon", "bluesky", "linkedin"))
             }
@@ -1493,40 +1489,33 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(0xFFE4E9F5.toInt()); textSize = 12f
                 setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(0xFF0C1525.toInt(), 14)
             }
-            addView(endpoint); addView(tokenField); addView(platform); addView(post); addView(result)
+            addView(platform); addView(post); addView(result)
             addView(actionButton("REVIEW EXACT POST & PUBLISH", "External publication • final confirmation required") {
-                val base = endpoint.text.toString().trim().trimEnd('/')
-                val secret = tokenField.text.toString().trim()
                 val exact = post.text.toString()
                 val selected = platform.selectedItem?.toString().orEmpty()
-                if (!base.startsWith("https://") || secret.isBlank() || exact.isBlank() || exact.length > 5000) {
-                    result.text = "HTTPS backend URL, gateway token और 1-5000 character post जरूरी हैं।"
+                if (exact.isBlank() || exact.length > 5000) {
+                    result.text = "Post में 1-5000 characters जरूरी हैं।"
                 } else {
                     android.app.AlertDialog.Builder(this@MainActivity)
                         .setTitle("Confirm $selected publication")
                         .setMessage("यह exact text बाहरी platform पर भेजा जाएगा:\n\n$exact\n\nPublish करने के बाद इसे platform से हटाना अलग action होगा।")
                         .setPositiveButton("PUBLISH NOW") { _, _ ->
-                            result.text = "Publishing request भेजी जा रही है…"
+                            result.text = "Password-session से publishing request भेजी जा रही है…"
                             lifecycleScope.launch {
-                                val firebaseIdToken = runCatching {
-                                    FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
-                                }.getOrNull()
-                                if (firebaseIdToken.isNullOrBlank()) {
-                                    result.text = "Social publishing requires an authenticated Firebase owner session."
-                                    return@launch
-                                }
-                                DeviceLinkManager.publishSocialPost(
-                                    base, secret, selected, exact,
-                                    userConfirmed = true, confirmedPlatform = selected, confirmedText = exact,
-                                    firebaseIdToken = firebaseIdToken
-                                ) { response ->
-                                    runOnUiThread {
-                                        response.onSuccess { raw ->
-                                            val body = runCatching { JSONObject(raw) }.getOrNull()
-                                            result.text = if (body?.optBoolean("ok") == true) "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted")) else "Platform response: $raw"
-                                            if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
-                                        }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
+                                runCatching {
+                                    SocialPublishingClient.publish(this@MainActivity, selected, exact)
+                                }.onSuccess { body ->
+                                    result.text = if (body.optBoolean("ok")) {
+                                        "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted"))
+                                    } else {
+                                        "Platform response: " + body.toString().take(500)
                                     }
+                                    if (body.optBoolean("ok")) {
+                                        `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
+                                            .append("social_publish", selected, "User-confirmed external post")
+                                    }
+                                }.onFailure { error ->
+                                    result.text = "Publish failed: " + (error.message ?: "Unknown error")
                                 }
                             }
                         }
@@ -3261,15 +3250,19 @@ class MainActivity : AppCompatActivity() {
                                 val removed = (beforeVisible - afterVisible).take(12).joinToString(" | ").take(700)
                                 val packageChanged = before != null && after != null && before.packageName != after.packageName
                                 val verification = when {
-                                    before == null || after == null -> "OUTCOME_UNVERIFIED: before/after screen capture unavailable"
-                                    packageChanged || added.isNotBlank() || removed.isNotBlank() -> "VISIBLE_UI_CHANGE_DETECTED"
-                                    else -> "NO_VISIBLE_UI_CHANGE_DETECTED: action outcome is not proven"
+                                    before == null || after == null -> "REVIEW_REQUIRED: before/after screen capture unavailable"
+                                    packageChanged || added.isNotBlank() || removed.isNotBlank() ->
+                                        "REVIEW_REQUIRED: visible UI changed, but no action-specific postcondition was supplied"
+                                    else -> "REVIEW_REQUIRED: no visible UI change was detected"
                                 }
                                 val evidence = if (before != null && after != null) {
                                     "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before.packageName.take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
-                                } else "OUTCOME_UNVERIFIED: both before and after screen observations are required; accessibility dispatch was accepted but the actual UI result is unknown."
+                                } else "REVIEW_REQUIRED: both before and after screen observations are required; accessibility dispatch was accepted but the actual UI result is unknown."
+                                // A changed screen is not proof that the requested remote action
+                                // succeeded. Until the protocol carries an action-specific
+                                // postcondition, never send a success acknowledgement.
                                 DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence,
-                                    ok = verification == "VISIBLE_UI_CHANGE_DETECTED")
+                                    ok = false)
                                 status.text = "Remote $kind: $verification."
                                 runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_result_observed", "kind=$kind; source_device_redacted; screen_observed=${after != null}") }
                             }, 900L)
@@ -3639,7 +3632,18 @@ class MainActivity : AppCompatActivity() {
             { error -> "Local AI memory save failed safely: ${error.localizedMessage ?: "secure vault unavailable"}" }
         )
 
-    private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
+    private fun validRelay(url: String): Boolean {
+        val candidate = url.trim()
+        if (candidate.length !in 10..500 || candidate.contains(Regex("\\s")) ||
+            candidate.contains("your-domain", ignoreCase = true)) return false
+        val parsed = candidate.toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "https" &&
+            parsed.host.isNotBlank() &&
+            parsed.encodedUsername.isEmpty() &&
+            parsed.encodedPassword.isEmpty() &&
+            parsed.encodedQuery == null &&
+            parsed.encodedFragment == null
+    }
     private fun edit(label: String, hint: String) = EditText(this).apply {
         this.hint = "$label  •  $hint"
         setHintTextColor(0xFF8291AA.toInt())

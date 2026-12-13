@@ -47,6 +47,8 @@ internal object VoicePackIntegrity {
         }
     }
 
+    fun isSha256(value: String): Boolean = value.matches(SHA256_PATTERN)
+
     fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->

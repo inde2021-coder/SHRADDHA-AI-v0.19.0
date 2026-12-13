@@ -80,7 +80,7 @@ object VoiceSessionManager {
     @Volatile private var audioIO: LiveAudioIO? = null
     private var appContext: Context? = null
 
-    private var reconnectJob: Job? = null
+    @Volatile private var reconnectJob: Job? = null
     private var silenceWatchdogJob: Job? = null
     private var isTurnActive = false
     @Volatile private var bargeInSpeechChunks = 0
@@ -95,6 +95,7 @@ object VoiceSessionManager {
     fun isActiveNow(): Boolean = _isActive.value
     fun isAdultModeEnabled(): Boolean = adultModePolicy.state == AdultModeCommandPolicy.State.ON
 
+    @Synchronized
     fun start(context: Context) {
         if (_isActive.value) return
         adultModePolicy.reset()
@@ -296,15 +297,32 @@ object VoiceSessionManager {
                     }
                 }
             )
-            offlineVoiceSession = session
-            runCatching { session.start(application, language) }.onFailure { error ->
-                if (sessionEpoch.get() == startupEpoch) {
-                    _lastError.value = error.localizedMessage ?: "Offline voice could not start."
-                    _statusText.value = _lastError.value.orEmpty()
-                    _state.value = NovaOrbState.ERROR
-                    _isActive.value = false
-                    _muted.value = true
-                    VoiceForegroundService.stop(application)
+            // Commit the verified session and start its microphone atomically with
+            // respect to start()/stop(). Otherwise stop() could run after the epoch
+            // check but before assignment and a stale coroutine could reopen the mic.
+            synchronized(this) {
+                if (!VoiceSessionEpochPolicy.canCommitOfflineStartup(
+                        startupEpoch, sessionEpoch.get(), _isActive.value
+                    )
+                ) {
+                    session.release()
+                    return@launch
+                }
+                offlineVoiceSession = session
+                runCatching { session.start(application, language, verifiedStatus = status) }.onFailure { error ->
+                    if (VoiceSessionEpochPolicy.canCommitOfflineStartup(
+                            startupEpoch, sessionEpoch.get(), _isActive.value
+                        )
+                    ) {
+                        _lastError.value = error.localizedMessage ?: "Offline voice could not start."
+                        _statusText.value = _lastError.value.orEmpty()
+                        _state.value = NovaOrbState.ERROR
+                        _isActive.value = false
+                        _muted.value = true
+                        offlineVoiceSession = null
+                        session.release()
+                        VoiceForegroundService.stop(application)
+                    }
                 }
             }
         }
@@ -333,6 +351,7 @@ object VoiceSessionManager {
         val ephemeralToken = try {
             `in`.shraddha.ai.future.MainBrainProviderGateway.fetchLiveVoiceToken(currentContext)
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
             val message = error.localizedMessage ?: "Secure Gemini Live connection unavailable"
             _lastError.value = message
@@ -429,10 +448,14 @@ object VoiceSessionManager {
 
                 _state.value = NovaOrbState.SPEAKING
                 _statusText.value = "$assistantName is speaking..."
-                val amp = try {
-                    audioIO?.playChunk(bytes) ?: 0f
-                } catch (playbackError: Exception) {
+                val amp = audioIO?.playChunkChecked(bytes)?.getOrElse { playbackError ->
                     _lastError.value = playbackError.localizedMessage ?: "Speaker playback failed."
+                    _state.value = NovaOrbState.ERROR
+                    _statusText.value = "Speaker unavailable • reconnecting"
+                    scheduleReconnect()
+                    return
+                } ?: run {
+                    _lastError.value = "Speaker session is unavailable."
                     _state.value = NovaOrbState.ERROR
                     _statusText.value = "Speaker unavailable • reconnecting"
                     scheduleReconnect()
@@ -482,16 +505,18 @@ object VoiceSessionManager {
                     }
                     AdultModeCommandPolicy.Event.NONE -> Unit
                 }
+                val cleanTranscript = text.trim().take(3000)
+                if (cleanTranscript.isBlank()) return
                 VoiceLatencyTracker.markUserTurnStart()
-                latestUserTranscript = text.take(3000)
-                ConversationMemory.recordTurn(MemoryRole.USER, text)
+                latestUserTranscript = cleanTranscript
+                ConversationMemory.recordTurn(MemoryRole.USER, cleanTranscript)
                 scope.launch {
-                    val saved = PersistentChatMemory.record(currentContext, "User", text)
+                    val saved = PersistentChatMemory.record(currentContext, "User", cleanTranscript)
                     if (saved.isFailure && PersistentChatMemory.isEnabled(currentContext)) {
                         _statusText.value = "Encrypted conversation memory is unavailable; this turn was not saved."
                     }
                 }
-                val detected = LanguageDetector.detect(text)
+                val detected = LanguageDetector.detect(cleanTranscript)
                 if (detected != "UNKNOWN") {
                     _detectedLanguage.value = detected
                 }
@@ -500,12 +525,23 @@ object VoiceSessionManager {
             override fun onOutputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
                 synchronized(pendingTextLock) {
-                    if (pendingAssistantText.length < 6000) pendingAssistantText.append(text).append(' ')
+                    val remaining = (6000 - pendingAssistantText.length).coerceAtLeast(0)
+                    if (remaining > 0) pendingAssistantText.append(text.take(remaining)).append(' ')
                 }
             }
 
             override fun onToolCall(id: String, name: String, args: JSONObject) {
                 if (sessionEpoch.get() != currentEpoch) return
+                val safeToolIdentity = GeminiJsonPolicy.isSafeToolIdentity(id, name)
+                if (!safeToolIdentity || !GeminiJsonPolicy.isBoundedJson(args, 32 * 1024)) {
+                    if (safeToolIdentity) {
+                        client?.sendToolResponse(
+                            id, name,
+                            JSONObject().put("status", "error").put("message", "Voice tool request exceeded the safe structure or size limit.")
+                        )
+                    }
+                    return
+                }
                 _state.value = NovaOrbState.THINKING
                 _statusText.value = "Working on it..."
 
@@ -726,20 +762,44 @@ object VoiceSessionManager {
             if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
             result.onSuccess { pcm ->
                 scope.launch {
-                    if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
-                    isTurnActive = true
-                    EchoGuard.notifyPlaybackStarted()
-                    _state.value = NovaOrbState.SPEAKING
-                    _statusText.value = assistantName + " is speaking..."
-                    _amplitude.value = audioIO?.playChunk(pcm) ?: 0f
-                    val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
-                    delay(durationMs + 180L)
-                    if (sessionEpoch.get() == epoch && isTurnActive) {
-                        isTurnActive = false
-                        EchoGuard.notifyPlaybackStopped()
-                        _state.value = NovaOrbState.LISTENING
-                        _statusText.value = "Listening..."
-                        _amplitude.value = 0f
+                    try {
+                        if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
+                        isTurnActive = true
+                        EchoGuard.notifyPlaybackStarted()
+                        _state.value = NovaOrbState.SPEAKING
+                        _statusText.value = assistantName + " is speaking..."
+                        val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
+                        // LiveAudioIO writes PCM synchronously into AudioTrack's internal buffer.
+                        // The response byte array can be wiped immediately after that copy.
+                        val playbackAmplitude = audioIO?.playChunkChecked(pcm)?.getOrElse { playbackError ->
+                            _lastError.value = playbackError.localizedMessage ?: "Speaker playback failed."
+                            _state.value = NovaOrbState.ERROR
+                            _statusText.value = "Speaker unavailable • reconnecting"
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            scheduleReconnect()
+                            return@launch
+                        } ?: run {
+                            _lastError.value = "Speaker session is unavailable."
+                            _state.value = NovaOrbState.ERROR
+                            _statusText.value = "Speaker unavailable • reconnecting"
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            scheduleReconnect()
+                            return@launch
+                        }
+                        _amplitude.value = playbackAmplitude
+                        pcm.fill(0)
+                        delay(durationMs + 180L)
+                        if (sessionEpoch.get() == epoch && isTurnActive) {
+                            isTurnActive = false
+                            EchoGuard.notifyPlaybackStopped()
+                            _state.value = NovaOrbState.LISTENING
+                            _statusText.value = "Listening..."
+                            _amplitude.value = 0f
+                        }
+                    } finally {
+                        pcm.fill(0)
                     }
                 }
             }.onFailure { error ->
@@ -776,6 +836,10 @@ object VoiceSessionManager {
         reconnectJob = scope.launch {
             delay(backoffMs)
             sessionMutex.withLock {
+                // Clear the completed backoff job before attempting a connection. If
+                // token acquisition itself takes longer than the retry delay, a failed
+                // attempt must still be able to schedule the next bounded retry.
+                reconnectJob = null
                 if (_isActive.value) connectSession(isResuming = true)
             }
         }
@@ -784,6 +848,8 @@ object VoiceSessionManager {
     fun refreshInstructions(context: Context) {
         if (!_isActive.value) return
         appContext = context.applicationContext
+        reconnectJob?.cancel()
+        reconnectJob = null
         scope.launch {
             sessionMutex.withLock {
                 if (_isActive.value) {
@@ -802,6 +868,9 @@ object VoiceSessionManager {
 
     fun toggleMute() {
         val next = !_muted.value
+        // Offline voice has its own local PCM pipeline; apply the mute there too
+        // so frames and any queued speech are discarded before recognition.
+        offlineVoiceSession?.setMuted(next)
         _muted.value = next
         _statusText.value = if (next) "Microphone muted" else "Listening..."
     }
@@ -813,6 +882,7 @@ object VoiceSessionManager {
         }
     }
 
+    @Synchronized
     fun stop() {
         adultModePolicy.reset()
         val preserveError = _state.value == NovaOrbState.ERROR

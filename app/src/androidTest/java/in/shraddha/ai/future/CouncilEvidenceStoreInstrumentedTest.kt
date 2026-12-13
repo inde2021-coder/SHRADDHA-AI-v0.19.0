@@ -3,6 +3,7 @@ package `in`.shraddha.ai.future
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,6 +26,71 @@ class CouncilEvidenceStoreInstrumentedTest {
             val status = evidence.readTask(taskId).getOrThrow().single { it.has("status") }
             assertEquals("NEEDS_REVIEW", status.getString("status"))
             assertEquals("The result requires manual review.", status.getString("finalAnswer"))
+        } finally {
+            evidence.removeTask(taskId)
+        }
+    }
+
+    @Test fun concurrentProgressUpdatesCannotEraseProviderUsageEvidence() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
+        val evidence = CouncilEvidenceStore(context)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            val usage = """{"calls":"GEMINI:4","tokens":[{"provider":"GEMINI","model":"gemini-test","inputTokens":400,"outputTokens":120}]}"""
+            assertTrue(evidence.saveStatus(
+                taskId = taskId,
+                status = "RUNNING",
+                message = "Initial provider usage saved",
+                attempt = 1,
+                providerUsage = usage
+            ).isSuccess)
+            val start = java.util.concurrent.CountDownLatch(1)
+            val writes = (1..24).map { index ->
+                executor.submit<Boolean> {
+                    start.await()
+                    evidence.saveStatus(
+                        taskId = taskId,
+                        status = "RUNNING",
+                        message = "Parallel stage progress $index",
+                        attempt = 1
+                    ).isSuccess
+                }
+            }
+            start.countDown()
+            writes.forEach { assertTrue(it.get(10, java.util.concurrent.TimeUnit.SECONDS)) }
+
+            val status = evidence.readTask(taskId).getOrThrow().single { it.has("status") }
+            assertEquals(usage, status.getString("providerUsage"))
+        } finally {
+            executor.shutdownNow()
+            evidence.removeTask(taskId)
+        }
+    }
+
+    @Test fun rejectsHiddenControlEvidenceWithoutOverwritingPriorStatus() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
+        val evidence = CouncilEvidenceStore(context)
+        try {
+            assertTrue(evidence.saveStatus(
+                taskId, "RUNNING", "Safe stage progress", attempt = 1
+            ).isSuccess)
+            assertFalse(evidence.saveStatus(
+                taskId, "RUNNING", "unsafe\u202Estatus", attempt = 1
+            ).isSuccess)
+            assertFalse(evidence.saveStage(
+                taskId, "unsafe\u200Bgoal", "Planner", "GEMINI", "safe output", attempt = 1
+            ).isSuccess)
+            assertFalse(evidence.saveStage(
+                taskId, "Safe goal", "Planner", "GEMINI", "unsafe\u0000output", attempt = 1
+            ).isSuccess)
+
+            val statusKey = "council_${taskId}_status"
+            val status = evidence.readTask(taskId).getOrThrow().single { it.has("status") }
+            assertEquals("Safe stage progress", status.getString("message"))
+            val badBackupStatus = JSONObject(status.toString()).put("message", "unsafe\u202Ebackup")
+            assertFalse(evidence.validateBackupRecords(mapOf(statusKey to badBackupStatus.toString())).isSuccess)
         } finally {
             evidence.removeTask(taskId)
         }
@@ -66,6 +132,7 @@ class CouncilEvidenceStoreInstrumentedTest {
             val status = records.first { it.has("status") && !it.has("output") }
             assertEquals(sensitiveOutput, stage.getString("output"))
             assertEquals("GEMINI", stage.getString("provider"))
+            assertTrue(stage.getLong("completedAt") > 0L)
             val usage = org.json.JSONObject(status.getString("providerUsage"))
             assertEquals("GEMINI:1", usage.getString("calls"))
             val token = usage.getJSONArray("tokens").getJSONObject(0)

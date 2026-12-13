@@ -42,6 +42,31 @@ object RemoteActionEvidenceContract {
             "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool"
         )
 
+    private fun hasUnsafeText(value: String): Boolean = value.any {
+        val type = Character.getType(it.code)
+        type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+    }
+
+    private fun isApprovedTargetApplication(value: String): Boolean = runCatching {
+        if (value.length !in 1..200 || value.any {
+                it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt()
+            }) return@runCatching false
+        val uri = URI(value)
+        val host = uri.host?.lowercase() ?: return@runCatching false
+        val authority = uri.rawAuthority.orEmpty()
+        val rawPath = uri.rawPath ?: return@runCatching false
+        val segments = rawPath.split('/').drop(1)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            host in setOf("akkps.ngo", "www.akkps.ngo") &&
+            (authority.equals(host, true) || authority.equals("$host:443", true)) &&
+            uri.userInfo == null && uri.rawUserInfo == null &&
+            uri.port in setOf(-1, 443) && uri.rawQuery == null && uri.fragment == null &&
+            '\\' !in rawPath && '%' !in rawPath &&
+            segments.isNotEmpty() && segments.first() == "runner" &&
+            segments.drop(1).all { it.isNotEmpty() && it != "." && it != ".." }
+    }.getOrDefault(false)
+
     fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
         val raw = payload.optJSONObject("targetEvidence")
             ?: payload.optJSONObject("evidence")
@@ -63,18 +88,14 @@ object RemoteActionEvidenceContract {
         )
         val now = System.currentTimeMillis()
         val evidenceTimeFresh = evidence.observedAtEpochMs in (now - 10 * 60 * 1000L)..(now + 2 * 60 * 1000L)
-        val approvedTarget = runCatching {
-            val uri = URI(evidence.targetApplication)
-            uri.scheme.equals("https", ignoreCase = true) &&
-                uri.host?.lowercase() in setOf("akkps.ngo", "www.akkps.ngo") &&
-                uri.userInfo == null && uri.port in setOf(-1, 443) &&
-                (uri.path == "/runner" || uri.path.startsWith("/runner/"))
-        }.getOrDefault(false)
+        val approvedTarget = isApprovedTargetApplication(evidence.targetApplication)
         return evidence.takeIf {
             approvedTarget && it.source == "windows_browser_dom" &&
                 it.actionId == expectedActionId && actionIdPattern.matches(it.actionId) &&
                 it.actionKind == expectedActionKind && it.actionKind.length in 1..32 &&
                 it.targetApplication.length in 1..200 && it.targetWindow.length in 1..240 &&
+                !hasUnsafeText(it.targetWindow) && !hasUnsafeText(it.stateSummary) &&
+                !hasUnsafeText(it.recordId) && !hasUnsafeText(it.parentRecordId) &&
                 it.source in allowedSources && it.kind in allowedKinds &&
                 evidenceTimeFresh &&
                 fingerprintPattern.matches(it.beforeFingerprint) &&

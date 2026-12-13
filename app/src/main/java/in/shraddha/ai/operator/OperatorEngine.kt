@@ -5,14 +5,58 @@ import java.util.concurrent.locks.ReentrantLock
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
+/** Bounds every planner-controlled field, including the message later used as delivery evidence. */
+internal object OperatorStepInputPolicy {
+    fun isValid(step: OperatorStep): Boolean {
+        val fields = listOf(
+            step.target to 200,
+            step.value to 2_000,
+            step.expectedVisibleText to 500,
+            step.expectedMessageText to 2_000,
+            step.requiredContextText to 1_000
+        )
+        return fields.all { (value, limit) ->
+            value.length <= limit && value.none { character ->
+                val type = Character.getType(character.code)
+                (type == Character.CONTROL.toInt() &&
+                    character !in charArrayOf('\n', '\r', '\t')) ||
+                    type == Character.FORMAT.toInt()
+            }
+        }
+    }
+}
+
 /** Local, permission-gated observe -> resolve -> act -> verify engine. */
 class OperatorEngine(
     private val emit: (OperatorEvent) -> Unit,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> }
 ) {
+    companion object {
+        // Weak references avoid keeping completed screen/view-model engines alive.
+        private val activeEngines = java.util.WeakHashMap<OperatorEngine, Unit>()
+
+        fun emergencyStopAll() {
+            val snapshot = synchronized(activeEngines) { activeEngines.keys.toList() }
+            snapshot.forEach { engine -> runCatching { engine.cancel() } }
+        }
+    }
+
+    init {
+        synchronized(activeEngines) { activeEngines[this] = Unit }
+    }
+    private fun auditSafePackage(value: String?): String =
+        value.orEmpty()
+            .replace(Regex("""[\p{Cc}\p{Cf}]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(120)
+
     private fun record(event: String, outcome: String, step: OperatorStep, snapshot: ScreenSnapshot? = null) {
-        // Never audit typed text, screen contents or secrets.
-        runCatching { audit(event, outcome, "action=${step.action}; target=${step.target.take(80)}; package=${snapshot?.packageName.orEmpty().take(120)}") }
+        // Do not persist target labels: they may contain personal or secret-field text.
+        // Package metadata is also normalized to prevent log-line/control-character injection.
+        runCatching {
+            audit(event, outcome, "action=${step.action}; package=${auditSafePackage(snapshot?.packageName)}")
+        }
     }
     @Volatile private var cancelled = false
     @Volatile private var paused = false
@@ -72,6 +116,17 @@ class OperatorEngine(
                 }
             }
             return !cancelled
+        } finally {
+            pauseLock.unlock()
+        }
+    }
+
+    /** Serialize the final pause/cancel check with dispatch of one already-resolved UI action. */
+    private fun dispatchWhileRunning(action: () -> Boolean): Boolean? {
+        pauseLock.lock()
+        try {
+            if (cancelled || paused) return null
+            return action()
         } finally {
             pauseLock.unlock()
         }
@@ -147,6 +202,15 @@ class OperatorEngine(
             record("operator_action", "cancelled", step)
             return false
         }
+        // Planner output is untrusted input: bound every field before policy matching,
+        // screen resolution, audit formatting or accessibility dispatch.
+        val malformedInput = !OperatorStepInputPolicy.isValid(step)
+        if (malformedInput) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Action input सीमा से बाहर है या उसमें निषिद्ध control characters हैं; कोई कार्रवाई नहीं की गई।"))
+            record("operator_action", "invalid_bounded_input", step)
+            return false
+        }
         val safety = OperatorSafetyPolicy.assess(
             step.action.name, step.target, step.value, step.expectedVisibleText,
             step.explicitlyAuthorizedByUser, step.requiredContextText
@@ -177,6 +241,14 @@ class OperatorEngine(
             record("operator_action", "observe_failed", step)
             return false
         }
+        // A non-app snapshot cannot safely anchor a UI action or its audit evidence.
+        // OPEN_APP is the sole exception because it intentionally starts outside the target app.
+        if (step.action != OperatorActionType.OPEN_APP && before.packageName.isBlank()) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "वर्तमान foreground app की पहचान उपलब्ध नहीं है; कोई कार्रवाई नहीं की गई।", before))
+            record("operator_action", "foreground_identity_missing", step, before)
+            return false
+        }
         if (step.action == OperatorActionType.CLICK_TEXT &&
             step.target.trim().lowercase(java.util.Locale.ROOT).let { label -> label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || label.contains("send") || label.contains("भेज") || label.contains("सेंड") }) {
             if (!step.explicitlyAuthorizedByUser ||
@@ -194,6 +266,22 @@ class OperatorEngine(
             emit(OperatorEvent(OperatorTaskState.FAILED, "लक्षित editable field गायब या ambiguous है; कोई text नहीं लिखा गया।", before))
             record("operator_action", "target_missing_or_ambiguous", step, before)
             return false
+        }
+        if (step.action == OperatorActionType.TYPE_TEXT && beforeField != null) {
+            // Re-check the live field's own labels, not only the planner's target string.
+            // OTP/code fields are not consistently exposed as Android password fields.
+            val liveFieldLabel = listOf(
+                beforeField.id, beforeField.text, beforeField.description, beforeField.hintText
+            ).filter { it.isNotBlank() }.joinToString(" ")
+            val fieldSafety = OperatorSafetyPolicy.assess(
+                step.action.name, liveFieldLabel, step.value, step.expectedVisibleText
+            )
+            if (fieldSafety.risk == OperatorSafetyPolicy.Risk.BLOCK) {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "संवेदनशील input field पहचाना गया; कोई text नहीं लिखा गया। ${fieldSafety.reason}", before))
+                record("operator_action", "sensitive_live_input_field_blocked", step, before)
+                return false
+            }
         }
         if (step.action in setOf(
                 OperatorActionType.CLICK_TEXT,
@@ -252,8 +340,47 @@ class OperatorEngine(
             return false
         }
 
-        emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", before))
-        val ok = when (step.action) {
+        // Pause/cancel can arrive while the live target is being resolved.
+        // Re-check the cooperative gate immediately before dispatch.
+        if (!awaitResumeOrCancel()) {
+            record("operator_action", if (cancelled) "cancelled_before_dispatch" else "paused_before_dispatch", step, before)
+            return false
+        }
+        // Resolve once, then compare a second live snapshot immediately before dispatch.
+        // This closes the pause/resume and UI-transition gap without retargeting stale bounds.
+        val dispatchSnapshot = observe()
+        if (dispatchSnapshot == null ||
+            dispatchSnapshot.packageName != before.packageName ||
+            screenFingerprint(dispatchSnapshot) != screenFingerprint(before)) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "कार्रवाई से पहले स्क्रीन बदल गई; target दोबारा resolve किए बिना कोई action नहीं किया गया।",
+                dispatchSnapshot))
+            record("operator_action", "screen_changed_before_dispatch", step, dispatchSnapshot)
+            return false
+        }
+        // Pause/cancel may arrive while observe() is reading the second snapshot.
+        // Gate again, then take one final snapshot so no action uses stale resolution
+        // after a pause/resume or a UI transition during that observation.
+        if (!awaitResumeOrCancel()) {
+            record("operator_action", if (cancelled) "cancelled_at_dispatch_gate" else "paused_at_dispatch_gate", step, dispatchSnapshot)
+            return false
+        }
+        val finalSnapshot = observe()
+        if (finalSnapshot == null ||
+            finalSnapshot.packageName != dispatchSnapshot.packageName ||
+            screenFingerprint(finalSnapshot) != screenFingerprint(dispatchSnapshot)) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "अंतिम dispatch जाँच में स्क्रीन बदल गई; कोई action नहीं किया गया।", finalSnapshot))
+            record("operator_action", "screen_changed_at_dispatch_gate", step, finalSnapshot)
+            return false
+        }
+        if (cancelled) {
+            record("operator_action", "cancelled_at_dispatch_gate", step, finalSnapshot)
+            return false
+        }
+        emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", finalSnapshot))
+        val ok = dispatchWhileRunning {
+            when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
             OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
                 step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds,
@@ -288,6 +415,17 @@ class OperatorEngine(
             OperatorActionType.SWIPE_DOWN -> ShraddhaAccessibilityService.remoteSwipe(.5f, .22f, .5f, .78f)
             OperatorActionType.SWIPE_LEFT -> ShraddhaAccessibilityService.remoteSwipe(.78f, .5f, .22f, .5f)
             OperatorActionType.SWIPE_RIGHT -> ShraddhaAccessibilityService.remoteSwipe(.22f, .5f, .78f, .5f)
+            }
+        }
+        if (ok == null) {
+            record("operator_action", if (cancelled) "cancelled_before_dispatch" else "paused_before_dispatch", step, finalSnapshot)
+            emit(OperatorEvent(
+                if (cancelled) OperatorTaskState.CANCELLED else OperatorTaskState.OBSERVING,
+                if (cancelled) "कार्रवाई dispatch होने से पहले रद्द कर दी गई।"
+                else "Dispatch से पहले pause आया; stale screen target का उपयोग नहीं किया गया। Resume के बाद नई स्क्रीन देखकर फिर निर्णय लें।",
+                finalSnapshot
+            ))
+            return false
         }
         if (!ok) {
             emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हुई या बीच का UI target बदल गया। अनुमान से आगे नहीं बढ़ा।", before))

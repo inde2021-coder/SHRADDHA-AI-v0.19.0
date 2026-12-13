@@ -100,9 +100,18 @@ class RemoteActionEvidenceContractTest {
             .put("target_application", "http://www.akkps.ngo/runner/plots/123"))
         val wrongRoute = payload().put("evidence", payload().getJSONObject("evidence")
             .put("target_application", "https://www.akkps.ngo/admin"))
+        val dotSegmentTraversal = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner/../admin"))
+        val encodedTraversal = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner/%2e%2e/admin"))
+        val backslashPath = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner\\\\admin"))
         assertNull(RemoteActionEvidenceContract.parse(wrongHost, "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(wrongScheme, "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(wrongRoute, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(dotSegmentTraversal, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(encodedTraversal, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(backslashPath, "0123456789abcdef01234567", "akkps_workflow"))
     }
 
     @Test fun rejectsUntrustedSourcesAndMalformedFingerprints() {
@@ -120,4 +129,19 @@ class RemoteActionEvidenceContractTest {
         assertNull(RemoteActionEvidenceContract.parse(stale, "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(future, "0123456789abcdef01234567", "akkps_workflow"))
     }
+    @Test fun rejectsAmbiguousOriginsAndHiddenEvidenceText() {
+        val emptyPort = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo:/runner/plots/123"))
+        val queryBearing = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/runner/plots/123?next=https://evil.example"))
+        val hiddenSummary = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("state_summary", "state changed\u202Ehidden"))
+        val hiddenWindow = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_window", "AKKPS\u0000Runner"))
+        assertNull(RemoteActionEvidenceContract.parse(emptyPort, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(queryBearing, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(hiddenSummary, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(hiddenWindow, "0123456789abcdef01234567", "akkps_workflow"))
+    }
+
 }

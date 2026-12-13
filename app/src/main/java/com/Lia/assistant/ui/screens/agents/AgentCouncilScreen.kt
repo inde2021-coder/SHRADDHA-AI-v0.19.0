@@ -50,6 +50,7 @@ import `in`.shraddha.ai.future.CouncilEvidenceStore
 import `in`.shraddha.ai.future.CouncilExecutionBudget
 import `in`.shraddha.ai.future.MainBrainProviderGateway
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -338,8 +339,8 @@ fun AgentCouncilScreen(
                         isSubmitting = true
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    BackgroundTaskQueue.enqueue(
+                                try {
+                                    val id = BackgroundTaskQueue.enqueue(
                                         context = context.applicationContext,
                                         goal = goal,
                                         provider = selectedProviders.sorted().joinToString(","),
@@ -352,13 +353,24 @@ fun AgentCouncilScreen(
                                             maxOutputCharactersPerStage = 9_000
                                         )
                                     )
+                                    val saved = EncryptedFeatureStore(context.applicationContext)
+                                        .put(LAST_COUNCIL_WORK_ID, id.toString())
+                                    if (saved.isFailure) {
+                                        runCatching { BackgroundTaskQueue.cancel(context.applicationContext, id) }
+                                        throw IllegalStateException(
+                                            "Recovery ID could not be saved, so the newly queued task was cancelled.",
+                                            saved.exceptionOrNull()
+                                        )
+                                    }
+                                    Result.success(id)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    Result.failure(error)
                                 }
                             }
-                            result.onSuccess { id ->
-                                workId = id
-                                EncryptedFeatureStore(context.applicationContext).put(LAST_COUNCIL_WORK_ID, id.toString())
-                                    .onFailure { errorMessage = "Task started, but its recovery ID could not be saved: ${it.message}" }
-                            }.onFailure { errorMessage = it.message ?: "Could not start the agent team." }
+                            result.onSuccess { id -> workId = id }
+                                .onFailure { errorMessage = it.message ?: "Could not start the agent team." }
                             isSubmitting = false
                         }
                     }
@@ -370,7 +382,20 @@ fun AgentCouncilScreen(
                 NovaButton(
                     text = "Cancel",
                     onClick = {
-                        workId?.let { BackgroundTaskQueue.cancel(context.applicationContext, it) }
+                        val id = workId ?: return@NovaButton
+                        if (!isSubmitting) {
+                            isSubmitting = true
+                            scope.launch {
+                                val cancelled = withContext(Dispatchers.IO) {
+                                    runCatching { BackgroundTaskQueue.cancel(context.applicationContext, id) }
+                                }
+                                errorMessage = cancelled.fold(
+                                    { "Cancellation requested for the running agent task." },
+                                    { it.localizedMessage ?: "Task cancellation could not be completed." }
+                                )
+                                isSubmitting = false
+                            }
+                        }
                     },
                     type = NovaButtonType.SECONDARY
                 )

@@ -23,15 +23,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.AssistantBrand
+import com.Lia.assistant.data.EdesyCallAgentClient
 import com.Lia.assistant.data.NovaPreferences
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 class PhoneAgentActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("phone_agent", Context.MODE_PRIVATE) }
@@ -46,6 +45,7 @@ class PhoneAgentActivity : AppCompatActivity() {
     private var pendingDialNumber: String? = null
     // Retain the number only after the user explicitly confirms the call dialog.
     private var pendingConfirmedCallNumber: String? = null
+    private var edesyRefreshGeneration = 0
     private lateinit var pendingDialButton: Button
     private val voiceCallResultLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -237,6 +237,12 @@ class PhoneAgentActivity : AppCompatActivity() {
     private fun handlePendingContactIntent(source: Intent?) {
         val query = source?.getStringExtra(EXTRA_PENDING_CONTACT_QUERY)?.trim().orEmpty()
         if (query.isBlank()) return
+        if (query.length > MAX_PENDING_CONTACT_QUERY_LENGTH ||
+            query.any { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
+        ) {
+            voiceStatus.text = "Contact query मान्य नहीं है। कृपया नाम दोबारा बोलें।"
+            return
+        }
         pendingContactQuery = query
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             pendingContactQuery = null
@@ -250,8 +256,17 @@ class PhoneAgentActivity : AppCompatActivity() {
     private fun handleDialIntent(source: Intent?) {
         val number = source?.data?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
         if (!number.isNullOrBlank()) {
+            val normalized = number.trim()
+            if (normalized.length > MAX_DIAL_NUMBER_LENGTH ||
+                !normalized.matches(Regex("^\\+?[0-9]{3,20}$"))
+            ) {
+                pendingDialNumber = null
+                pendingDialButton.visibility = android.view.View.GONE
+                voiceStatus.text = "Dialer से मिला नंबर मान्य नहीं है; कॉल नहीं लगाई गई।"
+                return
+            }
             // ACTION_DIAL displays a number; it is not authorization to place a call.
-            pendingDialNumber = number
+            pendingDialNumber = normalized
             voiceStatus.text = "Dialed number: $number — review it, then tap the call button."
             pendingDialButton.text = "📞  Confirm call to $number"
             pendingDialButton.visibility = android.view.View.VISIBLE
@@ -467,46 +482,25 @@ class PhoneAgentActivity : AppCompatActivity() {
     }
 
     private fun refreshEdesyHistory() {
+        val requestGeneration = ++edesyRefreshGeneration
         edesyHistory.text = "Edesy AI call history is loading…"
-        Thread {
-            val config = VoiceGatewaySettings.get(this)
-            if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) {
-                runOnUiThread { edesyHistory.text = "पहले Settings में secure HTTPS Backend URL और Gateway Token configure करें।" }
-                return@Thread
-            }
-            val client = OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .callTimeout(20, TimeUnit.SECONDS)
-                .build()
-            fun getJson(path: String): JSONObject {
-                val request = Request.Builder()
-                    .url(config.baseUrl.trimEnd('/') + path)
-                    .header("Authorization", "Bearer ${config.gatewayToken}")
-                    .get().build()
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
-                        val error = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
-                        throw IllegalStateException(error.ifBlank { "HTTP ${response.code}" })
-                    }
-                    return JSONObject(body)
-                }
-            }
+        lifecycleScope.launch {
             val message = runCatching {
-                val readiness = getJson("/api/telephony/edesy/status")
+                val readiness = EdesyCallAgentClient.status(this@PhoneAgentActivity)
                 if (!readiness.optBoolean("configured")) {
                     "Backend connected, लेकिन Edesy stream token या OpenAI API key server पर configured नहीं है."
                 } else {
-                    val calls = getJson("/api/telephony/edesy/calls").optJSONArray("calls")
+                    val calls = EdesyCallAgentClient.calls(this@PhoneAgentActivity)
+                        .optJSONArray("calls")
                     if (calls == null || calls.length() == 0) {
                         "Edesy configured है। अभी कोई forwarded AI call record नहीं मिला."
                     } else {
                         (0 until calls.length()).mapNotNull { index ->
                             calls.optJSONObject(index)?.let { call ->
-                                val caller = call.optString("callerName").ifBlank { call.optString("caller", "Unknown caller") }
+                                val caller = call.optString("callerName")
+                                    .ifBlank { call.optString("caller", "Unknown caller") }
                                 val started = call.optString("startedAt")
-                                val statusText = call.optString("status")
+                                val callStatus = call.optString("status")
                                 val summary = call.optString("summary").ifBlank {
                                     when (call.optString("summaryStatus")) {
                                         "disabled" -> "Summary disabled (transcript consent/configuration required)."
@@ -515,14 +509,18 @@ class PhoneAgentActivity : AppCompatActivity() {
                                         else -> "No summary available."
                                     }
                                 }
-                                "• $caller\n  $started • $statusText\n  $summary"
+                                "• $caller\\n  $started • $callStatus\\n  $summary"
                             }
-                        }.joinToString("\n\n").ifBlank { "No readable call records." }
+                        }.joinToString("\\n\\n").ifBlank { "No readable call records." }
                     }
                 }
-            }.getOrElse { "Edesy status/history could not be loaded: ${it.message ?: "network error"}" }
-            runOnUiThread { if (!isFinishing && !isDestroyed) edesyHistory.text = message }
-        }.start()
+            }.getOrElse {
+                "Edesy status/history could not be loaded: ${it.message ?: "network error"}"
+            }
+            if (requestGeneration == edesyRefreshGeneration && !isFinishing && !isDestroyed) {
+                edesyHistory.text = message
+            }
+        }
     }
 
     private fun shareCallSummary() {
@@ -537,6 +535,8 @@ class PhoneAgentActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val MAX_PENDING_CONTACT_QUERY_LENGTH = 120
+        private const val MAX_DIAL_NUMBER_LENGTH = 40
         const val KEY_LAST_CALL = "last_call_note"
         const val EXTRA_PENDING_CONTACT_QUERY = "extra_pending_contact_query"
     }

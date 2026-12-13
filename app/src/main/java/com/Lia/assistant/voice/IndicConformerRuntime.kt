@@ -42,14 +42,23 @@ internal fun validateOfflineIndicPcm(pcm16kMono: FloatArray) {
     }
 }
 
-/** Preserve the last installed artifact after a process death during replacement. */
-internal fun recoverModelBackup(destination: File, backup: File) {
+/**
+ * Recover an interrupted replacement without deleting the previous model when the new
+ * destination is incomplete or fails the currently pinned digest.
+ */
+internal fun recoverModelBackup(destination: File, backup: File, expectedSha256: String) {
     if (!backup.exists()) return
-    if (destination.exists()) {
-        check(backup.delete()) { "Could not clear a stale model backup." }
-    } else {
-        check(backup.renameTo(destination)) { "Could not restore the previous verified model." }
+    require(isSha256Digest(expectedSha256)) { "A pinned SHA-256 digest is required for model recovery." }
+    val destinationIsCurrent = destination.isFile &&
+        runCatching { sha256File(destination).equals(expectedSha256, ignoreCase = true) }.getOrDefault(false)
+    if (destinationIsCurrent) {
+        check(backup.delete()) { "The current verified model is safe, but its stale backup could not be removed." }
+        return
     }
+    if (destination.exists()) check(destination.delete()) {
+        "Could not remove an unverified replacement; the previous model backup remains preserved."
+    }
+    check(backup.renameTo(destination)) { "Could not restore the previous model backup." }
 }
 
 /** Optional local-only IndicConformer runtime. It never authorizes cloud fallback. */
@@ -141,7 +150,7 @@ object IndicConformerRuntime {
         // Recover an interrupted replacement before cleaning any temporary files. If the
         // previous install moved the valid model to .bak but failed before installing the
         // new one, never delete that only remaining verified copy.
-        recoverModelBackup(destination, backup)
+        recoverModelBackup(destination, backup, expectedSha)
         check(!partial.exists() || partial.delete()) { "Could not clear an interrupted model download." }
         try {
             val request = Request.Builder().url(url).get().header("User-Agent", "ShraddhaAI-Offline-ASR").build()

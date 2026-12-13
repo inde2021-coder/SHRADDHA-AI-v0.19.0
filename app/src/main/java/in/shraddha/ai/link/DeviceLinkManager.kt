@@ -8,6 +8,8 @@ import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.future.ProactiveReturnConsent
 
 import android.content.Context
+import com.Lia.assistant.data.BoundedHttpResponse
+import com.Lia.assistant.data.VoiceGatewaySettings
 import android.util.Base64
 import android.os.Handler
 import android.net.Uri
@@ -26,10 +28,43 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
+internal fun normalizeRelayBaseUrl(raw: String): String {
+    val input = raw.trim()
+    require(input.length in 10..500 && input.none {
+        it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
+    }) { "Relay URL is invalid." }
+    val uri = java.net.URI(input)
+    val host = uri.host ?: throw IllegalArgumentException("Relay URL hostname is invalid.")
+    require(uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null &&
+        uri.query == null && uri.fragment == null && (uri.path.isNullOrBlank() || uri.path == "/") &&
+        (uri.port == -1 || uri.port in 1..65535)
+    ) { "Relay URL must be an HTTPS origin without credentials, paths, query or fragments." }
+    val expectedAuthority = host + if (uri.port == -1) "" else ":${uri.port}"
+    require(uri.rawAuthority.equals(expectedAuthority, ignoreCase = true)) {
+        "Relay URL authority is ambiguous or contains an empty/noncanonical port."
+    }
+    val normalizedHost = if (host.startsWith("[") && host.endsWith("]")) host.lowercase()
+        else java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase()
+    return "https://$normalizedHost" + if (uri.port == -1) "" else ":${uri.port}"
+}
+
+private fun sanitizeVisionText(value: String, maxLength: Int): String =
+    value.filterNot { character ->
+        val type = Character.getType(character.code)
+        (type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t')) ||
+            (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+    }.take(maxLength).trim()
+
 /** Authenticated relay client. Deploy behind HTTPS/WSS; never use an untrusted relay. */
 object DeviceLinkManager {
     // Keep the long-lived WebSocket separate from bounded REST calls.
-    private val client = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder()
+        // Paired-device and vision requests carry session credentials; reject cross-origin redirects.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .pingInterval(25, TimeUnit.SECONDS)
+        .build()
     private val requestClient = client.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
@@ -84,15 +119,18 @@ object DeviceLinkManager {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    response.use {
-                        val raw = it.body?.string().orEmpty()
-                        synchronized(aiCallLock) {
-                            activeAiCalls.remove(call)
-                            if (!onlineAiAllowed()) {
-                                done(Result.failure(IllegalStateException("Online AI permission was revoked while the request was running. The response was discarded.")))
-                            } else {
-                                done(parse(it, raw))
-                            }
+                    val parsed = response.use { received ->
+                        runCatching {
+                            val raw = BoundedHttpResponse.read(received.body, 2 * 1024 * 1024)
+                            parse(received, raw)
+                        }.getOrElse { Result.failure(it) }
+                    }
+                    synchronized(aiCallLock) {
+                        activeAiCalls.remove(call)
+                        if (!onlineAiAllowed()) {
+                            done(Result.failure(IllegalStateException("Online AI permission was revoked while the request was running. The response was discarded.")))
+                        } else {
+                            done(parsed)
                         }
                     }
                 }
@@ -191,16 +229,7 @@ object DeviceLinkManager {
         saveAndConnect(credentials.baseUrl, pair, done)
     }
 
-    private fun normalizedRelayBaseUrl(raw: String): String {
-        val url = raw.trim().trimEnd('/')
-        require(url.length in 10..500 && !url.contains(" ")) { "Relay URL is invalid." }
-        val uri = java.net.URI(url)
-        require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null) { "A secure HTTPS relay URL is required." }
-        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
-            "Relay URL must not contain credentials, query parameters or fragments."
-        }
-        return url
-    }
+    private fun normalizedRelayBaseUrl(raw: String): String = normalizeRelayBaseUrl(raw)
 
     fun createSession(baseUrl: String, name: String, done: (Result<PairResult>) -> Unit) {
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
@@ -813,6 +842,8 @@ object DeviceLinkManager {
         // misconfigured HTTP URL can never leak gateway credentials over cleartext.
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
             .getOrElse { done(Result.failure(it)); return }
+        val safeToken = runCatching { VoiceGatewaySettings.validateGatewaySessionToken(gatewayToken, minLength = 20) }
+            .getOrElse { done(Result.failure(it)); return }
         val normalizedProvider = provider.trim().uppercase()
         if (normalizedProvider !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) {
             done(Result.failure(IllegalArgumentException("Unsupported AI provider.")))
@@ -825,11 +856,11 @@ object DeviceLinkManager {
         val body = JSONObject().put("provider", normalizedProvider).put("prompt", prompt.take(12000))
         val builder = Request.Builder().url("$safeBaseUrl/api/chat")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         val aiCall = visionClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
-                JSONObject(raw).optString("error", "HTTP ${response.code}")
+                sanitizeVisionText(JSONObject(raw).optString("error", "HTTP ${response.code}"), 240)
             }.getOrDefault("HTTP ${response.code}"))) else runCatching {
                 JSONObject(raw).let { body ->
                     val actual = body.optString("provider", provider)
@@ -962,8 +993,10 @@ object DeviceLinkManager {
         if (rejectIfOnlineAiDisabled(done)) return
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
             .getOrElse { done(Result.failure(it)); return }
+        val safeToken = runCatching { VoiceGatewaySettings.validateGatewaySessionToken(gatewayToken, minLength = 20) }
+            .getOrElse { done(Result.failure(it)); return }
         val builder = Request.Builder().url("$safeBaseUrl/api/ai/providers").get()
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         val aiCall = requestClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException("HTTP ${response.code}"))
@@ -990,7 +1023,7 @@ object DeviceLinkManager {
     }
 
     fun compareProviders(baseUrl: String, gatewayToken: String, providers: List<String>, prompt: String, done: (Result<String>) -> Unit) {
-        postAuthenticated(baseUrl, "/api/ai/compare", gatewayToken, JSONObject().put("providers", org.json.JSONArray(providers.distinct().take(3))).put("prompt", prompt.take(4000)), done)
+        postAuthenticated(baseUrl, "/api/ai/compare", gatewayToken, JSONObject().put("providers", org.json.JSONArray(providers.distinct().take(3))).put("prompt", prompt.take(16000)), done)
     }
 
     private fun postAuthenticated(
@@ -1008,9 +1041,11 @@ object DeviceLinkManager {
         }
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
             .getOrElse { done(Result.failure(it)); return null }
+        val safeToken = runCatching { VoiceGatewaySettings.validateGatewaySessionToken(gatewayToken, minLength = 20) }
+            .getOrElse { done(Result.failure(it)); return null }
         val builder = Request.Builder().url("$safeBaseUrl$path")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         extraHeaders.forEach { (name, value) ->
             require(name.matches(Regex("[A-Za-z0-9-]{1,80}")) && value.isNotBlank() && value.length <= 8192) {
                 "Invalid additional authenticated request header."
@@ -1040,7 +1075,14 @@ object DeviceLinkManager {
             "AUTO", "GROQ", "PERPLEXITY" -> "auto"
             else -> "auto"
         }
-        if (prompt.isBlank() || jpeg.isEmpty()) {
+        val safePrompt = sanitizeVisionText(prompt, 4_000)
+        val safeToken = runCatching {
+            require(gatewayToken.length in 16..512 && gatewayToken.all { it.code in 0x21..0x7e }) {
+                "A valid gateway session token is required."
+            }
+            gatewayToken
+        }.getOrElse { done(Result.failure(it)); return }
+        if (safePrompt.isBlank() || jpeg.isEmpty()) {
             done(Result.failure(IllegalArgumentException("A prompt and image are required.")))
             return
         }
@@ -1048,20 +1090,22 @@ object DeviceLinkManager {
             done(Result.failure(IllegalArgumentException("Image is too large for a secure paired-device request (2.5 MB maximum).")))
             return
         }
-        val body = JSONObject().put("provider", normalizedProvider).put("prompt", prompt.take(4000)).put("mode", mode)
+        val safeMode = mode.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40).ifBlank { "general" }
+        val body = JSONObject().put("provider", normalizedProvider).put("prompt", safePrompt).put("mode", safeMode)
             .put("mimeType", "image/jpeg").put("imageBase64", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         val builder = Request.Builder().url("$safeBaseUrl/api/vision")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
-        val aiCall = requestClient.newCall(builder.build())
+        builder.header("Authorization", "Bearer $safeToken")
+        val aiCall = visionClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
-                JSONObject(raw).optString("error", "HTTP ${response.code}")
+                sanitizeVisionText(JSONObject(raw).optString("error", "HTTP ${response.code}"), 240)
             }.getOrDefault("HTTP ${response.code}"))) else runCatching {
                 JSONObject(raw).let { body ->
-                    val actual = body.optString("provider", provider)
+                    val actual = sanitizeVisionText(body.optString("provider", provider), 32)
+                    val answer = sanitizeVisionText(body.getString("answer"), 4_000)
                     val route = if (body.optString("routing") == "automatic_failover") "Auto vision route → $actual" else "Vision provider → $actual"
-                    "$route\n\n${body.getString("answer")}"
+                    "$route\n\n$answer"
                 }
             }
         }
@@ -1227,7 +1271,11 @@ object DeviceLinkManager {
             val value = action.opt(key)
             actionFields[key] = if (value == JSONObject.NULL) null else value
         }
-        if (!RemoteActionRequestPolicy.isValid(actionFields)) return false
+        // Preserve the strict Android inbound allowlist while also accepting the
+        // richer, independently verified Windows adapter payload contract.
+        if (!RemoteActionRequestPolicy.isValid(actionFields) &&
+            !RemoteActionRequestPolicy.isValidWindowsAction(actionFields)
+        ) return false
         val protocolAction = UniversalCommandActionMapping.fromLegacyKind(kind) ?: return false
         val request = UniversalCommandProtocol.Request(
             commandId = actionId,

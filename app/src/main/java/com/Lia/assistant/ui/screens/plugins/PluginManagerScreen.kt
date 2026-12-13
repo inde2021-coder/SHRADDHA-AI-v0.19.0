@@ -219,6 +219,12 @@ fun PluginManagerScreen(navController: NavController) {
 
     fun verify() {
         if (busy) return
+        if (rawManifest.isBlank() || rawManifest.toByteArray(Charsets.UTF_8).size > 24 * 1024) {
+            status = "Signed plugin manifest must be between 1 byte and 24 KiB."
+            manifest = null
+            plugin = null
+            return
+        }
         val parsed = runCatching { JSONObject(rawManifest) }.getOrElse {
             status = "Manifest JSON is invalid: ${it.message}"
             return
@@ -227,10 +233,22 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { PluginGatewayClient.verify(context, parsed) } }
             result.onSuccess { response ->
-                manifest = parsed
-                plugin = response.optJSONObject("plugin")
-                status = "Signature verified. Only the listed local actions can be approved; no plugin code is downloaded."
-            }.onFailure { status = it.message ?: "Plugin verification failed." }
+                runCatching { PluginActionPolicy.verifyManifest(response, parsed) }
+                    .onSuccess { verifiedPlugin ->
+                        manifest = parsed
+                        plugin = verifiedPlugin
+                        status = "Signature verified. Only the exact signed local actions can be approved; no plugin code is downloaded."
+                    }
+                    .onFailure { error ->
+                        manifest = null
+                        plugin = null
+                        status = "Plugin verification response rejected: ${error.message ?: "manifest mismatch"}"
+                    }
+            }.onFailure {
+                manifest = null
+                plugin = null
+                status = it.message ?: "Plugin verification failed."
+            }
             busy = false
         }
     }
@@ -242,8 +260,23 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
+                    val expectedActions = signedManifest.optJSONArray("actions")
+                        ?: error("Signed plugin action list is missing.")
+                    val expectedAction = expectedActions.optJSONObject(index)
+                        ?: error("The selected signed plugin action is unavailable.")
+                    val signedCapabilities = signedManifest.optJSONArray("capabilities")
+                        ?: error("Signed plugin capabilities are missing.")
+                    val expectedCapabilities = (0 until signedCapabilities.length())
+                        .map { signedCapabilities.getString(it) }.toSet()
                     val authorization = PluginGatewayClient.authorize(context, signedManifest, index)
-                    val action = PluginActionPolicy.parse(authorization)
+                    val action = PluginActionPolicy.parse(
+                        authorization,
+                        expectedActionIndex = index,
+                        expectedPluginId = signedManifest.optString("id"),
+                        expectedVersion = signedManifest.optString("version"),
+                        expectedAction = expectedAction,
+                        expectedCapabilities = expectedCapabilities
+                    )
                     DeclarativePluginRuntime.execute(context, action, userConfirmed = true).getOrThrow()
                 }
             }
@@ -257,9 +290,13 @@ fun PluginManagerScreen(navController: NavController) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         fun refreshDownloadStates() {
-            officialLibraries.forEach { library ->
-                libraryDownloadStates[library.id] =
-                    OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
+            scope.launch {
+                val latestStates = withContext(Dispatchers.IO) {
+                    officialLibraries.associate { library ->
+                        library.id to OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
+                    }
+                }
+                libraryDownloadStates.putAll(latestStates)
             }
         }
         // Populate immediately when this screen is composed, even if the host is already resumed.
@@ -400,7 +437,15 @@ fun PluginManagerScreen(navController: NavController) {
             Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
             Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
             OutlinedTextField(
-                value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
+                value = rawManifest,
+                onValueChange = {
+                    rawManifest = it.take(24 * 1024)
+                    manifest = null
+                    plugin = null
+                    pendingIndex = null
+                    status = "Manifest changed. Verify its signature again before approving any action."
+                },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
                 label = { Text("Signed plugin manifest JSON") }
             )

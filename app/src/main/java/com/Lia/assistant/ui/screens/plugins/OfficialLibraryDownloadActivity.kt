@@ -6,10 +6,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import java.net.HttpURLConnection
+import java.io.ByteArrayInputStream
 import java.net.URL
 import java.security.MessageDigest
 import android.view.ViewGroup
 import android.webkit.DownloadListener
+import android.webkit.CookieManager
+import android.webkit.WebResourceResponse
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
@@ -40,6 +43,9 @@ class OfficialLibraryDownloadActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingDownloadUrl = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_URL).orEmpty()
+        pendingDownloadName = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_NAME).orEmpty()
+        cleanupStaleStagedDownloads()
         val initialUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         val showHistoryOnly = intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)
         val pageTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank {
@@ -110,12 +116,44 @@ class OfficialLibraryDownloadActivity : Activity() {
             domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
+            setGeolocationEnabled(false)
+            mediaPlaybackRequiresUserGesture = true
+            cacheMode = WebSettings.LOAD_NO_CACHE
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
         }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false)
         browser.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString()
+                val allowed = if (request.isForMainFrame) {
+                    OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url)
+                } else {
+                    OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl(url)
+                }
+                if (!allowed) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            @Deprecated("Deprecated in Android 7; retained for older WebView versions")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url)) {
+                    Toast.makeText(this@OfficialLibraryDownloadActivity, "बाहरी या non-HTTPS navigation रोक दिया गया।", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                return false
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
                 if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(target)) {
@@ -191,6 +229,12 @@ class OfficialLibraryDownloadActivity : Activity() {
             .onFailure { Toast.makeText(this, "Save location picker नहीं खुला: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_DOWNLOAD_URL, pendingDownloadUrl)
+        outState.putString(STATE_PENDING_DOWNLOAD_NAME, pendingDownloadName)
+        super.onSaveInstanceState(outState)
+    }
+
     @Deprecated("Deprecated in Android 13; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -201,6 +245,11 @@ class OfficialLibraryDownloadActivity : Activity() {
         pendingDownloadUrl = ""
         pendingDownloadName = ""
         if (uri == null || url.isBlank() || name.isBlank()) return
+        if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url) ||
+            OfficialLibraryDownloadPolicy.safeDownloadFileName(name) != name) {
+            Toast.makeText(this, "Pending download details are invalid; choose the official file again.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(uri.toString())) {
             Toast.makeText(this, "Android file picker ने सुरक्षित document URI नहीं दिया।", Toast.LENGTH_LONG).show()
             return
@@ -233,6 +282,8 @@ class OfficialLibraryDownloadActivity : Activity() {
             var createdBytes = 0L
             var finalDigest = ""
             var finalUrl = initialUrl
+            var stagedFile: java.io.File? = null
+            var destinationWriteStarted = false
             try {
                 var current = URL(initialUrl)
                 var redirects = 0
@@ -245,10 +296,13 @@ class OfficialLibraryDownloadActivity : Activity() {
                         ?: error("Unsupported download connection.")
                     activeConnection = connection
                     connection.instanceFollowRedirects = false
+                    connection.useCaches = false
                     connection.connectTimeout = 15_000
                     connection.readTimeout = 20_000
                     connection.requestMethod = "GET"
                     connection.setRequestProperty("Accept", "application/octet-stream,*/*;q=0.8")
+                    // Keep Content-Length and SHA-256 checks over the exact saved bytes.
+                    connection.setRequestProperty("Accept-Encoding", "identity")
                     connection.setRequestProperty("User-Agent", "ShraddhaAI-Library-Center")
                     val response = connection.responseCode
                     if (response in setOf(301, 302, 303, 307, 308)) {
@@ -275,8 +329,11 @@ class OfficialLibraryDownloadActivity : Activity() {
                         }
                     }
                     val digest = MessageDigest.getInstance("SHA-256")
-                    contentResolver.openOutputStream(destination, "w").use { output ->
-                        requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
+                    // Stage the network transfer privately first. A failed/cancelled network
+                    // request must not truncate a document the user selected in the file picker.
+                    val stage = java.io.File.createTempFile("shraddha-library-", ".part", cacheDir)
+                    stagedFile = stage
+                    java.io.FileOutputStream(stage).use { output ->
                         connection.inputStream.use { input ->
                             val buffer = ByteArray(64 * 1024)
                             var lastUiUpdateBytes = 0L
@@ -285,6 +342,17 @@ class OfficialLibraryDownloadActivity : Activity() {
                                     if (cancelRequested || Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
                                     val count = input.read(buffer)
                                     if (count < 0) break
+                                    if (count == 0) {
+                                        val single = input.read()
+                                        if (single < 0) break
+                                        if (createdBytes >= OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
+                                            error("Download 2 GB सीमा पार कर गया।")
+                                        }
+                                        createdBytes++
+                                        output.write(single)
+                                        digest.update(single.toByte())
+                                        continue
+                                    }
                                     if (count > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES - createdBytes) {
                                         error("Download 2 GB सीमा पार कर गया।")
                                     }
@@ -301,23 +369,52 @@ class OfficialLibraryDownloadActivity : Activity() {
                             }
                         }
                         output.flush()
+                        output.fd.sync()
                     }
                     if (createdBytes <= 0L) error("Publisher ने खाली file भेजी; empty download स्वीकार नहीं है।")
                     if (declaredLength >= 0L && createdBytes != declaredLength) {
-                        error("Download size mismatch; partial file हटाई जाएगी।")
+                        error("Download size mismatch; incomplete staged download discarded.")
+                    }
+                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Download cancelled before integrity verification.")
+                    }
+                    finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+                    check(verifyStagedFile(stage, finalDigest, createdBytes)) {
+                        "Staged download integrity verification failed; destination was not changed."
                     }
                     synchronized(this) {
                         if (cancelRequested || Thread.currentThread().isInterrupted) {
-                            throw InterruptedException("Download cancelled before integrity verification.")
+                            throw InterruptedException("Download cancelled before saving the verified file.")
                         }
-                        // Once final verification begins, the Cancel button is disabled.
-                        // Activity destruction can still interrupt the verification loop.
+                        // Once the verified file is being committed to SAF, the Cancel
+                        // button is disabled; Activity destruction can still interrupt it.
                         downloadFinalizing = true
                     }
-                    finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-                    // Re-open the selected destination and verify the bytes actually persisted.
+                    runOnUiThread { if (!isFinishing && !isDestroyed) cancelDownloadButton.isEnabled = false }
+                    // Only after the complete staged file passes SHA-256 verification do we
+                    // write to the user-selected Storage Access Framework destination.
+                    destinationWriteStarted = true
+                    contentResolver.openOutputStream(destination, "w").use { output ->
+                        requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
+                        stage.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            try {
+                                while (true) {
+                                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                                        throw InterruptedException("Download cancelled while saving the verified file.")
+                                    }
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                }
+                            } finally {
+                                buffer.fill(0)
+                            }
+                        }
+                        output.flush()
+                    }
                     check(verifyPersistedDocument(destination, finalDigest, createdBytes)) {
-                        "Saved file integrity verification failed; corrupt file cleanup requested."
+                        "Saved destination integrity verification failed; inspect the selected file."
                     }
                     if (cancelRequested || Thread.currentThread().isInterrupted) {
                         throw InterruptedException("Download cancelled before history commit.")
@@ -354,21 +451,29 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
-                runCatching { contentResolver.delete(destination, null, null) }
+                // ACTION_CREATE_DOCUMENT may have returned an existing document after the
+                // user approved replacement. Never delete that URI on failure: it could
+                // destroy the user's previous file. Report the partial destination instead.
                 val cancelled = cancelRequested || Thread.currentThread().isInterrupted || error is InterruptedException
+                val destinationNotice = if (destinationWriteStarted) {
+                    "destination may contain partial data; check the saved file"
+                } else {
+                    "selected destination was not changed"
+                }
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         downloadProgress.isIndeterminate = false
                         downloadStatus.text = if (cancelled) {
-                            "Download cancelled • incomplete file cleanup requested"
+                            "Download cancelled • $destinationNotice"
                         } else {
-                            "Download failed • incomplete file cleanup requested"
+                            "Download failed • $destinationNotice"
                         }
                         cancelDownloadButton.isEnabled = false
-                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                        if (!cancelled) Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; $destinationNotice.", Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
+                stagedFile?.let { runCatching { it.delete() } }
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
@@ -380,6 +485,17 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         activeDownloadThread = worker
         worker.start()
+    }
+
+    /** Remove only abandoned private staging files left by a process death, never user documents. */
+    private fun cleanupStaleStagedDownloads() {
+        val staleBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        cacheDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("shraddha-library-") &&
+                file.name.endsWith(".part") && file.lastModified() < staleBefore) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     private fun updateDownloadProgress(downloaded: Long, total: Long, fileName: String, complete: Boolean = false) {
@@ -411,6 +527,44 @@ class OfficialLibraryDownloadActivity : Activity() {
         worker.interrupt()
     }
 
+    /** Rebuild a bounded display record instead of trusting arbitrary persisted JSON fields. */
+    private fun sanitizeHistoryEntry(item: org.json.JSONObject): org.json.JSONObject? = runCatching {
+        val name = item.optString("name")
+        val uri = item.optString("uri")
+        val bytes = item.optLong("bytes", -1L)
+        require(OfficialLibraryDownloadPolicy.safeDownloadFileName(name) == name)
+        require(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(uri))
+        require(bytes in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES)
+        val storedDigest = item.optString("sha256")
+        val digest = storedDigest.takeIf { OfficialLibraryDownloadPolicy.isValidSha256(it) }.orEmpty()
+        val rawLibraryId = item.optString("libraryId")
+        val libraryId = rawLibraryId.takeIf { it.length <= 128 && isSafeHistoryText(it, 128) }.orEmpty()
+        val rawLibraryTitle = item.optString("libraryTitle")
+        val libraryTitle = rawLibraryTitle.takeIf { it.length <= 120 && isSafeHistoryText(it, 120) }.orEmpty()
+        val rawHost = item.optString("host")
+        val host = rawHost.takeIf {
+            it.length in 1..253 && it.matches(Regex("[A-Za-z0-9.-]+")) &&
+                !it.startsWith('.') && !it.endsWith('.') && !it.contains("..")
+        }.orEmpty()
+        val completedAt = item.optLong("completedAt").takeIf { it > 0L } ?: 0L
+        org.json.JSONObject().apply {
+            put("name", name)
+            put("uri", uri)
+            put("bytes", bytes)
+            put("sha256", digest)
+            put("integrityVerified", item.optBoolean("integrityVerified", false) && digest.isNotBlank())
+            put("host", host)
+            if (libraryId.isNotBlank()) put("libraryId", libraryId)
+            if (libraryTitle.isNotBlank()) put("libraryTitle", libraryTitle)
+            put("completedAt", completedAt)
+        }
+    }.getOrNull()
+
+    private fun isSafeHistoryText(value: String, maxLength: Int): Boolean =
+        value.length <= maxLength && value.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }
+
     private fun recordDownloadHistory(
         fileName: String,
         destination: Uri,
@@ -421,14 +575,21 @@ class OfficialLibraryDownloadActivity : Activity() {
         libraryTitle: String
     ): Boolean {
         return runCatching {
+            require(OfficialLibraryDownloadPolicy.safeDownloadFileName(fileName) == fileName) {
+                "History file name is invalid."
+            }
             require(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(destination.toString())) {
                 "History destination URI is not a safe Android document URI."
             }
+            require(bytes in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES)
             require(OfficialLibraryDownloadPolicy.isValidSha256(sha256)) { "History SHA-256 is invalid." }
+            require(isSafeHistoryText(libraryId, 128) && isSafeHistoryText(libraryTitle, 120))
+            require(sourceHost.length in 1..253 && sourceHost.matches(Regex("[A-Za-z0-9.-]+")) &&
+                !sourceHost.startsWith('.') && !sourceHost.endsWith('.') && !sourceHost.contains(".."))
             val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
             val rawPrevious = prefs.getString(HISTORY_KEY, "[]").orEmpty()
-            check(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) {
-                "History is oversized; refusing to overwrite existing history."
+            require(rawPrevious.length <= MAX_HISTORY_JSON_CHARS) {
+                "History is oversized; refusing to replace data that cannot be fully backed up."
             }
             val previous = runCatching {
                 org.json.JSONArray(rawPrevious)
@@ -457,10 +618,8 @@ class OfficialLibraryDownloadActivity : Activity() {
             for (index in 0 until previous.length()) {
                 if (retained >= MAX_HISTORY_ITEMS - 1) break
                 val item = previous.optJSONObject(index) ?: continue
-                val oldUri = item.optString("uri")
-                val oldName = item.optString("name")
-                if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(oldUri) || oldName.isBlank()) continue
-                updated.put(item)
+                val safeItem = sanitizeHistoryEntry(item) ?: continue
+                updated.put(safeItem)
                 retained++
             }
             check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
@@ -473,13 +632,11 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     private fun showDownloadHistory() {
-        val rawHistory = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
-            .getString(HISTORY_KEY, "[]").orEmpty()
-        if (rawHistory.length > MAX_HISTORY_JSON_CHARS) {
-            Toast.makeText(this, "Download history बहुत बड़ी है; इसे सुरक्षित रखने के लिए नहीं खोला गया।", Toast.LENGTH_LONG).show()
-            return
-        }
-        val entries = runCatching { org.json.JSONArray(rawHistory) }.getOrElse {
+        val entries = runCatching {
+            val raw = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
+            require(raw.length <= MAX_HISTORY_JSON_CHARS) { "Download history exceeds the safe read limit." }
+            org.json.JSONArray(raw)
+        }.getOrElse {
             Toast.makeText(this, "Download history पढ़ी नहीं जा सकी।", Toast.LENGTH_SHORT).show()
             return
         }
@@ -491,11 +648,8 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .show()
             return
         }
-        val historyItems = (0 until entries.length()).mapNotNull { index ->
-            entries.optJSONObject(index)?.takeIf { item ->
-                item.optString("name").isNotBlank() &&
-                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(item.optString("uri"))
-            }
+        val historyItems = (0 until entries.length().coerceAtMost(MAX_HISTORY_ITEMS)).mapNotNull { index ->
+            entries.optJSONObject(index)?.let(::sanitizeHistoryEntry)
         }
         if (historyItems.isEmpty()) {
             AlertDialog.Builder(this)
@@ -507,11 +661,23 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         val labels = Array(historyItems.size) { index ->
             val item = historyItems[index]
-            val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
-                .format(java.util.Date(item.optLong("completedAt")))
+            val completedAt = item.optLong("completedAt")
+            val date = if (completedAt > 0L) {
+                java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(completedAt))
+            } else {
+                "Unknown date"
+            }
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
-            val digest = item.optString("sha256").ifBlank { "SHA-256 unavailable" }
-            val integrity = if (item.optBoolean("integrityVerified", false)) "Verified at download time" else "Not verified (legacy download)"
+            val storedDigest = item.optString("sha256")
+            val digest = storedDigest.takeIf { OfficialLibraryDownloadPolicy.isValidSha256(it) }
+                ?: "SHA-256 unavailable or invalid"
+            val integrity = if (item.optBoolean("integrityVerified", false) &&
+                OfficialLibraryDownloadPolicy.isValidSha256(storedDigest)) {
+                "Verified at download time"
+            } else {
+                "Not verified (legacy or invalid history entry)"
+            }
             val name = item.optString("name").ifBlank { "Unknown file" }
             "$name • ${formatBytes(item.optLong("bytes"))}\n$library • $date\n$integrity • SHA-256: ${digest.take(16)}… • ${item.optString("host")}"
         }
@@ -549,6 +715,33 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     /** Independently hashes the persisted document and checks its exact byte length. */
+    private fun verifyStagedFile(file: java.io.File, expectedSha256: String, expectedBytes: Long): Boolean {
+        if (!file.isFile || file.length() != expectedBytes) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        var actualBytes = 0L
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            try {
+                while (true) {
+                    if (cancelRequested || Thread.currentThread().isInterrupted) {
+                        throw InterruptedException("Download cancelled during staged-file verification.")
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    actualBytes += count.toLong()
+                    if (actualBytes > expectedBytes) return false
+                    digest.update(buffer, 0, count)
+                }
+            } finally {
+                buffer.fill(0)
+            }
+        }
+        val actualDigest = digest.digest().joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+        return actualBytes == expectedBytes && actualDigest.equals(expectedSha256, ignoreCase = true)
+    }
+
     private fun verifyPersistedDocument(uri: Uri, expectedSha256: String, expectedBytes: Long): Boolean {
         val digest = MessageDigest.getInstance("SHA-256")
         var actualBytes = 0L
@@ -563,6 +756,16 @@ class OfficialLibraryDownloadActivity : Activity() {
                         throw InterruptedException("Download cancelled during integrity verification.")
                     }
                     if (count < 0) break
+                    if (count == 0) {
+                        val single = input.read()
+                        if (single < 0) break
+                        actualBytes++
+                        if (actualBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
+                            throw IllegalStateException("Saved document exceeds the download size limit.")
+                        }
+                        digest.update(single.toByte())
+                        continue
+                    }
                     actualBytes += count.toLong()
                     if (actualBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
                         throw IllegalStateException("Saved document exceeds the download size limit.")
@@ -597,9 +800,16 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     override fun onDestroy() {
-        cancelRequested = true
-        activeDownloadThread?.interrupt()
-        activeConnection?.disconnect()
+        // A verified file is committed to the user-selected document as one finalization
+        // phase. Do not interrupt that copy midway when Android destroys the Activity
+        // (for example, during rotation); otherwise a valid staged download could leave a
+        // truncated destination. Before finalization, cancellation remains immediate.
+        val finalizing = synchronized(this) { downloadFinalizing }
+        if (!finalizing) {
+            cancelRequested = true
+            activeDownloadThread?.interrupt()
+            activeConnection?.disconnect()
+        }
         if (::browser.isInitialized) {
             browser.stopLoading()
             browser.loadUrl("about:blank")
@@ -614,6 +824,8 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_LIBRARY_ID = "official_library_id"
         const val EXTRA_SHOW_HISTORY = "official_library_show_history"
         private const val REQUEST_CREATE_DOWNLOAD = 73
+        private const val STATE_PENDING_DOWNLOAD_URL = "official_library_pending_download_url"
+        private const val STATE_PENDING_DOWNLOAD_NAME = "official_library_pending_download_name"
         private const val HISTORY_PREFS = "official_library_download_history"
         private const val HISTORY_KEY = "completed_downloads"
         private const val MAX_HISTORY_ITEMS = 50
@@ -622,22 +834,40 @@ class OfficialLibraryDownloadActivity : Activity() {
         /** Download-only status; legacy entries without IDs are never guessed by filename. */
         fun libraryDownloadState(context: android.content.Context, libraryId: String): String {
             if (libraryId.isBlank()) return "Not downloaded in SHRADDHA AI"
-            val rawHistory = context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
-                .getString(HISTORY_KEY, "[]").orEmpty()
-            if (rawHistory.length > MAX_HISTORY_JSON_CHARS) return "Download history unavailable"
-            val entries = runCatching { org.json.JSONArray(rawHistory) }.getOrNull()
-                ?: return "Download history unavailable"
-            for (index in 0 until entries.length()) {
+            val entries = runCatching {
+                val raw = context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+                    .getString(HISTORY_KEY, "[]").orEmpty()
+                require(raw.length <= MAX_HISTORY_JSON_CHARS) { "Download history exceeds the safe read limit." }
+                org.json.JSONArray(raw)
+            }.getOrNull() ?: return "Download history unavailable"
+            for (index in 0 until entries.length().coerceAtMost(MAX_HISTORY_ITEMS)) {
                 val item = entries.optJSONObject(index) ?: continue
-                if (item.optString("libraryId") == libraryId &&
-                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(item.optString("uri"))) {
-                    val fileName = item.optString("name").ifBlank { "File saved" }
+                val savedUri = item.optString("uri")
+                val rawFileName = item.optString("name")
+                val safeFileName = OfficialLibraryDownloadPolicy.safeDownloadFileName(rawFileName)
+                    ?.takeIf { it == rawFileName } ?: continue
+                val storedLibraryId = item.optString("libraryId")
+                if (storedLibraryId == libraryId && storedLibraryId.length <= 128 &&
+                    storedLibraryId.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
+                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(savedUri)) {
+                    // A history record is not proof that the user-selected document still
+                    // exists or that this app still has provider access. Check the descriptor
+                    // before reporting a current downloaded state. The caller performs this
+                    // provider lookup on Dispatchers.IO, never on the Compose main thread.
+                    val documentAvailable = runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(savedUri), "r")
+                            ?.use { true } ?: false
+                    }.getOrDefault(false)
+                    if (!documentAvailable) continue
+                    val fileName = safeFileName
                     val bytes = item.optLong("bytes")
-                    val size = if (bytes > 0L) String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0)) else "size unknown"
-                    return if (item.optBoolean("integrityVerified", false)) {
+                    if (bytes !in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) continue
+                    val size = String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+                    val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
+                    return if (item.optBoolean("integrityVerified", false) && digestValid) {
                         "Downloaded • $fileName • $size • SHA-256 verified at save time"
                     } else {
-                        "Downloaded • $fileName • $size • integrity not verified (legacy entry)"
+                        "Downloaded • $fileName • $size • integrity not verified"
                     }
                 }
             }

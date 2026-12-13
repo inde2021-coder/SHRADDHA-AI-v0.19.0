@@ -7,7 +7,7 @@ import org.junit.Test
 
 class YouTubeVideoPublisherTest {
     @Test fun acceptsOnlyGoogleHttpsResumableUploadUrls() {
-        assertTrue(YouTubeVideoPublisher.isTrustedUploadUrl("https://www.googleapis.com/upload/youtube/v3/videos?upload_id=abc"))
+        assertTrue(YouTubeVideoPublisher.isTrustedUploadUrl("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=abcdefgh12345678"))
         assertFalse(YouTubeVideoPublisher.isTrustedUploadUrl("http://www.googleapis.com/upload"))
         assertFalse(YouTubeVideoPublisher.isTrustedUploadUrl("https://evil.example/upload"))
         assertFalse(YouTubeVideoPublisher.isTrustedUploadUrl("https://www.googleapis.com.evil.example/upload"))

@@ -66,7 +66,7 @@ class SharedTaskSchedulerTest {
         assertEquals(1, scheduler.claimReady().size)
     }
 
-    @Test fun failedDependencyNeverReleasesItsChild() {
+    @Test fun failedDependencyImmediatelyFailsItsQueuedDescendants() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(
             SharedTaskScheduler.Task("parent", "Parent"),
@@ -75,7 +75,22 @@ class SharedTaskSchedulerTest {
         scheduler.claimReady()
         scheduler.fail("parent", "worker crashed")
         assertTrue(scheduler.claimReady().isEmpty())
-        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("child")?.state)
+        assertEquals(SharedTaskScheduler.State.FAILED, scheduler.get("child")?.state)
+        assertTrue(scheduler.get("child")?.error?.contains("dependency") == true)
+    }
+
+    @Test fun cancelledDependencyImmediatelyFailsItsQueuedDescendants() {
+        val scheduler = SharedTaskScheduler()
+        scheduler.submitAll(listOf(
+            SharedTaskScheduler.Task("parent", "Parent"),
+            SharedTaskScheduler.Task("child", "Child", dependsOn = setOf("parent")),
+            SharedTaskScheduler.Task("grandchild", "Grandchild", dependsOn = setOf("child"))
+        ))
+        scheduler.cancel("parent")
+        assertEquals(SharedTaskScheduler.State.CANCELLED, scheduler.get("parent")?.state)
+        assertEquals(SharedTaskScheduler.State.FAILED, scheduler.get("child")?.state)
+        assertEquals(SharedTaskScheduler.State.FAILED, scheduler.get("grandchild")?.state)
+        assertTrue(scheduler.claimReady().isEmpty())
     }
 
     @Test fun batchRejectsCyclesWithoutPartiallySubmittingTasks() {
@@ -133,6 +148,22 @@ class SharedTaskSchedulerTest {
         assertEquals(SharedTaskScheduler.State.RUNNING, scheduler.get("background_ready")?.state)
     }
 
+    @Test fun adapterClaimUsesAllAvailableSlotsForMatchingTasks() {
+        val scheduler = SharedTaskScheduler(maxParallel = 2)
+        scheduler.submitAll(listOf(
+            SharedTaskScheduler.Task("operator_urgent", "Operator task", priority = 1),
+            SharedTaskScheduler.Task("background_first", "Background first", priority = 2),
+            SharedTaskScheduler.Task("background_second", "Background second", priority = 3),
+            SharedTaskScheduler.Task("background_blocked", "Background blocked", dependsOn = setOf("operator_urgent"), priority = 1)
+        ))
+
+        val claimed = scheduler.claimReadyMatching { it.task.id.startsWith("background_") }
+
+        assertEquals(listOf("background_first", "background_second"), claimed.map { it.task.id })
+        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("operator_urgent")?.state)
+        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("background_blocked")?.state)
+        assertEquals(0, scheduler.availableSlots())
+    }
     @Test fun pendingForegroundTasksAreFailedClosedWithoutExecution() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(SharedTaskScheduler.Task("voice", "Voice tool")))

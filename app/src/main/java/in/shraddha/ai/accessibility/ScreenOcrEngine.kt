@@ -19,6 +19,18 @@ internal object ScreenOcrPolicy {
 
     fun canAppendLine(currentCount: Int): Boolean = currentCount in 0 until MAX_LINES
 
+    /** Both language recognizers must succeed; partial OCR can omit sensitive labels. */
+    fun allRecognizersSucceeded(success: List<Boolean>): Boolean =
+        success.size == 2 && success.all { it }
+
+    // Short standalone numeric strings commonly contain OTPs or verification codes.
+    // Redact them even when OCR sorts the value before its nearby label.
+    private val shortVerificationCode = Regex("""(?<!\d)\d{5,8}(?!\d)""")
+
+    fun containsSensitiveDigits(value: String): Boolean =
+        SensitiveFieldDetector.containsPrivateIdentifier(value) ||
+            shortVerificationCode.containsMatchIn(value)
+
     fun visibleText(value: String, sensitiveDigits: Boolean): String =
         if (sensitiveDigits) "संवेदनशील अंक छिपाए गए" else value.take(MAX_LINE_CHARS)
 }
@@ -55,8 +67,11 @@ object ScreenOcrEngine {
             val devanagariTask = requireNotNull(devanagari).process(image)
             Tasks.whenAllComplete(latinTask, devanagariTask).addOnSuccessListener { tasks ->
                 val result = runCatching {
+                    if (!ScreenOcrPolicy.allRecognizersSucceeded(tasks.map { it.isSuccessful })) {
+                        throw IllegalStateException("Both Latin and Devanagari OCR recognizers must complete successfully")
+                    }
                     val lines = tasks.flatMap { task ->
-                        if (task.isSuccessful) (task.result as? Text)?.textBlocks.orEmpty() else emptyList()
+                        (task.result as? Text)?.textBlocks.orEmpty()
                     }.flatMap { it.lines }
                         .sortedWith(compareBy({ it.boundingBox?.top ?: Int.MAX_VALUE }, { it.boundingBox?.left ?: Int.MAX_VALUE }))
                         .distinctBy { it.text.trim().lowercase(java.util.Locale.ROOT) }
@@ -75,7 +90,7 @@ object ScreenOcrEngine {
                             continue
                         }
                         val bounds = line.boundingBox ?: continue
-                        val digitsSensitive = SensitiveFieldDetector.containsPrivateIdentifier(value)
+                        val digitsSensitive = ScreenOcrPolicy.containsSensitiveDigits(value)
                         safe += OcrLine(
                             text = ScreenOcrPolicy.visibleText(value, digitsSensitive),
                             centerX = (bounds.exactCenterX() / bitmap.width).coerceIn(0f, 1f),

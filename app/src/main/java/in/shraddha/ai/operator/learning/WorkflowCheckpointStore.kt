@@ -40,6 +40,9 @@ class WorkflowCheckpointStore(context: Context) {
         getResult(packageName, workflowName).getOrNull()
 
     fun getResult(packageName: String, workflowName: String): Result<WorkflowCheckpoint?> = runCatching {
+        require(WorkflowCheckpointPolicy.isValidIdentity(packageName, workflowName)) {
+            "Workflow checkpoint identity is invalid."
+        }
         val raw = encrypted.get(key(packageName, workflowName)).getOrThrow()
         if (raw.isBlank()) return@runCatching null
         val o = JSONObject(raw)
@@ -154,8 +157,10 @@ class WorkflowCheckpointStore(context: Context) {
             .toString()
     }
 
-    fun clear(packageName: String, workflowName: String): Boolean =
-        encrypted.remove(key(packageName, workflowName))
+    fun clear(packageName: String, workflowName: String): Boolean {
+        if (!WorkflowCheckpointPolicy.isValidIdentity(packageName, workflowName)) return false
+        return encrypted.remove(key(packageName, workflowName))
+    }
 
     private fun key(packageName: String, workflowName: String): String {
         val raw = "$packageName|$workflowName".toByteArray(Charsets.UTF_8)
@@ -172,8 +177,17 @@ internal object InterruptedStepRecovery {
 
     fun assess(expectedText: String, visibleText: Collection<String>, beforeScreenFingerprint: String, currentScreenFingerprint: String, expectedTextAbsentBefore: Boolean): Decision {
         val expected = expectedText.trim()
-        if (expected.isBlank() || beforeScreenFingerprint.isBlank() ||
-            beforeScreenFingerprint == currentScreenFingerprint || !expectedTextAbsentBefore) return Decision.AMBIGUOUS
+        val unsafeControl = { value: String -> value.any { ch ->
+            val type = Character.getType(ch.code)
+            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+        } }
+        if (unsafeControl(expected)) return Decision.AMBIGUOUS
+        val validFingerprint = Regex("[a-fA-F0-9]{64}")
+        if (expected.isBlank() ||
+            !validFingerprint.matches(beforeScreenFingerprint) ||
+            !validFingerprint.matches(currentScreenFingerprint) ||
+            beforeScreenFingerprint.equals(currentScreenFingerprint, ignoreCase = true) ||
+            !expectedTextAbsentBefore) return Decision.AMBIGUOUS
         // Normalize whitespace and require phrase boundaries. A short expected label such
         // as "OK" must not be accepted merely because it appears inside "TOKEN".
         val normalizedExpected = expected.replace(Regex("\\s+"), " ")
@@ -182,7 +196,7 @@ internal object InterruptedStepRecovery {
             RegexOption.IGNORE_CASE
         )
         val matched = visibleText.asSequence()
-            .filter { it.isNotBlank() && it.length <= 2_000 }
+            .filter { it.isNotBlank() && it.length <= 2_000 && !unsafeControl(it) }
             .map { it.replace(Regex("\\s+"), " ").trim() }
             .any { visible -> phrasePattern.containsMatchIn(visible) }
         return if (matched) Decision.VERIFIED_COMPLETE else Decision.AMBIGUOUS
@@ -204,18 +218,38 @@ internal object WorkflowStopPolicy {
 
 /** Shared validation for encrypted checkpoint reads and writes. */
 internal object WorkflowCheckpointPolicy {
+    private fun hasUnsafeControl(value: String): Boolean = value.any {
+        val type = Character.getType(it.code)
+        type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+    }
+
     private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
 
+    fun isValidIdentity(packageName: String, workflowName: String): Boolean {
+        val validPackage = packageName.length in 3..255 &&
+            packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) &&
+            packageName.split('.').all { it.length <= 63 }
+        val validWorkflowName = workflowName.isNotBlank() &&
+            workflowName == workflowName.trim() &&
+            workflowName.length <= 120 &&
+            !hasUnsafeControl(workflowName)
+        return validPackage && validWorkflowName
+    }
+
     fun isValid(checkpoint: WorkflowCheckpoint): Boolean {
-        return checkpoint.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) &&
-            checkpoint.packageName.length <= 255 &&
-            checkpoint.workflowName.isNotBlank() && checkpoint.workflowName.length <= 120 &&
+        val validIdentity = isValidIdentity(checkpoint.packageName, checkpoint.workflowName)
+        val validEvidence = checkpoint.expectedText.length <= 300 &&
+            !hasUnsafeControl(checkpoint.expectedText) &&
+            (checkpoint.beforeScreenFingerprint.isEmpty() ||
+                checkpoint.beforeScreenFingerprint.matches(Regex("[a-fA-F0-9]{64}"))) &&
+            (!checkpoint.expectedTextAbsentBefore ||
+                (checkpoint.expectedText.isNotBlank() && checkpoint.beforeScreenFingerprint.isNotBlank()))
+        return validIdentity &&
             checkpoint.workflowHash.matches(Regex("[a-fA-F0-9]{64}")) &&
             checkpoint.totalSteps in 1..100 &&
             checkpoint.nextStep in 0..checkpoint.totalSteps &&
             checkpoint.state in allowedStates &&
-            checkpoint.expectedText.length <= 300 &&
-            checkpoint.beforeScreenFingerprint.length <= 128 &&
+            validEvidence &&
             checkpoint.updatedAt > 0L
     }
 }

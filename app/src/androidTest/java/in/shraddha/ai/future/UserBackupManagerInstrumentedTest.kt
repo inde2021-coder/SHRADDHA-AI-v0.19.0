@@ -65,12 +65,11 @@ class UserBackupManagerInstrumentedTest {
             memory.save("backup_roundtrip_test", "temporary local value").getOrThrow()
             checkpointStore.clear("com.example.backup", "roundtrip")
 
-            val restored = UserBackupManager(context).restore(
-                envelope,
-                "correct horse battery".toCharArray()
-            )
+            val restorePassphrase = "correct horse battery".toCharArray()
+            val restored = UserBackupManager(context).restore(envelope, restorePassphrase)
 
             assertTrue("A valid encrypted backup should restore", restored.isSuccess)
+            assertTrue("Restore passphrase must be zeroed after success", restorePassphrase.all { it == '\u0000' })
             assertEquals(oldPlanner["tasks"] ?: "[]", planner.all["tasks"])
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true))
@@ -94,6 +93,15 @@ class UserBackupManagerInstrumentedTest {
             restorePreferences(planner, oldPlanner)
             runCatching { ReminderBootReceiver.restore(context) }
         }
+    }
+
+    @Test
+    fun restoreAlwaysClearsPassphraseOnFailure() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val passphrase = "incorrect-or-invalid".toCharArray()
+        val result = UserBackupManager(context).restore("not-an-encrypted-backup", passphrase)
+        assertTrue("Malformed backup must fail", result.isFailure)
+        assertTrue("Restore passphrase must be zeroed after failure", passphrase.all { it == '\u0000' })
     }
 
     @Test
@@ -145,6 +153,10 @@ class UserBackupManagerInstrumentedTest {
             JSONObject().put("schema", "shraddha-backup-v3")
                 .put("knowledgeGraph", JSONObject().put("nodes", JSONArray().put(
                     JSONObject().put("id", "node-a").put("label", 123).put("updatedAt", 1L)
+                )).put("edges", JSONArray())),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", JSONObject().put("nodes", JSONArray().put(
+                    JSONObject().put("id", "node-a").put("label", "hidden\u202Elabel").put("updatedAt", 1L)
                 )).put("edges", JSONArray())),
             JSONObject().put("schema", "shraddha-backup-v3")
                 .put("knowledgeGraph", graph)

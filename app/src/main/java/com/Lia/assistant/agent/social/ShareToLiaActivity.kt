@@ -23,6 +23,11 @@ import java.util.UUID
  */
 class ShareToLiaActivity : Activity() {
 
+    companion object {
+        private const val MAX_VISIBLE_INBOX_ITEMS = 30
+        private const val MAX_PREVIEW_DIMENSION = 512
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val inbox = File(filesDir, "SharedInbox").apply { mkdirs() }
@@ -75,15 +80,54 @@ class ShareToLiaActivity : Activity() {
                 val input = contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("Shared file cannot be opened")
                 input.use { source ->
                     FileOutputStream(destination).use { output ->
+                        val header = ByteArray(12)
+                        var headerSize = 0
                         val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            copied += count
-                            batchCopied += count
+                        try {
+                            // Read a complete bounded signature before writing any bytes to disk.
+                            while (headerSize < header.size) {
+                                val count = source.read(header, headerSize, header.size - headerSize)
+                                if (count < 0) break
+                                if (count == 0) {
+                                    val single = source.read()
+                                    if (single < 0) break
+                                    header[headerSize++] = single.toByte()
+                                } else {
+                                    headerSize += count
+                                }
+                            }
+                            if (!SharedMediaPolicy.hasExpectedSignature(mime, header, headerSize)) {
+                                throw IllegalArgumentException("The shared file content does not match its declared media type")
+                            }
+                            output.write(header, 0, headerSize)
+                            copied += headerSize.toLong()
+                            batchCopied += headerSize.toLong()
                             if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
                             if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
-                            output.write(buffer, 0, count)
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) {
+                                    val single = source.read()
+                                    if (single < 0) break
+                                    copied++
+                                    batchCopied++
+                                    if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
+                                    if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
+                                    output.write(single)
+                                    continue
+                                }
+                                copied += count.toLong()
+                                batchCopied += count.toLong()
+                                if (copied > SharedMediaPolicy.MAX_FILE_BYTES) throw IllegalArgumentException("Each shared file must be 50 MB or smaller")
+                                if (batchCopied > SharedMediaPolicy.MAX_BATCH_BYTES) throw IllegalArgumentException("The total share batch must be 100 MB or smaller")
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                            output.fd.sync()
+                        } finally {
+                            header.fill(0)
+                            buffer.fill(0)
                         }
                     }
                 }
@@ -120,7 +164,13 @@ class ShareToLiaActivity : Activity() {
             setTextColor(0xFF8EDFE0.toInt())
             setPadding(0, 0, 0, 18)
         })
-        val files = inbox.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty()
+        // Keep the inbox screen bounded even when the user has accumulated many old shares.
+        val files = inbox.listFiles()?.asSequence()
+            ?.filter { it.isFile }
+            ?.sortedByDescending { it.lastModified() }
+            ?.take(MAX_VISIBLE_INBOX_ITEMS)
+            ?.toList()
+            .orEmpty()
         if (files.isEmpty()) {
             root.addView(TextView(this).apply {
                 text = "यहाँ image और video share करें। Files केवल Shraddha AI के private app storage में रखी जाती हैं।"
@@ -142,9 +192,18 @@ class ShareToLiaActivity : Activity() {
                 runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    require(bounds.outWidth in 1..20_000 && bounds.outHeight in 1..20_000) {
+                        "Image dimensions are outside the safe preview range."
+                    }
                     var sample = 1
-                    while (bounds.outWidth / sample > 720 || bounds.outHeight / sample > 720) sample *= 2
-                    BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                    while ((bounds.outWidth / sample > MAX_PREVIEW_DIMENSION || bounds.outHeight / sample > MAX_PREVIEW_DIMENSION) &&
+                        sample <= (1 shl 29)) {
+                        sample *= 2
+                    }
+                    BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    })
                 }.getOrNull()?.let { bitmap ->
                     card.addView(ImageView(this).apply {
                         setImageBitmap(bitmap)
@@ -177,7 +236,7 @@ class ShareToLiaActivity : Activity() {
                 setPadding(18, 16, 18, 16)
                 setBackgroundColor(0xFF176174.toInt())
                 setOnClickListener {
-                    SocialShareHandoff.requestPublisher(imported)
+                    SocialShareHandoff.requestPublisher(imported, inbox)
                     startActivity(Intent(this@ShareToLiaActivity, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     })

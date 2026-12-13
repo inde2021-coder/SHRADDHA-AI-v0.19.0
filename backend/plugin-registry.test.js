@@ -61,10 +61,68 @@ test('supports approved clipboard and public HTTPS actions but rejects unsafe UR
   assert.equal(verifyPluginManifest(copy, trustedKeys).actions[0].type, 'copy_text');
   const link = signed({ capabilities: ['open_https_url'], actions: [{ type: 'open_https_url', title: 'Open docs', url: 'https://developer.android.com' }] });
   assert.equal(verifyPluginManifest(link, trustedKeys).actions[0].type, 'open_https_url');
-  for (const url of ['http://example.com', 'https://localhost', 'https://127.0.0.1', 'https://user:pass@example.com']) {
+  for (const url of [
+    'http://example.com',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://127.1',
+    'https://2130706433',
+    'https://0x7f000001',
+    'https://0177.0.0.1',
+    'https://user:pass@example.com',
+    'https://service.internal/page',
+    'https://service.example.com:8443/page',
+    'https://docs.example.com/page?access_token=abc',
+    'https://docs.example.com/page?api_key=abc',
+    'https://docs.example.com/page?session=abc',
+    'https://docs.example.com/page?state=abc',
+    'https://docs.example.com/page?nonce=abc',
+    'https://docs.example.com/page?jwt=abc'
+  ]) {
     assert.throws(() => validatePluginManifest(signed({ capabilities: ['open_https_url'], actions: [{ type: 'open_https_url', title: 'Unsafe', url }] })), /public HTTPS/);
   }
 });
+test('rejects hidden Unicode controls in plugin identity and action display text', () => {
+  assert.throws(() => validatePluginManifest(signed({ name: 'Sample\u202ENotes' })), /name is invalid/);
+  assert.throws(() => validatePluginManifest(signed({
+    actions: [{ type: 'create_note', title: 'Hello\u2066', body: 'safe body' }]
+  })), /note action is invalid/);
+  assert.throws(() => validatePluginManifest(signed({
+    actions: [{ type: 'create_note', title: 'Hello', body: 'unsafe\u0000body' }]
+  })), /note action is invalid/);
+  assert.doesNotThrow(() => validatePluginManifest(signed({
+    actions: [{ type: 'create_note', title: 'Hello', body: 'line one\nline two' }]
+  })));
+});
+
+test('rejects private suffixes and ambiguous URL authorities in signed plugin links', () => {
+  for (const url of [
+    'https://printer.home.arpa',
+    'https://service.corp',
+    'https://service.intranet',
+    'https://hidden.onion',
+    'https://developer.android.com:',
+    'https://developer.android.com/#',
+    'https://developer\\.android.com'
+  ]) {
+    assert.throws(() => validatePluginManifest(signed({
+      capabilities: ['open_https_url'],
+      actions: [{ type: 'open_https_url', title: 'Unsafe', url }]
+    })), /public HTTPS/);
+  }
+});
+
+test('rejects actions whose capability was not declared', () => {
+  const manifest = signed({
+    capabilities: ['create_note'],
+    actions: [{ type: 'copy_text', title: 'Copy', body: 'Approved text' }]
+  });
+  assert.throws(
+    () => validatePluginManifest(manifest),
+    /capability not declared/
+  );
+});
+
 test('rejects unused capabilities and unknown action or manifest fields', () => {
   assert.throws(() => validatePluginManifest(signed({ capabilities: ['read_memory'] })), /unsupported capability/);
   assert.throws(() => validatePluginManifest(signed({ actions: [{ type: 'create_note', title: 'x', body: 'y', extra: true }] })), /unsupported field/);

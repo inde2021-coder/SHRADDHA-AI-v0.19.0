@@ -57,6 +57,19 @@ class RemoteActionResultPolicyTest {
         assertFalse(decision.automaticRetry)
     }
 
+    @Test fun visibleChangeWithoutActionSpecificVerificationRemainsUnsuccessful() {
+        val decision = RemoteActionResultPolicy.decide(
+            reportedSuccess = false,
+            evidenceRequired = false,
+            evidenceAccepted = false,
+            companionResult = "REVIEW_REQUIRED: visible UI changed, but no action-specific postcondition was supplied.",
+            reportedOutcome = "REVIEW_REQUIRED"
+        )
+        assertFalse(decision.success)
+        assertEquals("REVIEW_REQUIRED", decision.outcome)
+        assertFalse(decision.automaticRetry)
+    }
+
     @Test fun acceptsOnlyExactPeerActionAndKind() {
         assertTrue(RemoteActionResultPolicy.matches(peer, actionId, kind, peer, actionId, kind))
         assertFalse(RemoteActionResultPolicy.matches(peer, actionId, kind, "other-peer", actionId, kind))

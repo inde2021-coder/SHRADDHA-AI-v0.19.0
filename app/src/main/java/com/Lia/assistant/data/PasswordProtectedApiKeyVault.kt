@@ -29,6 +29,10 @@ object PasswordProtectedApiKeyVault {
     private const val ITERATIONS = 310_000
     private const val KEY_BITS = 256
     private const val GCM_TAG_BITS = 128
+    private const val SALT_BYTES = 16
+    private const val GCM_IV_BYTES = 12
+    private const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
+    private const val MAX_ENCRYPTED_KEY_BYTES = 2048 * 4 + GCM_TAG_BYTES
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val CHECK_TEXT = "SHRADDHA_API_VAULT_V1"
     private val random = SecureRandom()
@@ -60,22 +64,37 @@ object PasswordProtectedApiKeyVault {
 
     @Synchronized
     fun create(context: Context, password: CharArray) {
+        val preferences = prefs(context)
         require(!isConfigured(context)) { "API-key vault is already configured." }
+        require(preferences.all.isEmpty()) {
+            "Incomplete API-key vault data already exists; refusing to replace or orphan encrypted records."
+        }
         validatePassword(password)
-        val salt = ByteArray(16).also(random::nextBytes)
-        val key = derive(password, salt)
-        val encryptedCheck = encrypt(key, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
+        val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        var key: ByteArray? = null
+        var encryptedCheck: Pair<ByteArray, ByteArray>? = null
         try {
-            check(prefs(context).edit()
+            val derivedKey = derive(password, salt)
+            key = derivedKey
+            val checkRecord = encrypt(
+                derivedKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check"
+            )
+            encryptedCheck = checkRecord
+            val preferences = prefs(context)
+            val committed = preferences.edit()
                 .putString(SALT, encode(salt))
-                .putString(CHECK, encode(encryptedCheck.first))
-                .putString(CHECK_IV, encode(encryptedCheck.second))
-                .commit()) { "Could not create the API-key vault." }
-            sessionKey = key.copyOf()
+                .putString(CHECK, encode(checkRecord.first))
+                .putString(CHECK_IV, encode(checkRecord.second))
+                .commit()
+            if (!committed) {
+                preferences.edit().remove(SALT).remove(CHECK).remove(CHECK_IV).commit()
+                error("Could not create the API-key vault.")
+            }
+            sessionKey = derivedKey.copyOf()
         } finally {
-            encryptedCheck.first.fill(0)
-            encryptedCheck.second.fill(0)
-            key.fill(0)
+            encryptedCheck?.first?.fill(0)
+            encryptedCheck?.second?.fill(0)
+            key?.fill(0)
             salt.fill(0)
         }
     }
@@ -85,24 +104,35 @@ object PasswordProtectedApiKeyVault {
         // A failed re-authentication must never leave an older unlocked session alive.
         sessionKey?.fill(0)
         sessionKey = null
+        try {
+            validatePassword(password)
+        } catch (_: Exception) {
+            return false
+        }
         val store = prefs(context)
         val saltText = store.getString(SALT, null) ?: return false
         val checkText = store.getString(CHECK, null) ?: return false
         val ivText = store.getString(CHECK_IV, null) ?: return false
-        val salt = try { decode(saltText) } catch (_: Exception) { return false }
-        val key = try { derive(password, salt) } catch (_: Exception) {
+        val salt = try {
+            decodeBounded(saltText, SALT_BYTES)
+        } catch (_: Exception) {
+            return false
+        }
+        if (salt.size != SALT_BYTES) {
+            salt.fill(0)
+            return false
+        }
+        val key = try {
+            derive(password, salt)
+        } catch (_: Exception) {
             salt.fill(0)
             return false
         }
         return try {
-            val encrypted = decode(checkText)
-            val iv = decode(ivText)
-            val clear = try {
-                decrypt(key, encrypted, iv, "vault-check")
-            } finally {
-                encrypted.fill(0)
-                iv.fill(0)
-            }
+            val clear = decryptStoredRecord(
+                key, checkText, ivText, "vault-check",
+                CHECK_TEXT.toByteArray(Charsets.UTF_8).size + GCM_TAG_BYTES
+            )
             try {
                 if (!MessageDigest.isEqual(clear, CHECK_TEXT.toByteArray(Charsets.UTF_8))) return false
                 sessionKey?.fill(0)
@@ -130,11 +160,17 @@ object PasswordProtectedApiKeyVault {
         val id = providerId(provider)
         val key = requireUnlocked()
         val value = apiKey.trim()
-        require(value.length <= 2048) { "API key is too long." }
+        validateApiKey(value)
         val store = prefs(context)
+        val previousKey = store.getString("key_$id", null)
+        val previousIv = store.getString("iv_$id", null)
         if (value.isEmpty()) {
-            check(store.edit().remove("key_$id").remove("iv_$id").commit()) {
-                "Could not remove the API key."
+            if (!store.edit().remove("key_$id").remove("iv_$id").commit()) {
+                val rollback = store.edit()
+                if (previousKey == null) rollback.remove("key_$id") else rollback.putString("key_$id", previousKey)
+                if (previousIv == null) rollback.remove("iv_$id") else rollback.putString("iv_$id", previousIv)
+                rollback.commit()
+                error("Could not remove the API key; the previous encrypted record was restored.")
             }
             return
         }
@@ -142,10 +178,17 @@ object PasswordProtectedApiKeyVault {
         try {
             val encrypted = encrypt(key, clear, id)
             try {
-                check(store.edit()
-                    .putString("key_$id", encode(encrypted.first))
-                    .putString("iv_$id", encode(encrypted.second))
-                    .commit()) { "Could not save the encrypted API key." }
+                if (!store.edit()
+                        .putString("key_$id", encode(encrypted.first))
+                        .putString("iv_$id", encode(encrypted.second))
+                        .commit()
+                ) {
+                    val rollback = store.edit()
+                    if (previousKey == null) rollback.remove("key_$id") else rollback.putString("key_$id", previousKey)
+                    if (previousIv == null) rollback.remove("iv_$id") else rollback.putString("iv_$id", previousIv)
+                    rollback.commit()
+                    error("Could not save the encrypted API key; the previous record was restored.")
+                }
             } finally {
                 encrypted.first.fill(0)
                 encrypted.second.fill(0)
@@ -165,7 +208,7 @@ object PasswordProtectedApiKeyVault {
             values.forEach { (provider, rawValue) ->
                 val id = providerId(provider)
                 val value = rawValue.trim()
-                require(value.length <= 2048) { "API key is too long." }
+                validateApiKey(value)
                 if (value.isEmpty()) {
                     editor.remove("key_$id").remove("iv_$id")
                 } else {
@@ -200,16 +243,13 @@ object PasswordProtectedApiKeyVault {
         require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
             "Saved $id key metadata is incomplete; existing data was preserved."
         }
-        val encrypted = decode(cipherText)
-        val iv = decode(ivText)
-        val clear = try {
-            decrypt(key, encrypted, iv, id)
-        } finally {
-            encrypted.fill(0)
-            iv.fill(0)
-        }
+        val clear = decryptStoredRecord(key, cipherText, ivText, id, MAX_ENCRYPTED_KEY_BYTES)
         return try {
-            String(clear, Charsets.UTF_8)
+            String(clear, Charsets.UTF_8).also { stored ->
+                require(stored.length <= 2048 && stored.all { it.code in 0x21..0x7e }) {
+                    "Saved $id API key contains invalid characters; existing encrypted data was preserved."
+                }
+            }
         } finally {
             clear.fill(0)
         }
@@ -219,33 +259,34 @@ object PasswordProtectedApiKeyVault {
     fun changePassword(context: Context, currentPassword: CharArray, newPassword: CharArray) {
         require(unlock(context, currentPassword)) { "Current vault password is incorrect." }
         validatePassword(newPassword)
-        val oldKey = requireUnlocked().copyOf()
-        val newSalt = ByteArray(16).also(random::nextBytes)
-        val newKey = derive(newPassword, newSalt)
         val store = prefs(context)
-        val editor = store.edit()
+        val originalEntries = store.all.mapValues { (name, value) ->
+            value as? String ?: error("Unexpected non-text vault preference: $name")
+        }
+        val oldKey = requireUnlocked().copyOf()
+        val newSalt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        var newKey: ByteArray? = null
         try {
+            val editor = store.edit()
+            val derivedNewKey = derive(newPassword, newSalt)
+            newKey = derivedNewKey
             val providers = store.all.keys
                 .filter { it.startsWith("key_") || it.startsWith("iv_") }
                 .map { it.removePrefix("key_").removePrefix("iv_") }
                 .toSet()
             providers.forEach { id ->
+                require(id.matches(Regex("[A-Z0-9_]{2,32}"))) {
+                    "Saved provider identifier is malformed; existing encrypted records were preserved."
+                }
                 val cipherText = store.getString("key_$id", null)
                 val ivText = store.getString("iv_$id", null)
                 if (cipherText == null && ivText == null) return@forEach
                 require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
                     "Incomplete encrypted key record: $id"
                 }
-                val encrypted = decode(cipherText)
-                val iv = decode(ivText)
-                val clear = try {
-                    decrypt(oldKey, encrypted, iv, id)
-                } finally {
-                    encrypted.fill(0)
-                    iv.fill(0)
-                }
+                val clear = decryptStoredRecord(oldKey, cipherText, ivText, id, MAX_ENCRYPTED_KEY_BYTES)
                 try {
-                    val replacement = encrypt(newKey, clear, id)
+                    val replacement = encrypt(derivedNewKey, clear, id)
                     try {
                         editor.putString("key_$id", encode(replacement.first))
                             .putString("iv_$id", encode(replacement.second))
@@ -257,21 +298,28 @@ object PasswordProtectedApiKeyVault {
                     clear.fill(0)
                 }
             }
-            val checkRecord = encrypt(newKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
+            val checkRecord = encrypt(derivedNewKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
             try {
                 editor.putString(SALT, encode(newSalt))
                     .putString(CHECK, encode(checkRecord.first))
                     .putString(CHECK_IV, encode(checkRecord.second))
-                check(editor.commit()) { "Could not update the vault password." }
+                if (!editor.commit()) {
+                    val rollback = store.edit().clear()
+                    originalEntries.forEach { (name, value) -> rollback.putString(name, value) }
+                    check(rollback.commit()) {
+                        "Vault password update failed and the previous encrypted records could not be fully restored. Do not reset the vault."
+                    }
+                    error("Could not update vault password; the previous encrypted records were restored.")
+                }
                 sessionKey?.fill(0)
-                sessionKey = newKey.copyOf()
+                sessionKey = derivedNewKey.copyOf()
             } finally {
                 checkRecord.first.fill(0)
                 checkRecord.second.fill(0)
             }
         } finally {
             oldKey.fill(0)
-            newKey.fill(0)
+            newKey?.fill(0)
             newSalt.fill(0)
         }
     }
@@ -286,10 +334,19 @@ object PasswordProtectedApiKeyVault {
     private fun requireUnlocked(): ByteArray =
         sessionKey ?: error("API-key vault is locked. Unlock it in AI API Key settings.")
 
+    private fun validateApiKey(value: String) {
+        require(value.length <= 2048 && value.all { it.code in 0x21..0x7e }) {
+            "API keys must contain at most 2048 printable ASCII characters without whitespace or hidden controls."
+        }
+    }
+
     private fun validatePassword(password: CharArray) {
-        require(password.size >= 10) { "Use a vault password with at least 10 characters." }
-        require(password.any { it.isLetter() } && password.any { it.isDigit() }) {
-            "Vault password must include at least one letter and one number."
+        require(password.size in 10..256) { "Use a vault password between 10 and 256 characters." }
+        require(password.any { it.isLetter() } && password.any { it.isDigit() } &&
+            password.none {
+                it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+            }) {
+            "Vault password must include a letter and a number, without hidden control characters."
         }
     }
 
@@ -310,6 +367,30 @@ object PasswordProtectedApiKeyVault {
         return cipher.doFinal(clear) to cipher.iv
     }
 
+    private fun decryptStoredRecord(
+        key: ByteArray,
+        ciphertextText: String,
+        ivText: String,
+        aad: String,
+        maxCipherBytes: Int
+    ): ByteArray {
+        val encrypted = decodeBounded(ciphertextText, maxCipherBytes)
+        try {
+            require(encrypted.size in GCM_TAG_BYTES..maxCipherBytes) {
+                "Encrypted vault record has an invalid size."
+            }
+            val iv = decodeBounded(ivText, GCM_IV_BYTES)
+            try {
+                require(iv.size == GCM_IV_BYTES) { "Encrypted vault record has an invalid IV." }
+                return decrypt(key, encrypted, iv, aad)
+            } finally {
+                iv.fill(0)
+            }
+        } finally {
+            encrypted.fill(0)
+        }
+    }
+
     private fun decrypt(key: ByteArray, encrypted: ByteArray, iv: ByteArray, aad: String): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
@@ -324,5 +405,19 @@ object PasswordProtectedApiKeyVault {
     }
 
     private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
-    private fun decode(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP)
+
+    /** Reject oversized or malformed local preference values before Base64 allocates memory. */
+    private fun decodeBounded(value: String, maxBytes: Int): ByteArray {
+        require(maxBytes > 0)
+        val maxEncodedChars = ((maxBytes + 2) / 3) * 4
+        require(value.isNotEmpty() && value.length <= maxEncodedChars) {
+            "Encrypted vault record exceeds its size limit."
+        }
+        val decoded = Base64.decode(value, Base64.NO_WRAP)
+        if (decoded.size > maxBytes || Base64.encodeToString(decoded, Base64.NO_WRAP) != value) {
+            decoded.fill(0)
+            throw IllegalArgumentException("Encrypted vault record is oversized or not canonical Base64.")
+        }
+        return decoded
+    }
 }

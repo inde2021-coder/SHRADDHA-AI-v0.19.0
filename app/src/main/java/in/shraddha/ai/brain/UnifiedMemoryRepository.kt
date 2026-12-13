@@ -56,9 +56,18 @@ class UnifiedMemoryRepository(context: Context) {
         MemorySyncPolicy.requireCloudConsent(cloudConsent)
         val account = email?.trim().orEmpty()
         val secret = password.orEmpty()
-        require(account.isNotBlank() && secret.length >= 8) { "Firebase account credentials are required for an approved cloud sync" }
-        cloud.signInAndSave(account, secret, key, value).getOrThrow()
-        SaveResult(true, true, "Saved locally and synced to the authenticated Firebase vault")
+        if (account.isBlank() || secret.length < 8) {
+            return@runCatching SaveResult(
+                true, false,
+                "Saved locally. Cloud sync was not completed because Firebase account credentials are unavailable."
+            )
+        }
+        val cloudResult = runCatching { cloud.signInAndSave(account, secret, key, value).getOrThrow() }
+        if (cloudResult.isFailure) {
+            SaveResult(true, false, "Saved locally; Firebase cloud sync failed. Retry sync from Memory settings.")
+        } else {
+            SaveResult(true, true, "Saved locally and synced to the authenticated Firebase vault")
+        }
     }
 
     /** Cloud restore is opt-in and always refreshes the local encrypted vault after verification. */
@@ -94,6 +103,7 @@ class UnifiedMemoryRepository(context: Context) {
         password: String? = null
     ): Result<Boolean> = runCatching {
         require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key" }
+        val localExists = local.get(localKey(key)).getOrThrow().isNotEmpty()
         val cloudRemoved = if (cloudConsent) {
             MemorySyncPolicy.requireCloudConsent(cloudConsent)
             val account = email?.trim().orEmpty()
@@ -103,9 +113,13 @@ class UnifiedMemoryRepository(context: Context) {
             }
             cloud.signInAndDelete(account, secret, key).getOrThrow()
         } else false
-        val localRemoved = local.remove(localKey(key))
-        check(localRemoved || cloudRemoved) { "No matching local or cloud memory record was found, or local deletion failed" }
-        localRemoved || cloudRemoved
+        require(localExists || cloudRemoved) { "No matching local or cloud memory record was found." }
+        if (localExists) {
+            check(local.remove(localKey(key))) {
+                "Cloud deletion completed, but the local encrypted memory could not be deleted."
+            }
+        }
+        localExists || cloudRemoved
     }
 
     /** Lists locally stored memory keys without exposing values to callers that only need an index. */
@@ -142,6 +156,7 @@ class UnifiedMemoryRepository(context: Context) {
         email: String,
         password: String
     ): Result<ConflictPreview> = runCatching {
+        require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key." }
         MemorySyncPolicy.requireCloudConsent(cloudConsent)
         val localValue = local.get(localKey(key)).getOrThrow().takeIf { it.isNotEmpty() }
         val cloudValue = cloud.signInAndLoad(email, password, key).getOrThrow()
@@ -156,6 +171,7 @@ class UnifiedMemoryRepository(context: Context) {
         email: String,
         password: String
     ): Result<SaveResult> = runCatching {
+        require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key." }
         require(winningCopy == "local" || winningCopy == "cloud") { "Choose local or cloud as the winning copy." }
         MemorySyncPolicy.requireCloudConsent(cloudConsent)
         if (winningCopy == "cloud") {

@@ -133,6 +133,13 @@ class EncryptedFeatureStore(context: Context) {
     }
 
 
+    /** List names in a selected namespace without decrypting their values. */
+    @Synchronized fun getKeysWithPrefixes(prefixes: Set<String>): Result<Set<String>> = runCatching {
+        require(prefixes.isNotEmpty())
+        prefixes.forEach { require(it.matches(Regex("[a-zA-Z0-9_.-]{1,80}"))) }
+        prefs.all.keys.filterTo(sortedSetOf()) { key -> prefixes.any { key.startsWith(it) } }
+    }
+
     /** Read and decrypt every stored record whose key belongs to an explicitly selected family. */
     @Synchronized fun getAllWithPrefixes(prefixes: Set<String>): Result<Map<String, String>> = runCatching {
         require(prefixes.isNotEmpty())

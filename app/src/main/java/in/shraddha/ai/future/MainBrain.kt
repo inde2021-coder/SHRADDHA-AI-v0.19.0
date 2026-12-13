@@ -1,12 +1,16 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 import `in`.shraddha.ai.operator.OperatorActionType
 import `in`.shraddha.ai.operator.PlannedOperatorAction
+import com.Lia.assistant.voice.GeminiJsonPolicy
 import `in`.shraddha.ai.operator.TaskPlannerOperatorBridge
 import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.OperatorActionJournal
 import `in`.shraddha.ai.operator.UniversalCommandAdapterRegistry
 import `in`.shraddha.ai.operator.AndroidAccessibilityCommandAdapter
+import `in`.shraddha.ai.operator.WindowsCompanionCommandAdapter
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 import android.content.Context
 import org.json.JSONObject
@@ -41,6 +45,10 @@ class MainBrain(
     @Volatile private var activeWorkflowId: String? = null
     private val commandAdapters = UniversalCommandAdapterRegistry().apply {
         register(AndroidAccessibilityCommandAdapter(executeVerified))
+        // PC-directed commands must route to the paired Windows UIA adapter.
+        // Registering it here makes capability discovery match the planner's
+        // WINDOWS_COMPANION route; transport acknowledgement alone is not success.
+        register(WindowsCompanionCommandAdapter())
     }
     data class WorkflowRequest(
         val id: String,
@@ -61,10 +69,10 @@ class MainBrain(
             val council = AgentCouncil.plan(goal)
             val actions = council.roles.mapIndexed { index, role ->
                 ShraddhaIntegrationHub.Action(
-                    id = role.name.lowercase().replace(Regex("[^a-z0-9_-]"), "_"),
+                    id = role.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "_"),
                     title = role.responsibility,
                     dependsOn = if (index == 0) emptySet() else setOf(
-                        council.roles[index - 1].name.lowercase().replace(Regex("[^a-z0-9_-]"), "_")
+                        council.roles[index - 1].name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_-]"), "_")
                     ),
                     priority = if (role.name == "Verifier" || role.name == "Critic") 1 else 2,
                     estimatedMinutes = 10
@@ -84,6 +92,13 @@ class MainBrain(
          * never blindly replayed, and corrupted journal state blocks new tool execution.
          */
         suspend fun executeVoiceTool(context: Context, toolName: String, args: JSONObject): JSONObject {
+            if (!toolName.matches(Regex("[A-Za-z0-9_]{1,120}")) ||
+                !GeminiJsonPolicy.isBoundedJson(args, 32 * 1024)
+            ) {
+                return JSONObject().put("status", "blocked")
+                    .put("action", "invalid_voice_tool_payload")
+                    .put("message", "Voice tool request exceeded the safe identity, structure or size limit.")
+            }
             if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) {
                 return JSONObject().put("status", "blocked")
                     .put("action", "command_journal_recovery_required")
@@ -119,7 +134,7 @@ class MainBrain(
             }
 
             fun recordResult(result: JSONObject): JSONObject {
-                val status = result.optString("status", "unknown").lowercase()
+                val status = result.optString("status", "unknown").lowercase(Locale.ROOT)
                 val state = when (status) {
                     "success" -> `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
                     // Queue acceptance is not proof that the external job completed.
@@ -132,7 +147,9 @@ class MainBrain(
                         `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
                     else -> `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
                 }
-                val saved = safeFinish(state, result.optString("action", status))
+                val actionCode = result.optString("action", status)
+                    .takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) } ?: "tool_result"
+                val saved = safeFinish(state, actionCode)
                 return if (saved != null) result else JSONObject()
                     .put("status", "verification_pending")
                     .put("action", "command_result_not_journaled")
@@ -156,7 +173,7 @@ class MainBrain(
                 }.getOrElse { error ->
                     JSONObject().put("status", "error")
                         .put("action", "website_forge_launch_failed")
-                        .put("message", error.localizedMessage ?: "Website Forge launch failed.")
+                        .put("message", safeBackgroundAgentError(error))
                 }
                 if (!journal.finish(taskId, result)) {
                     safeFinish(`in`.shraddha.ai.operator.CommandStepState.UNCERTAIN, "voice_result_unrecorded")
@@ -173,7 +190,7 @@ class MainBrain(
                     safeFinish(`in`.shraddha.ai.operator.CommandStepState.BLOCKED, "scheduler_unavailable")
                     return JSONObject().put("status", "error")
                         .put("action", "scheduler_storage_unavailable")
-                        .put("message", "Main Brain encrypted task history could not be opened; no voice action was started. ${error.localizedMessage ?: "Secure storage unavailable"}")
+                        .put("message", "Main Brain encrypted task history could not be opened; no voice action was started. ${safeBackgroundAgentError(error)}")
                 }
             val taskId = "voice_" + UUID.randomUUID().toString().replace("-", "")
             val payload = JSONObject().put("kind", "voice_tool").put("tool", toolName).put("args", args).toString()
@@ -264,6 +281,7 @@ class MainBrain(
             shouldContinue: () -> Boolean,
             onProgress: (String, Int, Int) -> Unit,
             onStageCompleted: (String, String, String) -> Unit = { _, _, _ -> },
+            onStageFingerprintCompleted: (String, String, String, String) -> Unit = { _, _, _, _ -> },
             resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
             budget: CouncilExecutionBudget = CouncilExecutionBudget(),
             onProviderCall: (String, Int, Int, Long) -> Unit = { _, _, _, _ -> },
@@ -273,11 +291,12 @@ class MainBrain(
                 context = context.applicationContext,
                 goal = goal,
                 language = language,
-                preferredProviders = provider.split(',').map { it.trim().uppercase() }.filter { it.isNotBlank() },
+                preferredProviders = provider.split(',').map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() },
                 specialistCount = specialistCount,
                 shouldContinue = shouldContinue,
                 onProgress = onProgress,
                 onStageCompleted = onStageCompleted,
+                onStageFingerprintCompleted = onStageFingerprintCompleted,
                 resumeStages = resumeStages,
                 budget = budget,
                 onProviderCall = onProviderCall,
@@ -289,7 +308,8 @@ class MainBrain(
             context: Context,
             prompt: String,
             isEdit: Boolean,
-            initialHtml: String?
+            initialHtml: String?,
+            buildId: String
         ): Boolean {
             val scheduler = runCatching { MainBrainSchedulerRuntime.get(context.applicationContext) }.getOrElse { return false }
             val taskId = "forge_" + UUID.randomUUID().toString().replace("-", "")
@@ -315,14 +335,22 @@ class MainBrain(
             }
             return try {
                 com.Lia.assistant.forge.WebsiteForgeClient.forgeWebsite(
-                    context.applicationContext, prompt, isEdit, initialHtml
+                    context.applicationContext, prompt, isEdit, initialHtml, buildId
                 )
-                if (com.Lia.assistant.forge.ForgeController.state.value.phase == com.Lia.assistant.forge.ForgePhase.FAILED) {
-                    scheduler.fail(taskId, "Website Forge reported a failed build")
-                    false
-                } else {
-                    scheduler.complete(taskId)
-                    true
+                val forgeState = com.Lia.assistant.forge.ForgeController.state.value
+                when {
+                    forgeState.buildId == buildId && forgeState.phase == com.Lia.assistant.forge.ForgePhase.DONE -> {
+                        scheduler.complete(taskId)
+                        true
+                    }
+                    forgeState.buildId != buildId || forgeState.phase == com.Lia.assistant.forge.ForgePhase.CANCELLED -> {
+                        runCatching { scheduler.cancel(taskId) }
+                        false
+                    }
+                    else -> {
+                        scheduler.fail(taskId, "Website Forge returned without a completed website.")
+                        false
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 runCatching { scheduler.cancel(taskId) }
@@ -652,7 +680,14 @@ class MainBrain(
         }
         cancellationRequested = false
         val bridge = TaskPlannerOperatorBridge(
-            executeVerified = { step, confirmed -> commandAdapters.execute(step, confirmed) },
+            executeVerified = { step, confirmed ->
+                // Windows is opt-in and must be named explicitly; otherwise route to the
+                // Android accessibility adapter rather than leaving two adapters ambiguous.
+                val routed = if (step.preferredPlatform == null) step.copy(
+                    preferredPlatform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+                ) else step
+                commandAdapters.execute(routed, confirmed)
+            },
             audit = audit,
             shouldCancel = { cancellationRequested || isExecutionCancelled() },
             beforeExecute = { workflowId, action ->
@@ -851,7 +886,7 @@ class MainBrain(
                 }
                 if (entry.state !in setOf("EXECUTING", "FAILED")) return@mapNotNull null
                 val recovery = journal.reconcileInterrupted(snapshot.task.id)
-                audit("operator_recovery", recovery.name.lowercase(),
+                audit("operator_recovery", recovery.name.lowercase(Locale.ROOT),
                     "workflow=" + snapshot.task.id + "; step=" + entry.stepId + "; action=" + entry.action)
                 InterruptedWorkflowReview(snapshot.task.id, snapshot.task.title,
                     entry.stepId, entry.action, entry.packageName, recovery)

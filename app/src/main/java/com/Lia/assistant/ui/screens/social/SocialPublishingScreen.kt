@@ -48,6 +48,16 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import org.json.JSONArray
 
+private data class UncertainSocialDraft(
+    val platform: String,
+    val text: String,
+    val mediaKind: String?,
+    val mediaUrl: String?,
+    val mediaBase64: String?,
+    val mimeType: String?,
+    val fileName: String?
+)
+
 @Composable
 fun SocialPublishingScreen(navController: NavController) {
     val context = LocalContext.current
@@ -72,8 +82,17 @@ fun SocialPublishingScreen(navController: NavController) {
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
     var needsManualReview by remember { mutableStateOf(false) }
+    var uncertainDraft by remember { mutableStateOf<UncertainSocialDraft?>(null) }
     var showManualRetryConfirm by remember { mutableStateOf(false) }
     var xConnected by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        SocialPublishingClient.pendingManualReviewPlatform(context)?.let { blockedPlatform ->
+            needsManualReview = true
+            uncertainDraft = null
+            status = "A previous $blockedPlatform publish outcome is unresolved. Inspect that account before clearing the manual-review guard or sending any new post."
+        }
+    }
 
     LaunchedEffect(platform) {
         if (platform == "x") {
@@ -106,7 +125,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
-                        status = "Media uploaded to your Firebase storage. Meta receives its URL only when you confirm publishing."
+                        status = "Media uploaded to your private password-linked storage. Meta receives its URL only when you confirm publishing."
                     } else {
                         val payload = SocialPublishingClient.encodeBinaryMedia(context, uri, selectedPlatform, selectedMediaKind)
                         mediaBase64 = payload.getString("mediaBase64")
@@ -140,7 +159,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 when (platform) {
                     "instagram", "facebook" -> SocialPublishingClient.uploadSharedMediaFile(context, file, platform, selectedKind)
                         .also { mediaUrl = it; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = "" }
-                    "telegram", "mastodon", "x" -> SocialPublishingClient.encodeSharedBinaryMediaFile(file, platform, selectedKind).also {
+                    "telegram", "mastodon", "x" -> SocialPublishingClient.encodeSharedBinaryMediaFile(context, file, platform, selectedKind).also {
                         mediaBase64 = it.getString("mediaBase64")
                         mediaMimeType = it.getString("mimeType")
                         mediaFileName = it.getString("fileName")
@@ -182,25 +201,46 @@ fun SocialPublishingScreen(navController: NavController) {
 
     fun run(action: String) {
         if (busy) return
+        val requestPlatform = platform
+        val requestText = text.trim()
+        val requestKind = mediaKind.takeIf {
+            requestPlatform in setOf("instagram", "facebook") ||
+                (requestPlatform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank())
+        }
+        val requestUrl = mediaUrl.trim().takeIf { requestPlatform == "instagram" || requestPlatform == "facebook" }
+        val requestBase64 = mediaBase64.takeIf { it.isNotBlank() }
+        val requestMime = mediaMimeType.takeIf { it.isNotBlank() }
+        val requestName = mediaFileName.takeIf { it.isNotBlank() }
+        val requestSchedule = scheduledAt.trim()
+        val requestDraft = UncertainSocialDraft(
+            requestPlatform, requestText, requestKind, requestUrl,
+            requestBase64, requestMime, requestName
+        )
         busy = true
         scope.launch {
             val result = runCatching {
                 when (action) {
                     "publish" -> SocialPublishingClient.publish(
-                        context, platform, text.trim(),
-                        mediaKind.takeIf { platform in setOf("instagram", "facebook") || (platform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank()) },
-                        mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" },
-                        mediaBase64.takeIf { it.isNotBlank() },
-                        mediaMimeType.takeIf { it.isNotBlank() },
-                        mediaFileName.takeIf { it.isNotBlank() }
+                        context, requestPlatform, requestText,
+                        requestKind, requestUrl, requestBase64, requestMime, requestName
                     ).toString()
-                    else -> SocialPublishingClient.schedule(context, platform, text.trim(), scheduledAt.trim(), mediaKind = mediaKind.takeIf { platform == "instagram" || platform == "facebook" }, mediaUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }).toString()
+                    else -> {
+                        require(requestBase64.isNullOrBlank()) {
+                            "Scheduled binary media is not supported for this platform yet. Publish the attached media now, or remove it before scheduling."
+                        }
+                        SocialPublishingClient.schedule(
+                            context, requestPlatform, requestText, requestSchedule,
+                            mediaKind = requestKind.takeIf { requestPlatform == "instagram" || requestPlatform == "facebook" },
+                            mediaUrl = requestUrl
+                        ).toString()
+                    }
                 }
             }
             status = result.fold(
                 {
                     if (action == "publish") {
                         needsManualReview = false
+                        uncertainDraft = null
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
@@ -215,7 +255,8 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                     if (action == "publish" && uncertain) {
                         needsManualReview = true
-                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open the selected platform account and check whether this exact post already exists. Do not retry until you have inspected it."
+                        uncertainDraft = requestDraft
+                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open ${requestPlatform.uppercase()} and check whether this exact post already exists. Do not retry until you have inspected it."
                     } else {
                         "Not submitted: ${error.message ?: "unknown error"}"
                     }
@@ -305,7 +346,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             status = "Could not open media picker: ${it.message ?: "unknown error"}"
                         }
                 }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-                Text("Maximum 100 MiB. Files are stored under your Firebase account; the download URL is shared with the selected social provider only when you publish or schedule.", color = colors.textSecondary)
+                Text("Maximum 100 MiB. Files are stored under your private Shraddha AI account; the download URL is shared with the selected social provider only when you publish or schedule.", color = colors.textSecondary)
                 Text("Meta must be able to fetch this public HTTPS URL. Instagram supports Feed, Reel and Story; Facebook Pages support image and video posts. Credentials stay on the backend.", color = colors.textSecondary)
             }
         }
@@ -377,7 +418,7 @@ fun SocialPublishingScreen(navController: NavController) {
         NovaGlassCard {
             Text("DURABLE SCHEDULE", color = colors.accent)
             OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, label = { Text("ISO-8601 date/time with timezone") }, modifier = Modifier.fillMaxWidth())
-            Text("Use ISO-8601 with a timezone. Instagram Feed/Reel/Story and Facebook Page image/video scheduling use the selected media type and a public HTTPS media URL. Telegram and Mastodon currently schedule text-only posts; attached binary media must be published immediately. Scheduling requires Firebase sign-in and backend Firebase Admin credentials. Ambiguous provider outcomes are not blindly retried.", color = colors.textSecondary)
+            Text("Use ISO-8601 with a timezone. Instagram Feed/Reel/Story and Facebook Page image/video scheduling use the selected media type and a public HTTPS media URL. Telegram and Mastodon currently schedule text-only posts; attached binary media must be published immediately. Scheduling uses your Shraddha AI password session and requires backend Firebase Admin credentials. Ambiguous provider outcomes are not blindly retried.", color = colors.textSecondary)
         }
         NovaGlassCard {
             Text(status, color = colors.textSecondary)
@@ -412,8 +453,8 @@ fun SocialPublishingScreen(navController: NavController) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f))
-                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
+                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && !needsManualReview && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f))
+                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && !needsManualReview && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
             }
         }
     }
@@ -422,32 +463,55 @@ fun SocialPublishingScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { if (!busy) showManualRetryConfirm = false },
             title = { Text("Confirm account inspection") },
-            text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
+            text = { Text("Only continue if you opened ${(uncertainDraft?.platform ?: SocialPublishingClient.pendingManualReviewPlatform(context) ?: platform).uppercase()} yourself and verified that the attempted post is not already present. If you are unsure, cancel.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val selectedKind = mediaKind.takeIf {
-                        platform in setOf("instagram", "facebook") ||
-                            (platform in setOf("telegram", "mastodon") && mediaBase64.isNotBlank())
-                    }
-                    val selectedUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }
-                    val selectedBase64 = mediaBase64.takeIf { it.isNotBlank() }
-                    val selectedMime = mediaMimeType.takeIf { it.isNotBlank() }
-                    val selectedName = mediaFileName.takeIf { it.isNotBlank() }
-                    val uiCleared = runCatching {
-                        SocialPublishingClient.clearUncertainPublishRequest(
-                            context, platform, text.trim(), selectedKind, selectedUrl,
-                            selectedBase64, selectedMime, selectedName
-                        )
-                    }.getOrDefault(false)
-                    val voiceCleared = runCatching {
-                        DeviceLinkManager.clearUncertainVoiceSocialRequest(context, platform, text.trim(), true)
-                    }.getOrDefault(false)
+                    val blocked = uncertainDraft
                     showManualRetryConfirm = false
-                    if (uiCleared || voiceCleared) {
-                        needsManualReview = false
-                        status = "Local retry ID cleared after your account inspection. Review the post again and tap PUBLISH NOW for a fresh confirmation."
+                    if (blocked == null) {
+                        val cleared = runCatching {
+                            SocialPublishingClient.clearPersistedUncertainPublishRequest(context)
+                        }.getOrDefault(false)
+                        if (cleared) {
+                            needsManualReview = false
+                            status = "Persisted retry guard cleared after your account inspection. Review the next post and confirm its exact preview before publishing."
+                        } else {
+                            status = "Could not clear the persisted manual-review guard. No new publish request was created."
+                        }
                     } else {
-                        status = "Could not clear the local retry key. No new publish request was created."
+                        val currentKind = mediaKind.takeIf {
+                            platform in setOf("instagram", "facebook") ||
+                                (platform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank())
+                        }
+                        val currentDraft = UncertainSocialDraft(
+                            platform, text.trim(), currentKind,
+                            mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" },
+                            mediaBase64.takeIf { it.isNotBlank() },
+                            mediaMimeType.takeIf { it.isNotBlank() },
+                            mediaFileName.takeIf { it.isNotBlank() }
+                        )
+                        if (blocked != currentDraft) {
+                            status = "The draft changed after the uncertain request. Restore the exact original platform, text and attachment before clearing its retry guard."
+                        } else {
+                            val uiCleared = runCatching {
+                                SocialPublishingClient.clearUncertainPublishRequest(
+                                    context, blocked.platform, blocked.text, blocked.mediaKind,
+                                    blocked.mediaUrl, blocked.mediaBase64, blocked.mimeType, blocked.fileName
+                                )
+                            }.getOrDefault(false)
+                            runCatching {
+                                DeviceLinkManager.clearUncertainVoiceSocialRequest(
+                                    context, blocked.platform, blocked.text, true
+                                )
+                            }
+                            if (uiCleared) {
+                                needsManualReview = false
+                                uncertainDraft = null
+                                status = "Local retry ID cleared after your account inspection. Review the post again and tap PUBLISH NOW for a fresh confirmation."
+                            } else {
+                                status = "Could not clear the local retry key. No new publish request was created."
+                            }
+                        }
                     }
                 }, enabled = !busy) { Text("I VERIFIED NO POST EXISTS") }
             },

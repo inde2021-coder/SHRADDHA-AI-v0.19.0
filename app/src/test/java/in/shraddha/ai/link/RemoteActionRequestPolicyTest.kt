@@ -52,10 +52,28 @@ class RemoteActionRequestPolicyTest {
             "https://127.0.0.1",
             "https://[::1]",
             "https://localhost",
+            "https://localhost.",
             "https://printer.local",
+            "https://printer.local.",
+            "https://intranet.localhost",
+            "https://2130706433",
+            "https://127.1",
+            "https://0x7f000001",
+            "https://0177.0.0.1",
             "https://example.com/?access_token=secret",
             "https://example.com/?code=secret",
-            "https://example.com/?session=secret"
+            "https://example.com/?session=secret",
+            "https://example.com/path\u202Ehidden",
+            "https://example.com/?safe=one\u2066two",
+            "https://example.com:",
+            "https://example.com:/path",
+            "https://example.com..",
+            "https://printer.lan",
+            "https://machine.home",
+            "https://printer.home.arpa",
+            "https://host.example",
+            "https://example.com/?safe=access%5Ftoken%3Dsecret",
+            "https://example.com/?safe=one%26otp%3D123456"
         )) {
             assertFalse("Should reject unsafe browser URL: $url",
                 RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to url)))
@@ -82,6 +100,13 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "C:/Windows")))
     }
 
+    @Test fun alignsBroadFinancialTermsWithWindowsCompanionSecretPolicy() {
+        listOf("bank", "payment", "account", "card", "UPI", "PIN").forEach { value ->
+            assertFalse("Sensitive financial term must be blocked: $value",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
+        }
+    }
+
     @Test fun rejectsUnicodeAndSpacingObfuscatedSecretsOnAndroidReceiver() {
         val blocked = listOf(
             "o\u200Btp 123456",
@@ -101,10 +126,79 @@ class RemoteActionRequestPolicyTest {
         }
     }
 
-    @Test fun clickTextRemainsAllowedForFindingSensitiveLabelsWithoutTypingThem() {
+    @Test fun rejectsControlAndBidiCharactersInRemoteTextPayloads() {
+        listOf("pass\u0000word", "pass\u202Eword", "safe\u2066text").forEach { value ->
+            assertFalse("Invisible control characters must be rejected",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
+        }
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "browser_fill", "label" to "Title\u202E", "value" to "Release notes"
+        )))
+    }
+
+    @Test fun blocksRemoteBrowserFillForFinancialAndNationalIdentifierFields() {
+        listOf("Bank account number", "UPI ID", "Card number", "Wallet", "IFSC code", "Aadhaar number", "PAN number").forEach { label ->
+            assertFalse("Sensitive field label must be rejected: $label",
+                RemoteActionRequestPolicy.isValid(
+                    mapOf("kind" to "browser_fill", "label" to label, "value" to "example")
+                ))
+        }
+    }
+
+    @Test fun remoteClickTextCannotTargetSecretsOrDestructiveControls() {
+        listOf("Password", "OTP", "Send", "Pay now", "Delete", "Publish", "Share").forEach { label ->
+            assertFalse("Remote click must not activate protected control: $label",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to label)))
+        }
         assertTrue(RemoteActionRequestPolicy.isValid(
-            mapOf("kind" to "click_text", "text" to "Password")
+            mapOf("kind" to "click_text", "text" to "Continue")
         ))
+    }
+
+    @Test fun acceptsStrictWindowsAdapterPayloadsWithPostconditionFields() {
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "Namaste",
+            "requiredContextText" to "Rahul", "expectedMessageText" to "Namaste",
+            "explicitlyAuthorizedByUser" to true
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "type", "target" to "Search", "text" to "weather"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to -3, "expectedVisibleText" to "Next results"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "swipe", "x1" to 0.5, "y1" to 0.78, "x2" to 0.5, "y2" to 0.22,
+            "expectedVisibleText" to "Top section"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "home", "expectedVisibleText" to "Recycle Bin"
+        )))
+    }
+
+    @Test fun rejectsUnsafeOrAmbiguousWindowsAdapterPayloads() {
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "type", "target" to "Password", "text" to "secret"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "Namaste",
+            "requiredContextText" to "Rahul", "expectedMessageText" to "Namaste",
+            "explicitlyAuthorizedByUser" to false
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "OTP 123456",
+            "requiredContextText" to "", "expectedMessageText" to "hello",
+            "explicitlyAuthorizedByUser" to true
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to 0, "expectedVisibleText" to "Results"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to 99, "expectedVisibleText" to "Results"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "home", "expectedVisibleText" to "Home", "script" to "malicious"
+        )))
     }
 
     @Test fun enforcesTextAndAppNameBounds() {
@@ -112,4 +206,19 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to "x".repeat(121))))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "x".repeat(81))))
     }
+    @Test fun rejectsHiddenControlsInAppNamesAndWorkspaceDocuments() {
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "open_app", "appName" to "Chrome\u202E"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "safe\u202Ehidden"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "bad\u0000text"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "line one\nline two"
+        )))
+    }
+
 }

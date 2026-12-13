@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 const VISIBILITIES = new Set(['public', 'unlisted', 'private', 'direct']);
 
 export function validatePublishIntent(body) {
@@ -8,6 +10,12 @@ export function validatePublishIntent(body) {
   if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 5000) {
     throw new Error('Post text must be 1-5000 characters');
   }
+  const hasUnsafeTextControl = [...body.text].some(character => {
+    const code = character.codePointAt(0);
+    if ([9, 10, 13, 0x200C, 0x200D].includes(code)) return false;
+    return /[\p{Cc}\p{Cf}]/u.test(character);
+  });
+  if (hasUnsafeTextControl) throw new Error('Post text cannot contain hidden control or direction-formatting characters');
   const platform = String(body.platform || '').toLowerCase();
   if (!['telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram', 'x', 'youtube'].includes(platform)) throw new Error('Unsupported social platform');
   const text = body.text;
@@ -48,21 +56,35 @@ export function validatePublishIntent(body) {
 }
 
 export function validateInstagramMediaUrl(value) {
-  if (typeof value !== 'string' || value.length > 2048) throw new Error('Instagram media URL must be a public HTTPS URL up to 2048 characters');
+  if (typeof value !== 'string' || value.length > 2048 || !value.trim() || value !== value.trim() ||
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value)) {
+    throw new Error('Media URL must be a public HTTPS URL up to 2048 characters');
+  }
   let url;
-  try { url = new URL(value); } catch { throw new Error('Instagram media URL is invalid'); }
+  try { url = new URL(value); } catch { throw new Error('Media URL is invalid'); }
   const host = url.hostname.toLowerCase();
-  const ipv4 = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(host);
+  const authority = value.match(/^https:\/\/([^/?#]+)/i)?.[1] || '';
+  const blockedSuffixes = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
   if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
-      host === 'localhost' || host.endsWith('.local') || !host.includes('.') || ipv4 || host.startsWith('[')) {
-    throw new Error('Instagram media URL must use a public HTTPS hostname without credentials, IP address or fragment');
+      (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
+      host.startsWith('[') || isIP(host) !== 0 ||
+      blockedSuffixes.some(suffix => host.endsWith(suffix)) ||
+      !(authority.toLowerCase() === host || authority.toLowerCase() === host + ':443')) {
+    throw new Error('Media URL must use a public HTTPS hostname without credentials, local hosts, IP addresses or nonstandard ports');
   }
   return url.toString();
 }
 
 export function validateBlueskyCredentials(identifier, appPassword) {
-  if (typeof identifier !== 'string' || identifier.length < 3 || identifier.length > 253 || /\s/.test(identifier)) throw new Error('BLUESKY_IDENTIFIER must be a handle or email');
-  if (typeof appPassword !== 'string' || !/^[A-Za-z0-9-]{16,64}$/.test(appPassword.replace(/-/g, ''))) throw new Error('BLUESKY_APP_PASSWORD must be an app password');
+  if (typeof identifier !== 'string' || identifier.length < 3 || identifier.length > 253 ||
+      /[\s\p{Cc}\p{Cf}]/u.test(identifier)) {
+    throw new Error('BLUESKY_IDENTIFIER must be a handle or email');
+  }
+  if (typeof appPassword !== 'string' || appPassword.length < 16 || appPassword.length > 64 ||
+      !/^[A-Za-z0-9-]+$/.test(appPassword) ||
+      !/^[A-Za-z0-9]{16,64}$/.test(appPassword.replace(/-/g, ''))) {
+    throw new Error('BLUESKY_APP_PASSWORD must be a 16-64 character app password');
+  }
   return { identifier, appPassword };
 }
 
@@ -79,14 +101,22 @@ export function validateLinkedInVersion(value) {
 }
 
 export function validateMastodonOrigin(value) {
+  if (typeof value !== 'string' || value.length > 512 || value !== value.trim() ||
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value)) {
+    throw new Error('MASTODON_BASE_URL must be a valid HTTPS origin');
+  }
   let url;
   try { url = new URL(value); } catch { throw new Error('MASTODON_BASE_URL must be a valid HTTPS origin'); }
   const host = url.hostname.toLowerCase();
-  const ipv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
-  if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || url.search || url.hash ||
-      host === 'localhost' || host.endsWith('.local') || !host.includes('.') || ipv4 ||
-      url.pathname !== '' && url.pathname !== '/') {
-    throw new Error('MASTODON_BASE_URL must be a public HTTPS origin without credentials, path, query or IP address');
+  const authority = value.match(/^https:\/\/([^/?#]+)/i)?.[1] || '';
+  const blockedSuffixes = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
+  if (url.protocol !== 'https:' || url.username || url.password ||
+      (url.port && url.port !== '443') || url.search || url.hash ||
+      (url.pathname !== '' && url.pathname !== '/') ||
+      !host.includes('.') || host.endsWith('.') || host.startsWith('[') || isIP(host) !== 0 ||
+      blockedSuffixes.some(suffix => host.endsWith(suffix)) ||
+      !(authority.toLowerCase() === host || authority.toLowerCase() === host + ':443')) {
+    throw new Error('MASTODON_BASE_URL must be a public HTTPS origin without credentials, path, query, local host, port or IP address');
   }
   return url.origin;
 }
@@ -95,6 +125,21 @@ export function mastodonVisibility(value) {
   const visibility = String(value || 'unlisted').toLowerCase();
   if (!VISIBILITIES.has(visibility)) throw new Error('MASTODON_VISIBILITY must be public, unlisted, private or direct');
   return visibility;
+}
+
+function hasExpectedMediaSignature(mimeType, bytes) {
+  const ascii = (offset, value) => offset >= 0 && offset + value.length <= bytes.length &&
+    value.split('').every((char, index) => bytes[offset + index] === char.charCodeAt(0));
+  switch (mimeType) {
+    case 'image/jpeg': return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case 'image/png': return bytes.length >= 8 &&
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).equals(bytes.subarray(0, 8));
+    case 'image/webp': return bytes.length >= 12 && ascii(0, 'RIFF') && ascii(8, 'WEBP');
+    case 'image/gif': return bytes.length >= 6 && (ascii(0, 'GIF87a') || ascii(0, 'GIF89a'));
+    case 'video/mp4': return bytes.length >= 8 && ascii(4, 'ftyp');
+    case 'video/quicktime': return bytes.length >= 12 && ascii(4, 'ftyp') && ascii(8, 'qt  ');
+    default: return false;
+  }
 }
 
 export function validateMediaAttachment(body, platform) {
@@ -115,17 +160,39 @@ export function validateMediaAttachment(body, platform) {
     throw new Error('Media must be valid Base64 and no larger than 8 MiB');
   }
   const bytes = Buffer.from(body.mediaBase64, 'base64');
-  if (bytes.length === 0 || bytes.toString('base64') !== body.mediaBase64) {
-    throw new Error('Media must be valid canonical Base64');
+  try {
+    if (bytes.length === 0 || bytes.toString('base64') !== body.mediaBase64) {
+      throw new Error('Media must be valid canonical Base64');
+    }
+    if (!hasExpectedMediaSignature(mimeType, bytes)) {
+      throw new Error('Media bytes do not match the declared MIME type');
+    }
+    const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
+    if (bytes.length < 1 || bytes.length > maxBytes) {
+      throw new Error(platform === 'x' && kind === 'image'
+        ? 'X image attachments must be no larger than 5 MiB'
+        : 'Media must be between 1 byte and 8 MiB in this app flow');
+    }
+    const extensionByMime = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'video/mp4': 'mp4',
+      'video/quicktime': 'mov'
+    };
+    const extension = extensionByMime[mimeType];
+    if (!extension) throw new Error('Media MIME type has no safe filename extension');
+    const suppliedName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+    const safeBaseName = suppliedName
+      .replace(/\.[^.]*$/, '')
+      .replace(/[^A-Za-z0-9_-]/g, '_')
+      .slice(0, 80);
+    return { kind, mimeType, bytes, fileName: (safeBaseName || 'upload') + '.' + extension };
+  } catch (error) {
+    bytes.fill(0);
+    throw error;
   }
-  const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
-  if (bytes.length < 1 || bytes.length > maxBytes) {
-    throw new Error(platform === 'x' && kind === 'image'
-      ? 'X image attachments must be no larger than 5 MiB'
-      : 'Media must be between 1 byte and 8 MiB in this app flow');
-  }
-  const fileName = typeof body.fileName === 'string' ? body.fileName.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100) : '';
-  return { kind, mimeType, bytes, fileName: fileName || (kind === 'video' ? 'upload.mp4' : 'upload.jpg') };
 }
 
 export function validateScheduleIntent(body, now = Date.now()) {
@@ -154,7 +221,7 @@ export function assertSocialPublisherOwner(uid, configuredOwnerUid) {
     throw error;
   }
   if (typeof uid !== 'string' || !uid || uid !== ownerUid) {
-    const error = new Error('This Firebase account is not authorized to publish to the configured social accounts');
+    const error = new Error('This account is not authorized to publish to the configured social accounts');
     error.statusCode = 403;
     throw error;
   }

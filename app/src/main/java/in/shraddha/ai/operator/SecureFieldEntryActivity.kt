@@ -6,12 +6,15 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.text.InputType
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+import `in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy
 
 /**
  * User-controlled, short-lived one-time secret entry.
@@ -26,6 +29,11 @@ class SecureFieldEntryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep one-time credentials out of screenshots and task-switcher previews.
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
@@ -53,8 +61,14 @@ class SecureFieldEntryActivity : Activity() {
         root.addView(targetLabel, LinearLayout.LayoutParams(-1, -2))
         secretInput = EditText(this).apply {
             hint = "Password / OTP — केवल इस बार"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_DONE
+            setSingleLine(true)
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            isLongClickable = false
+            setTextIsSelectable(false)
+            setOnLongClickListener { true }
         }
         root.addView(secretInput, LinearLayout.LayoutParams(-1, -2))
         status = TextView(this).apply {
@@ -70,12 +84,12 @@ class SecureFieldEntryActivity : Activity() {
     private fun requestArm() {
         val packageName = packageInput.text?.toString()?.trim().orEmpty()
         val target = targetLabel.text?.toString()?.trim().orEmpty()
-        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) ||
+        if (!SensitiveFieldEntryPolicy.isValidPackageName(packageName) ||
             packageName == applicationContext.packageName) {
             status.text = "Installed target app का valid package ID दें; Shraddha AI को target न चुनें।"
             return
         }
-        if (!`in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy.isValidTargetLabel(target)) {
+        if (!SensitiveFieldEntryPolicy.isValidTargetLabel(target)) {
             status.text = "Sensitive field का exact label लिखें।"
             return
         }
@@ -87,16 +101,19 @@ class SecureFieldEntryActivity : Activity() {
             status.text = "यह app इस device पर installed नहीं मिला। कोई secret arm नहीं किया गया।"
             return
         }
-        val secret = secretInput.text?.toString()?.toCharArray() ?: charArrayOf()
-        secretInput.text?.clear()
-        pendingSecret?.fill(0.toChar())
-        pendingSecret = secret
-        if (secret.isEmpty() || secret.size > 512) {
-            secret.fill(0.toChar())
-            pendingSecret = null
+        val secretText = secretInput.text
+        val secretLength = secretText?.length ?: 0
+        if (secretLength !in 1..512) {
+            secretText?.clear()
             status.text = "Secret खाली है या निर्धारित सीमा से बड़ा है।"
             return
         }
+        // Copy directly from Editable to avoid creating an immutable secret String.
+        val secret = CharArray(secretLength) { index -> secretText!![index] }
+        secretText?.clear()
+        pendingSecret?.fill(0.toChar())
+        pendingSecret = secret
+        try {
         AlertDialog.Builder(this)
             .setTitle("One-time secret entry approve करें?")
             .setMessage("App: $packageName\nField: $target\nValidity: 2 minutes\n\nआपके approve करने के बाद target app खोलें। केवल exact matching sensitive field में एक बार भरने की कोशिश होगी।")
@@ -106,8 +123,14 @@ class SecureFieldEntryActivity : Activity() {
                 status.text = "रद्द किया गया। Secret discard कर दिया गया।"
             }
             .setPositiveButton("Approve & arm once") { _, _ ->
-                val armed = ShraddhaAccessibilityService.armSensitiveFieldOnce(target, secret, packageName)
-                pendingSecret = null
+                val armed = try {
+                    ShraddhaAccessibilityService.armSensitiveFieldOnce(target, secret, packageName)
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    secret.fill(0.toChar())
+                    if (pendingSecret === secret) pendingSecret = null
+                }
                 if (armed) {
                     status.text = "One-time entry 2 मिनट के लिए arm हो गई। अब target app खोलें; matching field न मिलने पर कोई दूसरा field नहीं भरा जाएगा।"
                     clearInputs()
@@ -118,10 +141,22 @@ class SecureFieldEntryActivity : Activity() {
             }
             .setOnCancelListener {
                 secret.fill(0.toChar())
-                pendingSecret = null
+                if (pendingSecret === secret) pendingSecret = null
                 status.text = "रद्द किया गया। Secret discard कर दिया गया।"
             }
-            .show()
+            .create()
+            .apply {
+                setOnDismissListener {
+                    secret.fill(0.toChar())
+                    if (pendingSecret === secret) pendingSecret = null
+                }
+                show()
+            }
+        } catch (_: Exception) {
+            secret.fill(0.toChar())
+            if (pendingSecret === secret) pendingSecret = null
+            status.text = "Approval dialog नहीं खुल सका। Secret discard कर दिया गया।"
+        }
     }
 
     private fun action(label: String, click: () -> Unit) = Button(this).apply {

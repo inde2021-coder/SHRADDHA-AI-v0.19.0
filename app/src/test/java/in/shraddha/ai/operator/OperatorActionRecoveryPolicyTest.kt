@@ -6,11 +6,11 @@ import org.junit.Test
 class OperatorActionRecoveryPolicyTest {
     private fun assess(
         expectedPackage: String = "com.example.target",
-        beforeFingerprint: String = "before",
+        beforeFingerprint: String = "a".repeat(64),
         expectedText: String = "Message sent",
         expectedAbsentBefore: Boolean = true,
         currentPackage: String = "com.example.target",
-        currentFingerprint: String = "after",
+        currentFingerprint: String = "b".repeat(64),
         visibleText: List<String> = listOf("Message sent successfully")
     ) = OperatorActionJournal.assess(
         expectedPackage = expectedPackage,
@@ -29,7 +29,7 @@ class OperatorActionRecoveryPolicyTest {
     @Test fun unchangedScreenNeverVerifiesCompletion() {
         assertEquals(
             OperatorActionJournal.Recovery.REVIEW_REQUIRED,
-            assess(beforeFingerprint = "same", currentFingerprint = "same")
+            assess(beforeFingerprint = "a".repeat(64), currentFingerprint = "a".repeat(64))
         )
     }
 

@@ -10,8 +10,8 @@ class InterruptedStepRecoveryTest {
             InterruptedStepRecovery.assess(
                 expectedText = "Message sent",
                 visibleText = listOf("Inbox", "Message sent successfully"),
-                beforeScreenFingerprint = "before123",
-                currentScreenFingerprint = "after456",
+                beforeScreenFingerprint = "a".repeat(64),
+                currentScreenFingerprint = "b".repeat(64),
                 expectedTextAbsentBefore = true
             )
         )
@@ -23,8 +23,8 @@ class InterruptedStepRecoveryTest {
             InterruptedStepRecovery.assess(
                 expectedText = "Message sent",
                 visibleText = listOf("Compose", "Send"),
-                beforeScreenFingerprint = "before123",
-                currentScreenFingerprint = "after456",
+                beforeScreenFingerprint = "a".repeat(64),
+                currentScreenFingerprint = "b".repeat(64),
                 expectedTextAbsentBefore = true
             )
         )
@@ -33,14 +33,14 @@ class InterruptedStepRecoveryTest {
     @Test fun emptyPostconditionIsAlwaysAmbiguous() {
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
-            InterruptedStepRecovery.assess("", listOf("Some screen changed"), "before123", "after456", true)
+            InterruptedStepRecovery.assess("", listOf("Some screen changed"), "a".repeat(64), "b".repeat(64), true)
         )
     }
 
     @Test fun matchingIsCaseInsensitive() {
         assertEquals(
             InterruptedStepRecovery.Decision.VERIFIED_COMPLETE,
-            InterruptedStepRecovery.assess("Order Confirmed", listOf("order confirmed"), "before123", "after456", true)
+            InterruptedStepRecovery.assess("Order Confirmed", listOf("order confirmed"), "a".repeat(64), "b".repeat(64), true)
         )
     }
     @Test fun unchangedScreenCannotProveAnInterruptedActionCompleted() {
@@ -49,8 +49,8 @@ class InterruptedStepRecoveryTest {
             InterruptedStepRecovery.assess(
                 "Saved",
                 listOf("Saved"),
-                "sameFingerprint",
-                "sameFingerprint",
+                "a".repeat(64),
+                "a".repeat(64),
                 true
             )
         )
@@ -62,8 +62,8 @@ class InterruptedStepRecoveryTest {
             InterruptedStepRecovery.assess(
                 "Saved",
                 listOf("Saved"),
-                "before123",
-                "after456",
+                "a".repeat(64),
+                "b".repeat(64),
                 false
             )
         )

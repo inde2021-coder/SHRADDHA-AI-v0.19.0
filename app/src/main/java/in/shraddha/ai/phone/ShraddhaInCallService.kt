@@ -19,11 +19,26 @@ class ShraddhaInCallService : InCallService() {
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
-        activeCall = call
+        // A newly added ringing/held secondary call must not steal the active-call
+        // controls from an already connected conversation.
+        val addedState = currentCallState(call)
+        val current = activeCall
+        if (addedState == Call.STATE_ACTIVE || current == null ||
+            currentCallState(current) == Call.STATE_DISCONNECTED
+        ) {
+            activeCall = call
+        }
         service = this
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
-                activeCall = call
+                // A callback may already be queued when onCallRemoved unregisters it.
+                // Ignore it unless this exact callback is still registered.
+                if (callbacks[call] !== this) return
+                // A held/secondary call can emit a late state callback after another
+                // call became active. Do not let that callback steal the foreground call UI.
+                if (state == Call.STATE_ACTIVE || activeCall == null || activeCall === call) {
+                    activeCall = call
+                }
                 saveEvent(call, state)
                 sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
             }
@@ -53,9 +68,25 @@ class ShraddhaInCallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         saveEvent(call, Call.STATE_DISCONNECTED)
-        if (activeCall === call) { activeCall = null; isMuted = false }
+        if (activeCall === call) {
+            // Telecom can keep another call alive (for example, a held call).
+            // Promote a remaining registered call instead of losing the call UI.
+            activeCall = callbacks.keys.lastOrNull { currentCallState(it) == Call.STATE_ACTIVE }
+                ?: callbacks.keys.lastOrNull()
+            isMuted = false
+        }
         sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
         super.onCallRemoved(call)
+    }
+
+    /** Disconnect every Telecom-managed call for the privacy emergency stop. */
+    private fun disconnectAllCalls() {
+        callbacks.keys.toList().forEach { call ->
+            runCatching { call.disconnect() }
+        }
+        isMuted = false
+        runCatching { setMuted(false) }
+        sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
     }
 
     private fun saveEvent(call: Call, state: Int) {
@@ -81,6 +112,11 @@ class ShraddhaInCallService : InCallService() {
     companion object {
         const val ACTION_CALL_STATE = "in.shraddha.ai.phone.CALL_STATE"
         const val KEY_CALL_HISTORY = "call_history"
+
+        /** Emergency stop for ordinary carrier calls managed by Android Telecom. */
+        fun emergencyStop() {
+            service?.disconnectAllCalls()
+        }
         @Volatile var activeCall: Call? = null
             private set
         @Volatile var service: ShraddhaInCallService? = null

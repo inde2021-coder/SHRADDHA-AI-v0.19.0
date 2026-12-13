@@ -15,11 +15,22 @@ class WorkflowCheckpointPolicyTest {
         state: String = "READY",
         expectedText: String = "",
         beforeScreenFingerprint: String = "",
+        expectedTextAbsentBefore: Boolean = false,
         updatedAt: Long = 1L
     ) = WorkflowCheckpoint(
         packageName, workflowName, workflowHash, nextStep, totalSteps, state,
-        expectedText, beforeScreenFingerprint, false, updatedAt
+        expectedText, beforeScreenFingerprint, expectedTextAbsentBefore, updatedAt
     )
+
+    @Test fun validatesCheckpointIdentityBeforeAnyStoreLookupOrRemoval() {
+        assertTrue(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "x".repeat(121)))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit\u202Eform"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com..target", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.1target.app", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.${"a".repeat(64)}.app", "Submit form"))
+    }
 
     @Test fun acceptsWellFormedCheckpoint() {
         assertTrue(WorkflowCheckpointPolicy.isValid(checkpoint()))
@@ -47,6 +58,34 @@ class WorkflowCheckpointPolicyTest {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(beforeScreenFingerprint = "x".repeat(129))))
     }
 
+
+    @Test fun rejectsControlCharactersAndMalformedRecoveryFingerprints() {
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(workflowName = "Submit\u202Eform")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(workflowName = "Submit\nform")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(expectedText = "Saved\u0000")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(beforeScreenFingerprint = "not-a-sha")))
+        assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(
+            expectedText = "Saved", beforeScreenFingerprint = "", expectedTextAbsentBefore = true
+        )))
+    }
+
+    @Test fun interruptedRecoveryRejectsBidiAndFormatControls() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Payment\u202E complete", listOf("Payment complete"),
+                "a".repeat(64), "b".repeat(64), true
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Payment complete", listOf("Payment\u2066 complete"),
+                "a".repeat(64), "b".repeat(64), true
+            )
+        )
+    }
+
     @Test fun acceptsManualAuthenticationWaitCheckpoint() {
         assertTrue(WorkflowCheckpointPolicy.isValid(checkpoint(state = "WAITING_AUTHENTICATION")))
     }
@@ -60,13 +99,13 @@ class WorkflowCheckpointPolicyTest {
             InterruptedStepRecovery.Decision.VERIFIED_COMPLETE,
             InterruptedStepRecovery.assess(
                 "Payment complete", listOf("Order status: Payment complete."),
-                "before-1", "after-2", true
+                "a".repeat(64), "b".repeat(64), true
             )
         )
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "OK", listOf("TOKEN"), "before-1", "after-2", true
+                "OK", listOf("TOKEN"), "a".repeat(64), "b".repeat(64), true
             )
         )
     }
@@ -75,19 +114,29 @@ class WorkflowCheckpointPolicyTest {
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "Saved", listOf("Saved"), "same", "same", true
+                "Saved", listOf("Saved"), "a".repeat(64), "a".repeat(64), true
             )
         )
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "Saved", listOf("Saved"), "before", "after", false
+                "Saved", listOf("Saved"), "a".repeat(64), "b".repeat(64), false
             )
         )
         assertEquals(
             InterruptedStepRecovery.Decision.AMBIGUOUS,
             InterruptedStepRecovery.assess(
-                "Saved", listOf("x".repeat(2_001)), "before", "after", true
+                "Saved", listOf("x".repeat(2_001)), "a".repeat(64), "b".repeat(64), true
+            )
+        )
+    }
+
+    @Test fun interruptedRecoveryRejectsMissingCurrentScreenFingerprint() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Payment complete", listOf("Payment complete"),
+                "a".repeat(64), "", true
             )
         )
     }

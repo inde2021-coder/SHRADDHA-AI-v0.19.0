@@ -186,6 +186,21 @@ class OperatorSafetyPolicyTest {
                 OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
         }
     }
+
+    @Test fun blocksAdditionalFinancialAndIdentitySecrets() {
+        listOf("Routing number", "Sort code", "IBAN", "SWIFT code", "IFSC", "Aadhaar", "PAN number", "Passport number", "Security answer", "Recovery key", "आधार", "पैन नंबर", "पासपोर्ट").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
+                OperatorSafetyPolicy.assess("TYPE", label, "sample-value").risk)
+        }
+    }
+
+    @Test fun blocksBidiAndFormatControlObfuscationOfSecretLabels() {
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Pass\u202Eword", "sample").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "A\u2066PI key", "sample").risk)
+    }
+
     @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Code", "").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk)
@@ -203,6 +218,15 @@ class OperatorSafetyPolicyTest {
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess("CLICK_TEXT", action, "", "Done").risk)
         }
+    }
+
+    @Test fun rejectsOversizedInputsAndHiddenFormatControlsBeforeNormalization() {
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Title", "safe\u202Ehidden").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Title", "x".repeat(2_001)).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Title\u2066", "safe").risk)
     }
 
 }

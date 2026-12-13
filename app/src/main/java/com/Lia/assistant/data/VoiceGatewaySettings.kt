@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import java.util.Locale
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -41,30 +42,86 @@ object VoiceGatewaySettings {
         val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
         val supported = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         val providers = supported.filter { provider ->
-            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase())
+            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase(Locale.ROOT))
         }.toSet()
         val models = linkedMapOf<String, String>()
         val catalog = root.optJSONArray("catalog") ?: JSONArray()
         for (index in 0 until minOf(catalog.length(), 10)) {
             val item = catalog.optJSONObject(index) ?: continue
-            val name = item.optString("name").trim().lowercase()
+            val name = item.optString("name").trim().lowercase(Locale.ROOT)
             val model = item.optString("model").trim()
             if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
-                model.isNotBlank() && model.length <= 160) models[name] = model
+                model.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) models[name] = model
         }
         return ProviderCatalog(providers, models)
     }
     @Volatile private var providerCache: ProviderCache? = null
-    private fun tokenFingerprint(token: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(token.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    private fun tokenFingerprint(token: String): String {
+        val tokenBytes = token.toByteArray(Charsets.UTF_8)
+        val digest = try {
+            MessageDigest.getInstance("SHA-256").digest(tokenBytes)
+        } finally {
+            tokenBytes.fill(0)
+        }
+        return try {
+            digest.joinToString("") { "%02x".format(it) }
+        } finally {
+            digest.fill(0)
+        }
+    }
 
     private val http = OkHttpClient.Builder()
+        // Login passwords and bearer sessions must never be forwarded to redirect targets.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
+
+    /**
+     * Validate and canonicalize the HTTPS origin before credentials are sent.
+     * Gateway credentials must never be sent to local, single-label, or non-standard-port hosts.
+     */
+    internal fun validateGatewaySessionToken(value: String, minLength: Int = 16): String {
+        require(value.length in minLength..512 && value.all { it.code in 0x21..0x7e }) {
+            "Gateway session token must be bounded printable ASCII without whitespace or hidden controls."
+        }
+        return value
+    }
+
+    internal fun validateBaseUrl(baseUrl: String): String {
+        val input = baseUrl
+        require(input == input.trim() && input.length in 9..500 &&
+            input.none { it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
+            !input.contains('\\')) { "Backend URL is invalid" }
+        val uri = java.net.URI(input)
+        require(uri.scheme.equals("https", ignoreCase = true) && uri.rawAuthority != null &&
+            uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            (uri.path.isNullOrBlank() || uri.path == "/") &&
+            (uri.port == -1 || uri.port == 443)
+        ) { "Backend URL must be a standard HTTPS origin without credentials, custom paths, query or fragment" }
+        val host = uri.host ?: throw IllegalArgumentException("Backend hostname is invalid")
+        require(uri.rawAuthority.equals(host, ignoreCase = true) ||
+            uri.rawAuthority.equals("$host:443", ignoreCase = true)
+        ) { "Backend URL authority is invalid" }
+        val asciiHost = java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
+        val numericAddressHost = asciiHost.matches(
+            Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
+        )
+        val blockedSuffixes = setOf(
+            ".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa",
+            ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
+        )
+        require(asciiHost.length in 4..253 && !asciiHost.endsWith('.') &&
+            asciiHost.contains('.') && !asciiHost.startsWith('[') &&
+            !numericAddressHost && blockedSuffixes.none { asciiHost.endsWith(it) } &&
+            asciiHost.split('.').all { label ->
+                label.length in 1..63 && label.first().isLetterOrDigit() &&
+                    label.last().isLetterOrDigit() && label.all { it.isLetterOrDigit() || it == '-' }
+            }) { "Backend hostname must be a public DNS hostname" }
+        return "https://$asciiHost"
+    }
 
     internal fun requireFreshKeyAllowed(hasCiphertext: Boolean, hasIv: Boolean) {
         require(!hasCiphertext && !hasIv) {
@@ -135,7 +192,10 @@ object VoiceGatewaySettings {
         }
         return runCatching {
             val json = JSONObject(decrypt(encrypted, iv))
-            Config(json.optString("baseUrl").ifBlank { DEFAULT_BASE_URL }, json.optString("gatewayToken"))
+            val baseUrl = validateBaseUrl(json.optString("baseUrl").ifBlank { DEFAULT_BASE_URL })
+            val token = json.optString("gatewayToken")
+            if (token.isNotBlank()) validateGatewaySessionToken(token)
+            Config(baseUrl, token)
         }.getOrElse { failure ->
             Config("", "", "Could not decrypt saved Voice Gateway settings: ${failure.localizedMessage ?: failure.javaClass.simpleName}. Re-enter the settings; existing encrypted data was preserved.")
         }
@@ -148,13 +208,8 @@ object VoiceGatewaySettings {
 
     fun save(context: Context, baseUrl: String, gatewayToken: String): Result<Unit> = runCatching {
         providerCache = null
-        val url = baseUrl.trim().trimEnd('/')
-        require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
-        require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
-        val uri = java.net.URI(url)
-        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Backend URL must be a base HTTPS URL without credentials, query or fragment" }
-        val secret = gatewayToken.trim()
-        require(secret.length in 16..512) { "Gateway token must contain 16-512 characters" }
+        val url = validateBaseUrl(baseUrl)
+        val secret = validateGatewaySessionToken(gatewayToken.trim())
         val (payload, iv) = encrypt(context, JSONObject().put("baseUrl", url).put("gatewayToken", secret).toString())
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(PAYLOAD, payload).putString(IV, iv).commit()) {
@@ -164,28 +219,33 @@ object VoiceGatewaySettings {
 
     /** Authenticates the owner with the shared username/password and stores only the short-lived signed session token. */
     fun login(context: Context, baseUrl: String, username: String, password: String): Result<Unit> = runCatching {
-        val url = baseUrl.trim().trimEnd('/')
-        require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
-        require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
-        val uri = java.net.URI(url)
-        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Backend URL must be a base HTTPS URL without credentials, query or fragment" }
+        // Validate the exact same trusted origin used by every later bearer-token request
+        // before transmitting the account password; do not permit custom ports or local hosts.
+        val url = validateBaseUrl(baseUrl)
         val user = username.trim()
-        require(user.isNotBlank() && user.length <= 80) { "Username must contain 1-80 characters" }
-        require(password.length in 12..256) { "Password must contain 12-256 characters" }
+        require(user.isNotBlank() && user.length <= 80 && user.none {
+            Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Username must contain 1-80 safe characters" }
+        require(password.length in 12..256 && password.none {
+            Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Password must contain 12-256 characters without hidden controls" }
         val body = JSONObject().put("username", user).put("password", password)
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url("$url/api/auth/login").post(body).build()
-        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
+        // Password authentication is not an AI request and must remain available even
+        // when the user has disabled cloud-AI consent. Callers run this blocking request on IO.
+        http.newCall(request).execute().use { response ->
             val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw IllegalStateException(message.ifBlank { "Password login failed (HTTP ${response.code})." })
             }
             val token = JSONObject(raw).optString("token")
-            require(token.length in 32..2048) { "Backend returned an invalid login session." }
+            validateGatewaySessionToken(token, minLength = 32)
             save(context, url, token).getOrThrow()
-        } }
+        }
     }
 
     fun clear(context: Context) {
@@ -193,6 +253,9 @@ object VoiceGatewaySettings {
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()) {
             "Could not clear the stored Voice Gateway settings."
         }
+        // Also revoke the password-linked Firebase custom session used only for private
+        // social-media storage. This does not require or create a Google/Gmail sign-in.
+        runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() }
     }
 
 
@@ -202,7 +265,7 @@ object VoiceGatewaySettings {
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Saved backend settings could not be read." }
         require(config.baseUrl.isNotBlank()) { "Backend URL is missing. Enter the HTTPS backend URL." }
-        require(config.gatewayToken.isNotBlank()) { "Gateway token is missing. Enter the server GATEWAY_TOKEN." }
+        require(config.gatewayToken.isNotBlank()) { "Password session is missing. Sign in with the backend username and password first." }
         val base = config.baseUrl.trimEnd('/')
         val healthRequest = Request.Builder().url("$base/health").get().build()
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(healthRequest)) { activeCall -> activeCall.execute().use { response ->
@@ -269,14 +332,14 @@ object VoiceGatewaySettings {
 
     /** Exact model selected by the authenticated gateway for a configured provider. */
     fun configuredModel(context: Context, provider: String): String? {
-        val normalized = provider.trim().uppercase()
+        val normalized = provider.trim().uppercase(Locale.ROOT)
         if (normalized !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) return null
         val configured = configuredProviders(context) ?: return null
         if (normalized !in configured) return null
         val config = get(context)
         val cache = providerCache ?: return null
         if (cache.baseUrl != config.baseUrl || cache.tokenFingerprint != tokenFingerprint(config.gatewayToken)) return null
-        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase(Locale.ROOT)
         return cache.models[key]
     }
 
@@ -299,7 +362,7 @@ object VoiceGatewaySettings {
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
-        val normalized = provider.uppercase()
+        val normalized = provider.uppercase(Locale.ROOT)
         if (normalized !in configuredProviders(context).orEmpty()) return null
         val model = configuredModel(context, normalized)
         if (`in`.shraddha.ai.future.CouncilCostBudget.settings(context).monthlyLimitUsd > 0.0) {
@@ -308,7 +371,7 @@ object VoiceGatewaySettings {
             }
         }
         `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, normalized, model)
-        val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase(Locale.ROOT)
         val combinedPrompt = "You are the " + role.take(40) + " agent in Shraddha AI.\n" +
             systemInstruction.take(1800) + "\n\n" + prompt.take(10_000)
         require(combinedPrompt.length <= 12_000) { "Cloud agent prompt exceeds the gateway limit." }
@@ -320,7 +383,7 @@ object VoiceGatewaySettings {
             .post(body).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = BoundedHttpResponse.read(response.body)
+            val raw = BoundedHttpResponse.read(response.body, 2 * 1024 * 1024)
             if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                 throw IllegalStateException("Online AI consent was revoked while the cloud request was running. The response was discarded.")
             }

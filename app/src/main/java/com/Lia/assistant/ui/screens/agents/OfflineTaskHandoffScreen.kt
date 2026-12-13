@@ -54,8 +54,8 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
         Text("Persistent background queue")
         Text("Tasks are saved in the encrypted scheduler snapshot and handed to WorkManager. Cloud AI tasks wait for a network connection; this does not make cloud models work offline.")
         OutlinedTextField(value = goal, onValueChange = { goal = it.take(2000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Task / goal") }, minLines = 3, enabled = !busy)
-        OutlinedTextField(value = provider, onValueChange = { provider = it.uppercase().filter { c -> c.isLetter() || c == ',' }.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("AI providers (comma-separated)") }, supportingText = { Text("Allowed: GEMINI, OPENAI, GROQ, CLAUDE, PERPLEXITY") }, enabled = !busy)
-        OutlinedTextField(value = language, onValueChange = { language = it.uppercase().filter { c -> c.isLetter() || c == '-' }.take(20) }, modifier = Modifier.fillMaxWidth(), label = { Text("Output language (AUTO, HI, EN, MR, SA)") }, enabled = !busy)
+        OutlinedTextField(value = provider, onValueChange = { provider = it.uppercase(java.util.Locale.ROOT).filter { c -> c.isLetter() || c == ',' }.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("AI providers (comma-separated)") }, supportingText = { Text("Allowed: GEMINI, OPENAI, GROQ, CLAUDE, PERPLEXITY") }, enabled = !busy)
+        OutlinedTextField(value = language, onValueChange = { language = it.uppercase(java.util.Locale.ROOT).filter { c -> c.isLetter() || c == '-' }.take(20) }, modifier = Modifier.fillMaxWidth(), label = { Text("Output language (AUTO, HI, EN, MR, SA)") }, enabled = !busy)
         Text("Specialist agents: $specialists")
         Slider(value = specialists.toFloat(), onValueChange = { specialists = it.toInt().coerceIn(1, 5) }, valueRange = 1f..5f, steps = 3, enabled = !busy)
         Button(

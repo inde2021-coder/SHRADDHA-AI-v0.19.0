@@ -65,6 +65,7 @@ class LiveAudioIO(
         synchronized(recordingLock) {
             if (!isRecording.compareAndSet(false, true)) return
             recordingErrorReported.set(false)
+            val generation = recordingGeneration.begin()
             var createdRecord: AudioRecord? = null
             try {
                 val minBuf = AudioRecord.getMinBufferSize(
@@ -112,22 +113,32 @@ class LiveAudioIO(
                 recordThread = Thread({
                     val buffer = ByteArray(MIC_CHUNK_SIZE)
                     try {
-                        while (isRecording.get() && !Thread.currentThread().isInterrupted) {
+                        while (isRecording.get() && recordingGeneration.isCurrent(generation) &&
+                            !Thread.currentThread().isInterrupted) {
                             val read = record.read(buffer, 0, MIC_CHUNK_SIZE)
-                            if (read > 0) {
+                            if (read > 0 && recordingGeneration.isCurrent(generation) && isRecording.get()) {
                                 val chunk = if (read == MIC_CHUNK_SIZE) buffer.clone() else buffer.copyOf(read)
                                 try {
-                                    onMicAmplitude(calculateRms(chunk))
-                                    onMicChunk(chunk)
+                                    if (recordingGeneration.isCurrent(generation) && isRecording.get()) {
+                                        onMicAmplitude(calculateRms(chunk))
+                                        if (recordingGeneration.isCurrent(generation) && isRecording.get()) {
+                                            onMicChunk(chunk)
+                                        }
+                                    }
                                 } finally {
                                     chunk.fill(0)
                                 }
-                            } else if (read < 0 && isRecording.get()) {
+                            } else if (read < 0 && isRecording.get() && recordingGeneration.isCurrent(generation)) {
                                 throw IllegalStateException("Microphone read failed (AudioRecord code $read).")
                             }
                         }
                     } catch (error: Exception) {
-                        if (isRecording.compareAndSet(true, false)) {
+                        val shouldReport = synchronized(recordingLock) {
+                            recordingGeneration.isCurrent(generation) &&
+                                isRecording.compareAndSet(true, false) &&
+                                recordingGeneration.finish(generation)
+                        }
+                        if (shouldReport) {
                             reportRecordingError(error.localizedMessage ?: "Microphone recording stopped unexpectedly.")
                         }
                     } finally {
@@ -135,19 +146,29 @@ class LiveAudioIO(
                     }
                 }, "LiveAudioIO-MicThread").apply { start() }
             } catch (error: Exception) {
-                isRecording.set(false)
+                val shouldReport = synchronized(recordingLock) {
+                    val current = recordingGeneration.isCurrent(generation)
+                    if (current) recordingGeneration.finish(generation)
+                    if (current) isRecording.set(false)
+                    current
+                }
                 audioRecord = null
                 recordThread = null
                 releaseEffects()
                 runCatching { createdRecord?.stop() }
                 runCatching { createdRecord?.release() }
-                reportRecordingError(error.localizedMessage ?: "Unable to start microphone recording.")
+                if (shouldReport) {
+                    reportRecordingError(error.localizedMessage ?: "Unable to start microphone recording.")
+                }
             }
         }
     }
 
     fun stopRecording() {
         synchronized(recordingLock) {
+            // Invalidate this capture before releasing AudioRecord. A late read from an old
+            // thread can no longer publish audio or mark a newer recording as failed.
+            recordingGeneration.invalidate()
             isRecording.set(false)
             val threadToStop = recordThread
             val recordToStop = audioRecord
@@ -219,21 +240,37 @@ class LiveAudioIO(
         }
     }
 
-    fun playChunk(pcmBytes: ByteArray): Float {
-        if (pcmBytes.isEmpty()) return 0f
+    /** Preserve playback failures for callers that must not report silent output as success. */
+    fun playChunkChecked(pcmBytes: ByteArray): Result<Float> {
+        if (pcmBytes.isEmpty()) return Result.success(0f)
         return runCatching {
             synchronized(speakerLock) {
                 val track = getOrCreateSpeakerLocked()
-                var offset = 0
-                while (offset < pcmBytes.size) {
-                    val written = track.write(pcmBytes, offset, pcmBytes.size - offset, AudioTrack.WRITE_BLOCKING)
-                    check(written > 0) { "Speaker playback failed (AudioTrack code $written)." }
-                    offset += written
+                try {
+                    var offset = 0
+                    while (offset < pcmBytes.size) {
+                        val written = track.write(pcmBytes, offset, pcmBytes.size - offset, AudioTrack.WRITE_BLOCKING)
+                        check(written > 0) { "Speaker playback failed (AudioTrack code $written)." }
+                        offset += written
+                    }
+                    calculateRms(pcmBytes)
+                } catch (error: Exception) {
+                    // AudioTrack can become permanently invalid (for example ERROR_DEAD_OBJECT).
+                    // Do not retain it: the next audio chunk must be able to create a fresh track.
+                    if (audioTrack === track) {
+                        audioTrack = null
+                        runCatching { track.pause() }
+                        runCatching { track.flush() }
+                        runCatching { track.release() }
+                    }
+                    throw error
                 }
-                calculateRms(pcmBytes)
             }
-        }.getOrDefault(0f)
+        }
     }
+
+    /** Compatibility wrapper for callers that intentionally treat playback as best-effort. */
+    fun playChunk(pcmBytes: ByteArray): Float = playChunkChecked(pcmBytes).getOrDefault(0f)
 
     fun flushPlayback() {
         synchronized(speakerLock) {

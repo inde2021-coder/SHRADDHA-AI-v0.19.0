@@ -17,30 +17,35 @@ object ApiKeyVaultMigration {
         existing["GEMINI"] = ApiKeyStore.getLegacyKey(context)
         providers.forEach { provider -> existing[provider] = ProviderKeyStore.getLegacy(context, provider) }
 
-        PasswordProtectedApiKeyVault.create(context, password)
         try {
-            PasswordProtectedApiKeyVault.saveAll(context, existing)
-            existing.forEach { (provider, value) ->
-                if (value.isNotBlank()) {
-                    check(PasswordProtectedApiKeyVault.get(context, provider) == value) {
-                        "Could not verify the migrated $provider API key."
+            PasswordProtectedApiKeyVault.create(context, password)
+            try {
+                PasswordProtectedApiKeyVault.saveAll(context, existing)
+                existing.forEach { (provider, value) ->
+                    if (value.isNotBlank()) {
+                        check(PasswordProtectedApiKeyVault.get(context, provider) == value) {
+                            "Could not verify the migrated $provider API key."
+                        }
                     }
                 }
+            } catch (error: Exception) {
+                PasswordProtectedApiKeyVault.resetAndDeleteAllKeys(context)
+                throw IllegalStateException("Could not migrate existing provider keys. Your previous encrypted keys were left unchanged.", error)
             }
-        } catch (error: Exception) {
-            PasswordProtectedApiKeyVault.resetAndDeleteAllKeys(context)
-            throw IllegalStateException("Could not migrate existing provider keys. Your previous encrypted keys were left unchanged.", error)
-        }
 
-        // Remove old encrypted copies only after all new records are committed and verified.
-        try {
-            ApiKeyStore.clearLegacyKey(context)
-            providers.forEach { ProviderKeyStore.clearLegacy(context, it) }
-        } catch (error: Exception) {
-            throw IllegalStateException(
-                "Vault is enabled and verified, but an old encrypted copy could not be cleaned up. Keep this password and contact support before resetting.",
-                error
-            )
+            // Remove old encrypted copies only after all new records are committed and verified.
+            try {
+                ApiKeyStore.clearLegacyKey(context)
+                providers.forEach { ProviderKeyStore.clearLegacy(context, it) }
+            } catch (error: Exception) {
+                throw IllegalStateException(
+                    "Vault is enabled and verified, but an old encrypted copy could not be cleaned up. Keep this password and contact support before resetting.",
+                    error
+                )
+            }
+        } finally {
+            // Drop migration references promptly; immutable String contents cannot be zeroed.
+            existing.clear()
         }
     }
 

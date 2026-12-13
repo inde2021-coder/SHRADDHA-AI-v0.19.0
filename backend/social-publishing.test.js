@@ -9,6 +9,22 @@ test('publishing requires explicit confirmation of the exact preview', () => {
   assert.throws(() => validatePublishIntent({ platform: 'telegram', text: 'Hello', preview: 'Hello', confirmed: false }), /confirmation/);
 });
 
+test('social post text rejects hidden controls but preserves newlines and Indic joiners', () => {
+  const text = 'पहली पंक्ति\nदूसरी पंक्ति 👩‍💻';
+  assert.equal(validatePublishIntent({ platform: 'mastodon', text, preview: text, confirmed: true }).text, text);
+  for (const unsafe of [
+    'hidden\u202Edirection',
+    'hidden\u200Bspace',
+    'null\u0000byte',
+    'control\u0085character'
+  ]) {
+    assert.throws(
+      () => validatePublishIntent({ platform: 'mastodon', text: unsafe, preview: unsafe, confirmed: true }),
+      /hidden control/i
+    );
+  }
+});
+
 test('only supported platforms and bounded non-empty posts are accepted', () => {
   assert.throws(() => validatePublishIntent({ platform: 'tiktok', text: 'x', preview: 'x', confirmed: true }), /Unsupported/);
   assert.throws(() => validatePublishIntent({ platform: 'mastodon', text: ' ', preview: ' ', confirmed: true }), /1-5000/);
@@ -61,10 +77,21 @@ test('LinkedIn author URN and API version are validated', () => {
   assert.throws(() => validateLinkedInAuthor('https://linkedin.com/in/user'));
   assert.throws(() => validateLinkedInVersion('202613'));
 });
+function mediaFixture(mimeType, size = 32) {
+  const bytes = Buffer.alloc(size);
+  if (mimeType === 'image/jpeg') bytes.set([0xff, 0xd8, 0xff]);
+  else if (mimeType === 'image/png') bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  else if (mimeType === 'image/webp') { bytes.write('RIFF', 0, 'ascii'); bytes.write('WEBP', 8, 'ascii'); }
+  else if (mimeType === 'image/gif') bytes.write('GIF89a', 0, 'ascii');
+  else if (mimeType === 'video/mp4') bytes.write('ftyp', 4, 'ascii');
+  return bytes.toString('base64');
+}
+
 test('media publishing accepts only bounded image/video attachments for supported providers', () => {
-  const bytes = Buffer.from('fake-media-bytes').toString('base64');
+  const bytes = mediaFixture('image/jpeg');
+  const mp4 = mediaFixture('video/mp4');
   assert.equal(validateMediaAttachment({ mediaKind: 'image', mimeType: 'image/jpeg', mediaBase64: bytes }, 'telegram').kind, 'image');
-  assert.equal(validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/mp4', mediaBase64: bytes }, 'mastodon').kind, 'video');
+  assert.equal(validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/mp4', mediaBase64: mp4 }, 'mastodon').kind, 'video');
   assert.throws(() => validateMediaAttachment({ mediaKind: 'image', mimeType: 'image/svg+xml', mediaBase64: bytes }, 'telegram'));
   assert.throws(() => validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/quicktime', mediaBase64: bytes }, 'telegram'));
   assert.throws(() => validateMediaAttachment({ mediaKind: 'image', mimeType: 'image/jpeg', mediaBase64: bytes }, 'bluesky'));
@@ -153,7 +180,7 @@ test('Telegram, Mastodon and X binary publishing intents accept only supported m
 
 
 test('Telegram media validation rejects WebP while Mastodon accepts it', () => {
-  const base64 = Buffer.from('image-bytes').toString('base64');
+  const base64 = mediaFixture('image/webp');
   assert.throws(() => validateMediaAttachment({
     mediaBase64: base64, mediaKind: 'image', mimeType: 'image/webp', fileName: 'photo.webp'
   }, 'telegram'), /not supported/);
@@ -163,8 +190,8 @@ test('Telegram media validation rejects WebP while Mastodon accepts it', () => {
 });
 
 test('X image attachments enforce the documented 5 MiB image cap', () => {
-  const accepted = Buffer.alloc(5 * 1024 * 1024).toString('base64');
-  const rejected = Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64');
+  const accepted = mediaFixture('image/jpeg', 5 * 1024 * 1024);
+  const rejected = mediaFixture('image/jpeg', 5 * 1024 * 1024 + 1);
   assert.equal(validateMediaAttachment({
     mediaBase64: accepted, mediaKind: 'image', mimeType: 'image/jpeg'
   }, 'x').bytes.length, 5 * 1024 * 1024);

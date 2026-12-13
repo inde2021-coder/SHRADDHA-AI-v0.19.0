@@ -26,6 +26,20 @@ class PasswordProtectedApiKeyVaultTest {
     }
 
     @Test
+    fun vaultCreationRefusesToReplaceOrphanedEncryptedKeyRecords() {
+        val prefs = context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+        prefs.edit().putString("key_GEMINI", "orphaned-ciphertext")
+            .putString("iv_GEMINI", "orphaned-iv").commit()
+
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        }.isFailure)
+        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        assertEquals("orphaned-ciphertext", prefs.getString("key_GEMINI", null))
+        assertEquals("orphaned-iv", prefs.getString("iv_GEMINI", null))
+    }
+
+    @Test
     fun passwordProtectsKeysAndSupportsRotationAndDeletion() {
         val firstPassword = "Shraddha1234".toCharArray()
         val secondPassword = "NewShraddha5678".toCharArray()
@@ -70,6 +84,26 @@ class PasswordProtectedApiKeyVaultTest {
         assertFalse(runCatching { ProviderKeyStore.get(context, "OPENAI") }.isSuccess)
         assertTrue(PasswordProtectedApiKeyVault.unlock(context, "Migrate12345".toCharArray()))
         assertEquals("legacy-openai-secret", ProviderKeyStore.get(context, "OPENAI"))
+    }
+
+    @Test
+    fun rejectsNonPrintableApiKeysWithoutReplacingExistingCiphertext() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "valid-provider-key-123")
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.save(context, "GEMINI", "bad\nprovider-key")
+        }.isFailure)
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.save(context, "GEMINI", "bad\u202Eprovider-key")
+        }.isFailure)
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.saveAll(context, mapOf(
+                "OPENAI" to "valid-openai-key",
+                "GROQ" to "bad\u0000key"
+            ))
+        }.isFailure)
+        assertEquals("valid-provider-key-123", PasswordProtectedApiKeyVault.get(context, "GEMINI"))
+        assertFalse(PasswordProtectedApiKeyVault.has(context, "OPENAI"))
     }
 
     @Test
@@ -121,6 +155,24 @@ class PasswordProtectedApiKeyVaultTest {
     }
 
     @Test
+    fun passwordRotationRejectsMalformedProviderPreferenceIdentifiers() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("key_../escape", "malformed")
+            .putString("iv_../escape", "malformed-iv").commit()
+
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.changePassword(
+                context, "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
+            )
+        }.isFailure)
+        assertEquals("preserved-secret", PasswordProtectedApiKeyVault.get(context, "GEMINI"))
+        PasswordProtectedApiKeyVault.lock()
+        assertTrue(PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray()))
+    }
+
+    @Test
     fun configuredProviderPresenceCanBeReadWhileVaultIsLocked() {
         PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
         PasswordProtectedApiKeyVault.save(context, "GEMINI", "gemini-secret")
@@ -131,6 +183,78 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(ProviderKeyStore.has(context, "GROQ"))
         assertFalse(ProviderKeyStore.has(context, "OPENAI"))
         assertTrue(runCatching { ApiKeyStore.getKey(context) }.isFailure)
+    }
+
+    @Test
+    fun oversizedVaultMetadataIsRejectedBeforeBase64Decoding() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        PasswordProtectedApiKeyVault.lock()
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("vault_salt", "A".repeat(100_000)).commit()
+
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray()))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+    }
+
+    @Test
+    fun oversizedEncryptedProviderRecordIsRejected() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("key_GEMINI", "A".repeat(100_000))
+            .putString("iv_GEMINI", "AAAAAAAAAAAAAAAA").commit()
+
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
+    }
+
+    @Test
+    fun passwordLengthIsBoundedBeforeKeyDerivation() {
+        val oversized = ("A1" + "x".repeat(255)).toCharArray()
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.create(context, oversized) }.isFailure)
+        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        oversized.fill('\u0000')
+
+        val maximum = ("A1" + "x".repeat(254)).toCharArray()
+        PasswordProtectedApiKeyVault.create(context, maximum)
+        assertTrue(PasswordProtectedApiKeyVault.isConfigured(context))
+        maximum.fill('\u0000')
+    }
+
+    @Test
+    fun rejectsHiddenUnicodeControlsInVaultPasswords() {
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.create(context, "Password123\u202E".toCharArray())
+        }.isFailure)
+        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.create(context, "Password123\u0000".toCharArray())
+        }.isFailure)
+    }
+
+    @Test
+    fun rejectsNonCanonicalBase64EncryptedProviderRecords() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        PasswordProtectedApiKeyVault.lock()
+        val prefs = context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+        val encoded = prefs.getString("key_GEMINI", null) ?: error("Missing encrypted key")
+        prefs.edit().putString("key_GEMINI", "$encoded\n").commit()
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray())
+            PasswordProtectedApiKeyVault.get(context, "GEMINI")
+        }.isFailure)
+    }
+
+    @Test
+    fun unlockRejectsOversizedAndMalformedPasswordsBeforeDerivation() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.lock()
+        val oversized = ("A1" + "x".repeat(10_000)).toCharArray()
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, oversized))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+        oversized.fill('\u0000')
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, "Password123\u202E".toCharArray()))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
     }
 
 }

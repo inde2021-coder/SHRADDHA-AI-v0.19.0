@@ -24,12 +24,20 @@ internal class DeviceCredentialStore(
     private val preferences = context.applicationContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
 
     @Synchronized fun save(sessionId: String, deviceId: String, token: String, baseUrl: String) {
-        require(sessionId.isNotBlank() && sessionId.length <= 128)
-        require(deviceId.isNotBlank() && deviceId.length <= 64)
-        require(token.length in 24..512)
+        require(sessionId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) { "Invalid device session ID." }
+        require(deviceId.matches(Regex("[a-f0-9]{24}"))) { "Invalid paired device ID." }
+        require(token.matches(Regex("[A-Za-z0-9_-]{32,128}"))) { "Invalid device bearer token." }
         val normalizedBaseUrl = baseUrl.trim().trimEnd('/')
+        require(normalizedBaseUrl.length in 10..500 && !normalizedBaseUrl.contains(' ')) {
+            "Invalid relay URL."
+        }
         val parsedBaseUrl = normalizedBaseUrl.toHttpUrlOrNull()
-        require(parsedBaseUrl != null && parsedBaseUrl.scheme == "https" && parsedBaseUrl.host.isNotBlank())
+        require(parsedBaseUrl != null && parsedBaseUrl.scheme == "https" &&
+            parsedBaseUrl.host.isNotBlank() && parsedBaseUrl.encodedUsername.isEmpty() &&
+            parsedBaseUrl.encodedPassword.isEmpty() && parsedBaseUrl.encodedQuery == null &&
+            parsedBaseUrl.encodedFragment == null) {
+            "Relay URL must be HTTPS without embedded credentials, query parameters or fragments."
+        }
         val plaintext = JSONObject()
             .put("sessionId", sessionId)
             .put("deviceId", deviceId)
@@ -82,10 +90,14 @@ internal class DeviceCredentialStore(
                 val token = json.getString("deviceToken")
                 val baseUrl = json.getString("baseUrl").trim().trimEnd('/')
                 val parsedUrl = baseUrl.toHttpUrlOrNull()
-                require(sessionId.isNotBlank() && sessionId.length <= 128) { "Invalid saved session ID" }
-                require(deviceId.isNotBlank() && deviceId.length <= 64) { "Invalid saved device ID" }
-                require(token.length in 24..512) { "Invalid saved device token" }
-                require(parsedUrl != null && parsedUrl.scheme == "https" && parsedUrl.host.isNotBlank()) { "Invalid saved relay URL" }
+                require(sessionId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) { "Invalid saved session ID" }
+                require(deviceId.matches(Regex("[a-f0-9]{24}"))) { "Invalid saved device ID" }
+                require(token.matches(Regex("[A-Za-z0-9_-]{32,128}"))) { "Invalid saved device token" }
+                require(parsedUrl != null && parsedUrl.scheme == "https" && parsedUrl.host.isNotBlank() &&
+                    parsedUrl.encodedUsername.isEmpty() && parsedUrl.encodedPassword.isEmpty() &&
+                    parsedUrl.encodedQuery == null && parsedUrl.encodedFragment == null) {
+                    "Invalid saved relay URL"
+                }
                 Credentials(sessionId, deviceId, token, baseUrl)
             } finally {
                 clear.fill(0)

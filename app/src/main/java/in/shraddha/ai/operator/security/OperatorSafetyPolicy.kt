@@ -10,7 +10,7 @@ object OperatorSafetyPolicy {
 
     // Conservative by design: a generic "code" field may be an OTP or verification code.
     private val secretPattern = Regex(
-        "(?i)(?:^|[^a-z0-9])(?:password|passcode|otp|code|one[\\s-]*time[\\s-]*(?:password|code)|onetime(?:password|code)|pin|cvv|cvc|security[\\s-]*code|verification[\\s-]*code|api[\\s-]*key|access[\\s-]*token|bearer[\\s-]*token|private[\\s-]*key|secret[\\s-]*key|recovery[\\s-]*(?:phrase|code)|seed[\\s-]*phrase|client[\\s-]*secret|refresh[\\s-]*token|two[\\s-]*factor|2fa|mfa|captcha|account[\\s-]*number|bank[\\s-]*account|payment[\\s-]*account|card[\\s-]*number|wallet|upi)(?:$|[^a-z0-9])|पासवर्ड|ओटीपी|पिन|खाता[\\s-]*संख्या|कार्ड[\\s-]*नंबर|यूपीआई|बँक|बैंक|खाते|कार्ड|वॉलेट|गुप्त[\\s-]*कोड|सत्यापन[\\s-]*कोड"
+        "(?i)(?:^|[^a-z0-9])(?:password|passcode|otp|code|one[\\s-]*time[\\s-]*(?:password|code)|onetime(?:password|code)|pin|cvv|cvc|security[\\s-]*code|verification[\\s-]*code|api[\\s-]*key|access[\\s-]*token|bearer[\\s-]*token|private[\\s-]*key|secret[\\s-]*key|recovery[\\s-]*(?:phrase|code)|seed[\\s-]*phrase|client[\\s-]*secret|refresh[\\s-]*token|two[\\s-]*factor|2fa|mfa|captcha|account[\\s-]*number|bank[\\s-]*account|payment[\\s-]*account|card[\\s-]*number|routing[\\s-]*number|sort[\\s-]*code|iban|swift[\\s-]*code|ifsc|aadhaar|aadhar|pan[\\s-]*number|passport[\\s-]*number|security[\\s-]*answer|recovery[\\s-]*key|wallet|upi)(?:$|[^a-z0-9])|पासवर्ड|ओटीपी|पिन|खाता[\\s-]*संख्या|कार्ड[\\s-]*नंबर|यूपीआई|आधार|पैन[\\s-]*नंबर|पासपोर्ट|बँक|बैंक|खाते|कार्ड|वॉलेट|गुप्त[\\s-]*कोड|सत्यापन[\\s-]*कोड"
     )
     // Keep this independent of the composite pattern: generic UI labels such as "Code" are sensitive too.
     private val genericCodePattern = Regex("""(?i)\bcode\b""")
@@ -22,8 +22,34 @@ object OperatorSafetyPolicy {
         "भेजें", "भेजो", "सबमिट", "भुगतान", "अभी भुगतान करें", "पुष्टि करें", "हटाएं", "मिटाएं", "प्रकाशित करें",
         "पाठवा", "भरा", "पुष्टी करा", "हटवा", "मिटवा", "प्रकाशित करा", "सामायिक करा"
     )
+    private fun hasBoundedSafeInputs(
+        action: String,
+        target: String,
+        value: String,
+        expectedVisibleText: String,
+        requiredContextText: String
+    ): Boolean {
+        val fields = listOf(
+            action to 48,
+            target to 200,
+            value to 2_000,
+            expectedVisibleText to 500,
+            requiredContextText to 1_000
+        )
+        return fields.all { (text, limit) ->
+            text.length <= limit && text.none {
+                val type = Character.getType(it.code)
+                (type == Character.CONTROL.toInt() && it !in charArrayOf('\n', '\r', '\t')) ||
+                    type == Character.FORMAT.toInt()
+            }
+        }
+    }
+
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
+            // Strip all Unicode control/format characters, not only common zero-width
+            // marks, so bidi controls cannot split sensitive labels or action keywords.
+            .replace(Regex("""[\p{Cc}\p{Cf}]"""), "")
             .replace(zeroWidthCharacters, "")
             .lowercase(Locale.ROOT)
 
@@ -46,7 +72,10 @@ object OperatorSafetyPolicy {
         explicitlyAuthorizedByUser: Boolean = false,
         requiredContextText: String = ""
     ): Decision {
-        val all = normalize("$action $target $value $expectedVisibleText")
+        if (!hasBoundedSafeInputs(action, target, value, expectedVisibleText, requiredContextText)) {
+            return Decision(Risk.BLOCK, "इनपुट बहुत लंबा है या उसमें छिपे नियंत्रण अक्षर हैं।")
+        }
+        val all = normalize("$action $target $value $expectedVisibleText $requiredContextText")
         // Message/body text is data, not an instruction to perform another side effect.
         // Classify destructive intent from the action and its target control only.
         val intent = normalize("$action $target")

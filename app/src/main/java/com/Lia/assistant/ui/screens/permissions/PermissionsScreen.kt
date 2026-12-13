@@ -94,6 +94,8 @@ fun PermissionsScreen(
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        context.getSharedPreferences("permission_requests", Context.MODE_PRIVATE)
+            .edit().putBoolean("sms_requested_before", true).apply()
         Toast.makeText(
             context,
             if (granted) "SMS अनुमति मिल गई।" else "SMS अनुमति अस्वीकृत है। Android/Play policy इसे रोक सकती है; Settings में उपलब्ध हो तो अनुमति बदलें या SMS ऐप से भेजें।",
@@ -117,6 +119,7 @@ fun PermissionsScreen(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             }
             "notification_listener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            "keyboard" -> Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
             "app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             else -> return
         }
@@ -166,7 +169,6 @@ fun PermissionsScreen(
                                         Toast.makeText(context, "SMS permission पहले अस्वीकार हो चुकी है। App info > Permissions में जाकर उपलब्ध हो तो Allow करें।", Toast.LENGTH_LONG).show()
                                         openSettings("app")
                                     } else {
-                                        prefs.edit().putBoolean("sms_requested_before", true).apply()
                                         smsLauncher.launch(Manifest.permission.SEND_SMS)
                                     }
                                 }
@@ -260,9 +262,25 @@ private fun buildPermissionRows(context: Context): List<PermissionRow> {
             .any { it.packageName == context.packageName && it.className == className }
     }.getOrDefault(false)
     val shraddhaAccessibility = serviceEnabled("in.shraddha.ai.accessibility.ShraddhaAccessibilityService")
+    val enabledInputMethods = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_INPUT_METHODS
+    ).orEmpty()
+    val keyboardEnabled = runCatching {
+        val expected = ComponentName(context, "in.shraddha.ai.keyboard.ShraddhaKeyboardService")
+        enabledInputMethods.split(':')
+            .mapNotNull(ComponentName::unflattenFromString)
+            .any { it == expected }
+    }.getOrDefault(false)
     val listener = runCatching {
-        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
-        enabled.split(':').any { it.startsWith(context.packageName + "/") }
+        val expected = ComponentName(
+            context,
+            "in.shraddha.ai.future.ShraddhaNotificationListener"
+        )
+        Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+            .split(':')
+            .mapNotNull(ComponentName::unflattenFromString)
+            .any { it == expected }
     }.getOrDefault(false)
     val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
@@ -303,6 +321,7 @@ private fun buildPermissionRows(context: Context): List<PermissionRow> {
         add(special("overlay", "Display over other apps", "Required only for floating assistant overlay", overlay, "overlay"))
         val accessibilityHelp = if (Build.VERSION.SDK_INT >= 33) "अगर switch grey/blocked है: नीचे ‘Accessibility help’ खोलें → App info → ⋮ → Allow restricted settings → वापस आकर Android Accessibility Settings में Shraddha Device Control चालू करें।" else "Android Accessibility Settings में Shraddha Device Control चालू करें।"
         add(special("accessibility", "Shraddha Device Control", "मुख्य on-screen control service. $accessibilityHelp", shraddhaAccessibility, "accessibility"))
+        add(special("keyboard", "Shraddha keyboard", "Optional on-screen keyboard. Enable it only if you want to use Shraddha as your input method.", keyboardEnabled, "keyboard"))
         add(special("screen_reading", "Screen reading & capture", if (Build.VERSION.SDK_INT >= 30) "Android 11+ पर Shraddha Device Control चालू होने पर उपलब्ध; secure screens Android रोक सकता है" else "इस Android version पर Accessibility screenshot API समर्थित नहीं है", Build.VERSION.SDK_INT >= 30 && shraddhaAccessibility, "accessibility"))
         add(special("notification_listener", "Notification access", "Reads notifications only after special access is enabled", listener, "notification_listener"))
         add(declared(Manifest.permission.FOREGROUND_SERVICE, "Foreground services", "Android service runtime permission", Build.VERSION.SDK_INT >= 28))
