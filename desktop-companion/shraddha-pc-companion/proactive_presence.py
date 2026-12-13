@@ -59,7 +59,12 @@ def windows_fullscreen_focus() -> bool:
                 ("right", wintypes.LONG), ("bottom", wintypes.LONG),
             ]
 
-        user32 = ctypes.windll.user32
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
+        user32.GetWindowRect.restype = wintypes.BOOL
+        user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+        user32.GetSystemMetrics.restype = ctypes.c_int
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return False
@@ -98,7 +103,10 @@ def windows_meeting_app_active() -> bool:
         import ctypes
         from ctypes import wintypes
 
-        user32 = ctypes.windll.user32
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return False
