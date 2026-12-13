@@ -130,20 +130,28 @@ class ChatHistoryStore(context: android.content.Context) {
 
     private fun validate(conversation: ChatHistoryConversation) {
         validateId(conversation.id)
-        require(conversation.title.isNotBlank() && conversation.title.length <= MAX_TITLE_CHARS)
-        require(conversation.preview.length <= MAX_PREVIEW_CHARS)
+        require(conversation.title.isNotBlank() && isSafeHistoryText(conversation.title, MAX_TITLE_CHARS))
+        require(isSafeHistoryText(conversation.preview, MAX_PREVIEW_CHARS))
         require(conversation.updatedAt > 0L)
         require(conversation.messages.isNotEmpty() && conversation.messages.size <= MAX_MESSAGES)
         require(conversation.messages.map { it.id }.distinct().size == conversation.messages.size)
         var total = 0
         conversation.messages.forEach { message ->
-            require(message.id.isNotBlank() && message.id.length <= 80)
-            require(message.text.length <= MAX_MESSAGE_CHARS)
+            require(message.id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
+            require(isSafeHistoryText(message.text, MAX_MESSAGE_CHARS))
             require(message.timestamp > 0L)
             total += message.text.length
             require(total <= MAX_TOTAL_CHARS) { "Conversation transcript exceeds the local history size limit." }
         }
     }
+
+    private fun isSafeHistoryText(value: String, maxLength: Int): Boolean =
+        value.length <= maxLength && value.none { character ->
+            val type = Character.getType(character.code)
+            (type == Character.CONTROL.toInt() &&
+                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+        }
 
     private fun encodeWithinStorageLimit(conversation: ChatHistoryConversation): String {
         var messages = conversation.messages
