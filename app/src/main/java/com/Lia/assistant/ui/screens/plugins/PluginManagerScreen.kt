@@ -260,12 +260,22 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
+                    val expectedActions = signedManifest.optJSONArray("actions")
+                        ?: error("Signed plugin action list is missing.")
+                    val expectedAction = expectedActions.optJSONObject(index)
+                        ?: error("The selected signed plugin action is unavailable.")
+                    val signedCapabilities = signedManifest.optJSONArray("capabilities")
+                        ?: error("Signed plugin capabilities are missing.")
+                    val expectedCapabilities = (0 until signedCapabilities.length())
+                        .map { signedCapabilities.getString(it) }.toSet()
                     val authorization = PluginGatewayClient.authorize(context, signedManifest, index)
                     val action = PluginActionPolicy.parse(
                         authorization,
                         expectedActionIndex = index,
                         expectedPluginId = signedManifest.optString("id"),
-                        expectedVersion = signedManifest.optString("version")
+                        expectedVersion = signedManifest.optString("version"),
+                        expectedAction = expectedAction,
+                        expectedCapabilities = expectedCapabilities
                     )
                     DeclarativePluginRuntime.execute(context, action, userConfirmed = true).getOrThrow()
                 }
