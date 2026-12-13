@@ -109,6 +109,18 @@ class AgentCouncilExecutionTest {
         )
     }
 
+    @Test fun councilRejectsHiddenControlAndOversizedAgentOutputs() {
+        assertFalse(AgentCouncilInputPolicy.isSafeStageOutput("hidden\u202Edirection"))
+        assertFalse(AgentCouncilInputPolicy.isSafeStageOutput("x".repeat(9_001)))
+        assertTrue(AgentCouncilInputPolicy.isSafeStageOutput("line one\nline two"))
+        val result = AgentCouncil.execute(
+            goal = "Review a safe plan",
+            provider = "GEMINI",
+            executor = { _, _, _ -> "unsafe\u202Eprovider output" }
+        )
+        assertTrue(result.isFailure)
+    }
+
     @Test fun councilRequiresSupportedProviderAndBoundedLanguageMetadata() {
         val unsupported = AgentCouncil.execute(
             goal = "Review a safe plan",
