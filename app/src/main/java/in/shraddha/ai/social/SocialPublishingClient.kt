@@ -4,6 +4,7 @@ import android.content.Context
 import com.Lia.assistant.agent.social.SharedMediaPolicy
 import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.BoundedHttpResponse
+import `in`.shraddha.ai.future.safeBackgroundAgentError
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
@@ -208,7 +209,10 @@ object SocialPublishingClient {
                 val raw = BoundedHttpResponse.read(response.body)
                 if (!response.isSuccessful) {
                     val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
-                    throw IllegalStateException(message.ifBlank { "Secure media account setup failed (HTTP ${response.code})." })
+                    throw IllegalStateException(
+                        message.takeIf { it.isNotBlank() }?.let { safeBackgroundAgentError(IllegalStateException(it)) }
+                            ?: "Secure media account setup failed (HTTP ${response.code})."
+                    )
                 }
                 JSONObject(raw).let { body ->
                     val token = body.getString("customToken")
@@ -752,9 +756,9 @@ object SocialPublishingClient {
             val raw = BoundedHttpResponse.read(response.body, 1_048_576)
             val json = runCatching { JSONObject(raw) }.getOrElse { error("Social gateway returned invalid JSON.") }
             if (!response.isSuccessful) {
-                val safeMessage = json.optString("error")
-                    .filterNot { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
-                    .take(240)
+                val safeMessage = safeBackgroundAgentError(
+                    IllegalStateException(json.optString("error"))
+                ).take(240)
                 throw SocialPublishRequestException(
                     safeMessage.ifBlank { "Social request failed (HTTP ${response.code})." },
                     requiresManualReview = json.optString("outcome") == "uncertain" || json.optBoolean("duplicate")
