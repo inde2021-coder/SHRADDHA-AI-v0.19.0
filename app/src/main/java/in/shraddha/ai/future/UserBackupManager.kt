@@ -290,11 +290,13 @@ class UserBackupManager(context: Context) {
             val kind = node.strictOptionalString("kind", "Note")
             val note = node.strictOptionalString("note", "")
             val updatedAt = node.strictOptionalLong("updatedAt", 0L)
-            require(id.isNotBlank() && id.length <= 120 && id == id.trim() && graphNodeIds.add(id)) {
+            require(id.isNotBlank() && id.length <= 120 && id == id.trim() &&
+                isSafeBackupText(id, 120) && graphNodeIds.add(id)) {
                 "Backup contains an invalid or duplicate knowledge node ID."
             }
-            require(label.isNotBlank() && label.length <= 160 && label == label.trim() &&
-                kind.length <= 40 && kind == kind.trim() && note.length <= 1_000 && updatedAt > 0L) {
+            require(label.isNotBlank() && isSafeBackupText(label, 160) && label == label.trim() &&
+                isSafeBackupText(kind, 40) && kind.length <= 40 && kind == kind.trim() &&
+                isSafeBackupText(note, 1_000) && note.length <= 1_000 && updatedAt > 0L) {
                 "Backup contains an invalid knowledge node."
             }
             graph.upsert(KnowledgeNode(id, label, kind, note, updatedAt))
@@ -306,7 +308,8 @@ class UserBackupManager(context: Context) {
             val relation = edge.strictOptionalString("relation", "")
             val toId = edge.strictOptionalString("toId", "")
             require(fromId in graphNodeIds && toId in graphNodeIds && fromId != toId &&
-                relation.isNotBlank() && relation.length <= 60 && relation == relation.trim()) {
+                isSafeBackupText(relation, 60) && relation.isNotBlank() &&
+                relation.length <= 60 && relation == relation.trim()) {
                 "Backup contains an invalid knowledge relationship."
             }
             require(graphEdges.add(KnowledgeEdge(fromId, relation.trim(), toId))) {
