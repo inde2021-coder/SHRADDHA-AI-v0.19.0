@@ -36,8 +36,8 @@ class OperatorConfirmation private constructor(
             )
             return fields.all { (value, maxLength) ->
                 value.length <= maxLength && value.none {
-                    it == '\\u0000' || it == '\\u007f' ||
-                        (it < ' ' && it != '\\n' && it != '\\t')
+                    it.code == 0 || it.code == 127 ||
+                        (it.code < 32 && it.code != 10 && it.code != 9)
                 }
             }
         }
