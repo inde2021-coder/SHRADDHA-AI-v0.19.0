@@ -509,20 +509,85 @@ object OfflineShraddhaVoiceRuntime {
     }
 
     private fun packSha256(directory: File): String {
+        require(directory.isDirectory && !java.nio.file.Files.isSymbolicLink(directory.toPath())) {
+            "Voice pack root is not a regular private directory."
+        }
+        val rootPath = directory.canonicalFile.toPath()
+        val pending = java.util.ArrayDeque<Pair<File, Int>>()
+        val files = ArrayList<File>()
+        pending.addLast(directory to 0)
+        var visited = 0
+        var totalBytes = 0L
+        while (pending.isNotEmpty()) {
+            val (entry, depth) = pending.removeLast()
+            require(++visited <= MAX_VOICE_PACK_ENTRIES && depth <= 8) {
+                "Voice pack contains too many entries or nested folders."
+            }
+            require(!java.nio.file.Files.isSymbolicLink(entry.toPath())) {
+                "Voice pack cannot contain symbolic links."
+            }
+            val canonical = entry.canonicalFile.toPath()
+            require(canonical.startsWith(rootPath) && canonical != rootPath) {
+                "Voice pack entry escaped its private storage directory."
+            }
+            if (entry.isDirectory) {
+                val children = entry.listFiles()
+                    ?: error("Voice pack folder could not be listed safely.")
+                require(children.size <= 2_000) { "Voice pack folder contains too many entries." }
+                children.forEach { child ->
+                    require(child.name.isNotBlank() && child.name != "." && child.name != ".." &&
+                        child.name.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
+                        '/' !in child.name && '\\\\' !in child.name
+                    ) { "Voice pack contains an invalid file name." }
+                    pending.addLast(child to depth + 1)
+                }
+            } else {
+                require(entry.isFile) { "Voice pack contains an unsupported filesystem entry." }
+                val size = entry.length()
+                require(size in 1..MAX_VOICE_PACK_TOTAL_BYTES - totalBytes) {
+                    "Voice pack exceeds its verified total storage limit."
+                }
+                totalBytes += size
+                files += entry
+            }
+        }
+
         val digest = MessageDigest.getInstance("SHA-256")
-        directory.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(directory).invariantSeparatorsPath }
-            .forEach { file ->
-                digest.update(file.relativeTo(directory).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
-                file.inputStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
+        files.sortedBy { it.relativeTo(directory).invariantSeparatorsPath }.forEach { file ->
+            val relativePath = file.relativeTo(directory).invariantSeparatorsPath
+            val nameBytes = relativePath.toByteArray(Charsets.UTF_8)
+            try {
+                digest.update(nameBytes)
+            } finally {
+                nameBytes.fill(0)
+            }
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var fileBytes = 0L
+                try {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
+                        fileBytes += count.toLong()
+                        require(fileBytes <= file.length() && fileBytes <= MAX_VOICE_PACK_TOTAL_BYTES) {
+                            "Voice pack changed while its fingerprint was being calculated."
+                        }
                         digest.update(buffer, 0, count)
                     }
+                    require(fileBytes == file.length()) {
+                        "Voice pack changed while its fingerprint was being calculated."
+                    }
+                } finally {
+                    buffer.fill(0)
                 }
             }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        val result = digest.digest()
+        return try {
+            result.joinToString("") { "%02x".format(it) }
+        } finally {
+            result.fill(0)
+        }
     }
 
     /** Synthesize and play locally. Call from a background dispatcher. */
