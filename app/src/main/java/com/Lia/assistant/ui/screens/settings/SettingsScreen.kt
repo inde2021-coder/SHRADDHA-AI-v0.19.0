@@ -84,6 +84,7 @@ import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.data.PawariCorpusRegistry
 import com.Lia.assistant.data.PawariReferenceLexicon
+import com.Lia.assistant.data.PawariGyandeepLexicon
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -392,8 +393,8 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
-                        title = "Powari reference dictionary — 60 historical words",
-                        subtitle = "Browse historical candidates with Hindi meanings • native review pending",
+                        title = "Powari शब्दकोश — historical + ज्ञानदीप",
+                        subtitle = "Historical candidates और पवारी ज्ञानदीप के शब्द, विलोम, पर्यायवाची • स्थानीय समीक्षा बाकी",
                         icon = Icons.Default.Language,
                         onClick = {
                             pawariLexiconQuery = ""
@@ -1815,16 +1816,17 @@ private fun SettingsScreenContent(
             query.isBlank() || entry.form.contains(query, ignoreCase = true) ||
                 entry.meaningHindi.contains(query, ignoreCase = true)
         }
+        val gyandeepMatches = PawariGyandeepLexicon.search(query)
         AlertDialog(
             onDismissRequest = { showPawariReferenceLexiconDialog = false },
-            title = { Text("Powari reference words (${PawariReferenceLexicon.entries.size})") },
+            title = { Text("Powari शब्द-संग्रह (${matches.size + gyandeepMatches.size} परिणाम)") },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        "Historical reference candidates only. These are not verified modern forms for Balaghat, Seoni, Gondia or Bhandara; do not treat them as approved translations.",
+                        "नीचे दो अलग स्रोत हैं: ऐतिहासिक candidates और पवारी ज्ञानदीप (2021) का दिया हुआ अंश। दोनों को अभी Balaghat, Seoni, Gondia या Bhandara के स्थानीय वक्ताओं से सत्यापित करना बाकी है।",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
@@ -1835,6 +1837,7 @@ private fun SettingsScreenContent(
                         label = { Text("Search word or Hindi meaning") },
                         singleLine = true
                     )
+                    Text("ऐतिहासिक संदर्भ शब्द", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                     matches.forEach { entry ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1844,8 +1847,28 @@ private fun SettingsScreenContent(
                             Text(entry.meaningHindi, color = colors.textSecondary)
                         }
                     }
+                    Text("पवारी ज्ञानदीप — ${PawariGyandeepLexicon.entries.size} पुस्तक-स्रोत candidates", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("श्रेणी: व्यवसाय/भूमिका, स्थान/प्रकृति, विलोम और पर्यायवाची। OCR में संदिग्ध रूप शामिल नहीं किए गए हैं।", color = colors.textSecondary, fontSize = 11.sp)
+                    gyandeepMatches.forEach { entry ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(entry.form, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                                Text(entry.meaningHindi, color = colors.textSecondary)
+                            }
+                            Text(
+                                entry.category.displayName + if (entry.relatedForm.isNotBlank()) " • ${entry.relatedForm}" else "",
+                                color = colors.textSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
                     Text(
-                        "Source: ${PawariReferenceLexicon.SOURCE_CREDIT}",
+                        "Historical source: ${PawariReferenceLexicon.SOURCE_CREDIT}",
+                        color = colors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        "Book source: ${PawariGyandeepLexicon.SOURCE_TITLE}, ${PawariGyandeepLexicon.SOURCE_PAGES}. ${PawariGyandeepLexicon.REVIEW_STATUS}.",
                         color = colors.textSecondary,
                         fontSize = 10.sp
                     )
