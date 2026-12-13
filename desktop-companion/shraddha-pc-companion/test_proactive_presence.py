@@ -114,6 +114,63 @@ class PresenceStoreTests(unittest.TestCase):
         self.assertFalse(decision.should_notify)
         self.assertEqual(decision.reason, "no_return_transition")
 
+    def test_saved_settings_persist_and_validate(self):
+        self.store.update_settings(
+            away_after_seconds=180,
+            long_absence_seconds=72 * 3600,
+            cooldown_seconds=2 * 3600,
+            daily_limit=2,
+            quiet_start="21:30",
+            quiet_end="07:15",
+            meeting_suppressed=True,
+            focus_suppressed=False,
+        )
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        saved = reopened.settings()
+        self.assertEqual(saved["away_after_seconds"], 180)
+        self.assertEqual(saved["long_absence_seconds"], 72 * 3600)
+        self.assertEqual(saved["quiet_start"], "21:30")
+        self.assertTrue(saved["meeting_suppressed"])
+        with self.assertRaises(ValueError):
+            reopened.update_settings(
+                away_after_seconds=10, long_absence_seconds=3600,
+                cooldown_seconds=0, daily_limit=1, quiet_start="25:00",
+                quiet_end="08:00", meeting_suppressed=False, focus_suppressed=False,
+            )
+
+    def test_pause_and_resume_reset_away_baseline(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.store.set_paused(True)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "paused_by_user")
+        self.store.set_paused(False)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+
+    def test_snooze_suppresses_until_expiry(self):
+        self.store.configure(True)
+        self.store.snooze(60)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "snoozed_by_user")
+        self.clock.value += 61
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+
+    def test_meeting_mode_suppresses_and_resets_absence(self):
+        self.store.configure(True)
+        self.store.update_settings(
+            away_after_seconds=120, long_absence_seconds=86400,
+            cooldown_seconds=3600, daily_limit=3, quiet_start="22:00",
+            quiet_end="08:00", meeting_suppressed=True, focus_suppressed=False,
+        )
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "meeting_mode")
+        self.store.update_settings(
+            away_after_seconds=120, long_absence_seconds=86400,
+            cooldown_seconds=3600, daily_limit=3, quiet_start="22:00",
+            quiet_end="08:00", meeting_suppressed=False, focus_suppressed=False,
+        )
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
         self.store.clear()
