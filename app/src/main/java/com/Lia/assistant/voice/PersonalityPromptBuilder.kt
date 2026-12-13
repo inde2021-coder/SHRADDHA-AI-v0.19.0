@@ -50,7 +50,7 @@ object PersonalityPromptBuilder {
                 "Language Policy: Respond in Sanskrit when the model can do so reliably. Preserve correct grammar and pronunciation; do not invent a verse or citation."
             }
             LanguagePreference.PAWARI -> {
-                "Language Policy: Pawari/Powari model support is not verified. Do not pretend to speak Pawari or invent translations. Ask for a human-reviewed phrase or use Hindi/Marathi only when the user explicitly agrees."
+                "Language Policy: Try to converse in the user’s Balaghat–Seoni Pawari/Powari variety as best-effort experimental spoken output. Do not silently switch to standard Hindi or Marathi and call it Pawari. Preserve the user’s local vocabulary and pronunciation cues; when uncertain, say so briefly and ask for the local phrase or correction rather than inventing one. Keep Balaghat and Seoni variants distinct when the user identifies the district. This selection does not certify Pawari speech recognition, TTS voice quality, or translation accuracy; never claim those models are verified."
             }
         }
         sections.add(langPolicy.trim())
