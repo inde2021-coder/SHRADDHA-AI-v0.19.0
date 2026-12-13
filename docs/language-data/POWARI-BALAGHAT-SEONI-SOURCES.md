@@ -155,7 +155,7 @@ The product target is the distinct Powari/Pōwāri language of the 36-kul Parmar
    - Free reading access is not an explicit licence to copy, redistribute, extract text or train a commercial model. Keep it as a source link until written rights are obtained.
    - Status: source link surfaced in Settings; no story text imported.
 
-21. **डॉ. डी. बी. टेम्भरे — पवारी ज्ञानदीप (2021), Internet Archive.**
+21. **डॉ. ज्ञानेश्वर बापुजी टेंभरे — पवारी ज्ञानदीप (प्रथम संस्करण 2011; Archive record 2021), Internet Archive.**
     - Book record: https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22
     - The Archive record identifies the title, author and 2021 publication date. The supplied bibliography excerpt (pp. 225–228) cites a 2011 article titled **“पवारी बोली”** in the *पोवार जागृति* memorial volume (pp. 32–39), and **“पवारी बोली” by Dr. S. B. Kulkarni**, Nagpur University publication (1974). These references are important leads for locating primary descriptions of the regional Pawari/Powari language.
     - The book's item description discusses the Pawar community in Vidarbha and Mahakaushal, including the fertile Wainganga and Wardha river region. It is a Hindi-language social/historical reference; do not claim that the book itself supplies a verified contemporary Balaghat–Seoni–Gondia–Bhandara speech corpus.
@@ -165,7 +165,7 @@ The product target is the distinct Powari/Pōwāri language of the 36-kul Parmar
 
 ## 22. Pawari Gyandeep vocabulary excerpt supplied in chat
 
-The user supplied OCR text from *पवारी ज्ञानदीप* by Dr. D. B. Tembhare (2021), printed pages 195–198 (Archive.org BookReader scan page 6). Unlike the earlier bibliography-only excerpt, this material contains actual glossary content:
+The user supplied OCR text from *पवारी ज्ञानदीप* by Dr. Gyaneshwar Bapuji Tembhare (first edition 2011; Archive record 2021), printed pages 195–198 (Archive.org BookReader scan page 6). Unlike the earlier bibliography-only excerpt, this material contains actual glossary content:
 - occupational and community-role terms;
 - place and nature terms;
 - antonym pairs;
