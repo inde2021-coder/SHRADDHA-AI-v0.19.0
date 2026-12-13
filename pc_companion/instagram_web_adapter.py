@@ -302,6 +302,7 @@ class InstagramWebAdapter:
             return {
                 "url": self.page.url,
                 "caption": caption,
+                "media_name": media.name,
                 "caption_count_after": self.page.get_by_text(caption, exact=True).count(),
                 "publish_toast_count_after": self._publish_toast_count(),
                 "dialog_count_after": self.page.get_by_role("dialog").count(),
@@ -358,6 +359,7 @@ class InstagramWebAdapter:
             return (
                 execution.get("url") == self.page.url == before.get("origin")
                 and execution.get("caption") == before.get("caption")
+                and execution.get("media_name") == before.get("media_name")
                 and type(execution.get("caption_count_after")) is int
                 and execution["caption_count_after"] > before.get("caption_count_before", 0)
                 and type(execution.get("publish_toast_count_after")) is int
