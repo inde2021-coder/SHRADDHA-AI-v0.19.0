@@ -99,9 +99,13 @@ class NovaAccessibilityService : AccessibilityService() {
         return elements
     }
 
-    suspend fun tapText(targetText: String): String {
+    suspend fun tapText(targetText: String, expectedPackageName: String? = null): String {
         val root = rootInActiveWindow ?: return "element_not_found"
         try {
+            // Bind a delayed agent action to the app observed during capture. If the user
+            // switches apps before the click executes, never replay the same label elsewhere.
+            if (!expectedPackageName.isNullOrBlank() &&
+                root.packageName?.toString() != expectedPackageName) return "stale_window"
             val query = targetText.trim().lowercase(Locale.ROOT)
             if (query.isBlank() || query.length > 100) return "invalid_target"
             val node = findNodeMatchingText(root, query) ?: return "element_not_found"
