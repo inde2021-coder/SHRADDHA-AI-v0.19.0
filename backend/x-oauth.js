@@ -90,6 +90,11 @@ async function readBoundedTokenResponse(response) {
   }
 }
 
+function validOwnerUid(uid) {
+  return typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
+    !/[\p{Cc}\p{Cf}/\\]/u.test(uid);
+}
+
 function unseal(record, key) {
   if (!record || typeof record !== 'object' ||
       typeof record.iv !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(record.iv) ||
@@ -133,16 +138,29 @@ export function createXOAuthManager({
   }
 
   function validateConfig() {
-    if (client.length < 8 || client.length > 256) fail(503, 'X_OAUTH_CLIENT_ID is not configured');
+    if (client.length < 8 || client.length > 256 || /[\s\p{Cc}\p{Cf}]/u.test(client)) {
+      fail(503, 'X_OAUTH_CLIENT_ID is not configured correctly');
+    }
+    if (!redirect || redirect.length > 2048 || redirect !== redirect.trim() ||
+        /[\s\p{Cc}\p{Cf}\\]/u.test(redirect)) fail(503, 'X_OAUTH_REDIRECT_URI is invalid');
     let url;
     try { url = new URL(redirect); } catch { fail(503, 'X_OAUTH_REDIRECT_URI is invalid'); }
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash) fail(503, 'X OAuth callback must be a public HTTPS URL');
+    const host = url.hostname.toLowerCase();
+    const authority = redirect.match(/^https:\/\/([^/?#]+)/i)?.[1] || '';
+    const blockedSuffixes = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.search ||
+        (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
+        host.startsWith('[') || isIP(host) !== 0 ||
+        blockedSuffixes.some(suffix => host.endsWith(suffix)) ||
+        !(authority.toLowerCase() === host || authority.toLowerCase() === host + ':443')) {
+      fail(503, 'X OAuth callback must be a public HTTPS URL without credentials, query, fragment, local host or nonstandard port');
+    }
   }
 
   return {
     async start(uid) {
       validateConfig();
-      if (typeof uid !== 'string' || !uid || uid.length > 128) fail(401, 'A valid owner account is required');
+      if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       const state = randomBytes(32).toString('base64url');
       const verifier = randomBytes(48).toString('base64url');
       const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -165,8 +183,8 @@ export function createXOAuthManager({
 
     async complete(code, state) {
       validateConfig();
-      if (typeof code !== 'string' || code.length < 4 || code.length > 2048 ||
-          typeof state !== 'string' || state.length < 32 || state.length > 128) fail(400, 'Invalid X OAuth callback parameters');
+      if (typeof code !== 'string' || code.length < 4 || code.length > 2048 || /[\\s\\p{Cc}\\p{Cf}]/u.test(code) ||
+          typeof state !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(state)) fail(400, 'Invalid X OAuth callback parameters');
       const stateRef = stateCollection.doc(state);
       const record = await stateCollection.firestore.runTransaction(async tx => {
         const snapshot = await tx.get(stateRef);
@@ -178,7 +196,7 @@ export function createXOAuthManager({
       const expiresAtMs = record?.expiresAt instanceof Date
         ? record.expiresAt.getTime()
         : (typeof record?.expiresAt?.toMillis === 'function' ? record.expiresAt.toMillis() : 0);
-      if (!record || expiresAtMs <= now()) {
+      if (!record || expiresAtMs <= now() || !validOwnerUid(record.uid)) {
         fail(400, 'X OAuth state expired or was already used. Start account connection again.');
       }
       let verifierRecord;
@@ -219,7 +237,7 @@ export function createXOAuthManager({
 
     async accessToken(uid) {
       validateConfig();
-      if (!uid) fail(401, 'A valid owner account is required');
+      if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       const snapshot = await collection.doc(uid).get();
       if (!snapshot.exists) fail(409, 'Connect your X account with OAuth before publishing');
       const stored = snapshot.data();
@@ -261,11 +279,13 @@ export function createXOAuthManager({
     },
 
     async status(uid) {
+      if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       const snapshot = await collection.doc(uid).get();
       return { connected: Boolean(snapshot.exists && snapshot.data()?.version === 1) };
     },
 
     async disconnect(uid) {
+      if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       await collection.doc(uid).delete();
       return { connected: false };
     }
