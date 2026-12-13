@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.navigation
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -61,6 +63,7 @@ import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
 
 
+@OptIn(UnstableApi::class)
 @Composable
 fun NovaApp(appState: NovaAppState) {
     val context = LocalContext.current

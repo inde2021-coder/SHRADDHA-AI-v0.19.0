@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.screens.home
 
+import androidx.media3.common.util.UnstableApi
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -61,6 +63,7 @@ private val PurpleGlow = Color(0xFFB56BFF)
 private val BlueGlow = Color(0xFF38D9FF)
 
 /** Minimal voice-first home, matching the supplied Shraddha AI neon holographic reference. */
+@UnstableApi
 @Composable
 fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current

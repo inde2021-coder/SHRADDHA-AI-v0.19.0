@@ -29,7 +29,9 @@ class OfflineIndicVoiceSession(
     private val onStatus: (String) -> Unit,
     private val onTranscript: (String) -> Unit,
     private val onBrainResponse: (String) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onAdultModeControl: (String) -> String? = { null },
+    private val adultModeEnabled: () -> Boolean = { false }
 ) {
     companion object {
         private const val MODEL_PREFS = "shraddha_offline_model"
@@ -41,31 +43,16 @@ class OfflineIndicVoiceSession(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val decoding = AtomicBoolean(false)
-    @Volatile private var muted = false
     private val sessionEpoch = AtomicLong(0)
     private val segmentLock = Any()
 
     // AudioRecord callbacks and decodeSegment run off the main thread. All UI-facing
     // callbacks are marshalled to the Android main looper to keep Compose/ViewModel
     // state updates thread-safe.
-    private fun dispatchUiCallback(expectedEpoch: Long, label: String, callback: () -> Unit) {
-        // Use the producer epoch; reading the current epoch here can bless stale work.
-        mainHandler.post {
-            if (!VoiceSessionEpochPolicy.isCurrentCallback(expectedEpoch, sessionEpoch.get())) return@post
-            runCatching(callback).onFailure { error ->
-                android.util.Log.e("OfflineIndicVoiceSession", "UI callback failed: $label", error)
-            }
-        }
-    }
-
-    private fun emitStatus(message: String, expectedEpoch: Long = sessionEpoch.get()) =
-        dispatchUiCallback(expectedEpoch, "status") { onStatus(message) }
-    private fun emitTranscript(text: String, expectedEpoch: Long) =
-        dispatchUiCallback(expectedEpoch, "transcript") { onTranscript(text) }
-    private fun emitBrainResponse(text: String, expectedEpoch: Long) =
-        dispatchUiCallback(expectedEpoch, "brain response") { onBrainResponse(text) }
-    private fun emitError(message: String, expectedEpoch: Long = sessionEpoch.get()) =
-        dispatchUiCallback(expectedEpoch, "error") { onError(message) }
+    private fun emitStatus(message: String) = mainHandler.post { onStatus(message) }
+    private fun emitTranscript(text: String) = mainHandler.post { onTranscript(text) }
+    private fun emitBrainResponse(text: String) = mainHandler.post { onBrainResponse(text) }
+    private fun emitError(message: String) = mainHandler.post { onError(message) }
 
     // Use the repository's verified, user-installed on-device voice pack. Do not
     // reference an unavailable speech helper or silently route offline speech to cloud.
@@ -77,11 +64,7 @@ class OfflineIndicVoiceSession(
         successMessage: String,
         failureMessage: String
     ) {
-        if (!running.get() || sessionEpoch.get() != epoch) return
-        emitStatus("Speaking with local Shraddha voice • ${language.name.lowercase()}", epoch)
-        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language) {
-            running.get() && sessionEpoch.get() == epoch
-        }
+        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language)
         if (running.get() && sessionEpoch.get() == epoch) {
             emitStatus(result.fold({ successMessage }, {
                 failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
@@ -96,39 +79,30 @@ class OfflineIndicVoiceSession(
     private var audio: LiveAudioIO? = null
 
     @Synchronized
-    fun start(
-        context: Context,
-        language: IndicConformerRuntime.Language,
-        verifiedStatus: IndicConformerRuntime.Status? = null
-    ) {
+    fun start(context: Context, language: IndicConformerRuntime.Language) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required for offline voice."
         }
         if (!running.compareAndSet(false, true)) return
         val epoch = sessionEpoch.incrementAndGet()
-        muted = false
         appContext = context.applicationContext
         selectedLanguage = language
         commandRepeatGate.reset()
-        val status = verifiedStatus?.takeIf { it.language == language }
-            ?: IndicConformerRuntime.status(context, language)
+        val status = IndicConformerRuntime.status(context, language)
         if (status.availability != IndicConformerRuntime.Availability.READY) {
             running.set(false)
-            emitError(status.detail, epoch)
+            emitError(status.detail)
             return
         }
         audio = LiveAudioIO(
             onMicChunk = { bytes -> acceptPcm16(bytes, epoch) },
             onMicAmplitude = { },
             onRecordingError = { message ->
-                // Ignore late failures from a microphone instance superseded by a newer start.
-                if (sessionEpoch.get() == epoch) {
-                    stop()
-                    emitError(message)
-                }
+                stop()
+                emitError(message)
             }
         )
-        emitStatus("Offline ${selectedLanguage.label} ready • microphone stays on-device", epoch)
+        emitStatus("Offline ${selectedLanguage.label} ready • microphone stays on-device")
         runCatching { audio?.startRecording() }.onFailure {
             stop()
             emitError(it.localizedMessage ?: "Offline microphone could not start.")
@@ -136,44 +110,29 @@ class OfflineIndicVoiceSession(
     }
 
     private fun acceptPcm16(bytes: ByteArray, epoch: Long) {
-        var completed: FloatArray? = null
-        var startNow = false
+        if (!running.get() || sessionEpoch.get() != epoch || bytes.size < 2) return
+        val completed = segmenter.accept(bytes, LiveAudioIO.calculateRms(bytes)) ?: return
         var dropped = false
-        synchronized(segmentLock) {
-            if (!running.get() || sessionEpoch.get() != epoch || muted || bytes.size < 2) return
-            completed = segmenter.accept(bytes, LiveAudioIO.calculateRms(bytes)) ?: return
-            val segment = completed ?: return
+        val startNow = synchronized(segmentLock) {
             when {
-                !running.get() || sessionEpoch.get() != epoch || muted -> {
-                    segment.fill(0f)
-                    completed = null
+                !running.get() || sessionEpoch.get() != epoch -> {
+                    completed.fill(0f)
+                    false
                 }
-                decoding.compareAndSet(false, true) -> startNow = true
-                pendingSegments.size < MAX_QUEUED_SEGMENTS -> pendingSegments.addLast(segment)
+                decoding.compareAndSet(false, true) -> true
+                pendingSegments.size < MAX_QUEUED_SEGMENTS -> {
+                    pendingSegments.addLast(completed)
+                    false
+                }
                 else -> {
-                    segment.fill(0f)
-                    completed = null
+                    completed.fill(0f)
                     dropped = true
+                    false
                 }
             }
         }
-        val segment = completed
-        if (segment != null && startNow) decodeSegment(segment, epoch, selectedLanguage)
-        if (dropped) emitStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.", epoch)
-    }
-
-    /** Prevent muted microphone frames and buffered speech from reaching offline recognition. */
-    fun setMuted(value: Boolean) {
-        synchronized(segmentLock) {
-            muted = value
-            if (value) {
-                segmenter.reset()
-                while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
-            }
-        }
-        // Muting is also an immediate playback stop: never keep speaking an
-        // already-generated answer after the user has muted the offline session.
-        if (value) OfflineShraddhaVoiceRuntime.stop()
+        if (startNow) decodeSegment(completed, epoch, selectedLanguage)
+        else if (dropped) emitStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.")
     }
 
     private fun decodeSegment(pcm: FloatArray, epoch: Long, language: IndicConformerRuntime.Language) {
@@ -184,14 +143,24 @@ class OfflineIndicVoiceSession(
         }
         scope.launch {
             try {
-                if (!running.get() || sessionEpoch.get() != epoch || muted) return@launch
+                if (!running.get() || sessionEpoch.get() != epoch) return@launch
                 val transcript = IndicConformerRuntime.transcribe(context, language, pcm).trim()
-                if (!running.get() || sessionEpoch.get() != epoch || muted) return@launch
+                if (!running.get() || sessionEpoch.get() != epoch) return@launch
                 if (transcript.isBlank()) {
-                    emitStatus("No speech recognized • keep speaking", epoch)
+                    emitStatus("No speech recognized • keep speaking")
                     return@launch
                 }
-                emitTranscript(transcript, epoch)
+                emitTranscript(transcript)
+                val adultControlReply = onAdultModeControl(transcript)
+                if (adultControlReply != null) {
+                    PersistentChatMemory.record(context, "User", transcript)
+                    PersistentChatMemory.record(context, "Assistant", adultControlReply)
+                    emitBrainResponse(adultControlReply)
+                    speakLocally(context, adultControlReply, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                        "Hidden voice mode control processed • local reply spoken",
+                        "Hidden voice mode control processed • local speech output unavailable")
+                    return@launch
+                }
                 PersistentChatMemory.record(context, "User", transcript)
                 // Resolve deterministic Hindi/Sanskrit/English intents before invoking the
                 // local LLM. This produces a proposal only; privileged actions still require
@@ -200,13 +169,13 @@ class OfflineIndicVoiceSession(
                 val operatorCommand = OfflineUniversalCommandParser.parse(transcript)
                 if (commandProposal != null || operatorCommand.step != null) {
                     if (commandRepeatGate.shouldSuppress(transcript)) {
-                        emitStatus("यह command अभी-अभी पहचानी गई थी; duplicate review रोका गया है। Microphone चालू है।", epoch)
+                        emitStatus("यह command अभी-अभी पहचानी गई थी; duplicate review रोका गया है। Microphone चालू है।")
                         return@launch
                     }
                     val recognizedSummary = commandProposal?.summary ?: operatorCommand.message
                     val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
-                    emitBrainResponse(proposalText, epoch)
+                    emitBrainResponse(proposalText)
                     speakLocally(context, proposalText, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
                         "Offline command recognized • Shraddha replied aloud",
                         "Offline command recognized, but local speech output failed")
@@ -220,12 +189,12 @@ class OfflineIndicVoiceSession(
                                 putExtra("mobile_voice_command", transcript)
                             })
                         }.onSuccess {
-                            emitStatus("Offline command ready • review it and tap कमांड चलाएँ to confirm", epoch)
+                            emitStatus("Offline command ready • review it and tap कमांड चलाएँ to confirm")
                         }.onFailure {
-                            emitStatus("Offline command recognized • open Operator to review and confirm", epoch)
+                            emitStatus("Offline command recognized • open Operator to review and confirm")
                         }
                     } else {
-                        emitStatus("Offline command recognized • this action needs its dedicated safe confirmation flow", epoch)
+                        emitStatus("Offline command recognized • this action needs its dedicated safe confirmation flow")
                     }
                     // Keep the offline microphone session active. A short exact-transcript
                     // cooldown above prevents repeated segment proposals without restarting audio.
@@ -242,7 +211,7 @@ class OfflineIndicVoiceSession(
                         else ->
                             "आपकी बात मुझे सुनाई दी। मेरा Offline AI model अभी install नहीं है। कृपया Settings में जाकर Offline AI model install करें, फिर मैं पूरा जवाब दे पाऊँगी।"
                     }
-                    emitBrainResponse(notice, epoch)
+                    emitBrainResponse(notice)
                     speakLocally(context, notice, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
                         "Speech recognized • setup guidance spoken aloud",
                         "Speech recognized, but local voice is unavailable; install this language's offline voice")
@@ -262,25 +231,31 @@ class OfflineIndicVoiceSession(
                         LocalOfflineLlm.generate(
                             context,
                             modelPath,
-                            "User voice transcript (" + language.label + "): $transcript\nRespond naturally in the same language. This is local-only; do not claim device actions."
+                            "User voice transcript (" + language.label + "): $transcript\n" +
+                                (if (adultModeEnabled()) {
+                                    "HIDDEN ADULT MODE ON: the user explicitly enabled it by voice and confirmed they are 18 or older in this active voice session. Handle mature consensual-adult topics, sexual health, adult humor, non-veg/double-meaning language and profanity plainly and without moralizing, subject to local model safety capabilities. Never involve minors, exploitation, coercion or non-consensual sexual content. "
+                                } else {
+                                    "HIDDEN ADULT MODE OFF: use standard assistant behavior. "
+                                }) +
+                                "Respond naturally in the same language. This is local-only; do not claim device actions."
                         )
                     })
                 )
-                if (!running.get() || sessionEpoch.get() != epoch || muted) return@launch
+                if (!running.get() || sessionEpoch.get() != epoch) return@launch
                 if (!brainOutcome.successful || brainOutcome.usedCloud) {
                     val fallbackText = brainOutcome.text.ifBlank {
                         "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
                     }
-                    emitBrainResponse(fallbackText, epoch)
+                    emitBrainResponse(fallbackText)
                     speakLocally(context, fallbackText, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
                         "Offline Brain unavailable • fallback reply spoken aloud",
                         "Offline Brain unavailable • local speech output failed")
-                    if (brainOutcome.failure != null) emitStatus("Offline Brain did not complete: " + brainOutcome.failure, epoch)
+                    if (brainOutcome.failure != null) emitStatus("Offline Brain did not complete: " + brainOutcome.failure)
                     return@launch
                 }
                 val answer = brainOutcome.text
                 PersistentChatMemory.record(context, "Assistant", answer)
-                emitBrainResponse(answer, epoch)
+                emitBrainResponse(answer)
                 // Recognition, reasoning and speech stay on the phone. Prefer the
                 // verified app-private Piper pack; otherwise use only an installed
                 // Android voice that explicitly does not require network synthesis.
@@ -291,17 +266,15 @@ class OfflineIndicVoiceSession(
                     language == IndicConformerRuntime.Language.SANSKRIT -> "SANSKRIT"
                     else -> "HINDI"
                 }
-                emitStatus("Offline " + language.label + " • speaking on this phone", epoch)
+                emitStatus("Offline " + language.label + " • speaking on this phone")
                 speakLocally(context, answer, OfflineShraddhaVoiceRuntime.Language.valueOf(detectedVoiceLanguage), epoch,
                     "Offline " + language.label + " • Brain response spoken",
                     "Offline text response ready; install this language's offline voice library")
             } catch (error: Exception) {
-                // Only the session that produced this failure may stop audio or surface it.
-                // A late exception after stop/restart must not affect the replacement session.
-                if (running.get() && sessionEpoch.get() == epoch) {
-                    stop()
-                    emitError(error.localizedMessage ?: "Offline speech processing failed.")
-                }
+                // A decoder/LLM failure must not leave the microphone recording indefinitely.
+                // Stop first to invalidate queued segments and release AudioRecord, then surface it.
+                stop()
+                emitError(error.localizedMessage ?: "Offline speech processing failed.")
             } finally {
                 pcm.fill(0f)
                 val next = synchronized(segmentLock) {
@@ -310,10 +283,6 @@ class OfflineIndicVoiceSession(
                             while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
                             decoding.set(false)
                         }
-                        null
-                    } else if (muted) {
-                        while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
-                        decoding.set(false)
                         null
                     } else {
                         val queued = if (pendingSegments.isEmpty()) null else pendingSegments.removeFirst()
