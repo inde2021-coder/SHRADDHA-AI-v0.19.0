@@ -50,11 +50,36 @@ class PlaywrightBrowserAdapter:
             raise LookupError("target_not_visible_or_disabled")
         return role, locator
 
+    @staticmethod
+    def _require_text_field(locator, label):
+        if locator.count() != 1 or not locator.is_visible() or not locator.is_enabled():
+            raise LookupError("field_not_unique_visible_and_enabled")
+        metadata = locator.evaluate("""el => ({
+            tag: el.tagName.toLowerCase(),
+            type: (el.getAttribute('type') || 'text').toLowerCase(),
+            readOnly: !!el.readOnly,
+            disabled: !!el.disabled,
+            editable: !!el.isContentEditable,
+            role: (el.getAttribute('role') || '').toLowerCase()
+        })""")
+        allowed = (
+            (metadata["tag"] == "input" and metadata["type"] in {"text", "search", "email", "url", "tel", "number"})
+            or metadata["tag"] == "textarea"
+            or metadata["editable"] is True
+            or metadata["role"] == "textbox"
+        )
+        if not allowed or metadata["readOnly"] or metadata["disabled"]:
+            raise PermissionError("only_visible_non_sensitive_text_fields_can_be_filled")
+        return metadata
+
     def observe(self, step):
         action = step.get("action")
         if action == "open_url":
             target = step.get("arguments", {}).get("url")
-            validate_page_url(target, resolve_host=True)
+            parsed = validate_page_url(target, resolve_host=True)
+            current = urlsplit(self.page.url)
+            if parsed.hostname != current.hostname or (parsed.port or 443) != (current.port or 443):
+                raise ValueError("Open a different website with the workspace Open Website control so its HTTPS origin can be safely pinned.")
             return {"url": self.page.url, "target_url": target}
         if action == "read_current":
             return {"url": self.page.url, "title": self.page.title()}
@@ -74,12 +99,8 @@ class PlaywrightBrowserAdapter:
                    ):
                 raise PermissionError("sensitive_or_invalid_field_blocked")
             locator = self.page.get_by_label(label, exact=True)
-            if locator.count() != 1 or not locator.is_visible() or not locator.is_enabled():
-                raise LookupError("field_not_unique_visible_and_enabled")
-            field_type = (locator.get_attribute("type") or "").casefold()
-            if field_type in {"password", "hidden", "file"}:
-                raise PermissionError("sensitive_or_non_text_field_blocked")
-            return {"url": self.page.url, "label": label, "field_type": field_type}
+            metadata = self._require_text_field(locator, label)
+            return {"url": self.page.url, "label": label, "field_type": metadata["type"]}
         raise ValueError("unsupported_browser_action")
 
     def execute(self, step, observation):
@@ -104,8 +125,7 @@ class PlaywrightBrowserAdapter:
             if not isinstance(value, str) or not value or len(value) > 2000 or _SENSITIVE_FIELD.search(value):
                 raise PermissionError("sensitive_or_invalid_field_value_blocked")
             locator = self.page.get_by_label(label, exact=True)
-            if locator.count() != 1 or not locator.is_visible() or not locator.is_enabled():
-                raise LookupError("field_changed_before_fill")
+            self._require_text_field(locator, label)
             locator.fill(value, timeout=10000)
             return {"filled": True, "label": label}
         raise ValueError("unsupported_browser_action")
