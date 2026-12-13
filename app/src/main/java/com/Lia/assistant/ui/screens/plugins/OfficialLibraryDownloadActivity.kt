@@ -342,6 +342,17 @@ class OfficialLibraryDownloadActivity : Activity() {
                                     if (cancelRequested || Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
                                     val count = input.read(buffer)
                                     if (count < 0) break
+                                    if (count == 0) {
+                                        val single = input.read()
+                                        if (single < 0) break
+                                        if (createdBytes >= OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
+                                            error("Download 2 GB सीमा पार कर गया।")
+                                        }
+                                        createdBytes++
+                                        output.write(single)
+                                        digest.update(single.toByte())
+                                        continue
+                                    }
                                     if (count > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES - createdBytes) {
                                         error("Download 2 GB सीमा पार कर गया।")
                                     }
@@ -700,6 +711,16 @@ class OfficialLibraryDownloadActivity : Activity() {
                         throw InterruptedException("Download cancelled during integrity verification.")
                     }
                     if (count < 0) break
+                    if (count == 0) {
+                        val single = input.read()
+                        if (single < 0) break
+                        actualBytes++
+                        if (actualBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
+                            throw IllegalStateException("Saved document exceeds the download size limit.")
+                        }
+                        digest.update(single.toByte())
+                        continue
+                    }
                     actualBytes += count.toLong()
                     if (actualBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) {
                         throw IllegalStateException("Saved document exceeds the download size limit.")
