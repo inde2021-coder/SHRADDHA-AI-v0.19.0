@@ -162,7 +162,7 @@ class SharedTaskSchedulerTest {
         assertEquals(listOf("background_first", "background_second"), claimed.map { it.task.id })
         assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("operator_urgent")?.state)
         assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("background_blocked")?.state)
-        assertEquals(2, scheduler.availableSlots())
+        assertEquals(0, scheduler.availableSlots())
     }
     @Test fun pendingForegroundTasksAreFailedClosedWithoutExecution() {
         val scheduler = SharedTaskScheduler()
