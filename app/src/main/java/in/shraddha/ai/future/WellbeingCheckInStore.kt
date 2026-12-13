@@ -20,7 +20,10 @@ class WellbeingCheckInStore(context: Context) {
         val alternateNumber: String,
         val callerDeviceId: String,
         val quietStartMinutes: Int,
-        val quietEndMinutes: Int
+        val quietEndMinutes: Int,
+        val primaryNumberConfirmed: Boolean,
+        val alternateNumberConfirmed: Boolean,
+        val callerSimNumber: String
     )
 
     fun settings() = Settings(
@@ -30,7 +33,14 @@ class WellbeingCheckInStore(context: Context) {
         alternateNumber = prefs.getString("alternate_number", "").orEmpty(),
         callerDeviceId = prefs.getString("caller_device_id", "").orEmpty(),
         quietStartMinutes = prefs.getInt("quiet_start", 22 * 60).coerceIn(0, 1439),
-        quietEndMinutes = prefs.getInt("quiet_end", 7 * 60).coerceIn(0, 1439)
+        quietEndMinutes = prefs.getInt("quiet_end", 7 * 60).coerceIn(0, 1439),
+        primaryNumberConfirmed = prefs.getString("primary_confirmed_number", "").orEmpty() ==
+            prefs.getString("primary_number", "").orEmpty() &&
+            prefs.getString("primary_number", "").orEmpty().isNotBlank(),
+        alternateNumberConfirmed = prefs.getString("alternate_confirmed_number", "").orEmpty() ==
+            prefs.getString("alternate_number", "").orEmpty() &&
+            prefs.getString("alternate_number", "").orEmpty().isNotBlank(),
+        callerSimNumber = prefs.getString("caller_sim_number", "").orEmpty()
     )
 
     fun configure(
@@ -40,18 +50,30 @@ class WellbeingCheckInStore(context: Context) {
         callerDeviceId: String = "",
         thresholdHours: Int = 48,
         quietStartMinutes: Int = 22 * 60,
-        quietEndMinutes: Int = 7 * 60
+        quietEndMinutes: Int = 7 * 60,
+        confirmPrimaryNumber: Boolean = false,
+        confirmAlternateNumber: Boolean = false,
+        callerSimNumber: String = ""
     ): Boolean {
+        val primary = primaryNumber.trim()
+        val alternate = alternateNumber.trim()
+        val callerSim = callerSimNumber.trim()
         if (thresholdHours !in 24..720 ||
             (enabled && !WellbeingCheckInPolicy.isValidDeviceId(callerDeviceId)) ||
-            (enabled && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
-            (primaryNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
-            (alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(alternateNumber)) ||
+            (enabled && (!WellbeingCheckInPolicy.validPhoneNumber(primary) || !confirmPrimaryNumber)) ||
+            (enabled && alternate.isNotBlank() &&
+                (!WellbeingCheckInPolicy.validPhoneNumber(alternate) || !confirmAlternateNumber)) ||
+            (primary.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(primary)) ||
+            (alternate.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(alternate)) ||
+            (callerSim.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(callerSim)) ||
             quietStartMinutes !in 0..1439 || quietEndMinutes !in 0..1439) return false
         prefs.edit()
             .putBoolean("enabled", enabled)
-            .putString("primary_number", primaryNumber.trim())
-            .putString("alternate_number", alternateNumber.trim())
+            .putString("primary_number", primary)
+            .putString("alternate_number", alternate)
+            .putString("primary_confirmed_number", if (confirmPrimaryNumber) primary else "")
+            .putString("alternate_confirmed_number", if (confirmAlternateNumber) alternate else "")
+            .putString("caller_sim_number", callerSim)
             .putString("caller_device_id", callerDeviceId.take(100))
             .putInt("threshold_hours", thresholdHours)
             .putInt("quiet_start", quietStartMinutes)
