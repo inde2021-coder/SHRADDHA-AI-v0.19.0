@@ -67,8 +67,8 @@ class HomeAssistantGateway(context: Context) {
     fun saveConfig(baseUrl: String, token: String): Result<Unit> = runCatching {
         val normalized = normalizeBaseUrl(baseUrl)
         val safeToken = validateAccessToken(token)
-        emergencyStop()
         store.put(CONFIG_KEY, JSONObject().put("baseUrl", normalized).put("token", safeToken).toString()).getOrThrow()
+        emergencyStop()
     }
 
     fun loadConfig(): Result<Config?> = runCatching {
@@ -79,8 +79,8 @@ class HomeAssistantGateway(context: Context) {
     }
 
     fun clearConfig(): Result<Unit> = runCatching {
-        emergencyStop()
         check(store.remove(CONFIG_KEY)) { "Could not clear encrypted Home Assistant settings." }
+        emergencyStop()
     }
 
     fun listEntities(): Result<List<Entity>> = runCatching {
