@@ -42,6 +42,7 @@ import `in`.shraddha.ai.operator.CommandExecutionJournal
 import `in`.shraddha.ai.operator.CommandStepState
 import `in`.shraddha.ai.operator.CommandTaskPlan
 import `in`.shraddha.ai.operator.CommandTaskStep
+import `in`.shraddha.ai.operator.VoiceToolActionJournal
 
 private data class RecoverySelection(
     val planId: String,
@@ -176,7 +177,17 @@ fun CommandRecoveryScreen(navController: NavController) {
                     NovaButton(text = "हाँ, पुष्टि की", onClick = {
                         val state = if (chosen.completed) CommandStepState.SUCCEEDED else CommandStepState.BLOCKED
                         val evidence = if (chosen.completed) "user_checked_target_app" else "user_confirmed_not_executed"
-                        val saved = journal.reconcile(chosen.planId, chosen.step.id, state, evidence)
+                        val saved = if (chosen.step.capability == "voice_tool") {
+                            val voiceJournal = VoiceToolActionJournal(context.applicationContext)
+                            val voiceEntry = voiceJournal.latestResult().getOrNull()
+                            when {
+                                voiceEntry == null -> null
+                                chosen.completed -> voiceJournal.markManuallyVerified(voiceEntry.taskId).let { if (it) chosen.step else null }
+                                else -> voiceJournal.markManuallyNotExecuted(voiceEntry.taskId).let { if (it) chosen.step else null }
+                            }
+                        } else {
+                            journal.reconcile(chosen.planId, chosen.step.id, state, evidence)
+                        }
                         selection = null
                         if (saved == null) error = "Recovery update save नहीं हुआ। Task unresolved ही रहेगा।" else refreshToken++
                     })
