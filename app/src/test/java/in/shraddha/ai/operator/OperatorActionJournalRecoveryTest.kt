@@ -83,7 +83,7 @@ class OperatorActionJournalRecoveryTest {
                 currentPackage = "com.example.social",
                 currentFingerprint = "b".repeat(64),
                 actionTarget = "Open search",
-                visibleText = listOf("Saved\\u202E")
+                visibleText = listOf("Saved\u202E")
             )
         )
     }
