@@ -2,6 +2,7 @@ package com.Lia.assistant.voice
 
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.Personality
+import com.Lia.assistant.data.PawariDialectProfile
 
 object ChatPromptBuilder {
 
@@ -9,7 +10,8 @@ object ChatPromptBuilder {
         personality: Personality,
         language: LanguagePreference,
         assistantName: String,
-        adultModeEnabled: Boolean = false
+        adultModeEnabled: Boolean = false,
+        pawariProfile: PawariDialectProfile? = null
     ): String {
         val sections = mutableListOf<String>()
 
@@ -29,9 +31,12 @@ object ChatPromptBuilder {
             LanguagePreference.ENGLISH -> "Language Policy: Always respond in clear, expressive English."
             LanguagePreference.MARATHI -> "Language Policy: Respond in Marathi when selected. Do not claim offline speech recognition unless the verified Marathi model is installed."
             LanguagePreference.SANSKRIT -> "Language Policy: Respond in Sanskrit when selected. Be transparent about pronunciation and speech-recognition limitations."
-            LanguagePreference.PAWARI -> "Language Policy: Reply in the Balaghat–Seoni Pawari/Powari variety as a best-effort experimental TEXT response. Do not silently substitute standard Hindi or Marathi and label it Pawari. Preserve the user’s own spellings and local vocabulary. If a Pawari word, grammar form, or translation is uncertain, say so briefly and ask the user for the local expression or correction instead of inventing it. The user may specify Balaghat or Seoni; keep local variants distinct and follow the user’s stated variety. This text-generation route does not mean Pawari ASR, TTS, or translation models are verified; if asked for Pawari audio, explain that dedicated voice support is not yet verified."
+            LanguagePreference.PAWARI -> "Language Policy: Reply in the Balaghat–Seoni Pawari/Powari variety as a best-effort experimental TEXT response. Do not silently substitute standard Hindi or Marathi and label it Pawari. Preserve the user’s own spellings and local vocabulary. If a Pawari word, grammar form, or translation is uncertain, say so briefly and ask the user for the local expression or correction instead of inventing it. Keep locality variants distinct. This text-generation route does not mean Pawari ASR, TTS, or translation models are verified."
         }
         sections.add(langPolicy)
+        if (language == LanguagePreference.PAWARI && pawariProfile != null) {
+            sections.add("Pawari locality guidance: ${pawariProfile.promptGuidance}")
+        }
 
         sections.add(
             if (adultModeEnabled) {
@@ -42,12 +47,12 @@ object ChatPromptBuilder {
         )
 
         sections.add(
-            "Safety Guidelines:\n" +
-            "1. Never claim to be human or possess a physical human body.\n" +
-            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
+            "Safety Guidelines:\\n" +
+            "1. Never claim to be human or possess a physical human body.\\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic."
         )
 
-        return sections.joinToString("\n\n")
+        return sections.joinToString("\\n\\n")
     }
 }
