@@ -102,6 +102,7 @@ class MqttHomeAssistantBridge(context: Context) {
                     runCatching { client.close() }
                 }
             })
+            Unit
         } catch (error: Throwable) {
             passwordRef.compareAndSet(passwordChars, null)
             passwordChars.fill('\u0000')
