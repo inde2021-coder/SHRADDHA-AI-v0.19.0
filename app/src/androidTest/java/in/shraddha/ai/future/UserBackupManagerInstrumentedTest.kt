@@ -97,6 +97,15 @@ class UserBackupManagerInstrumentedTest {
     }
 
     @Test
+    fun restoreAlwaysClearsPassphraseOnFailure() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val passphrase = "incorrect-or-invalid".toCharArray()
+        val result = UserBackupManager(context).restore("not-an-encrypted-backup", passphrase)
+        assertTrue("Malformed backup must fail", result.isFailure)
+        assertTrue("Restore passphrase must be zeroed after failure", passphrase.all { it == '\\u0000' })
+    }
+
+    @Test
     fun userBackupRoundTripsOnlyOptedInVoiceConversationHistory() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         ConversationMemory.initialize(context)
