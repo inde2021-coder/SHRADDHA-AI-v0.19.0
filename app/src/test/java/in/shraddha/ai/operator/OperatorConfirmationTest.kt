@@ -45,6 +45,11 @@ class OperatorConfirmationTest {
         assertFalse(grant.consume(step, 31_001L))
     }
 
+    @Test fun approvalRejectsElapsedTimeSubtractionOverflow() {
+        val grant = OperatorConfirmation.afterExplicitUserApproval(step, Long.MAX_VALUE)
+        assertFalse(grant.consume(step, Long.MIN_VALUE))
+    }
+
     @Test fun approvalCannotBeReplayed() {
         val grant = OperatorConfirmation.afterExplicitUserApproval(step, 1_000L)
         assertTrue(grant.consume(step, 1_001L))
