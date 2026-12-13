@@ -37,6 +37,12 @@ class PawariCorpusRegistryTest {
     }
 
     @Test
+    fun powariUsesStableInternalIdAndCorrectIsoCode() {
+        assertEquals("pav", PawariLanguagePack.LANGUAGE_ID)
+        assertEquals("pwr", PawariLanguagePack.ISO_639_3)
+    }
+
+    @Test
     fun historicalReferenceLexiconHasSixtyAttributedEntriesAndNoLocalityClaim() {
         assertEquals(60, PawariReferenceLexicon.entries.size)
         assertEquals(60, PawariReferenceLexicon.entries.map { it.form }.distinct().size)
