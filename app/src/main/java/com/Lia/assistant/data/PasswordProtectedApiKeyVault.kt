@@ -29,6 +29,10 @@ object PasswordProtectedApiKeyVault {
     private const val ITERATIONS = 310_000
     private const val KEY_BITS = 256
     private const val GCM_TAG_BITS = 128
+    private const val SALT_BYTES = 16
+    private const val GCM_IV_BYTES = 12
+    private const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
+    private const val MAX_ENCRYPTED_KEY_BYTES = 2048 + GCM_TAG_BYTES
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val CHECK_TEXT = "SHRADDHA_API_VAULT_V1"
     private val random = SecureRandom()
