@@ -117,16 +117,17 @@ object RemoteActionRequestPolicy {
                     "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
                     "authorization", "session", "sessionid", "signature", "sig"
                 )
-                val queryKeys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
+                val queryParts = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
                     .split("&").filter { it.isNotBlank() }
-                    .map { part ->
-                        runCatching {
-                            URLDecoder.decode(part.substringBefore("="), StandardCharsets.UTF_8.name())
-                                .lowercase(Locale.ROOT)
-                        }.getOrDefault("")
-                    }
+                val decodedParts = runCatching {
+                    queryParts.map { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }
+                }.getOrNull() ?: return false
+                val queryKeys = decodedParts.map {
+                    it.substringBefore("=").lowercase(Locale.ROOT)
+                }
                 queryKeys.none { it in sensitiveKeys } &&
-                    !containsSensitiveText(uri.toString())
+                    !containsSensitiveText(uri.toString()) &&
+                    !containsSensitiveText(decodedParts.joinToString("&"))
             }
             "open_app" -> {
                 val name = action["appName"] as? String
