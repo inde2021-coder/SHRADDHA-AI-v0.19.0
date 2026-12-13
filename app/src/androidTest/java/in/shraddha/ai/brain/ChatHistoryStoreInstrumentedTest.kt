@@ -77,6 +77,23 @@ class ChatHistoryStoreInstrumentedTest {
     }
 
     @Test
+    fun rejectsHiddenControlsInConversationMetadataAndMessages() {
+        val store = ChatHistoryStore(context)
+        val id = "conversation-1234"
+        try {
+            store.delete(id).getOrThrow()
+            assertTrue(store.save(conversation(6_000L, "hidden\u202Etext")).isFailure)
+            assertTrue(store.save(conversation(6_000L, "bad\u0000message")).isFailure)
+            assertTrue(store.save(conversation(6_000L, "line one\nline two")).isSuccess)
+            val badTitle = conversation(7_000L, "safe").copy(title = "Chat\u200Btitle")
+            assertTrue(store.save(badTitle).isFailure)
+            assertEquals("line one\nline two", store.load(id).getOrThrow()?.preview)
+        } finally {
+            store.delete(id)
+        }
+    }
+
+    @Test
     fun newerSnapshotStillUpdatesExistingConversation() {
         val store = ChatHistoryStore(context)
         val id = "conversation-1234"
