@@ -60,6 +60,18 @@ class PluginActionPolicyTest {
         }
     }
 
+    @Test fun rejectsHiddenControlsInSignedPluginIdentityAndManifestActions() {
+        val badName = signedManifest().put("name", "Sample\u202ENotes")
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(verificationResponse(badName), badName)
+        }
+        val badAction = signedManifest()
+        badAction.getJSONArray("actions").getJSONObject(0).put("body", "safe\u0000body")
+        assertThrows(IllegalArgumentException::class.java) {
+            PluginActionPolicy.verifyManifest(verificationResponse(badAction), badAction)
+        }
+    }
+
     @Test fun acceptsOnlyVerifiedAllowlistedActionsWithDeclaredCapability() {
         assertEquals("create_note", PluginActionPolicy.parse(response()).type)
         assertEquals("show_notification", PluginActionPolicy.parse(response("show_notification")).type)
