@@ -5,9 +5,8 @@ import org.junit.Test
 
 class VoiceToolActionResultPolicyTest {
     @Test
-    fun successfulAndUserGatedResultsAreRecordedWithoutManualRecovery() {
+    fun userGatedAndNonDispatchResultsAreRecordedWithoutManualRecovery() {
         listOf(
-            "success",
             "needs_user_action",
             "confirmation_required",
             "needs_clarification",
