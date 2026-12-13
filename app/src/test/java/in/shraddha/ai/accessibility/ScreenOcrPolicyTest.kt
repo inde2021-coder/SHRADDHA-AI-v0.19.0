@@ -13,6 +13,14 @@ class ScreenOcrPolicyTest {
         assertFalse(ScreenOcrPolicy.acceptsBitmap(100, 100, true))
     }
 
+    @Test fun redactsShortStandaloneVerificationCodesEvenWithoutNearbyLabels() {
+        assertTrue(ScreenOcrPolicy.containsSensitiveDigits("482913"))
+        assertTrue(ScreenOcrPolicy.containsSensitiveDigits("OTP: 482913"))
+        assertTrue(ScreenOcrPolicy.containsSensitiveDigits("123456789012"))
+        assertFalse(ScreenOcrPolicy.containsSensitiveDigits("2026"))
+        assertFalse(ScreenOcrPolicy.containsSensitiveDigits("hello world"))
+    }
+
     @Test fun limitsOcrLinesAndTextLength() {
         assertTrue(ScreenOcrPolicy.canAppendLine(0))
         assertTrue(ScreenOcrPolicy.canAppendLine(99))
