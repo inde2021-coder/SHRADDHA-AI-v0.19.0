@@ -422,7 +422,7 @@ object SocialPublishingClient {
     }
 
     /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
-    suspend fun encodeSharedBinaryMediaFile(file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun encodeSharedBinaryMediaFile(context: Context, file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
         require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
         requireTrustedSharedInboxFile(context, file, 8L * 1024L * 1024L)
         val mime = mimeTypeForSharedFile(file)
