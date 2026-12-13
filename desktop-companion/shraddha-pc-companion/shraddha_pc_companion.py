@@ -2842,14 +2842,29 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
         # Read settings on every poll so pause, snooze and threshold changes take
         # effect immediately without restarting the companion.
         settings = store.get_settings()
-        quiet = is_quiet_hours(
-            start=settings["quiet_start"],
-            end=settings["quiet_end"],
+        away_after_seconds = (
+            settings["away_after_seconds"]
+            if args.presence_away_after_seconds == 120 else args.presence_away_after_seconds
         )
+        long_absence_hours = (
+            settings["long_absence_hours"]
+            if args.presence_long_absence_hours == 48 else args.presence_long_absence_hours
+        )
+        cooldown_seconds = (
+            settings["cooldown_seconds"]
+            if args.presence_cooldown_seconds == 3600 else args.presence_cooldown_seconds
+        )
+        daily_limit = (
+            settings["daily_limit"]
+            if args.presence_daily_limit == 3 else args.presence_daily_limit
+        )
+        quiet_start = settings["quiet_start"] if args.presence_quiet_start == "22:00" else args.presence_quiet_start
+        quiet_end = settings["quiet_end"] if args.presence_quiet_end == "08:00" else args.presence_quiet_end
+        quiet = is_quiet_hours(start=quiet_start, end=quiet_end)
         if settings["share_activity"]:
             # The PC sends only a coarse timestamp while recently active. It never
             # sends input events, window titles, content, screenshots or audio.
-            if idle_seconds is not None and idle_seconds < settings["away_after_seconds"]:
+            if idle_seconds is not None and idle_seconds < away_after_seconds:
                 import time
                 observed_at = int(time.time() * 1000)
                 for peer_id, peer_state in list(peer_keys.items()):
@@ -2870,10 +2885,10 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
         if args.proactive_presence:
             decision = store.evaluate(
                 idle_seconds=idle_seconds,
-                away_after_seconds=settings["away_after_seconds"],
-                long_absence_seconds=settings["long_absence_hours"] * 3600,
-                cooldown_seconds=settings["cooldown_seconds"],
-                daily_limit=settings["daily_limit"],
+                away_after_seconds=away_after_seconds,
+                long_absence_seconds=long_absence_hours * 3600,
+                cooldown_seconds=cooldown_seconds,
+                daily_limit=daily_limit,
                 quiet_hours=quiet,
                 focus_suppressed=(
                     args.presence_focus_suppressed
