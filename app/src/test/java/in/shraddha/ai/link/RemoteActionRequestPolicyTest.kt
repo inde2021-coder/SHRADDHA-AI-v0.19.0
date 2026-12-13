@@ -55,6 +55,11 @@ class RemoteActionRequestPolicyTest {
             "https://localhost.",
             "https://printer.local",
             "https://printer.local.",
+            "https://intranet.localhost",
+            "https://2130706433",
+            "https://127.1",
+            "https://0x7f000001",
+            "https://0177.0.0.1",
             "https://example.com/?access_token=secret",
             "https://example.com/?code=secret",
             "https://example.com/?session=secret"
