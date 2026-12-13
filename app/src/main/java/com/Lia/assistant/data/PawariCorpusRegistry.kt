@@ -34,7 +34,7 @@ object PawariCorpusRegistry {
         ),
         Resource(
             id = "pawari-gyandeep-d-b-tembhare",
-            title = "पवारी ज्ञानदीप — Dr. D. B. Tembhare (2021)",
+            title = "पवारी ज्ञानदीप — Dr. Gyaneshwar Bapuji Tembhare (प्रथम संस्करण 2011; Archive record 2021)",
             locality = "Vidarbha and Mahakaushal; book description highlights the Pawar community around the Wainganga and Wardha river region; exact village-level Powari variety is not specified",
             description = "Internet Archive full-text OCR shows three Powari language sections: linguistics/grammar, folk literature (songs, prose, idioms, sayings and riddles), and a dictionary. The user supplied a vocabulary excerpt from printed pages 195–198; the app now contains a curated, locality-unverified subset and a compact grammar summary with one short example. The book describes wider Vidarbha–Mahakaushal Powari; many examples do not identify a precise locality. The bibliography also cites the 2011 Powar Jagruti article पवारी बोली and Dr. S. B. Kulkarni's 1974 book पवारी बोली. Public OCR access is not a reuse licence; obtain written rights-holder permission before importing additional passages, songs, prose or training material.",
             url = "https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22",
