@@ -23,7 +23,8 @@ class WellbeingCheckInStore(context: Context) {
         val quietEndMinutes: Int,
         val primaryNumberConfirmed: Boolean,
         val alternateNumberConfirmed: Boolean,
-        val callerSimNumber: String
+        val callerSimNumber: String,
+        val allowStalePeerCheckIn: Boolean
     )
 
     fun settings() = Settings(
@@ -40,7 +41,8 @@ class WellbeingCheckInStore(context: Context) {
         alternateNumberConfirmed = prefs.getString("alternate_confirmed_number", "").orEmpty() ==
             prefs.getString("alternate_number", "").orEmpty() &&
             prefs.getString("alternate_number", "").orEmpty().isNotBlank(),
-        callerSimNumber = prefs.getString("caller_sim_number", "").orEmpty()
+        callerSimNumber = prefs.getString("caller_sim_number", "").orEmpty(),
+        allowStalePeerCheckIn = prefs.getBoolean("allow_stale_peer_checkin", false)
     )
 
     fun configure(
@@ -53,7 +55,8 @@ class WellbeingCheckInStore(context: Context) {
         quietEndMinutes: Int = 7 * 60,
         confirmPrimaryNumber: Boolean = false,
         confirmAlternateNumber: Boolean = false,
-        callerSimNumber: String = ""
+        callerSimNumber: String = "",
+        allowStalePeerCheckIn: Boolean = false
     ): Boolean {
         val primary = primaryNumber.trim()
         val alternate = alternateNumber.trim()
@@ -74,6 +77,7 @@ class WellbeingCheckInStore(context: Context) {
             .putString("primary_confirmed_number", if (confirmPrimaryNumber) primary else "")
             .putString("alternate_confirmed_number", if (confirmAlternateNumber) alternate else "")
             .putString("caller_sim_number", callerSim)
+            .putBoolean("allow_stale_peer_checkin", allowStalePeerCheckIn)
             .putString("caller_device_id", callerDeviceId.take(100))
             .putInt("threshold_hours", thresholdHours)
             .putInt("quiet_start", quietStartMinutes)
