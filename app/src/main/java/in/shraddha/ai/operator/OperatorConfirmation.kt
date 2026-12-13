@@ -16,7 +16,10 @@ class OperatorConfirmation private constructor(
     private val consumed = AtomicBoolean(false)
 
     internal fun consume(step: OperatorStep, nowElapsedMs: Long): Boolean {
-        val age = nowElapsedMs - issuedAtElapsedMs
+        // nanoTime has an arbitrary origin and may be negative, so compare with
+        // checked subtraction rather than assuming a non-negative clock value.
+        val age = runCatching { Math.subtractExact(nowElapsedMs, issuedAtElapsedMs) }.getOrNull()
+            ?: return false
         if (age !in 0..MAX_AGE_MS) return false
         if (fingerprint != fingerprint(step)) return false
         if (nonce.isBlank()) return false
