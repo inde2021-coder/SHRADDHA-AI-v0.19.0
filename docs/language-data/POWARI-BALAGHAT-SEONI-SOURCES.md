@@ -1,10 +1,10 @@
-# Powari (Balaghat–Seoni) source register
+# Powari (36-kul Parmar/Powar/Panwar community) source register
 
 Last reviewed: 2026-12-13
 
 ## Identity and naming
 
-The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Wainganga region by Powar (Powar/Panwar) speakers. A Seoni dictionary author uses the spelling Pawari for the colloquial variety; a 2024 research book by O. C. Patle explicitly argues for the community spelling **पोवारी / Powari**. Keep both spellings as search aliases, but use **पोवारी / Powari** as the current product display name. Do not conflate this target with the unrelated Bundeli Pawari described for Datia, or with Pawri/Bhili varieties.
+The product target is the distinct Powari/Pōwāri language of the 36-kul Parmar (परमार) / Powar (पोवार) / Panwar (पंवार) community in the Wainganga region, across Balaghat and Seoni (Madhya Pradesh) and Gondia and Bhandara (Maharashtra). Nagpur is also named in the Powari Dharohar author description as part of the broader community region. This community identity and four-district target were explicitly clarified by the user and are corroborated by Rishi Bisen’s Powari Dharohar description. A Seoni dictionary author uses the spelling Pawari for the colloquial variety; a 2024 research book by O. C. Patle explicitly argues for the community spelling **पोवारी / Powari**. Keep both spellings as search aliases, but use **पोवारी / Powari** as the current product display name. Do not conflate this target with the unrelated Bundeli Pawari described for Datia, or with Pawri/Bhili varieties.
 
 ## Publicly located source leads
 
@@ -26,9 +26,8 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
 3. **Rishi Bisen — पोवारी धरोहर / Powari Dharohar (2023), 138 pages.**
    - Google Play Books: https://play.google.com/store/books/details/Rishi_Bisen_%E0%A4%AA_%E0%A4%B5_%E0%A4%B0_%E0%A4%A7%E0%A4%B0_%E0%A4%B9%E0%A4%B0_Powari_Dharohar?id=x57eEAAAQBAJ
    - Google Books record: https://books.google.com/books/about/%E0%A4%AA%E0%A5%8B%E0%A4%B5%E0%A4%BE%E0%A4%B0%E0%A5%80_%E0%A4%A7%E0%A4%B0%E0%A5%8B%E0%A4%B9%E0%A4%B0_Powar.html?id=x57eEAAAQBAJ
-   - The publisher description identifies it as articles written in Powari and says the community/language is found in Balaghat, Seoni, Gondia, Bhandara and Nagpur districts. Google Books indexes Powari terms and identifies the author as a Powari writer.
-   - Rights: copyrighted book; do not copy its text into the app without permission. Seek author permission for a licensed corpus and native-speaker audio.
-
+   - The author/publisher description explicitly says Powari is the language/dialect of the Powar (Panwar) 36-clan community and names Balaghat, Gondia, Seoni, Bhandara and Nagpur. Google Play lists the 138-page ebook as “Get for free”. This is the clearest community-authored source located so far for the user's intended language identity and geographic scope.
+   - Status: registered in Shraddha AI settings as a principal identity/reference source. Free reading does not grant permission to copy, redistribute or train a model; request written permission before importing text.
 4. **G. A. Grierson — Linguistic Survey of India, Vol. VI (1904), specimen “Pōwāri of Balaghat”, pp. 178–179.**
    - Digitised archival volume: https://ignca.gov.in/Asi_data/23429.pdf
    - Contents list explicitly names a Balaghat Powari specimen. The historical notes discuss Powari in Balaghat and Bhandara and describe contact influences. This is useful as a historical comparative reference only; the period's terminology and analysis are dated and must not be treated as a current grammar or as proof of today's Seoni speech.
