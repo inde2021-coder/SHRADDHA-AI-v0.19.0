@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit as WaitTimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ConcurrentHashMap
 
 /** ByteArrayOutputStream whose backing buffer can be erased after parsing a response. */
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
@@ -65,6 +66,7 @@ class HomeAssistantGateway(context: Context) {
     fun saveConfig(baseUrl: String, token: String): Result<Unit> = runCatching {
         val normalized = normalizeBaseUrl(baseUrl)
         val safeToken = validateAccessToken(token)
+        emergencyStop()
         store.put(CONFIG_KEY, JSONObject().put("baseUrl", normalized).put("token", safeToken).toString()).getOrThrow()
     }
 
@@ -76,6 +78,7 @@ class HomeAssistantGateway(context: Context) {
     }
 
     fun clearConfig(): Result<Unit> = runCatching {
+        emergencyStop()
         check(store.remove(CONFIG_KEY)) { "Could not clear encrypted Home Assistant settings." }
     }
 
@@ -124,6 +127,7 @@ class HomeAssistantGateway(context: Context) {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
         val socketRef = AtomicReference<WebSocket?>(null)
+        activeMatterClients.add(clientForSocket)
         val authSent = java.util.concurrent.atomic.AtomicBoolean(false)
         val commandSent = java.util.concurrent.atomic.AtomicBoolean(false)
         val request = Request.Builder().url(wsUrl).build()
@@ -186,12 +190,14 @@ class HomeAssistantGateway(context: Context) {
             }
         })
         } catch (error: Throwable) {
+            activeMatterClients.remove(clientForSocket)
             clientForSocket.dispatcher.cancelAll()
             clientForSocket.connectionPool.evictAll()
             clientForSocket.dispatcher.executorService.shutdown()
             throw error
         }
         socketRef.set(socket)
+        activeMatterSockets.add(socket)
         try {
             if (!done.await(18, WaitTimeUnit.SECONDS)) {
                 error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
@@ -200,7 +206,8 @@ class HomeAssistantGateway(context: Context) {
             found.get()
         } finally {
             // Always release the WebSocket and its dedicated executor, including timeout/error paths.
-            socketRef.get()?.cancel()
+            socketRef.get()?.let { activeMatterSockets.remove(it); it.cancel() }
+            activeMatterClients.remove(clientForSocket)
             clientForSocket.dispatcher.cancelAll()
             clientForSocket.connectionPool.evictAll()
             clientForSocket.dispatcher.executorService.shutdown()
@@ -244,6 +251,22 @@ class HomeAssistantGateway(context: Context) {
             .header("Accept", "application/json")
 
     companion object {
+        private val activeMatterSockets = ConcurrentHashMap.newKeySet<WebSocket>()
+        private val activeMatterClients = ConcurrentHashMap.newKeySet<OkHttpClient>()
+
+        fun emergencyStop() {
+            activeMatterSockets.toList().forEach { socket ->
+                runCatching { socket.cancel() }
+            }
+            activeMatterClients.toList().forEach { client ->
+                runCatching { client.dispatcher.cancelAll() }
+                runCatching { client.connectionPool.evictAll() }
+                runCatching { client.dispatcher.executorService.shutdown() }
+            }
+            activeMatterSockets.clear()
+            activeMatterClients.clear()
+        }
+
         private const val CONFIG_KEY = "home_assistant_config_v1"
         private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
