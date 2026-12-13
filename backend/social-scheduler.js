@@ -155,13 +155,16 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         const body = { platform: claimed.platform, text: claimed.text, preview: claimed.preview, confirmed: true };
         if (claimed.mediaKind && claimed.mediaUrl) { body.mediaKind = claimed.mediaKind; body.mediaUrl = claimed.mediaUrl; }
         const result = await publish(body, claimed.uid);
-        if (!result || result.ok !== true || result.confirmedPreview !== true) {
-          throw new Error('The provider did not confirm successful publication of the approved preview.');
+        const receipt = boundedPublishResult(result, claimed.platform);
+        const hasProviderReference = ['postId', 'url', 'uri', 'messageId']
+          .some(key => typeof receipt[key] === 'string' && receipt[key].length > 0);
+        if (!receipt.ok || receipt.confirmedPreview !== true || !hasProviderReference) {
+          throw new Error('The provider did not return a confirmed publication receipt for the approved preview.');
         }
         const recorded = await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
           if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return false;
-          tx.update(ref, { status: 'published', result: boundedPublishResult(result, claimed.platform), publishedAtMs: now(), claimToken: null });
+          tx.update(ref, { status: 'published', result: receipt, publishedAtMs: now(), claimToken: null });
           return true;
         });
         if (recorded) summary.published++;
