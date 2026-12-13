@@ -20,9 +20,16 @@ object OfficialLibraryDownloadPolicy {
     )
 
     fun isAllowedHttpsUrl(raw: String): Boolean = runCatching {
+        if (raw.length !in 1..4_096 || raw.any {
+                it.isWhitespace() || it.isISOControl() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
+            }) return@runCatching false
         val uri = URI(raw)
+        val host = uri.host?.lowercase() ?: return@runCatching false
+        val authority = uri.rawAuthority.orEmpty()
         uri.scheme.equals("https", true) &&
-            uri.host?.lowercase() in allowedHosts &&
+            host in allowedHosts &&
+            (authority.equals(host, true) || authority.equals("$host:443", true)) &&
             uri.rawUserInfo == null &&
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
@@ -34,14 +41,18 @@ object OfficialLibraryDownloadPolicy {
         redirectCount in 1..MAX_REDIRECTS && isAllowedHttpsUrl(rawUrl)
 
     fun isAllowedDownloadSize(bytes: Long): Boolean =
-        bytes == -1L || bytes in 0L..MAX_DOWNLOAD_BYTES
+        bytes == -1L || bytes in 1L..MAX_DOWNLOAD_BYTES
 
     /** SAF document destinations must be content URIs, never arbitrary paths or web URLs. */
     fun isSafeSavedDocumentUri(raw: String): Boolean = runCatching {
+        if (raw.length !in 1..4_096 || raw.any {
+                it.isWhitespace() || it.isISOControl() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt()
+            }) return@runCatching false
         val uri = URI(raw)
+        val authority = uri.rawAuthority.orEmpty()
         uri.scheme.equals("content", ignoreCase = true) &&
-            !uri.rawAuthority.isNullOrBlank() &&
-            uri.host?.isNotBlank() == true &&
+            authority.isNotBlank() && ':' !in authority && '@' !in authority &&
             uri.port == -1 &&
             !uri.rawPath.isNullOrBlank() &&
             uri.rawUserInfo == null &&
@@ -52,8 +63,8 @@ object OfficialLibraryDownloadPolicy {
     fun isValidSha256(value: String): Boolean = value.matches(Regex("^[a-fA-F0-9]{64}$"))
 
     fun safeDownloadFileName(rawName: String): String? {
-        val name = rawName.substringAfterLast('/').substringAfterLast('\\')
-            .filterNot { it.isISOControl() }
+        val name = rawName.take(512).substringAfterLast('/').substringAfterLast('\\')
+            .filterNot { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
             .replace(Regex("[^\\p{L}\\p{N}._() -]"), "_")
             .trim().take(120)
         if (name.isBlank() || name in setOf(".", "..")) return null
