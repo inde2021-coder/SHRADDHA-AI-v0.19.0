@@ -17,7 +17,20 @@ object AgentProviderPolicy {
 
     fun assign(roles: List<CouncilRole>, providers: List<String>): Map<String, String> {
         require(roles.isNotEmpty()) { "At least one agent role is required" }
-        val available = providers.map { it.uppercase(Locale.ROOT) }.distinct()
+        // Role names are also checkpoint and assignment-map keys. Reject duplicates
+        // rather than silently overwriting one agent's provider route in associate().
+        val roleNames = roles.map { it.name.trim() }
+        require(roleNames.all { it.isNotEmpty() && it.length <= 40 }) {
+            "Every agent role must have a non-empty name of at most 40 characters."
+        }
+        require(roleNames.distinct().size == roleNames.size) {
+            "Agent role names must be unique so provider assignments and saved stages cannot collide."
+        }
+        val allowedRoles = setOf("Planner", "Researcher", "Critic", "Verifier")
+        require(roleNames.all { name ->
+            name in allowedRoles || name.matches(Regex("(?i)Specialist [1-5]"))
+        }) { "The council contains an unsupported agent role." }
+        val available = providers.map { it.trim().uppercase(Locale.ROOT) }.distinct()
         require(available.isNotEmpty() && available.size <= 5 && available.all { it in supportedProviders }) {
             "Configure between one and five supported providers"
         }
