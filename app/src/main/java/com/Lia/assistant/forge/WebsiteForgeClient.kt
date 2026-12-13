@@ -109,6 +109,14 @@ object WebsiteForgeClient {
             }
             accumulatedText.append(chunk)
             if (!ForgeController.appendChunk(buildId, chunk)) {
+                if (ForgeController.isCurrentBuild(buildId)) {
+                    ForgeController.updateBuildState(buildId) {
+                        it.copy(
+                            phase = ForgePhase.FAILED,
+                            error = "Generated website exceeded the 2 MB UTF-8 preview limit."
+                        )
+                    }
+                }
                 staleBuild.set(true)
                 return@streamGemini
             }
