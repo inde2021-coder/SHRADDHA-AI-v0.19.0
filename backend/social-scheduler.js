@@ -127,8 +127,12 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
   }
 
   async function cancel(uid, id) {
-    if (typeof uid !== 'string' || !uid) throw new Error('Authenticated Firebase user is required');
-    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{20,220}$/.test(id)) throw new Error('Scheduled post id is invalid');
+    requireOwnerUid(uid);
+    if (typeof id !== 'string' || id.length > 220 ||
+        !/^[A-Za-z0-9_-]{10,128}_[A-Za-z0-9_-]{8,128}$/.test(id)) {
+      throw new Error('Scheduled post id is invalid');
+    }
+    if (!id.startsWith(uid + '_')) throw new Error('Scheduled post does not belong to this account');
     const ref = collection.doc(id);
     return collection.firestore.runTransaction(async tx => {
       const snap = await tx.get(ref);
@@ -141,7 +145,11 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
 
   async function reconcileStaleDispatches() {
     // Never replay an ambiguous provider call: mark expired claims for explicit human review.
-    const cutoff = now() - DISPATCH_LEASE_MS;
+    const currentTime = now();
+    if (!Number.isSafeInteger(currentTime) || currentTime < 1) {
+      throw new Error('Scheduler clock returned an invalid timestamp');
+    }
+    const cutoff = currentTime - DISPATCH_LEASE_MS;
     const snapshot = await collection.where('status', '==', 'dispatching').limit(100).get();
     let needsReview = 0;
     for (const candidate of snapshot.docs) {
@@ -170,16 +178,20 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
 
   async function dispatchDue(limit = 10) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 25) throw new Error('Dispatch limit must be 1-25');
+    const dispatchTime = now();
+    if (!Number.isSafeInteger(dispatchTime) || dispatchTime < 1) {
+      throw new Error('Scheduler clock returned an invalid timestamp');
+    }
     const needsReview = await reconcileStaleDispatches();
     const due = await collection.where('status', '==', 'pending')
-      .where('scheduledAtMs', '<=', now()).orderBy('scheduledAtMs', 'asc').limit(limit).get();
+      .where('scheduledAtMs', '<=', dispatchTime).orderBy('scheduledAtMs', 'asc').limit(limit).get();
     const summary = { scanned: due.size, published: 0, failed: 0, skipped: 0, needsReview };
     for (const candidate of due.docs) {
       const ref = collection.doc(candidate.id);
       const claimToken = randomUUID();
       const claimed = await collection.firestore.runTransaction(async tx => {
         const current = await tx.get(ref);
-        if (!current.exists || current.data().status !== 'pending' || current.data().scheduledAtMs > now()) return null;
+        if (!current.exists || current.data().status !== 'pending' || current.data().scheduledAtMs > dispatchTime) return null;
         tx.update(ref, { status: 'dispatching', claimToken, dispatchStartedAtMs: now() });
         return current.data();
       });
