@@ -137,3 +137,21 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - Publicly discoverable ebook listing: https://www.slideshare.net/slideshow/powari-hanaebookpdf/260354306
    - Identified as a collection of Powari sayings/proverbs. Public listing/free viewing does not establish a licence for copying, redistribution or model training.
    - Status: source link added to Shraddha AI settings as a reference only; seek rights-holder permission and locality metadata before importing any proverb text.
+
+9. **LanguageKnow — public Powari dictionary (60 entries).**
+   - Public crawlable dictionary: https://languageknow.com/functions/dictionaryCrawlable?lang=powari
+   - The page lists 60 entries and says the data is available at no cost for language preservation/research with attribution. It explicitly warns that content may include AI-generated entries and most entries have not been reviewed by native speakers. The displayed entries are sourced from CLDF LSI v1.1, derived from Grierson's historical *Linguistic Survey of India*.
+   - Status: 60 romanized historical candidate forms and Hindi glosses are included in a separate in-app reference list, credited to LanguageKnow and labelled unverified. They are not merged into the approved phrasebook, not asserted as modern Balaghat/Seoni forms, and not used as a trained model corpus.
+
+10. **unfoldingWord / Door43 — Open Bible Stories Powari (pwr), release v1.**
+   - Reading page: https://openbibleStories.org/l/pwr/
+   - Source release: https://git.door43.org/translationCore-Create-BCS/pwr_obs/releases/tag/v1
+   - Release notes identify 50 story audio recordings and explain that the Powari text was authored by Bridge Connectivity Solutions (BCS) as scripts for audio/video recordings. The public reading page currently lists 48 translated texts out of 50; release archive includes source files and audio.
+   - Licence: CC BY-SA 4.0 for Open Bible Stories; adaptations must retain attribution and ShareAlike. Illustrations are separately credited to Sweet Publishing. The page lists many alternate names/dialect labels (including Govari of Seoni, Bhoyari and Vyneganga Powari); do not assume one uniform Balaghat–Seoni form.
+   - Status: reading and audio links are surfaced in Settings. Audio is for listening/reference only; no audio has been copied into Shraddha AI, no voice cloning is performed, and it is not treated as a validated local ASR/TTS corpus.
+
+11. **Rishi Bisen — Devghar: Powari Kahani Sangrah (2023).**
+   - Google Play Books: https://play.google.com/store/books/details/Rishi_Bisen_Devghar?id=Xlu-EAAAQBAJ
+   - Listing describes a 66-page ebook containing 24 Powari stories by an author from Balaghat and shows “Get for free”. This is a useful Balaghat-origin reading/review source.
+   - Free reading access is not an explicit licence to copy, redistribute, extract text or train a commercial model. Keep it as a source link until written rights are obtained.
+   - Status: source link surfaced in Settings; no story text imported.
