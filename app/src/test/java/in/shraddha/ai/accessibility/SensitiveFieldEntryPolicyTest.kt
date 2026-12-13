@@ -15,6 +15,8 @@ class SensitiveFieldEntryPolicyTest {
         assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("com"))
         assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("../com.example.app"))
         assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("com.1example.app"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("_hidden.example.app"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("com.${"a".repeat(64)}.app"))
         assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("a".repeat(256)))
         assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel(" "))
         assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel("OTP\nfield"))
