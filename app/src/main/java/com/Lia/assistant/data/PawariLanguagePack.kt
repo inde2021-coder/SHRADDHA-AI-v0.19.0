@@ -14,7 +14,7 @@ object PawariLanguagePack {
     const val DATASET_ID = "pawari-balaghat-seoni-community"
 
     enum class CapabilityState {
-        AVAILABLE_WITH_CONFIGURED_PROVIDER,
+        EXPERIMENTAL_TEXT_WITH_CONFIGURED_PROVIDER,
         COMMUNITY_VALIDATION_REQUIRED,
         NOT_AVAILABLE
     }
@@ -32,7 +32,7 @@ object PawariLanguagePack {
      * locality-labelled model has passed native-speaker evaluation.
      */
     val currentCapability = Capability(
-        textGeneration = CapabilityState.AVAILABLE_WITH_CONFIGURED_PROVIDER,
+        textGeneration = CapabilityState.EXPERIMENTAL_TEXT_WITH_CONFIGURED_PROVIDER,
         liveAudioRecognition = CapabilityState.COMMUNITY_VALIDATION_REQUIRED,
         offlineAudioRecognition = CapabilityState.NOT_AVAILABLE,
         speechSynthesis = CapabilityState.NOT_AVAILABLE,
