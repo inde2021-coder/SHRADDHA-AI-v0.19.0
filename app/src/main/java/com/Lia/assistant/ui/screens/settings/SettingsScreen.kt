@@ -369,6 +369,30 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
+                        title = "Free Powari stories — 50 stories",
+                        subtitle = "Open Bible Stories • CC BY-SA 4.0 • variety needs local review",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("open-bible-stories-powari")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "पोवारी हाना — कहावत संग्रह",
+                        subtitle = "छायाबाई सुरेंद्र पारधी • public listing; reuse permission required",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("powari-hana-chhayabai-paradhi")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
                         title = "Official Powari text corpus (CIIL / LDC-IL)",
                         subtitle = "Pawari/Powari is listed in the national parallel corpus • request/licence required",
                         icon = Icons.Default.Language,
