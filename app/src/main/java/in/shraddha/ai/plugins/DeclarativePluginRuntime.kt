@@ -180,7 +180,7 @@ object PluginActionPolicy {
             }
             "open_https_url" -> {
                 require("open_https_url" in capabilities) { "Plugin did not declare open_https_url capability." }
-                require(title.isNotBlank() && title.length <= 80 && url != null && url.length <= 2048) { "Plugin URL action is invalid." }
+                require(title.isNotBlank() && isSafePluginText(title, 80) && url != null && url.length <= 2048) { "Plugin URL action is invalid." }
                 require(isSafePluginHttpsUrl(url)) {
                     "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
                 }
