@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -131,6 +132,11 @@ private fun SettingsScreenContent(
     val settingsScope = rememberCoroutineScope()
     var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
     var pawariCloudSharing by remember { mutableStateOf(PawariPhrasebook.isCloudSharingEnabled(context)) }
+    var showPawariPhraseDialog by remember { mutableStateOf(false) }
+    var pawariSourcePhrase by remember { mutableStateOf("") }
+    var pawariLocalPhrase by remember { mutableStateOf("") }
+    var pawariPhraseNote by remember { mutableStateOf("") }
+    var pawariPhraseSaveMessage by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(context) {
         pawariProfile = PersonalityRepository.getPawariProfile(context)
     }
@@ -339,6 +345,20 @@ private fun SettingsScreenContent(
                             settingsScope.launch {
                                 PersonalityRepository.setPawariProfile(context, next)
                             }
+                        }
+                    )
+                }
+                if (appState.language == LanguagePreference.PAWARI) {
+                    NovaSettingsRow(
+                        title = "Contribute a Pawari phrase correction",
+                        subtitle = "Add a phrase supplied or corrected by a local speaker",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            pawariSourcePhrase = ""
+                            pawariLocalPhrase = ""
+                            pawariPhraseNote = ""
+                            pawariPhraseSaveMessage = null
+                            showPawariPhraseDialog = true
                         }
                     )
                 }
@@ -1527,5 +1547,29 @@ private fun SettingsGroupHeader(title: String, expanded: Boolean, onClick: () ->
         Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
         Text(if (expanded) "−" else "+", color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+
+    if (showPawariPhraseDialog) {
+        AlertDialog(
+            onDismissRequest = { showPawariPhraseDialog = false },
+            title = { Text("Contribute local Pawari phrase") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Only enter wording supplied or verified by a Balaghat–Seoni area speaker. Entries are saved on this phone.")
+                    OutlinedTextField(value = pawariSourcePhrase, onValueChange = { pawariSourcePhrase = it.take(240) }, label = { Text("Meaning / Hindi phrase") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = pawariLocalPhrase, onValueChange = { pawariLocalPhrase = it.take(240) }, label = { Text("Pawari phrase (speaker verified)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = pawariPhraseNote, onValueChange = { pawariPhraseNote = it.take(240) }, label = { Text("Pronunciation / note (optional)") }, modifier = Modifier.fillMaxWidth())
+                    pawariPhraseSaveMessage?.let { Text(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val saved = PawariPhrasebook.addSpeakerCorrection(context, pawariProfile, pawariSourcePhrase, pawariLocalPhrase, pawariPhraseNote)
+                    pawariPhraseSaveMessage = if (saved) "Speaker correction saved on this phone." else "Enter both phrases before saving."
+                    if (saved) showPawariPhraseDialog = false
+                }) { Text("Save phrase") }
+            },
+            dismissButton = { TextButton(onClick = { showPawariPhraseDialog = false }) { Text("Cancel") } }
+        )
     }
 }
