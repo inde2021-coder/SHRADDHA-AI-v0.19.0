@@ -278,15 +278,32 @@ object VoiceSessionManager {
                     }
                 }
             )
-            offlineVoiceSession = session
-            runCatching { session.start(application, language, verifiedStatus = status) }.onFailure { error ->
-                if (sessionEpoch.get() == startupEpoch) {
-                    _lastError.value = error.localizedMessage ?: "Offline voice could not start."
-                    _statusText.value = _lastError.value.orEmpty()
-                    _state.value = NovaOrbState.ERROR
-                    _isActive.value = false
-                    _muted.value = true
-                    VoiceForegroundService.stop(application)
+            // Commit the verified session and start its microphone atomically with
+            // respect to start()/stop(). Otherwise stop() could run after the epoch
+            // check but before assignment and a stale coroutine could reopen the mic.
+            synchronized(this) {
+                if (!VoiceSessionEpochPolicy.canCommitOfflineStartup(
+                        startupEpoch, sessionEpoch.get(), _isActive.value
+                    )
+                ) {
+                    session.release()
+                    return@launch
+                }
+                offlineVoiceSession = session
+                runCatching { session.start(application, language, verifiedStatus = status) }.onFailure { error ->
+                    if (VoiceSessionEpochPolicy.canCommitOfflineStartup(
+                            startupEpoch, sessionEpoch.get(), _isActive.value
+                        )
+                    ) {
+                        _lastError.value = error.localizedMessage ?: "Offline voice could not start."
+                        _statusText.value = _lastError.value.orEmpty()
+                        _state.value = NovaOrbState.ERROR
+                        _isActive.value = false
+                        _muted.value = true
+                        offlineVoiceSession = null
+                        session.release()
+                        VoiceForegroundService.stop(application)
+                    }
                 }
             }
         }
