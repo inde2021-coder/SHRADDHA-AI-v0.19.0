@@ -10,7 +10,8 @@ import org.json.JSONObject
  * Arguments and message bodies are deliberately never persisted.
  */
 class VoiceToolActionJournal(context: Context) {
-    private val store = EncryptedFeatureStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val store = EncryptedFeatureStore(appContext)
     private val key = "voice_tool_action_journal_latest"
 
     data class Entry(
@@ -28,7 +29,7 @@ class VoiceToolActionJournal(context: Context) {
         if (!tool.matches(Regex("[a-zA-Z0-9_]{1,80}"))) return false
         // Never overwrite an unresolved action from a previous process/session.
         val previous = readResult().getOrElse { return false }
-        if (previous?.state in setOf("EXECUTING", "FAILED")) return false
+        if (previous?.state in setOf("EXECUTING", "FAILED", "UNCERTAIN")) return false
         val payload = JSONObject()
             .put("task_id", taskId)
             .put("tool", tool)
@@ -48,7 +49,11 @@ class VoiceToolActionJournal(context: Context) {
         val completed = JSONObject()
             .put("task_id", current.taskId)
             .put("tool", current.tool)
-            .put("state", if (status in setOf("success", "queued", "needs_user_action", "confirmation_required", "needs_clarification")) "RESULT_RECORDED" else "FAILED")
+            .put("state", when (status) {
+                "success", "needs_user_action", "confirmation_required", "needs_clarification" -> "RESULT_RECORDED"
+                "queued", "error", "failed", "verification_pending" -> "UNCERTAIN"
+                else -> "UNCERTAIN"
+            })
             .put("action", action)
             .put("result_status", status)
             .put("updated_at", System.currentTimeMillis())
@@ -59,7 +64,14 @@ class VoiceToolActionJournal(context: Context) {
     @Synchronized
     fun markManuallyVerified(taskId: String): Boolean {
         val current = readResult().getOrNull() ?: return false
-        if (current.taskId != taskId || current.state !in setOf("EXECUTING", "FAILED")) return false
+        if (current.taskId != taskId || current.state !in setOf("EXECUTING", "FAILED", "UNCERTAIN")) return false
+        val commandStep = CommandExecutionJournal(appContext).reconcileForCapability(
+            capability = "voice_tool",
+            stepId = "voice-action",
+            verifiedState = CommandStepState.SUCCEEDED,
+            evidenceCode = "user_checked_target_app"
+        ) ?: return false
+        if (commandStep.state != CommandStepState.SUCCEEDED) return false
         val verified = JSONObject()
             .put("task_id", current.taskId)
             .put("tool", current.tool)
@@ -68,6 +80,28 @@ class VoiceToolActionJournal(context: Context) {
             .put("result_status", "user_checked_target_app")
             .put("updated_at", System.currentTimeMillis())
         return store.put(key, verified.toString()).isSuccess
+    }
+
+    /** User confirms the side effect did not happen; mark blocked so an explicit retry is safe. */
+    @Synchronized
+    fun markManuallyNotExecuted(taskId: String): Boolean {
+        val current = readResult().getOrNull() ?: return false
+        if (current.taskId != taskId || current.state !in setOf("EXECUTING", "FAILED", "UNCERTAIN")) return false
+        val commandStep = CommandExecutionJournal(appContext).reconcileForCapability(
+            capability = "voice_tool",
+            stepId = "voice-action",
+            verifiedState = CommandStepState.BLOCKED,
+            evidenceCode = "user_confirmed_not_executed"
+        ) ?: return false
+        if (commandStep.state != CommandStepState.BLOCKED) return false
+        val notExecuted = JSONObject()
+            .put("task_id", current.taskId)
+            .put("tool", current.tool)
+            .put("state", "MANUALLY_NOT_EXECUTED")
+            .put("action", current.action)
+            .put("result_status", "user_confirmed_not_executed")
+            .put("updated_at", System.currentTimeMillis())
+        return store.put(key, notExecuted.toString()).isSuccess
     }
 
     @Synchronized
@@ -85,7 +119,7 @@ class VoiceToolActionJournal(context: Context) {
         val state = json.getString("state")
         require(taskId.matches(Regex("voice_[A-Fa-f0-9]{32}"))) { "Stored voice action journal task ID is invalid." }
         require(tool.matches(Regex("[a-zA-Z0-9_]{1,80}"))) { "Stored voice action journal tool is invalid." }
-        require(state in setOf("EXECUTING", "RESULT_RECORDED", "FAILED", "MANUALLY_VERIFIED")) {
+        require(state in setOf("EXECUTING", "RESULT_RECORDED", "FAILED", "UNCERTAIN", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED")) {
             "Stored voice action journal state is invalid."
         }
         Entry(
