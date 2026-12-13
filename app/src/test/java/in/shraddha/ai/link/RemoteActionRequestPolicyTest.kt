@@ -70,7 +70,9 @@ class RemoteActionRequestPolicyTest {
             "https://example.com..",
             "https://printer.lan",
             "https://machine.home",
-            "https://host.example"
+            "https://host.example",
+            "https://example.com/?safe=access%5Ftoken%3Dsecret",
+            "https://example.com/?safe=one%26otp%3D123456"
         )) {
             assertFalse("Should reject unsafe browser URL: $url",
                 RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to url)))
