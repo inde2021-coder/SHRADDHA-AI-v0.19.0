@@ -20,7 +20,7 @@ function boundedPublishResult(value, expectedPlatform) {
     if (key === 'messageId' && Number.isSafeInteger(field) && field >= 0) {
       result[key] = String(field);
     } else if (typeof field === 'string' && field.length > 0 && field.length <= maxLength &&
-        !/[\\u0000-\\u001f\\u007f]/.test(field)) {
+        !/[\x00-\x1f\x7f]/.test(field)) {
       result[key] = field;
     }
   }
