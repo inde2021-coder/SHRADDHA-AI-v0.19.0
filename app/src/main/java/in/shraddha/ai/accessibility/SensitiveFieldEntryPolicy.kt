@@ -8,7 +8,7 @@ internal object SensitiveFieldEntryPolicy {
 
     fun isValidTargetLabel(value: String): Boolean =
         value.isNotBlank() && value.trim().length <= 128 &&
-            value.none { it.isISOControl() }
+            value.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
 
     fun isValidSecretLength(length: Int): Boolean = length in 1..512
 
