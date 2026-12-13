@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publishSocialPost } from './social-publisher.js';
+import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
 
 test('Telegram text publishing uses only configured server credentials', async () => {
   const previous = globalThis.fetch;
@@ -145,4 +146,72 @@ test('generic social publisher rejects YouTube rather than falling through to Ma
     () => publishSocialPost({}, { platform: 'youtube', text: 'Video title', mediaKind: 'video', mediaUrl: 'https://cdn.example/video.mp4' }, {}),
     /direct resumable publisher/
   );
+});
+
+
+const xMediaToken = 'x-user-access-token-abcdefghijklmnopqrstuvwxyz';
+const xImageBody = {
+  mediaKind: 'image',
+  mimeType: 'image/png',
+  mediaBase64: Buffer.from('png-image-bytes').toString('base64'),
+  fileName: 'photo.png'
+};
+
+test('X image publishing bounds provider responses and uses the verified upload receipt', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), redirect: init.redirect });
+    if (calls.length === 1) return new Response(JSON.stringify({ data: { id: '123456789' } }), { status: 200 });
+    return new Response(JSON.stringify({ data: { id: '987654321' } }), { status: 201 });
+  };
+  try {
+    const result = await publishXImagePost(xImageBody, { text: 'approved image post' }, { X_USER_ACCESS_TOKEN: xMediaToken });
+    assert.equal(result.postId, '987654321');
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.redirect === 'error'));
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('X image publishing rejects oversized upload receipts before attempting the post', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('x'.repeat(64 * 1024 + 1), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      () => publishXImagePost(xImageBody, { text: 'approved image post' }, { X_USER_ACCESS_TOKEN: xMediaToken }),
+      /oversized provider response/
+    );
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('X GIF publishing rejects oversized upload receipts', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('x'.repeat(64 * 1024 + 1), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      () => publishXVideoOrGifPost({
+        mediaKind: 'gif',
+        mimeType: 'image/gif',
+        mediaBase64: Buffer.from('gif-image-bytes').toString('base64'),
+        fileName: 'animation.gif'
+      }, { text: 'approved GIF post' }, { X_USER_ACCESS_TOKEN: xMediaToken }),
+      /oversized provider response/
+    );
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = previous;
+  }
 });
