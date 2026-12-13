@@ -37,6 +37,25 @@ class VoiceToolActionResultPolicyTest {
     }
 
     @Test
+    fun legacyQueuedAndAmbiguousRecordsAreMigratedToUncertain() {
+        listOf("queued", "error", "failed", "verification_pending").forEach { status ->
+            assertEquals(
+                status,
+                "UNCERTAIN",
+                VoiceToolActionResultPolicy.normalizeStoredState("RESULT_RECORDED", status)
+            )
+        }
+        assertEquals(
+            "RESULT_RECORDED",
+            VoiceToolActionResultPolicy.normalizeStoredState("RESULT_RECORDED", "success")
+        )
+        assertEquals(
+            "MANUALLY_VERIFIED",
+            VoiceToolActionResultPolicy.normalizeStoredState("MANUALLY_VERIFIED", "success")
+        )
+    }
+
+    @Test
     fun resultStatusMatchingIsCaseInsensitive() {
         assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("success"))
         assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("QUEUED"))
