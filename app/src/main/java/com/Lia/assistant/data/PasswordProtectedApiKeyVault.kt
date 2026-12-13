@@ -95,6 +95,11 @@ object PasswordProtectedApiKeyVault {
         // A failed re-authentication must never leave an older unlocked session alive.
         sessionKey?.fill(0)
         sessionKey = null
+        try {
+            validatePassword(password)
+        } catch (_: Exception) {
+            return false
+        }
         val store = prefs(context)
         val saltText = store.getString(SALT, null) ?: return false
         val checkText = store.getString(CHECK, null) ?: return false
