@@ -10,7 +10,7 @@ package com.Lia.assistant.data
 object PawariLanguagePack {
     const val LANGUAGE_ID = "pav" // Stable internal app identifier.
     const val ISO_639_3 = "pwr"
-    const val DISPLAY_NAME = "पोवारी / Powari (36 कुल पंवार समाज)"
+    const val DISPLAY_NAME = "पोवारी / Powari (36 कुल परमार/पंवार समाज)"
     const val SCRIPT_NAME = "देवनागरी"
     const val DATASET_ID = "powari-36-kul-panwar-balaghat-seoni-gondia-bhandara"
 
