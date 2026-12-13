@@ -35,6 +35,13 @@ class PawariFolkLiteratureTest {
         )
         assertEquals(PawariFolkLiterature.ReviewState.CONTRIBUTOR_SUPPLIED, record.reviewState)
         assertFalse(record.rightsCleared)
-        assertEquals("balaghat-mp", record.localityId)
+        assertEquals("pawari-balaghat-mp", record.localityId)
+        assertFalse(PawariFolkLiterature.isEligibleForApp(record))
+        val approved = record.copy(
+            consentRecorded = true,
+            rightsCleared = true,
+            reviewState = PawariFolkLiterature.ReviewState.APPROVED_FOR_APP
+        )
+        assertTrue(PawariFolkLiterature.isEligibleForApp(approved))
     }
 }
