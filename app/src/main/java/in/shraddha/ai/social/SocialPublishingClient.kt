@@ -387,20 +387,6 @@ object SocialPublishingClient {
         }
     }
 
-    private fun markPendingManualReview(
-        context: Context, platform: String, fingerprint: String, requestId: String
-    ) {
-        val record = JSONObject()
-            .put("platform", platform)
-            .put("fingerprint", fingerprint)
-            .put("requestId", requestId)
-        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
-        synchronized(SocialPublishingClient) {
-            check(preferences.edit().putString(PENDING_MANUAL_REVIEW_KEY, record.toString()).commit()) {
-                "Could not persist the manual-review guard safely. No new publish request was sent."
-            }
-        }
-    }
 
     private fun clearPendingManualReview(context: Context, requestId: String) {
         val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
@@ -438,7 +424,7 @@ object SocialPublishingClient {
         return withContext(Dispatchers.IO) {
             val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
             val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
-            synchronized(SocialPublishingClient) {
+            val stableRequestId = synchronized(SocialPublishingClient) {
                 if (!preferences.getString(PENDING_MANUAL_REVIEW_KEY, null).isNullOrBlank()) {
                     val blockedPlatform = pendingManualReviewPlatform(context) ?: "another"
                     throw SocialPublishRequestException(
@@ -446,11 +432,18 @@ object SocialPublishingClient {
                         requiresManualReview = true
                     )
                 }
+                val id = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
+                    ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+                require(requestId == null || requestId == id) { "The supplied social request ID is invalid." }
+                val marker = JSONObject()
+                    .put("platform", platform)
+                    .put("fingerprint", fingerprint)
+                    .put("requestId", id)
+                check(preferences.edit().putString(PENDING_MANUAL_REVIEW_KEY, marker.toString()).commit()) {
+                    "Could not persist the manual-review guard safely. No new publish request was sent."
+                }
+                id
             }
-            val stableRequestId = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
-                ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
-            require(requestId == null || requestId == stableRequestId) { "The supplied social request ID is invalid." }
-            markPendingManualReview(context, platform, fingerprint, stableRequestId)
             val body = JSONObject().put("platform", platform).put("text", text).put("preview", text)
                 .put("confirmed", true).put("requestId", stableRequestId)
             if (platform == "instagram" || platform == "facebook") body.put("mediaKind", mediaKind).put("mediaUrl", mediaUrl)
