@@ -49,7 +49,12 @@ test('Mastodon text publishing validates origin and returns accepted post id', a
         assert.equal(url, 'https://mastodon.example.com/api/v1/statuses');
         assert.equal(options.headers.authorization, 'Bearer server-token-abcdefghijklmnopqrstuvwxyz');
         assert.equal(options.redirect, undefined);
-        return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example.com/@user/123' }), { status: 200 });
+        return {
+          ok: true,
+          status: 200,
+          headers: {},
+          json: async () => ({ id: '123', url: 'https://mastodon.example.com/@user/123' })
+        };
       }
     });
     assert.equal(result.postId, '123');
