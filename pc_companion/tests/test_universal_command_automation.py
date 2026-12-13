@@ -253,6 +253,13 @@ class RuntimeCapabilityDiscoveryTests(unittest.TestCase):
         item = {cap.name: cap for cap in registry.inventory()}["email.send"]
         self.assertTrue(item.available)
 
+    def test_youtube_upload_capability_is_registered_on_studio_origin(self):
+        page = type("Page", (), {"url": "https://studio.youtube.com/channel/test"})()
+        registry = build_default_registry(page)
+        item = {cap.name: cap for cap in registry.inventory()}["youtube.publish"]
+        self.assertTrue(item.available)
+        self.assertEqual(item.adapter_name, "youtube_studio")
+
     def test_instagram_share_gap_is_reported_before_dispatch(self):
         page = type("Page", (), {"url": "https://www.instagram.com/"})()
         registry = build_default_registry(page)
