@@ -60,6 +60,7 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
   return new Promise((resolve, reject) => {
     let deadline;
     let settled = false;
+    let activeResponseChunks = [];
     const clearDeadline = () => { if (deadline) clearTimeout(deadline); };
     const fail = error => {
       if (settled) return;
@@ -85,6 +86,7 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
       }
     }, response => {
       const chunks = [];
+      activeResponseChunks = chunks;
       let total = 0;
       let oversized = false;
       response.on('data', chunk => {
@@ -108,6 +110,8 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
         }
         const raw = Buffer.concat(chunks, total);
         chunks.forEach(part => part.fill(0));
+        chunks.length = 0;
+        activeResponseChunks = [];
         let consumed = false;
         succeed({
           ok: response.statusCode >= 200 && response.statusCode < 300,
@@ -125,13 +129,18 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
       response.on('error', error => {
         chunks.forEach(part => part.fill(0));
         chunks.length = 0;
+        activeResponseChunks = [];
         fail(error);
       });
     });
     // setTimeout is an inactivity timeout; this absolute deadline also stops slow-drip responses.
     deadline = setTimeout(() => req.destroy(new Error('Mastodon request exceeded its total time limit')), remainingMs);
     req.setTimeout(remainingMs, () => req.destroy(new Error('Mastodon request timed out')));
-    req.on('error', fail);
+    req.on('error', error => {
+      activeResponseChunks.forEach(part => part.fill(0));
+      activeResponseChunks.length = 0;
+      fail(error);
+    });
     if (options.body !== undefined) req.write(options.body);
     req.end();
   });
