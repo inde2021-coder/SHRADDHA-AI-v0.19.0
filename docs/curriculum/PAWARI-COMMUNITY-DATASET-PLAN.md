@@ -26,7 +26,7 @@ The label Pawari/Powari is not a sufficient training label by itself. Historical
 - Keep speaker-disjoint train/dev/test splits. No speaker may occur across splits. Deduplicate repeated prompts and near-duplicate recordings.
 - Publish a dataset card, consent form version, licence, takedown contact, data retention policy, and SHA-256 manifest before any training run.
 - Build four district-tagged collection/evaluation profiles: `pawari-balaghat-mp`, `pawari-seoni-mp`, `powari-gondia-mh`, and `powari-bhandara-mh`. Keep them grouped under Madhya Pradesh and Maharashtra in the UI, but preserve district tags in every dataset record. These are provisional product profile IDs, not claims of formally established linguistic classification.
-- Until each regional dataset is approved, that profile must remain **community-data required / not supported by a verified ASR, TTS or translation model**. Shraddha may search an approved local dictionary or show a human-reviewed phrasebook, but must not invent Pawari translations or speak Hindi as if it were Pawari.
+- Until each regional dataset is approved, that profile must remain **community-data required / not supported by a verified ASR, TTS or translation model**. Shraddha's general language model may attempt clearly labelled best-effort Pawari text replies when the user selects Pawari, but this is experimental generation—not a trained or verified dialect model, vetted dictionary, or guaranteed translation. It must preserve the user's local words, ask for corrections when uncertain, and never silently substitute Hindi/Marathi while labelling it Pawari. Dedicated ASR, TTS and translation remain blocked pending consented data and native-speaker review.
 
 ## Minimum evaluation gate
 
