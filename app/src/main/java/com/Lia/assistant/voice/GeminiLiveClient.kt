@@ -326,6 +326,15 @@ class GeminiLiveClient(
                         val args = call.optJSONObject("args") ?: JSONObject()
 
                         if (deduplicator.shouldProcess(id)) {
+                            if (!GeminiJsonPolicy.isSafeToolIdentity(id, name)) continue
+                            if (!GeminiJsonPolicy.isBoundedJson(args, MAX_TOOL_RESPONSE_CHARS)) {
+                                sendToolResponse(
+                                    id, name,
+                                    JSONObject().put("status", "error")
+                                        .put("message", "Tool arguments exceeded the safe structure or size limit.")
+                                )
+                                continue
+                            }
                             notifyListener("tool call") { listener.onToolCall(id, name, args) }
                         }
                     }
