@@ -119,7 +119,7 @@ fun CommandRecoveryScreen(navController: NavController) {
 
             if (plans.isEmpty() && error == null) {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("कोई pending या unresolved task नहीं है।", color = colors.textPrimary, modifier = Modifier.padding(12.dp))
+                    Text("कोई unresolved voice-tool task नहीं है। Android/Windows workflows ऊपर दिए Operator Recovery में देखें।", color = colors.textPrimary, modifier = Modifier.padding(12.dp))
                 }
             }
 
