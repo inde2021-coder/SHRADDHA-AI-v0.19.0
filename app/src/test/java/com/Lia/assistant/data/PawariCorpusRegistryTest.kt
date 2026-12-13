@@ -51,6 +51,15 @@ class PawariCorpusRegistryTest {
     }
 
     @Test
+    fun powariDharoharIsRegisteredAs36KulCommunityIdentitySource() {
+        val source = PawariCorpusRegistry.get("powari-dharohar-rishi-bisen")
+        assertNotNull(source)
+        assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, source?.accessState)
+        assertTrue(source?.locality?.contains("36-clan Powar/Panwar") == true)
+        assertTrue(source?.locality?.contains("Gondia") == true)
+        assertTrue(source?.locality?.contains("Bhandara") == true)
+    }
+    @Test
     fun officialLdcIlPowariCorpusIsListedAsAcquisitionRequired() {
         val source = PawariCorpusRegistry.get("ldcil-mtpc-1501")
         assertNotNull(source)
