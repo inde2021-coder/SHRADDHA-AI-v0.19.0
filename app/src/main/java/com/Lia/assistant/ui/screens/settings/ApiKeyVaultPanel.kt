@@ -128,7 +128,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                Text("Vault unlocked for this foreground session.", color = colors.success)
+                Text("Vault unlocked for this app-process session. It stays unlocked across background/foreground transitions until you lock it or the app process ends.", color = colors.success)
                 NovaButton(
                     text = "Lock vault now",
                     type = NovaButtonType.SECONDARY,
