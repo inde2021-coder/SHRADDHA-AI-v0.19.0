@@ -24,12 +24,17 @@ data class OperatorActionJournalEntry(
 )
 
 class OperatorActionJournal(context: Context) {
+    private fun hasUnsafeControl(value: String): Boolean = value.any {
+        val type = Character.getType(it.code)
+        type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+    }
+
     private val encrypted = EncryptedFeatureStore(context.applicationContext)
 
     private fun validEntry(entry: OperatorActionJournalEntry): Boolean {
         fun bounded(value: String, max: Int): Boolean =
             value.isNotBlank() && value.length <= max &&
-                value.none { it == '\u0000' || it == '\u007f' || (it < ' ' && it != '\n' && it != '\t') }
+            value.isNotBlank() && value.length <= max && !hasUnsafeControl(value)
 
         return bounded(entry.workflowId, 200) &&
             bounded(entry.stepId, 128) &&
@@ -42,7 +47,7 @@ class OperatorActionJournal(context: Context) {
             entry.targetLabel in setOf("", "__manual_review__") &&
             entry.beforeFingerprint.matches(Regex("[a-fA-F0-9]{64}")) &&
             entry.expectedVisibleText.length <= 160 &&
-            entry.expectedVisibleText.none { it == '\u0000' || it == '\u007f' || (it < ' ' && it != '\n' && it != '\t') } &&
+            !hasUnsafeControl(entry.expectedVisibleText) &&
             entry.state in setOf("EXECUTING", "VERIFIED", "FAILED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED") &&
             entry.updatedAt > 0L
     }
@@ -100,7 +105,7 @@ class OperatorActionJournal(context: Context) {
     fun get(workflowId: String): OperatorActionJournalEntry? = getResult(workflowId).getOrNull()
 
     fun getResult(workflowId: String): Result<OperatorActionJournalEntry?> {
-        if (workflowId.isBlank() || workflowId.length > 200 || workflowId.any { it.isISOControl() }) {
+        if (workflowId.isBlank() || workflowId.length > 200 || hasUnsafeControl(workflowId)) {
             return Result.failure(IllegalArgumentException("Invalid workflow identity."))
         }
         return runCatching {
@@ -173,7 +178,7 @@ class OperatorActionJournal(context: Context) {
     }
 
     fun clear(workflowId: String): Boolean {
-        if (workflowId.isBlank() || workflowId.length > 200 || workflowId.any { it.isISOControl() }) return false
+        if (workflowId.isBlank() || workflowId.length > 200 || hasUnsafeControl(workflowId)) return false
         return encrypted.remove(key(workflowId))
     }
 
@@ -248,7 +253,7 @@ class OperatorActionJournal(context: Context) {
                 !fingerprintPattern.matches(currentFingerprint) ||
                 beforeFingerprint.equals(currentFingerprint, ignoreCase = true) ||
                 expected.isBlank() || expected.length > 160 ||
-                expected.any { it.isISOControl() } || !expectedTextAbsentBefore) {
+                hasUnsafeControl(expected) || !expectedTextAbsentBefore) {
                 return Recovery.REVIEW_REQUIRED
             }
             // Require a complete visible phrase: a short postcondition like "OK"
@@ -259,7 +264,7 @@ class OperatorActionJournal(context: Context) {
                 RegexOption.IGNORE_CASE
             )
             val matched = visibleText.asSequence()
-                .filter { it.isNotBlank() && it.length <= 2_000 && it.none { ch -> ch.isISOControl() } }
+                .filter { it.isNotBlank() && it.length <= 2_000 && !hasUnsafeControl(it) }
                 .map { it.replace(Regex("\\s+"), " ").trim() }
                 .any { phrasePattern.containsMatchIn(it) }
             return if (matched) Recovery.VERIFIED_COMPLETE else Recovery.REVIEW_REQUIRED
