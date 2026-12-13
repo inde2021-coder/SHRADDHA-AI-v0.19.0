@@ -41,12 +41,12 @@ class WorkflowContext:
         if not isinstance(key, str) or not _KEY.fullmatch(key):
             raise ValueError("invalid_context_key")
         if not isinstance(value, str):
-            raise ValueError("context_value_must_be_text")
+            raise ValueError("invalid_or_sensitive_context_value")
         value = value.strip()
         if not value or len(value) > self.MAX_VALUE_CHARS:
-            raise ValueError("invalid_context_value")
+            raise ValueError("invalid_or_sensitive_context_value")
         if _SENSITIVE.search(key) or _SENSITIVE.search(value):
-            raise ValueError("sensitive_context_value_blocked")
+            raise ValueError("invalid_or_sensitive_context_value")
         self._purge()
         if key not in self._values and len(self._values) >= self.MAX_ITEMS:
             raise ValueError("context_capacity_exceeded")
@@ -58,7 +58,7 @@ class WorkflowContext:
         self._purge()
         item = self._values.get(key)
         if item is None:
-            raise ValueError(f"unknown_context_variable:{key}")
+            raise KeyError(f"unknown_context_variable:{key}")
         return item[0]
 
     def resolve(self, template: str) -> str:
@@ -82,3 +82,28 @@ class WorkflowContext:
     def inventory(self):
         self._purge()
         return tuple(sorted(self._values.keys()))
+
+
+
+class WorkflowContextStore:
+    """Isolated in-memory contexts for authenticated peer/session identifiers."""
+
+    MAX_PEERS = 64
+
+    def __init__(self, ttl_seconds: int = WorkflowContext.DEFAULT_TTL_SECONDS):
+        self._ttl_seconds = ttl_seconds
+        self._peers: dict[str, WorkflowContext] = {}
+
+    def for_peer(self, peer_id: str) -> WorkflowContext:
+        if not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 128:
+            raise ValueError("invalid_context_peer")
+        if peer_id not in self._peers:
+            if len(self._peers) >= self.MAX_PEERS:
+                raise ValueError("context_peer_capacity_exceeded")
+            self._peers[peer_id] = WorkflowContext(self._ttl_seconds)
+        return self._peers[peer_id]
+
+    def clear_peer(self, peer_id: str):
+        context = self._peers.pop(peer_id, None)
+        if context is not None:
+            context.clear()
