@@ -60,4 +60,10 @@ class WellbeingCheckInPolicyTest {
         assertTrue(WellbeingCheckInPolicy.quietHoursContains(6 * 60, 22 * 60, 7 * 60))
         assertFalse(WellbeingCheckInPolicy.quietHoursContains(12 * 60, 22 * 60, 7 * 60))
     }
+
+    @Test fun selfCallPreventionUsesOnlyExactNormalizedDigits() {
+        assertTrue(WellbeingCheckInPolicy.isSamePhoneNumber("+91 98765-43210", "+919876543210"))
+        assertFalse(WellbeingCheckInPolicy.isSamePhoneNumber("+919876543210", "+919876543211"))
+        assertFalse(WellbeingCheckInPolicy.isSamePhoneNumber("123", "123"))
+    }
 }
