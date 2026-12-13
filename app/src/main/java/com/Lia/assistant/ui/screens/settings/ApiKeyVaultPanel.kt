@@ -9,6 +9,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,17 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var showResetConfirm by remember { mutableStateOf(false) }
+
+    // Drop password references when this settings panel leaves composition.
+    DisposableEffect(Unit) {
+        onDispose {
+            password = ""
+            confirm = ""
+            currentPassword = ""
+            newPassword = ""
+            confirmNewPassword = ""
+        }
+    }
 
     NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
