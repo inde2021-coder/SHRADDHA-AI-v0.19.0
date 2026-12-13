@@ -64,6 +64,7 @@ class OfflineIndicVoiceSession(
         successMessage: String,
         failureMessage: String
     ) {
+        if (muted || !running.get() || sessionEpoch.get() != epoch) return
         val result = OfflineShraddhaVoiceRuntime.speak(context, text, language)
         if (running.get() && sessionEpoch.get() == epoch) {
             emitStatus(result.fold({ successMessage }, {
@@ -77,9 +78,14 @@ class OfflineIndicVoiceSession(
     private var selectedLanguage = IndicConformerRuntime.Language.HINDI
     private var appContext: Context? = null
     private var audio: LiveAudioIO? = null
+    @Volatile private var muted = false
 
     @Synchronized
-    fun start(context: Context, language: IndicConformerRuntime.Language) {
+    fun start(
+        context: Context,
+        language: IndicConformerRuntime.Language,
+        verifiedStatus: IndicConformerRuntime.Status? = null
+    ) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required for offline voice."
         }
@@ -88,7 +94,8 @@ class OfflineIndicVoiceSession(
         appContext = context.applicationContext
         selectedLanguage = language
         commandRepeatGate.reset()
-        val status = IndicConformerRuntime.status(context, language)
+        val status = verifiedStatus ?: IndicConformerRuntime.status(context, language)
+        require(status.language == language) { "Verified offline model status belongs to a different language." }
         if (status.availability != IndicConformerRuntime.Availability.READY) {
             running.set(false)
             emitError(status.detail)
@@ -110,7 +117,7 @@ class OfflineIndicVoiceSession(
     }
 
     private fun acceptPcm16(bytes: ByteArray, epoch: Long) {
-        if (!running.get() || sessionEpoch.get() != epoch || bytes.size < 2) return
+        if (!running.get() || muted || sessionEpoch.get() != epoch || bytes.size < 2) return
         val completed = segmenter.accept(bytes, LiveAudioIO.calculateRms(bytes)) ?: return
         var dropped = false
         val startNow = synchronized(segmentLock) {
@@ -143,9 +150,9 @@ class OfflineIndicVoiceSession(
         }
         scope.launch {
             try {
-                if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
                 val transcript = IndicConformerRuntime.transcribe(context, language, pcm).trim()
-                if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
                 if (transcript.isBlank()) {
                     emitStatus("No speech recognized • keep speaking")
                     return@launch
@@ -241,7 +248,7 @@ class OfflineIndicVoiceSession(
                         )
                     })
                 )
-                if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
                 if (!brainOutcome.successful || brainOutcome.usedCloud) {
                     val fallbackText = brainOutcome.text.ifBlank {
                         "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
@@ -278,7 +285,7 @@ class OfflineIndicVoiceSession(
             } finally {
                 pcm.fill(0f)
                 val next = synchronized(segmentLock) {
-                    if (!running.get() || sessionEpoch.get() != epoch) {
+                    if (!running.get() || muted || sessionEpoch.get() != epoch) {
                         if (sessionEpoch.get() == epoch) {
                             while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
                             decoding.set(false)
@@ -296,8 +303,25 @@ class OfflineIndicVoiceSession(
     }
 
     @Synchronized
+    fun setMuted(value: Boolean) {
+        muted = value
+        if (value) {
+            // Discard partial and queued utterances so unmuting cannot replay captured speech.
+            segmenter.reset()
+            synchronized(segmentLock) {
+                while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
+            }
+            OfflineShraddhaVoiceRuntime.stop()
+            emitStatus("Microphone muted")
+        } else if (running.get()) {
+            emitStatus("Microphone unmuted")
+        }
+    }
+
+    @Synchronized
     fun stop() {
         commandRepeatGate.reset()
+        muted = false
         if (!running.getAndSet(false)) return
         sessionEpoch.incrementAndGet()
         synchronized(segmentLock) {
