@@ -1,6 +1,10 @@
 package com.Lia.assistant.voice
 
 class ToolCallDeduplicator(private val maxSize: Int = 100) {
+    init {
+        require(maxSize > 0) { "maxSize must be greater than zero" }
+    }
+
     private val seenIds = LinkedHashSet<String>()
     private val lock = Any()
 
