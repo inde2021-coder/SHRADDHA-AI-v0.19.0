@@ -43,7 +43,10 @@ class SocialAuthorizationUrlPolicyTest {
             validUrl + "&state=" + "x".repeat(43),
             validUrl.replace("code_challenge_method=S256", "code_challenge_method=plain"),
             validUrl.replace("https://twitter.com", "https://user@twitter.com"),
-            validUrl.replace("https://twitter.com", "https://twitter.com:8443")
+            validUrl.replace("https://twitter.com", "https://twitter.com:8443"),
+            validUrl.replace("app.example.com", "localhost"),
+            validUrl.replace("app.example.com", "127.0.0.1"),
+            validUrl.replace("tweet.read%20tweet.write%20users.read%20media.write%20offline.access", "tweet.read%20tweet.write")
         )
         cases.forEach { value ->
             try {
