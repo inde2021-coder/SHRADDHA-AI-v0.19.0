@@ -11,7 +11,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Detect active / idle / away / returned states using Windows last-input idle time and companion lifecycle events. Do not capture keystrokes, typed text, window contents, or browsing history for presence detection.
 - Default thresholds: mark away after 2 minutes of inactivity; treat a return as a new session after 2 minutes away; use a separate configurable long-absence threshold (default 24 hours) for a “welcome back” style check-in.
 - Keep timestamps and compact state locally. Do not upload presence history by default. If cross-device memory is enabled, sync only a user-approved summary, never raw activity.
-- On return, build a short context card from the user's explicitly saved memory and last conversation/task summary. If no safe/relevant context exists, use a neutral greeting.
+- On return, use a neutral greeting and encrypted handoff prompt. Context-card generation from explicitly saved memory / last task summary is still pending.
 - Ask one concise, non-intrusive question; do not claim to know where the user was or what they did.
 - Enforce cooldowns, daily limits, quiet hours, meeting/focus mode, full-screen/presentation suppression, and a global pause switch.
 - Never interrupt calls, meetings, games, presentations, or user-selected focus sessions. Allow snooze and “don't ask this again”.
@@ -41,6 +41,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 
 ## Implemented in the current feature branch
 - Windows `GetLastInputInfo` adapter and SQLite state for explicit opt-in, away/return transitions, cooldowns and daily notification caps.
+- Local settings window: launch `shraddha_pc_companion.py --presence-settings` to configure thresholds, quiet hours, pause, snooze and clear local history. Changes are read by the running monitor on its next poll.
 - CLI opt-in via `--proactive-presence`; disabled unless this flag is supplied and the user confirms the privacy prompt.
 - Configurable away/long-absence thresholds, polling interval, cooldown, daily cap and local quiet-hours command-line values; full-screen foreground windows suppress reminders using window bounds only, and a manual focus-suppression flag is available.
 - The local monitor runs alongside the authenticated relay loop and survives relay reconnects; it does not require or upload presence data to the relay.
