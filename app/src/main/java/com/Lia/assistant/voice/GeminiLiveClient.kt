@@ -58,6 +58,13 @@ class GeminiLiveClient(
     private fun isCurrent(ws: WebSocket, generation: Long): Boolean =
         connectionGeneration.get() == generation && webSocket === ws
 
+    /** A UI/feature callback must never crash OkHttp's WebSocket dispatch thread. */
+    private inline fun notifyListener(label: String, callback: () -> Unit) {
+        runCatching(callback).onFailure { error ->
+            android.util.Log.e("GeminiLiveClient", "Listener callback failed: $label", error)
+        }
+    }
+
     fun isLive(): Boolean = isConnected.get()
 
     fun connect(ephemeralToken: String, systemInstruction: String) {
@@ -66,7 +73,7 @@ class GeminiLiveClient(
         deduplicator.clear()
 
         if (ephemeralToken.isBlank() || ephemeralToken.length > 4_096 || systemInstruction.length > 20_000) {
-            listener.onError("Gemini Live session credentials or instructions are invalid.")
+            notifyListener("error") { listener.onError("Gemini Live session credentials or instructions are invalid.") }
             return
         }
         // Ephemeral tokens may contain reserved URL characters (for example, '/');
@@ -98,7 +105,7 @@ class GeminiLiveClient(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (!isCurrent(webSocket, generation)) return
                 isConnected.set(false)
-                listener.onError(t.localizedMessage ?: "WebSocket failure")
+                notifyListener("error") { listener.onError(t.localizedMessage ?: "WebSocket failure") }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -108,7 +115,7 @@ class GeminiLiveClient(
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (!isCurrent(webSocket, generation)) return
                 isConnected.set(false)
-                listener.onClosed()
+                notifyListener("closed") { listener.onClosed() }
             }
         })
     }
@@ -217,7 +224,7 @@ class GeminiLiveClient(
 
     private fun failConnection(ws: WebSocket, reason: String) {
         if (isConnected.compareAndSet(true, false)) {
-            listener.onError(reason)
+            notifyListener("error") { listener.onError(reason) }
             ws.close(1013, "Client upload backpressure")
         }
     }
@@ -233,7 +240,7 @@ class GeminiLiveClient(
 
             // 1. Setup complete
             if (json.has("setupComplete")) {
-                listener.onSetupComplete()
+                notifyListener("setup complete") { listener.onSetupComplete() }
                 return
             }
 
@@ -254,7 +261,7 @@ class GeminiLiveClient(
                         val args = call.optJSONObject("args") ?: JSONObject()
 
                         if (deduplicator.shouldProcess(id)) {
-                            listener.onToolCall(id, name, args)
+                            notifyListener("tool call") { listener.onToolCall(id, name, args) }
                         }
                     }
                 }
@@ -266,7 +273,7 @@ class GeminiLiveClient(
 
                 // Interrupted
                 if (serverContent.optBoolean("interrupted", false)) {
-                    listener.onInterrupted()
+                    notifyListener("interrupted") { listener.onInterrupted() }
                 }
 
                 // Model turn (audio chunks)
@@ -280,7 +287,7 @@ class GeminiLiveClient(
                             if (part.has("text")) {
                                 val outputText = part.optString("text", "")
                                 if (outputText.isNotBlank()) {
-                                    listener.onOutputTranscript(outputText)
+                                    notifyListener("output transcript") { listener.onOutputTranscript(outputText) }
                                     textFoundInTurn = true
                                 }
                             }
@@ -299,7 +306,7 @@ class GeminiLiveClient(
                                         return
                                     }
                                     try {
-                                        listener.onAudioChunk(audioBytes)
+                                        notifyListener("audio chunk") { listener.onAudioChunk(audioBytes) }
                                     } finally {
                                         // VoiceSessionManager transfers the chunk synchronously into AudioTrack.
                                         audioBytes.fill(0)
@@ -315,7 +322,7 @@ class GeminiLiveClient(
                     val inputTranscription = serverContent.getJSONObject("inputTranscription")
                     val text = inputTranscription.optString("text", "")
                     if (text.isNotBlank()) {
-                        listener.onInputTranscript(text)
+                        notifyListener("input transcript") { listener.onInputTranscript(text) }
                     }
                 }
 
@@ -323,12 +330,12 @@ class GeminiLiveClient(
                 if (!textFoundInTurn && serverContent.has("outputTranscription")) {
                     val outputTranscription = serverContent.getJSONObject("outputTranscription")
                     val text = outputTranscription.optString("text", "")
-                    if (text.isNotBlank()) listener.onOutputTranscript(text)
+                    if (text.isNotBlank()) notifyListener("output transcription") { listener.onOutputTranscript(text) }
                 }
 
                 // Turn complete
                 if (serverContent.optBoolean("turnComplete", false)) {
-                    listener.onTurnComplete()
+                    notifyListener("turn complete") { listener.onTurnComplete() }
                 }
             }
         } catch (_: Exception) {
