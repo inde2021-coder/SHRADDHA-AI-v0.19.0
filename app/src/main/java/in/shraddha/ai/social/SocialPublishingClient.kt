@@ -352,11 +352,11 @@ object SocialPublishingClient {
         val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
         val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
         synchronized(SocialPublishingClient) {
+            val rawPending = preferences.getString(PENDING_MANUAL_REVIEW_KEY, null)
             val editor = preferences.edit().remove("request_$fingerprint")
-            val pending = runCatching {
-                preferences.getString(PENDING_MANUAL_REVIEW_KEY, null)?.let(::JSONObject)
-            }.getOrNull()
-            if (pending?.optString("fingerprint") == fingerprint) {
+            if (!rawPending.isNullOrBlank()) {
+                val pending = runCatching { JSONObject(rawPending) }.getOrNull() ?: return false
+                if (pending.optString("fingerprint") != fingerprint) return false
                 editor.remove(PENDING_MANUAL_REVIEW_KEY)
             }
             return editor.commit()
@@ -367,7 +367,7 @@ object SocialPublishingClient {
         val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
         val raw = preferences.getString(PENDING_MANUAL_REVIEW_KEY, null) ?: return null
         val record = runCatching { JSONObject(raw) }.getOrNull() ?: return "unknown platform"
-        return record.optString("platform").takeIf { it.matches(Regex("[a-z]{2,16}")) } ?: "unknown platform"
+        return record.optString("platform").takeIf { it.matches(Regex("[a-z]{1,16}")) } ?: "unknown platform"
     }
 
     /** Clears the one persisted in-flight publish only after the user confirms account inspection. */
