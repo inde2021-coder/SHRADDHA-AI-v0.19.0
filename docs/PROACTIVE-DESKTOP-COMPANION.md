@@ -4,7 +4,7 @@
 
 Implementation is in progress on the current mainline. The Windows companion has local idle/return detection, persistent policy state, a local settings window, optional toast notifications, and an authenticated encrypted handoff to the paired Android chat. Android has a consent-gated 48-hour wellbeing check-in, paired-device activity aggregation, and approval-only settings proposals.
 
-The code is not ready to be marked complete until the consolidated CI matrix and physical Windows/Android validation pass. Automatic cross-device SIM-caller election and failover remain intentionally disabled.
+The code is not ready to be marked complete until the consolidated CI matrix and physical Windows/Android validation pass. Android prompt reservation is atomic per app process to prevent duplicate WorkManager notifications. Automatic cross-device SIM-caller election and failover remain intentionally disabled.
 
 ## Windows Proactive Companion (#384)
 
@@ -23,13 +23,13 @@ The code is not ready to be marked complete until the consolidated CI matrix and
   - a separate opt-in to share timestamp-only activity with mutually verified paired Android devices.
 - Settings are read on each monitor poll, so pause/snooze and policy changes apply without restarting an already-running monitor. Start local return notifications with `--proactive-presence`.
 - While the PC is recently active and paired-device activity sharing is enabled, the Windows companion sends an encrypted activity timestamp to mutually verified peers at most every 30 seconds. No input events or user content are sent.
-- Full-screen foreground windows suppress local return notifications. A manual focus-suppression CLI flag and global pause are available.
+- Full-screen foreground windows and known foreground meeting clients (Teams, Zoom, Webex, GoToMeeting, Skype) suppress local return notifications using window geometry/process executable name only. A manual focus-suppression CLI flag and global pause are available.
 - A return can produce a neutral Windows toast (with console fallback) and an encrypted prompt to the selected paired Android device. The user taps the Android notification; the prompt is prefilled in ChatScreen and the user must choose Send. The normal selected AI/local-model pipeline may use explicitly saved memory or the last task summary; the PC does not upload the memory or create a context card.
 - Relay/network failure does not block ordinary companion startup. Encrypted handoff is sent only to a mutually verified online peer.
 
 ### Remaining
 
-- Automatic meeting/calendar detection and dynamic focus-mode integration are not implemented. The user can use manual pause/focus suppression and full-screen bounds suppression.
+- Calendar-based meeting detection and OS-level Focus Assist / Do Not Disturb state integration remain unimplemented; users can use the manual focus toggle or pause. The user can use manual pause/focus suppression and full-screen bounds suppression.
 - A separate desktop-generated context card is not implemented; the Android chat uses its existing explicit-memory pipeline only after the user chooses Send.
 - “Don't ask this again” as a per-notification action is not implemented.
 - Validate native Windows toast delivery, idle detection, battery/CPU overhead and the encrypted handoff on a physical Windows PC paired with an Android phone.
