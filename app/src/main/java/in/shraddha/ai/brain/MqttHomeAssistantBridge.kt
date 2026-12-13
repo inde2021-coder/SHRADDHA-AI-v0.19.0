@@ -86,7 +86,7 @@ class MqttHomeAssistantBridge(context: Context) {
         try {
             client.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken?) {
-                    passwordChars.fill('\u0000')
+                    // Keep the Paho-owned credential available for automatic TLS reconnects.
                     if (clientRef.get() === client) {
                         reportIfCurrent("MQTT TLS connection established.")
                     } else {
