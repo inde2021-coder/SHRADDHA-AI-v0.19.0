@@ -11,7 +11,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Detect active / idle / away / returned states using Windows last-input idle time and companion lifecycle events. Do not capture keystrokes, typed text, window contents, or browsing history for presence detection.
 - Default thresholds: mark away after 2 minutes of inactivity; treat a return as a new session after 2 minutes away; use a separate configurable long-absence threshold (default 24 hours) for a “welcome back” style check-in.
 - Keep timestamps and compact state locally. Do not upload presence history by default. If cross-device memory is enabled, sync only a user-approved summary, never raw activity.
-- On return, use a neutral greeting and encrypted handoff prompt. Context-card generation from explicitly saved memory / last task summary is still pending.
+- On return, send a neutral encrypted handoff prompt that asks the existing Android chat to use only explicitly saved memory / last task summary if the user chooses Send. No desktop-generated context card or automatic message submission is performed.
 - Ask one concise, non-intrusive question; do not claim to know where the user was or what they did.
 - Enforce cooldowns, daily limits, quiet hours, meeting/focus mode, full-screen/presentation suppression, and a global pause switch.
 - Never interrupt calls, meetings, games, presentations, or user-selected focus sessions. Allow snooze and “don't ask this again”.
@@ -54,7 +54,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Android Operator Tools now exposes a local consent settings dialog for the SIM check-in: primary/alternate numbers, 24–720 hour threshold, explicit opt-in, selected caller phone and a disable control. The system notification opens the dialer only; the user chooses the SIM and confirms the call. No unattended carrier call is made.
 
 ## Remaining acceptance work
-- Verify the encrypted desktop-to-Android chat handoff on a real paired Windows PC and Android phone. The user taps the Android notification; ChatScreen then submits the prompt through the normal selected AI provider/local-model pipeline. This is a chat handoff, not an unattended voice conversation.
+- Verify the encrypted desktop-to-Android chat handoff on a real paired Windows PC and Android phone. The user taps the Android notification and then chooses Send in ChatScreen; the normal selected AI provider/local-model pipeline can use explicitly saved memory. This is a chat handoff, not an unattended voice conversation.
 - Add Windows settings UI for opt-in, thresholds, quiet hours, pause/snooze and clearing local history; currently the Windows opt-in is a CLI flag and console reminder.
 - Integrate meeting detection and dynamic focus-mode suppression; full-screen bounds suppression and a per-run manual focus-suppression flag are now implemented.
 - Add a persistent Windows settings UI and global pause/snooze controls; the native Windows toast is implemented but still needs physical-PC delivery validation.
