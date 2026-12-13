@@ -51,7 +51,7 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 - [ ] Verify uncertain sends/submits require reconciliation and are never automatically replayed.
 - [ ] Verify repeated identical commands are deduplicated and retries remain bounded.
 - [ ] Verify the Android Operator allows at most five external click actions per app in a rolling 60-second window, blocks the next one before dispatch, and does not count navigation/typing/read-only actions.
-- [ ] Verify the Windows companion caps mutation throughput at 30 actions per capability per rolling minute.
+- [ ] Verify the Windows companion caps action throughput at 30 actions per capability per rolling minute.
 
 ## Windows PC — companion acceptance
 
