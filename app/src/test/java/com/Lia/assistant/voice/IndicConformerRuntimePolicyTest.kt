@@ -20,7 +20,7 @@ class IndicConformerRuntimePolicyTest {
             val backup = java.io.File(directory, "model.onnx.bak")
             backup.writeText("previous-verified-model")
 
-            recoverModelBackup(destination, backup)
+            recoverModelBackup(destination, backup, sha256File(backup))
 
             assertTrue(destination.isFile)
             assertEquals("previous-verified-model", destination.readText())
@@ -36,7 +36,7 @@ class IndicConformerRuntimePolicyTest {
             val destination = java.io.File(directory, "model.onnx").apply { writeText("installed-model") }
             val backup = java.io.File(directory, "model.onnx.bak").apply { writeText("older-model") }
 
-            recoverModelBackup(destination, backup)
+            recoverModelBackup(destination, backup, sha256File(destination))
 
             assertEquals("installed-model", destination.readText())
             assertFalse(backup.exists())
