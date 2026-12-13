@@ -148,9 +148,9 @@ class OfflineIndicVoiceSession(
                 }
             }
         }
-        val segment = completed ?: return
-        if (startNow) decodeSegment(segment, epoch, selectedLanguage)
-        else if (dropped) emitStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.")
+        val segment = completed
+        if (segment != null && startNow) decodeSegment(segment, epoch, selectedLanguage)
+        if (dropped) emitStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.")
     }
 
     /** Prevent muted microphone frames and buffered speech from reaching offline recognition. */
