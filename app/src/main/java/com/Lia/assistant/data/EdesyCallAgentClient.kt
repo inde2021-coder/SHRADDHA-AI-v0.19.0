@@ -3,7 +3,6 @@ package com.Lia.assistant.data
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -75,15 +74,12 @@ object EdesyCallAgentClient {
     }
 
     private fun endpoint(baseUrl: String, path: String): String {
-        require(baseUrl.length <= 512) { "Backend URL is too long." }
-        val parsed = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
-            ?: throw IllegalArgumentException("Backend URL is invalid.")
-        require(parsed.scheme == "https" && parsed.host.isNotBlank() &&
-            parsed.username.isEmpty() && parsed.password.isEmpty() &&
-            parsed.query == null && parsed.fragment == null) {
-            "Phone Call Agent requires an HTTPS backend URL without credentials, query parameters or fragments."
-        }
-        return parsed.newBuilder().addPathSegments(path.trimStart('/')).build().toString()
+        require(path in setOf(
+            "/api/telephony/edesy/status",
+            "/api/telephony/edesy/calls",
+            "/api/telephony/edesy/preflight"
+        )) { "Phone Call Agent endpoint is not allowed." }
+        return VoiceGatewaySettings.validateBaseUrl(baseUrl) + path
     }
 
     private suspend fun execute(request: Request): JSONObject = withContext(Dispatchers.IO) {
