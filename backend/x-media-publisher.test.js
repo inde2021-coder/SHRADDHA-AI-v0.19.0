@@ -19,7 +19,7 @@ test('X MP4 publisher initializes, appends chunks, finalizes and publishes a vid
   try {
     const result = await publishXVideoOrGifPost({
       mediaKind: 'video', mimeType: 'video/mp4', fileName: 'clip.mp4',
-      mediaBase64: Buffer.from('small-mp4-fixture').toString('base64')
+      mediaBase64: (() => { const bytes = Buffer.alloc(24); bytes.write('ftyp', 4, 'ascii'); return bytes.toString('base64'); })()
     }, { platform: 'x', text: 'Video from Shraddha' }, { X_USER_ACCESS_TOKEN: TOKEN });
     assert.equal(result.mediaKind, 'video');
     assert.equal(result.postId, '19000000000000002');
@@ -50,7 +50,7 @@ test('X GIF publisher selects tweet_gif media category', async () => {
   try {
     const result = await publishXVideoOrGifPost({
       mediaKind: 'gif', mimeType: 'image/gif', fileName: 'reaction.gif',
-      mediaBase64: Buffer.from('small-gif-fixture').toString('base64')
+      mediaBase64: Buffer.from('GIF89a0000', 'ascii').toString('base64')
     }, { platform: 'x', text: 'GIF from Shraddha' }, { X_USER_ACCESS_TOKEN: TOKEN });
     assert.equal(gifCategory, 'tweet_gif');
     assert.equal(mediaTypeField, null);
