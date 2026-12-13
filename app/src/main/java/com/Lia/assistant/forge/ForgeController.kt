@@ -15,6 +15,14 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 
+internal fun isSafeForgePrompt(value: String): Boolean =
+    value.length <= 6_000 && value.none { character ->
+        val type = Character.getType(character.code)
+        (type == Character.CONTROL.toInt() &&
+            character !in charArrayOf('\\n', '\\r', '\\t')) ||
+            (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+    }
+
 object ForgeController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var buildJob: Job? = null
@@ -60,6 +68,9 @@ object ForgeController {
         if (trimmed.length > 6_000) {
             return ForgeStartResult.Started("Website brief is too long. Keep it within 6,000 characters.")
         }
+        if (!isSafeForgePrompt(trimmed)) {
+            return ForgeStartResult.Started("Website brief contains hidden formatting or control characters. Remove them and try again.")
+        }
 
         if (!hasGeminiRoute(context)) {
             return ForgeStartResult.MissingKey()
@@ -100,7 +111,7 @@ object ForgeController {
                 throw cancelled
             } catch (error: Exception) {
                 updateBuildState(buildId) {
-                    it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Website generation failed unexpectedly.")
+                    it.copy(phase = ForgePhase.FAILED, error = `in`.shraddha.ai.future.safeBackgroundAgentError(error))
                 }
             }
         }
@@ -113,6 +124,9 @@ object ForgeController {
         val trimmed = change.trim()
         if (trimmed.isBlank()) return ForgeStartResult.Started("Describe the change you want to make.")
         if (trimmed.length > 6_000) return ForgeStartResult.Started("Change request is too long. Keep it within 6,000 characters.")
+        if (!isSafeForgePrompt(trimmed)) {
+            return ForgeStartResult.Started("Change request contains hidden formatting or control characters. Remove them and try again.")
+        }
         val currentFile = _state.value.file
         if (currentFile == null || !currentFile.isFile || currentFile.length() !in 1L..MAX_EDIT_HTML_BYTES) {
             return ForgeStartResult.NothingToEdit()
@@ -167,7 +181,7 @@ object ForgeController {
                 throw error
             } catch (error: Exception) {
                 updateBuildState(buildId) {
-                    it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Saved website could not be loaded for editing.")
+                    it.copy(phase = ForgePhase.FAILED, error = `in`.shraddha.ai.future.safeBackgroundAgentError(error))
                 }
             }
         }
@@ -189,17 +203,21 @@ object ForgeController {
 
     /** Reset only the preview owned by the currently active build generation. */
     fun resetPartialHtml(buildId: String, initialHtml: String?): Boolean {
+        val initial = initialHtml.orEmpty()
+        if (initial.length > MAX_EDIT_HTML_CHARS) return false
         synchronized(htmlLock) {
             if (!isCurrentBuild(buildId)) return false
-            currentAccumulatedHtml = StringBuilder(initialHtml.orEmpty())
+            currentAccumulatedHtml = StringBuilder(initial)
             return true
         }
     }
 
     /** Legacy reset for an explicitly current UI action. */
     fun resetPartialHtml(initialHtml: String?) {
+        val initial = initialHtml.orEmpty()
+        require(initial.length <= MAX_EDIT_HTML_CHARS) { "Initial website exceeds the 2 MB preview limit." }
         synchronized(htmlLock) {
-            currentAccumulatedHtml = StringBuilder(initialHtml.orEmpty())
+            currentAccumulatedHtml = StringBuilder(initial)
         }
     }
 
@@ -223,10 +241,15 @@ object ForgeController {
 
     @Synchronized
     fun openSaved(file: File) {
-        // Saved projects are bounded before reading so a malformed/stale file cannot
-        // allocate arbitrary memory when restored into the live preview.
-        if (!file.isFile || file.length() !in 1L..MAX_EDIT_HTML_BYTES) return
-        val content = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return
+        // Only private Websites files may be opened; canonical-path validation blocks
+        // path traversal and symlink escapes before the file is read.
+        val websitesDirectory = runCatching { File(file.parentFile?.parentFile, "Websites").canonicalFile }.getOrNull()
+            ?: return
+        val canonicalFile = runCatching { file.canonicalFile }.getOrNull() ?: return
+        if (canonicalFile.parentFile != websitesDirectory ||
+            !canonicalFile.isFile || canonicalFile.length() !in 1L..MAX_EDIT_HTML_BYTES
+        ) return
+        val content = runCatching { canonicalFile.readText(Charsets.UTF_8) }.getOrNull() ?: return
         if (content.isBlank() || content.length > MAX_EDIT_HTML_CHARS) return
         synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(content) }
         pendingOpen = true
@@ -236,7 +259,7 @@ object ForgeController {
             isEdit = false,
             stage = ForgeStage.FINALIZING,
             progress = 1.0f,
-            file = file,
+            file = canonicalFile,
             metrics = ForgeMetrics(chars = content.length)
         )
     }
@@ -253,13 +276,18 @@ object ForgeController {
     }
 
     fun appendChunk(chunk: String) {
-        synchronized(htmlLock) { currentAccumulatedHtml.append(chunk) }
+        synchronized(htmlLock) {
+            if (currentAccumulatedHtml.length.toLong() + chunk.length <= MAX_EDIT_HTML_CHARS) {
+                currentAccumulatedHtml.append(chunk)
+            }
+        }
     }
 
     fun appendChunk(buildId: String, chunk: String): Boolean {
         if (!isCurrentBuild(buildId)) return false
         synchronized(htmlLock) {
             if (!isCurrentBuild(buildId)) return false
+            if (currentAccumulatedHtml.length.toLong() + chunk.length > MAX_EDIT_HTML_CHARS) return false
             currentAccumulatedHtml.append(chunk)
             return true
         }
