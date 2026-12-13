@@ -1088,7 +1088,7 @@ object DeviceLinkManager {
             .put("mimeType", "image/jpeg").put("imageBase64", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         val builder = Request.Builder().url("$safeBaseUrl/api/vision")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         val aiCall = visionClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
