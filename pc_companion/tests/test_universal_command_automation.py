@@ -10,7 +10,9 @@ from pc_companion.playwright_browser_adapter import PlaywrightBrowserAdapter
 from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
 from pc_companion.gmail_web_adapter import GmailWebAdapter
 from pc_companion.instagram_web_adapter import InstagramWebAdapter
+from pc_companion.instagram_format_publisher import InstagramFormatPublisher
 from pc_companion.social_text_publishers import FacebookWebAdapter, XWebAdapter
+from pc_companion.social_media_publishers import FacebookMediaWebAdapter, XMediaWebAdapter
 from pc_companion.youtube_studio_adapter import YouTubeStudioAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
 from pc_companion.universal_automation import build_default_registry, preview_universal_command, set_peer_context, clear_peer_context
@@ -90,6 +92,43 @@ class UniversalTaskPlannerTests(unittest.TestCase):
         self.assertEqual(plan.steps[0].action, "publish_media")
         self.assertTrue(plan.requires_confirmation)
         self.assertEqual(plan.steps[0].arguments["media_path"], "Documents/photo.jpg")
+
+    def test_instagram_story_upload_is_explicit_and_confirmed(self):
+        plan = plan_command(
+            "publish instagram story media: Documents/story.jpg",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].capability, "instagram.publish_story")
+        self.assertEqual(plan.steps[0].target, "instagram_story")
+        self.assertTrue(plan.requires_confirmation)
+
+    def test_instagram_reel_upload_requires_caption_and_confirmation(self):
+        plan = plan_command(
+            "publish instagram reel media: Videos/reel.mp4 caption: New collection",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].capability, "instagram.publish_reel")
+        self.assertEqual(plan.steps[0].target, "instagram_reel")
+        self.assertEqual(plan.steps[0].arguments["caption"], "New collection")
+        self.assertTrue(plan.requires_confirmation)
+
+    def test_facebook_media_upload_is_explicit_and_confirmed(self):
+        plan = plan_command(
+            "upload facebook media Documents/photo.jpg caption: Store opening",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].capability, "facebook.publish_media")
+        self.assertEqual(plan.steps[0].arguments["media_path"], "Documents/photo.jpg")
+        self.assertTrue(plan.requires_confirmation)
+
+    def test_x_media_upload_is_explicit_and_confirmed(self):
+        plan = plan_command(
+            "upload x media Videos/demo.mp4 caption: Product update",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].capability, "x.publish_media")
+        self.assertEqual(plan.steps[0].arguments["caption"], "Product update")
+        self.assertTrue(plan.requires_confirmation)
 
     def test_gmail_attachment_command_uses_approved_relative_file_path(self):
         plan = plan_command(
