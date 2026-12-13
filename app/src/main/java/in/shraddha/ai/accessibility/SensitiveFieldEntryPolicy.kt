@@ -4,7 +4,9 @@ package `in`.shraddha.ai.accessibility
 internal object SensitiveFieldEntryPolicy {
     fun isValidPackageName(value: String): Boolean =
         value.length in 3..255 && value.split('.').size >= 2 &&
-            value.split('.').all { segment -> segment.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")) }
+            value.split('.').all { segment ->
+                segment.length in 1..63 && segment.matches(Regex("[A-Za-z][A-Za-z0-9_]*"))
+            }
 
     fun isValidTargetLabel(value: String): Boolean =
         value.isNotBlank() && value.trim().length <= 128 &&
