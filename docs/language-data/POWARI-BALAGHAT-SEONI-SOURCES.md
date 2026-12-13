@@ -12,13 +12,15 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - About page: https://pawaridictionary.rfhindi.com/public/page/about-us
    - The creator identifies herself as living in Seoni. She describes an alphabetically arranged Pawari word dictionary with Hindi/English meanings, word analysis, example-sentence usage, audio playback, and a suggestion feature.
    - The public site links to its app and has topical items including greetings, welcome/farewell, daily vocabulary, full-sentence examples and a Pawari wedding invitation.
-   - Rights: site footer says all rights reserved. Treat entries, example sentences and audio as copyrighted. Do not bulk-copy, scrape, redistribute, train on, or bundle this material until the creator gives written permission and a clear licence. Contact through the app/site's own suggestion/social links; no verified direct email was found in the public About page.
+   - Public app support contact (Google Play listing): temresrf@gmail.com; developer contact: rftembhre@gmail.com; phone: +91 62644 52618. These are publicly listed contacts, not yet contacted.
+   - Rights: site footer says all rights reserved. Treat entries, example sentences and audio as copyrighted. Do not bulk-copy, scrape, redistribute, train on, or bundle this material until the creator gives written permission and a clear licence.
    - Priority: request a data-use licence, downloadable export, audio licensing, locality tags (Seoni village/area), orthography, and permission to adapt examples.
 
 2. **O. C. Patle — पोवारी भाषा का परिचय एवं इतिहास (2024), Nachiket Prakashan, 142 pages.**
    - Google Play Books: https://play.google.com/store/books/details/O_C_Patle_%E0%A4%AA_%E0%A4%B5_%E0%A4%B0_%E0%A4%AD_%E0%A4%B7_%E0%A4%95_%E0%A4%AA%E0%A4%B0_%E0%A4%9A%E0%A4%AF_%E0%A4%8F%E0%A4%B5_%E0%A4%87%E0%A4%A4_%E0%A4%B9_%E0%A4%B8?id=O-L4EAAAQBAJ
    - The book description says it is a research work, discusses traditional and modern Powari, songs and wedding songs, and identifies Balaghat and Seoni as major Powar population districts. It also explicitly prefers the historical name Powari over Pawari.
    - Author biography: Omkarlal Chaitram Patle; former professor/principal; associated with Bhavbhuti Research Academy, Amgaon.
+   - Further author work: **पोवारी भाषा संवर्धन : मौलिक सिद्धांत व व्यवहार / Powari Language Promotion: Principle and Practice** (2022), O. C. Patle, Bhavbhuti Research Academy, Aamgaon; listed by Bharatavani as Hindi/Powari language book, 27.57 MB PDF, login required to read: https://bharatavani.in/home/book?id=%E0%A4%AA%E0%A5%8B%E0%A4%B5%E0%A4%BE%E0%A4%B0%E0%A5%80+%E0%A4%AD%E0%A4%BE%E0%A4%B7%E0%A4%BE+%E0%A4%B8%E0%A4%82%E0%A4%B5%E0%A4%B0%E0%A5%8D%E0%A4%A7%E0%A4%A8+%3A+%E0%A4%AE%E0%A5%8C%E0%A4%B2%E0%A4%BF%E0%A4%95+%E0%A4%B8%E0%A4%BF%E0%A4%A6%E0%A5%8D%E0%A4%A7%E0%A4%BE%E0%A4%82%E0%A4%A4+%E0%A4%B5+%E0%A4%B5%E0%A5%8D%E0%A4%AF%E0%A4%B5%E0%A4%B9%E0%A4%BE%E0%A4%B0. Bharatavani lists O. C. Patle / Bhavbhuti Research Academy as content partner.
    - Rights: purchase/download availability is not a reuse licence. Obtain permission before extracting/bundling text, songs, or audio.
 
 3. **Rishi Bisen — पोवारी धरोहर / Powari Dharohar (2023), 138 pages.**
@@ -65,6 +67,7 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
 ## Acquisition status
 
 - Source discovery: complete for the leads above.
+- Public source leads now include the Seoni dictionary's published support contacts and Bharatavani's Powari language book catalogue record.
 - Publicly verified word/audio assets: dictionary site describes them, but no bulk export or reuse licence was verified.
 - Copyright permission: not obtained.
 - Native-speaker validation: not yet obtained.
