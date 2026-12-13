@@ -104,7 +104,8 @@ class PresenceStore:
                 quiet_end TEXT NOT NULL DEFAULT '07:00',
                 away_after_seconds INTEGER NOT NULL DEFAULT 120,
                 long_absence_hours INTEGER NOT NULL DEFAULT 24,
-                focus_suppressed INTEGER NOT NULL DEFAULT 0
+                focus_suppressed INTEGER NOT NULL DEFAULT 0,
+                last_notification_reason TEXT NOT NULL DEFAULT ''
             )""")
             # Upgrade databases created by earlier companion releases.
             columns = {row[1] for row in db.execute('PRAGMA table_info(presence)')}
@@ -116,6 +117,7 @@ class PresenceStore:
                 'away_after_seconds': 'INTEGER NOT NULL DEFAULT 120',
                 'long_absence_hours': 'INTEGER NOT NULL DEFAULT 24',
                 'focus_suppressed': 'INTEGER NOT NULL DEFAULT 0',
+                'last_notification_reason': "TEXT NOT NULL DEFAULT ''",
             }
             for name, declaration in migrations.items():
                 if name not in columns:
@@ -153,8 +155,8 @@ class PresenceStore:
 
     def settings(self) -> dict:
         with self._connect() as db:
-            row = db.execute("SELECT enabled,paused_until,snoozed_until,quiet_start,quiet_end,away_after_seconds,long_absence_hours,focus_suppressed FROM presence WHERE id=1").fetchone()
-        keys = ("enabled", "paused_until", "snoozed_until", "quiet_start", "quiet_end", "away_after_seconds", "long_absence_hours", "focus_suppressed")
+            row = db.execute("SELECT enabled,paused_until,snoozed_until,quiet_start,quiet_end,away_after_seconds,long_absence_hours,focus_suppressed,last_notification,last_notification_reason FROM presence WHERE id=1").fetchone()
+        keys = ("enabled", "paused_until", "snoozed_until", "quiet_start", "quiet_end", "away_after_seconds", "long_absence_hours", "focus_suppressed", "last_notification", "last_notification_reason")
         return dict(zip(keys, row))
 
     def update_settings(self, *, enabled: bool, quiet_start: str, quiet_end: str, away_after_seconds: int, long_absence_hours: int, focus_suppressed: bool) -> None:
@@ -220,7 +222,12 @@ class PresenceStore:
         tk.Button(actions, text="Snooze 1 hour", command=lambda: self.snooze(3600)).pack(side="left")
         tk.Button(actions, text="Resume", command=self.resume).pack(side="left", padx=6)
         tk.Button(actions, text="Clear history", command=lambda: (self.clear(), enabled.set(False)) if messagebox.askyesno("Clear history", "Clear local presence history and turn Proactive Companion off?", parent=root) else None).pack(side="left", padx=6)
-        tk.Label(frame, text="Preferences are stored locally. No keystrokes, screen contents, or window titles are collected.", wraplength=440, justify="left").pack(anchor="w", pady=(12, 0))
+        last_reason = str(state.get("last_notification_reason") or "No proactive notification has been triggered yet.")
+        last_at = float(state.get("last_notification") or 0)
+        if last_at > 0:
+            last_reason = f"Last trigger: {last_reason} • {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(last_at))}"
+        tk.Label(frame, text=last_reason, wraplength=440, justify="left").pack(anchor="w", pady=(12, 0))
+        tk.Label(frame, text="Preferences and trigger reason stay local. No keystrokes, screen contents, or window titles are collected.", wraplength=440, justify="left").pack(anchor="w", pady=(6, 0))
         root.mainloop()
 
     def record_activity(self, at: Optional[float] = None) -> None:
@@ -323,8 +330,8 @@ class PresenceStore:
                 return PresenceDecision("active", False, "cooldown_or_clock_rollback")
             long_absence = absence >= long_absence_seconds
             db.execute(
-                "UPDATE presence SET last_notification=?,notifications_today=notifications_today+1,last_activity=?,away_since=0 WHERE id=1",
-                (now, now),
+                "UPDATE presence SET last_notification=?,last_notification_reason=?,notifications_today=notifications_today+1,last_activity=?,away_since=0 WHERE id=1",
+                (now, "long_absence_return" if long_absence else "short_return", now),
             )
             return PresenceDecision(
                 "returned", True, "long_absence_return" if long_absence else "short_return"
