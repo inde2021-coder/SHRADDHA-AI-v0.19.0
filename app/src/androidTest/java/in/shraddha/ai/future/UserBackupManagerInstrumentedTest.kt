@@ -65,12 +65,11 @@ class UserBackupManagerInstrumentedTest {
             memory.save("backup_roundtrip_test", "temporary local value").getOrThrow()
             checkpointStore.clear("com.example.backup", "roundtrip")
 
-            val restored = UserBackupManager(context).restore(
-                envelope,
-                "correct horse battery".toCharArray()
-            )
+            val restorePassphrase = "correct horse battery".toCharArray()
+            val restored = UserBackupManager(context).restore(envelope, restorePassphrase)
 
             assertTrue("A valid encrypted backup should restore", restored.isSuccess)
+            assertTrue("Restore passphrase must be zeroed after success", restorePassphrase.all { it == '\\u0000' })
             assertEquals(oldPlanner["tasks"] ?: "[]", planner.all["tasks"])
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true))
