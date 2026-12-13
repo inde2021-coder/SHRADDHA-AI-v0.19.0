@@ -40,6 +40,13 @@ object WellbeingCheckInPolicy {
         return digits in 7..15
     }
 
+    /** Compare only normalized digits; no country-code guessing is performed. */
+    fun isSamePhoneNumber(first: String, second: String): Boolean {
+        val a = first.filter(Char::isDigit)
+        val b = second.filter(Char::isDigit)
+        return a.length >= 7 && a == b
+    }
+
     fun quietHoursContains(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
         if (nowMinutes !in 0..1439 || startMinutes !in 0..1439 || endMinutes !in 0..1439) return false
         if (startMinutes == endMinutes) return false
