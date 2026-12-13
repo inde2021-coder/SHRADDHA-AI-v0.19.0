@@ -125,7 +125,10 @@ object PluginActionPolicy {
                 require(title.isNotBlank() && title.length <= 80 && url != null && url.length <= 2048) { "Plugin URL action is invalid." }
                 val uri = java.net.URI(url)
                 val host = uri.host?.lowercase().orEmpty().removeSuffix(".")
-                val ipv4 = Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$").matches(host)
+                // Browsers accept non-canonical IPv4 forms such as 127.1, 2130706433,
+                // and 0x7f000001 as loopback addresses. Reject every numeric address form,
+                // not only dotted-quad IPv4, before handing a URL to an external browser.
+                val numericAddressHost = Regex("(?i)^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\.(?:0x[0-9a-f]+|[0-9]+))*$").matches(host)
                 val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
                     .any(host::endsWith)
                 val sensitiveQueryKeys = setOf(
@@ -140,7 +143,7 @@ object PluginActionPolicy {
                     }.getOrDefault("")
                 }
                 require(uri.scheme.equals("https", true) && host.contains('.') &&
-                    host != "localhost" && !blockedLocalSuffix && !ipv4 && !host.contains(':') &&
+                    host != "localhost" && !blockedLocalSuffix && !numericAddressHost && !host.contains(':') &&
                     uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawFragment == null &&
                     queryKeys.none { it in sensitiveQueryKeys }) {
                     "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
