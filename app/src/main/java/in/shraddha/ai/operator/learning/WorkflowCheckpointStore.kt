@@ -227,7 +227,8 @@ internal object WorkflowCheckpointPolicy {
 
     fun isValidIdentity(packageName: String, workflowName: String): Boolean {
         val validPackage = packageName.length in 3..255 &&
-            packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+            packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) &&
+            packageName.split('.').all { it.length <= 63 }
         val validWorkflowName = workflowName.isNotBlank() &&
             workflowName == workflowName.trim() &&
             workflowName.length <= 120 &&
