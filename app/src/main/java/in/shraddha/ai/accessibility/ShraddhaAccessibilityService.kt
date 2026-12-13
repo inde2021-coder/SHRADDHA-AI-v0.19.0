@@ -137,12 +137,16 @@ class ShraddhaAccessibilityService : AccessibilityService() {
     }
 
     private fun setFocusedText(value: String): Boolean {
+        if (value.length > 4_000 || value.any {
+                it.isISOControl() ||
+                    (Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D))
+            }) return false
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         // Never enter secrets or interact with password/OTP/PIN fields.
         if (isSensitiveNode(focused) || !focused.isEditable || !focused.isVisibleToUser) return false
         return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.take(4000))
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         })
     }
 
@@ -252,7 +256,10 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         expectedPackage: String? = null
     ): Boolean {
         val wanted = label.trim()
-        if (wanted.isBlank() || wanted.length > 120 || wanted.any { it.isISOControl() }) return false
+        if (wanted.isBlank() || wanted.length > 120 || wanted.any {
+                it.isISOControl() ||
+                    (Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D))
+            }) return false
         val root = rootInActiveWindow ?: return false
         if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val matches = root.findAccessibilityNodeInfosByText(wanted)
@@ -528,7 +535,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val wanted = target.trim()
         if (!SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
             !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
-            !SensitiveFieldEntryPolicy.isValidSecretLength(secret.size)) {
+            !SensitiveFieldEntryPolicy.isValidSecret(secret)) {
             secret.fill(0.toChar())
             return false
         }
@@ -599,7 +606,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             if (service == null ||
                 !SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
                 !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
-                !SensitiveFieldEntryPolicy.isValidSecretLength(secret.size)) {
+                !SensitiveFieldEntryPolicy.isValidSecret(secret)) {
                 secret.fill(0.toChar())
                 return false
             }
