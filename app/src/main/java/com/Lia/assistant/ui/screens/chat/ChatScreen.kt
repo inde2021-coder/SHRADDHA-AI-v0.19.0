@@ -57,6 +57,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.depthSurface
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.ChatPromptBuilder
+import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.VisualContextSharingPolicy
@@ -149,7 +150,8 @@ fun ChatScreen(
             val systemInstruction = ChatPromptBuilder.build(
                 personality = appState.personality,
                 language = appState.language,
-                assistantName = appState.assistantName
+                assistantName = appState.assistantName,
+                adultModeEnabled = VoiceSessionManager.isAdultModeEnabled()
             )
             val memoryRecap = PersistentChatMemory.recap(context)
             val relevantMemory = memoryRecap?.let { recap ->

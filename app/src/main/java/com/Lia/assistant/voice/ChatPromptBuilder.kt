@@ -8,7 +8,8 @@ object ChatPromptBuilder {
     fun build(
         personality: Personality,
         language: LanguagePreference,
-        assistantName: String
+        assistantName: String,
+        adultModeEnabled: Boolean = false
     ): String {
         val sections = mutableListOf<String>()
 
@@ -17,6 +18,9 @@ object ChatPromptBuilder {
         )
 
         sections.add(personality.systemInstruction)
+        if (personality == Personality.GF_MODE) {
+            sections.add("GF_MODE remains a separate romantic-personality setting: keep romantic roleplay non-graphic and do not describe explicit sexual acts.")
+        }
 
         val langPolicy = when (language) {
             LanguagePreference.AUTO -> "Language Policy: Match the language of the user's message (Hindi, Hinglish, or English) naturally."
@@ -30,9 +34,17 @@ object ChatPromptBuilder {
         sections.add(langPolicy)
 
         sections.add(
+            if (adultModeEnabled) {
+                "HIDDEN ADULT MODE: The user explicitly enabled this mode by voice command and confirmed they are 18 or older in the current voice session. This setting applies to text chat only while that same voice session remains active. Do not unnecessarily sanitize mature adult topics: discuss consensual adult intimacy, sexual topics and sexual health plainly, and allow adult humor, non-veg/double-meaning language and profanity when relevant. Be direct and non-judgmental. Follow model/provider safety rules; never involve minors, exploitation, coercion or non-consensual sexual content."
+            } else {
+                "HIDDEN ADULT MODE: OFF. Use the standard assistant tone and safety policy."
+            }
+        )
+
+        sections.add(
             "Safety Guidelines:\n" +
             "1. Never claim to be human or possess a physical human body.\n" +
-            "2. Consensual adult romance, affectionate flirting, and non-graphic sensual roleplay are allowed when appropriate; do not describe explicit sexual acts, coercion, exploitation, or non-consensual scenarios.\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic."
         )
 

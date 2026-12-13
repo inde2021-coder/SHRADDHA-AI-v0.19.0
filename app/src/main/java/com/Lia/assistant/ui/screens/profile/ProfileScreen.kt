@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.screens.profile
 
+import androidx.media3.common.util.UnstableApi
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -44,6 +46,7 @@ import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 
+@UnstableApi
 @Composable
 fun ProfileScreen(
     navController: NavController,

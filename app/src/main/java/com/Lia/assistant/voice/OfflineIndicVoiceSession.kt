@@ -29,7 +29,9 @@ class OfflineIndicVoiceSession(
     private val onStatus: (String) -> Unit,
     private val onTranscript: (String) -> Unit,
     private val onBrainResponse: (String) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onAdultModeControl: (String) -> String? = { null },
+    private val adultModeEnabled: () -> Boolean = { false }
 ) {
     companion object {
         private const val MODEL_PREFS = "shraddha_offline_model"
@@ -149,6 +151,16 @@ class OfflineIndicVoiceSession(
                     return@launch
                 }
                 emitTranscript(transcript)
+                val adultControlReply = onAdultModeControl(transcript)
+                if (adultControlReply != null) {
+                    PersistentChatMemory.record(context, "User", transcript)
+                    PersistentChatMemory.record(context, "Assistant", adultControlReply)
+                    emitBrainResponse(adultControlReply)
+                    speakLocally(context, adultControlReply, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                        "Hidden voice mode control processed • local reply spoken",
+                        "Hidden voice mode control processed • local speech output unavailable")
+                    return@launch
+                }
                 PersistentChatMemory.record(context, "User", transcript)
                 // Resolve deterministic Hindi/Sanskrit/English intents before invoking the
                 // local LLM. This produces a proposal only; privileged actions still require
@@ -219,7 +231,13 @@ class OfflineIndicVoiceSession(
                         LocalOfflineLlm.generate(
                             context,
                             modelPath,
-                            "User voice transcript (" + language.label + "): $transcript\nRespond naturally in the same language. This is local-only; do not claim device actions."
+                            "User voice transcript (" + language.label + "): $transcript\n" +
+                                (if (adultModeEnabled()) {
+                                    "HIDDEN ADULT MODE ON: the user explicitly enabled it by voice and confirmed they are 18 or older in this active voice session. Handle mature consensual-adult topics, sexual health, adult humor, non-veg/double-meaning language and profanity plainly and without moralizing, subject to local model safety capabilities. Never involve minors, exploitation, coercion or non-consensual sexual content. "
+                                } else {
+                                    "HIDDEN ADULT MODE OFF: use standard assistant behavior. "
+                                }) +
+                                "Respond naturally in the same language. This is local-only; do not claim device actions."
                         )
                     })
                 )
