@@ -240,12 +240,29 @@ class OperatorActionJournal(context: Context) {
             // process death. These actions always require a person to inspect the target
             // app; never auto-resume them from a matching composer, toast or stale item.
             if (externalSideEffect) return Recovery.REVIEW_REQUIRED
-            if (expectedPackage.isBlank() || currentPackage != expectedPackage ||
-                beforeFingerprint.isBlank() || beforeFingerprint == currentFingerprint ||
-                expected.isBlank() || !expectedTextAbsentBefore) return Recovery.REVIEW_REQUIRED
-            return if (visibleText.any { it.contains(expected, true) }) {
-                Recovery.VERIFIED_COMPLETE
-            } else Recovery.REVIEW_REQUIRED
+            val fingerprintPattern = Regex("[a-fA-F0-9]{64}")
+            if (expectedPackage.length !in 3..255 ||
+                !expectedPackage.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) ||
+                currentPackage != expectedPackage ||
+                !fingerprintPattern.matches(beforeFingerprint) ||
+                !fingerprintPattern.matches(currentFingerprint) ||
+                beforeFingerprint.equals(currentFingerprint, ignoreCase = true) ||
+                expected.isBlank() || expected.length > 160 ||
+                expected.any { it.isISOControl() } || !expectedTextAbsentBefore) {
+                return Recovery.REVIEW_REQUIRED
+            }
+            // Require a complete visible phrase: a short postcondition like "OK"
+            // must not be accepted inside unrelated text such as "TOKEN".
+            val normalizedExpected = expected.replace(Regex("\\s+"), " ")
+            val phrasePattern = Regex(
+                "(?<![\\p{L}\\p{N}])" + Regex.escape(normalizedExpected) + "(?![\\p{L}\\p{N}])",
+                RegexOption.IGNORE_CASE
+            )
+            val matched = visibleText.asSequence()
+                .filter { it.isNotBlank() && it.length <= 2_000 && it.none(Char::isISOControl) }
+                .map { it.replace(Regex("\\s+"), " ").trim() }
+                .any { phrasePattern.containsMatchIn(it) }
+            return if (matched) Recovery.VERIFIED_COMPLETE else Recovery.REVIEW_REQUIRED
         }
 
         internal fun fingerprintForTest(snapshot: ScreenSnapshot): String {
