@@ -26,13 +26,30 @@ class OperatorConfirmation private constructor(
     companion object {
         private const val MAX_AGE_MS = 30_000L
 
+        private fun hasBoundedInput(step: OperatorStep): Boolean {
+            val fields = listOf(
+                step.target to 200,
+                step.value to 2000,
+                step.expectedVisibleText to 500,
+                step.expectedMessageText to 2000,
+                step.requiredContextText to 1000
+            )
+            return fields.all { (value, maxLength) ->
+                value.length <= maxLength && value.none {
+                    it == '\\u0000' || it == '\\u007f' ||
+                        (it < ' ' && it != '\\n' && it != '\\t')
+                }
+            }
+        }
+
         /** Call only from the positive button handler after a visible user approval dialog. */
         internal fun afterExplicitUserApproval(
             step: OperatorStep,
             nowElapsedMs: Long = System.nanoTime() / 1_000_000L
-        ): OperatorConfirmation = OperatorConfirmation(
-            fingerprint(step), nowElapsedMs, UUID.randomUUID().toString()
-        )
+        ): OperatorConfirmation {
+            require(hasBoundedInput(step)) { "Operator action input is invalid or exceeds its safety limits" }
+            return OperatorConfirmation(fingerprint(step), nowElapsedMs, UUID.randomUUID().toString())
+        }
 
         private fun fingerprint(step: OperatorStep): String {
             // Bind consent to every field that can change the side effect or its
