@@ -379,12 +379,14 @@ class ProjectPlanStore(context: Context) {
             // Unknown states indicate a newer/corrupt record; never silently reset progress to TODO.
             val state = MilestoneState.valueOf(item.getString("state"))
             val deps = item.optJSONArray("dependsOn") ?: JSONArray()
+            val note = item.optString("note")
+            require(note.length <= 500) { "Milestone note exceeds the supported size limit." }
             ProjectMilestone(
                 id = item.getString("id"),
                 title = item.getString("title"),
                 state = state,
                 dependsOn = (0 until deps.length()).map { deps.getString(it) },
-                note = item.optString("note").take(500)
+                note = note
             )
         }
         return ProjectPlan(
