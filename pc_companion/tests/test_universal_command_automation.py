@@ -438,6 +438,30 @@ class GmailWebAdapterTests(unittest.TestCase):
         self.assertTrue(adapter.verify(step, before, execution))
         self.assertEqual(page.values["to"], "rahul@example.com")
 
+    def test_gmail_reply_requires_exact_sender_and_verifies_sent_state(self):
+        page = GmailFakePage()
+        adapter = GmailWebAdapter(page)
+        step = {
+            "action": "reply_email", "target": "sender@example.com",
+            "arguments": {"body": "Thanks, received"},
+        }
+        before = adapter.observe(step)
+        execution = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, execution))
+        self.assertEqual(page.values["body"], "Thanks, received")
+
+    def test_gmail_forward_preserves_original_body_and_verifies_send(self):
+        page = GmailFakePage()
+        adapter = GmailWebAdapter(page)
+        step = {
+            "action": "forward_email", "target": "rahul@example.com",
+            "arguments": {"preserve_original_message": True},
+        }
+        before = adapter.observe(step)
+        execution = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, execution))
+        self.assertEqual(page.values["body"], "Original forwarded message")
+
     def test_gmail_adapter_rejects_non_gmail_origin(self):
         page = GmailFakePage()
         page.url = "https://evil.example/"
