@@ -24,8 +24,11 @@ class WellbeingActivityPresenceInstrumentedTest {
         assertTrue("Cross-device activity sharing must default OFF", !store.isActivitySyncEnabled())
         assertTrue(store.setActivitySyncEnabled(true))
         assertTrue(store.isActivitySyncEnabled())
+        assertTrue(store.recordPeerActivity("paired_device_123", System.currentTimeMillis()))
+        assertTrue(store.peerActivityAt("paired_device_123") != null)
         assertTrue(store.setActivitySyncEnabled(false))
         assertTrue(!store.isActivitySyncEnabled())
+        assertTrue("Opting out must purge cached peer timestamps", store.peerActivityAt("paired_device_123") == null)
     }
 
     @Test
