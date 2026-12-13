@@ -96,6 +96,16 @@ class UniversalTaskPlannerTests(unittest.TestCase):
             "request_123456789",
         )
         self.assertEqual(plan.steps[0].arguments["attachment"], "Documents/report.pdf")
+    def test_facebook_publish_command_requires_confirmation(self):
+        plan = plan_command("publish facebook post: Store opens tomorrow", "request_123456789")
+        self.assertEqual(plan.steps[0].capability, "facebook.publish")
+        self.assertTrue(plan.requires_confirmation)
+
+    def test_x_publish_command_requires_confirmation(self):
+        plan = plan_command("publish on x: Product update is live", "request_123456789")
+        self.assertEqual(plan.steps[0].capability, "x.publish")
+        self.assertTrue(plan.requires_confirmation)
+
     def test_gmail_reply_command_is_understood_without_training(self):
         plan = plan_command(
             "reply to sender@example.com with: Thanks, received",
