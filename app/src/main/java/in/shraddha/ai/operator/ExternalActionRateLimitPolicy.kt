@@ -2,6 +2,7 @@ package `in`.shraddha.ai.operator
 
 import java.util.ArrayDeque
 import java.util.Locale
+import android.os.SystemClock
 
 /** Process-local burst limiter for externally visible UI side effects. */
 internal object ExternalActionRateLimitPolicy {
@@ -9,6 +10,7 @@ internal object ExternalActionRateLimitPolicy {
 
     private const val WINDOW_MS = 60_000L
     private const val MAX_ACTIONS_PER_WINDOW = 5
+    private const val DEFAULT_CLOCK = Long.MIN_VALUE
     private val dispatchTimes = mutableMapOf<String, ArrayDeque<Long>>()
 
     private val externalActionTokens = setOf(
@@ -36,22 +38,31 @@ internal object ExternalActionRateLimitPolicy {
         packageName: String,
         action: OperatorActionType,
         target: String,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = DEFAULT_CLOCK
     ): Decision {
         if (action != OperatorActionType.CLICK_TEXT) return Decision(true)
         val normalizedTarget = target.trim().lowercase(Locale.ROOT)
         val targetTokens = normalizedTarget.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
-        if (normalizedTarget !in externalTargets && targetTokens.none { it in externalActionTokens }) return Decision(true)
+        val actionTokens = targetTokens.dropWhile {
+            it in setOf("tap", "click", "press", "select", "choose", "button", "क्लिक", "दबाएं", "चुनें")
+        }
+        val isExternalAction = normalizedTarget in externalTargets ||
+            actionTokens.firstOrNull() in externalActionTokens
+        if (!isExternalAction) return Decision(true)
         val normalizedPackage = packageName.trim().lowercase(Locale.ROOT)
-        if (normalizedPackage.length !in 3..255 || nowMillis <= 0L) return Decision(false, WINDOW_MS)
+        val timestamp = if (nowMillis == DEFAULT_CLOCK) SystemClock.elapsedRealtime() else nowMillis
+        if (normalizedPackage.length !in 3..255 || timestamp <= 0L) return Decision(false, WINDOW_MS)
 
         val times = dispatchTimes.getOrPut(normalizedPackage) { ArrayDeque() }
-        while (times.isNotEmpty() && nowMillis - times.first() >= WINDOW_MS) times.removeFirst()
+        // Defensive against a test clock reset; production uses monotonic elapsedRealtime.
+        while (times.isNotEmpty() && (timestamp < times.first() || timestamp - times.first() >= WINDOW_MS)) {
+            times.removeFirst()
+        }
         if (times.size >= MAX_ACTIONS_PER_WINDOW) {
-            val retryAfter = (WINDOW_MS - (nowMillis - times.first())).coerceAtLeast(1L)
+            val retryAfter = (WINDOW_MS - (timestamp - times.first())).coerceAtLeast(1L)
             return Decision(false, retryAfter)
         }
-        times.addLast(nowMillis)
+        times.addLast(timestamp)
         return Decision(true)
     }
 
