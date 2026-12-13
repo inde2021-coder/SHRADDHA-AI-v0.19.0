@@ -211,7 +211,10 @@ class HomeAssistantGateway(context: Context) {
                         }
                     }
                 } catch (error: Throwable) {
-                    failure.compareAndSet(null, error)
+                    failure.compareAndSet(
+                        null,
+                        IllegalStateException("Home Assistant Matter discovery returned an invalid or unsafe response.")
+                    )
                     done.countDown()
                     webSocket.close(1011, "Matter discovery error")
                 }
@@ -310,7 +313,9 @@ class HomeAssistantGateway(context: Context) {
         return try {
             call.execute().use { response ->
                 check(generation == emergencyStopGeneration.get()) { "Home Assistant request was stopped." }
-                block(response)
+                val result = block(response)
+                check(generation == emergencyStopGeneration.get()) { "Home Assistant request was stopped." }
+                result
             }
         } finally {
             activeRestCalls.remove(call)
