@@ -220,4 +220,13 @@ class OperatorSafetyPolicyTest {
         }
     }
 
+    @Test fun rejectsOversizedInputsAndHiddenFormatControlsBeforeNormalization() {
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Title", "safe\u202Ehidden").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Title", "x".repeat(2_001)).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Title\u2066", "safe").risk)
+    }
+
 }
