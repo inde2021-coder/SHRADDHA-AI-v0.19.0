@@ -378,7 +378,7 @@ private fun SettingsScreenContent(
                 if (appState.language == LanguagePreference.PAWARI) {
                     NovaSettingsRow(
                         title = "Share Pawari phrase corrections with cloud AI",
-                        subtitle = if (pawariCloudSharing) "On • speaker-corrected phrases may be included in live voice prompts" else "Off • phrase corrections stay on this phone",
+                        subtitle = if (pawariCloudSharing) "On • speaker-corrected phrases may be included in live voice and text-chat prompts" else "Off • phrase corrections stay on this phone",
                         icon = Icons.Default.Security,
                         onClick = {
                             val next = !pawariCloudSharing
