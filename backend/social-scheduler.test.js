@@ -297,3 +297,12 @@ test('late publisher completion cannot overwrite a reconciled claim or inflate s
   assert.equal(summary.skipped, 1);
   assert.equal(db.records.get(item.id).status, 'needs_review');
 });
+
+test('schedule history and cancellation reject malformed owner identities', async () => {
+  const db = new FakeDb();
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => ({ ok: true }) });
+  await assert.rejects(() => scheduler.list('../other-user'), /Authenticated Firebase user/);
+  await assert.rejects(() => scheduler.list('short'), /Authenticated Firebase user/);
+  await assert.rejects(() => scheduler.cancel('owner/other', 'firebaseUser123_schedule_key_123456'), /Authenticated Firebase user/);
+  await assert.rejects(() => scheduler.cancel('short', 'firebaseUser123_schedule_key_123456'), /Authenticated Firebase user/);
+});
