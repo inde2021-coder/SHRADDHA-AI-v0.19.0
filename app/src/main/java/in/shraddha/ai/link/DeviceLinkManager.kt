@@ -9,6 +9,7 @@ import `in`.shraddha.ai.future.ProactiveReturnConsent
 
 import android.content.Context
 import com.Lia.assistant.data.BoundedHttpResponse
+import com.Lia.assistant.data.VoiceGatewaySettings
 import android.util.Base64
 import android.os.Handler
 import android.net.Uri
@@ -841,6 +842,8 @@ object DeviceLinkManager {
         // misconfigured HTTP URL can never leak gateway credentials over cleartext.
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
             .getOrElse { done(Result.failure(it)); return }
+        val safeToken = runCatching { VoiceGatewaySettings.validateGatewaySessionToken(gatewayToken, minLength = 20) }
+            .getOrElse { done(Result.failure(it)); return }
         val normalizedProvider = provider.trim().uppercase()
         if (normalizedProvider !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) {
             done(Result.failure(IllegalArgumentException("Unsupported AI provider.")))
@@ -990,6 +993,8 @@ object DeviceLinkManager {
         if (rejectIfOnlineAiDisabled(done)) return
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
             .getOrElse { done(Result.failure(it)); return }
+        val safeToken = runCatching { VoiceGatewaySettings.validateGatewaySessionToken(gatewayToken, minLength = 20) }
+            .getOrElse { done(Result.failure(it)); return }
         val builder = Request.Builder().url("$safeBaseUrl/api/ai/providers").get()
         builder.header("Authorization", "Bearer $safeToken")
         val aiCall = requestClient.newCall(builder.build())
@@ -1018,7 +1023,7 @@ object DeviceLinkManager {
     }
 
     fun compareProviders(baseUrl: String, gatewayToken: String, providers: List<String>, prompt: String, done: (Result<String>) -> Unit) {
-        postAuthenticated(baseUrl, "/api/ai/compare", gatewayToken, JSONObject().put("providers", org.json.JSONArray(providers.distinct().take(3))).put("prompt", safePrompt), done)
+        postAuthenticated(baseUrl, "/api/ai/compare", gatewayToken, JSONObject().put("providers", org.json.JSONArray(providers.distinct().take(3))).put("prompt", prompt.take(16000)), done)
     }
 
     private fun postAuthenticated(
@@ -1035,6 +1040,8 @@ object DeviceLinkManager {
             return null
         }
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
+            .getOrElse { done(Result.failure(it)); return null }
+        val safeToken = runCatching { VoiceGatewaySettings.validateGatewaySessionToken(gatewayToken, minLength = 20) }
             .getOrElse { done(Result.failure(it)); return null }
         val builder = Request.Builder().url("$safeBaseUrl$path")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
