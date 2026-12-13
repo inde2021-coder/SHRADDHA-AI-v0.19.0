@@ -19,6 +19,14 @@ internal object ScreenOcrPolicy {
 
     fun canAppendLine(currentCount: Int): Boolean = currentCount in 0 until MAX_LINES
 
+    // Short standalone numeric strings commonly contain OTPs or verification codes.
+    // Redact them even when OCR sorts the value before its nearby label.
+    private val shortVerificationCode = Regex("""(?<!\\d)\\d{4,8}(?!\\d)""")
+
+    fun containsSensitiveDigits(value: String): Boolean =
+        SensitiveFieldDetector.containsPrivateIdentifier(value) ||
+            shortVerificationCode.containsMatchIn(value)
+
     fun visibleText(value: String, sensitiveDigits: Boolean): String =
         if (sensitiveDigits) "संवेदनशील अंक छिपाए गए" else value.take(MAX_LINE_CHARS)
 }
@@ -75,7 +83,7 @@ object ScreenOcrEngine {
                             continue
                         }
                         val bounds = line.boundingBox ?: continue
-                        val digitsSensitive = SensitiveFieldDetector.containsPrivateIdentifier(value)
+                        val digitsSensitive = ScreenOcrPolicy.containsSensitiveDigits(value)
                         safe += OcrLine(
                             text = ScreenOcrPolicy.visibleText(value, digitsSensitive),
                             centerX = (bounds.exactCenterX() / bitmap.width).coerceIn(0f, 1f),
