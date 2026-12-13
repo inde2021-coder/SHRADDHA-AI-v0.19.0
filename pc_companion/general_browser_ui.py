@@ -11,6 +11,11 @@ except ImportError:
     from browser_session_recovery import BrowserSessionRecovery
 
 try:
+    from .website_profiles import WebsiteProfileStore
+except ImportError:
+    from website_profiles import WebsiteProfileStore
+
+try:
     from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
 except ImportError:
     from web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
@@ -106,6 +111,12 @@ class GeneralBrowserWindow:
         except Exception as recovery_error:
             self.recovery = None
             self.recovery_error = str(recovery_error)[:240]
+        try:
+            self.website_profiles = WebsiteProfileStore()
+            self.website_profile_error = ""
+        except Exception as profile_error:
+            self.website_profiles = None
+            self.website_profile_error = str(profile_error)[:240]
         self.command_protocol = BrowserProtocolClient()
         self._build()
         self.window.protocol("WM_DELETE_WINDOW", self.close)
@@ -125,6 +136,18 @@ class GeneralBrowserWindow:
         ttk.Entry(row, textvariable=self.url).pack(side="left", fill="x", expand=True)
         ttk.Button(row, text="Open website", command=self.open_page).pack(side="left", padx=(6, 0))
         ttk.Button(row, text="Restore previous safe page", command=self.restore_previous_page).pack(side="left", padx=(6, 0))
+        profile_row = ttk.Frame(root)
+        profile_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(profile_row, text="Website profiles:").pack(side="left")
+        self.website_profile_name = tk.StringVar(value="")
+        self.website_profile_combo = ttk.Combobox(
+            profile_row, textvariable=self.website_profile_name, state="readonly", width=28
+        )
+        self.website_profile_combo.pack(side="left", padx=6)
+        ttk.Button(profile_row, text="Open profile", command=self.open_website_profile).pack(side="left")
+        ttk.Button(profile_row, text="Save current", command=self.save_website_profile).pack(side="left", padx=6)
+        ttk.Button(profile_row, text="Remove", command=self.remove_website_profile).pack(side="left")
+        self._refresh_website_profiles()
         controls = ttk.Frame(root)
         controls.pack(fill="x", pady=8)
         ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
@@ -145,6 +168,88 @@ class GeneralBrowserWindow:
         self.output.pack(fill="both", expand=True)
         self.output.insert("end", "Open a public HTTPS website. Page reading is read-only. Every click requires confirmation.\n")
         self.output.configure(state="disabled")
+
+    def _refresh_website_profiles(self):
+        if not hasattr(self, "website_profile_combo"):
+            return
+        if self.website_profiles is None:
+            self.website_profile_combo.configure(values=())
+            self.website_profile_name.set("")
+            return
+        try:
+            names = [profile["name"] for profile in self.website_profiles.all()]
+            self.website_profile_combo.configure(values=names)
+            if self.website_profile_name.get() not in names:
+                self.website_profile_name.set(names[0] if names else "")
+        except Exception as exc:
+            self.website_profile_error = str(exc)[:240]
+            self.website_profile_combo.configure(values=())
+            self.website_profile_name.set("")
+
+    def save_website_profile(self):
+        try:
+            if self.website_profiles is None:
+                raise RuntimeError("Website profiles are unavailable: " + (self.website_profile_error or "secure storage unavailable"))
+            if self.page is None:
+                raise RuntimeError("Open a website before saving its profile.")
+            from tkinter import simpledialog
+            name = simpledialog.askstring(
+                "Save website profile",
+                "Give this HTTPS website a profile name:",
+                parent=self.window,
+            )
+            if not name:
+                return
+            if not self.website_profiles.save(name, self.page.url):
+                raise ValueError("Profile name or current URL is unsafe, or the 30-profile limit was reached.")
+            self._refresh_website_profiles()
+            self.website_profile_name.set(name.strip())
+            messagebox.showinfo(
+                "Website profile saved",
+                "Saved only the profile name and safe HTTPS path. Query strings, fragments, passwords and form values are not stored.",
+                parent=self.window,
+            )
+        except Exception as exc:
+            messagebox.showerror("Website profile could not be saved", str(exc)[:500], parent=self.window)
+
+    def open_website_profile(self):
+        try:
+            if self.website_profiles is None:
+                raise RuntimeError("Website profiles are unavailable: " + (self.website_profile_error or "secure storage unavailable"))
+            name = self.website_profile_name.get().strip()
+            profile = self.website_profiles.get(name)
+            if profile is None:
+                raise LookupError("Choose a saved website profile first.")
+            if not messagebox.askyesno(
+                "Open website profile",
+                "Switch the visible browser to this saved HTTPS website?\n\n" + profile["url"] +
+                "\n\nThe browser will not restore query strings, fragments or form values.",
+                parent=self.window,
+            ):
+                return
+            self.url.set(profile["url"])
+            self.open_page(show_errors=True)
+        except Exception as exc:
+            messagebox.showerror("Website profile could not be opened", str(exc)[:500], parent=self.window)
+
+    def remove_website_profile(self):
+        try:
+            if self.website_profiles is None:
+                raise RuntimeError("Website profiles are unavailable: " + (self.website_profile_error or "secure storage unavailable"))
+            name = self.website_profile_name.get().strip()
+            if not name:
+                return
+            if not messagebox.askyesno(
+                "Remove website profile",
+                "Remove the saved profile name and safe URL? This does not clear browser cookies or sign you out.",
+                parent=self.window,
+            ):
+                return
+            if not self.website_profiles.remove(name):
+                raise LookupError("The selected website profile no longer exists.")
+            self._refresh_website_profiles()
+        except Exception as exc:
+            messagebox.showerror("Website profile could not be removed", str(exc)[:500], parent=self.window)
 
     def _show(self, value):
         self.output.configure(state="normal")
