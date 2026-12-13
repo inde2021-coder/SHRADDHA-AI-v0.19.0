@@ -21,6 +21,7 @@ import kotlin.coroutines.resume
 import `in`.shraddha.ai.operator.ScreenElement
 import `in`.shraddha.ai.operator.ScreenSnapshot
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
+import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 class ShraddhaAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -84,24 +85,42 @@ class ShraddhaAccessibilityService : AccessibilityService() {
     private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
         if (node.isPassword) return true
         // Sensitive labels can be siblings of the EditText inside TextInputLayout.
-        // Inspect a bounded ancestor chain and each ancestor's direct children.
+        // Inspect a bounded ancestor chain and recycle every duplicated node.
         val nearbyLabels = mutableListOf<String>()
-        var current: AccessibilityNodeInfo? = node
-        repeat(4) {
-            val ancestor = current ?: return@repeat
-            if (ancestor.isPassword) return true
-            nearbyLabels += listOfNotNull(
-                ancestor.text?.toString(), ancestor.contentDescription?.toString(),
-                ancestor.hintText?.toString(), ancestor.viewIdResourceName
-            )
-            for (index in 0 until ancestor.childCount) {
-                val sibling = ancestor.getChild(index) ?: continue
-                nearbyLabels += listOfNotNull(
-                    sibling.text?.toString(), sibling.contentDescription?.toString(),
-                    sibling.hintText?.toString(), sibling.viewIdResourceName
-                )
+        var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+        try {
+            repeat(4) {
+                val ancestor = current ?: return@repeat
+                current = null
+                try {
+                    current = ancestor.parent
+                    if (ancestor.isPassword) nearbyLabels += "password"
+                    nearbyLabels += listOfNotNull(
+                        ancestor.text?.toString(), ancestor.contentDescription?.toString(),
+                        ancestor.hintText?.toString(), ancestor.viewIdResourceName
+                    )
+                    for (index in 0 until ancestor.childCount) {
+                        val sibling = ancestor.getChild(index) ?: continue
+                        try {
+                            nearbyLabels += listOfNotNull(
+                                sibling.text?.toString(), sibling.contentDescription?.toString(),
+                                sibling.hintText?.toString(), sibling.viewIdResourceName
+                            )
+                        } finally {
+                            @Suppress("DEPRECATION")
+                            sibling.recycle()
+                        }
+                    }
+                } finally {
+                    @Suppress("DEPRECATION")
+                    ancestor.recycle()
+                }
             }
-            current = ancestor.parent
+        } finally {
+            current?.let {
+                @Suppress("DEPRECATION")
+                it.recycle()
+            }
         }
         return SensitiveFieldDetector.isSensitive(false, nearbyLabels) ||
             nearbyLabels.any { SensitiveFieldDetector.containsPrivateIdentifier(it) }
@@ -144,12 +163,22 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             }) return false
         if (OperatorSafetyPolicy.assess(action = "type_text", value = value).risk != OperatorSafetyPolicy.Risk.LOW) return false
         val root = rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        // Never enter secrets or interact with password/OTP/PIN fields.
-        if (isSensitiveNode(focused) || !focused.isEditable || !focused.isVisibleToUser) return false
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
-        })
+        try {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                // Never enter secrets or interact with password/OTP/PIN fields.
+                if (isSensitiveNode(focused) || !focused.isEditable || !focused.isVisibleToUser) return false
+                return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                })
+            } finally {
+                @Suppress("DEPRECATION")
+                focused.recycle()
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
+        }
     }
 
     private fun blocksSensitiveGesture(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
@@ -291,31 +320,77 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         )
         if (safety.risk != OperatorSafetyPolicy.Risk.LOW) return false
         val root = rootInActiveWindow ?: return false
-        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
-        val matches = root.findAccessibilityNodeInfosByText(wanted)
-            .filter { it.isVisibleToUser && !isSensitiveNode(it) }
-        val exact = matches.filter {
-            it.text?.toString()?.trim().equals(wanted, true) ||
-                it.contentDescription?.toString()?.trim().equals(wanted, true)
-        }
-        val candidates = (if (exact.isNotEmpty()) exact else matches).mapNotNull { candidate ->
-            var node: AccessibilityNodeInfo? = candidate
-            while (node != null && !isActionableNode(node, action) && !isSensitiveNode(node)) {
-                node = node.parent
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        val candidateKeys = mutableSetOf<String>()
+        try {
+            if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
+            val matches = root.findAccessibilityNodeInfosByText(wanted)
+            try {
+                val exact = matches.filter {
+                    it.isVisibleToUser &&
+                        (it.text?.toString()?.trim().equals(wanted, true) ||
+                            it.contentDescription?.toString()?.trim().equals(wanted, true))
+                }
+                val searchOrder = if (exact.isNotEmpty()) exact else matches
+                searchOrder.forEach { match ->
+                    var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(match)
+                    var depth = 0
+                    var resolved: AccessibilityNodeInfo? = null
+                    while (current != null && depth++ < 10) {
+                        val node = current
+                        if (isActionableNode(node, action) && !isSensitiveNode(node)) {
+                            resolved = node
+                            current = null
+                            break
+                        }
+                        val parent = node.parent
+                        @Suppress("DEPRECATION")
+                        node.recycle()
+                        current = parent
+                    }
+                    current?.let {
+                        @Suppress("DEPRECATION")
+                        it.recycle()
+                    }
+                    val selectedNode = resolved ?: return@forEach
+                    val bounds = Rect().also { selectedNode.getBoundsInScreen(it) }
+                    val key = listOf(
+                        selectedNode.packageName?.toString().orEmpty(),
+                        selectedNode.viewIdResourceName.orEmpty(),
+                        selectedNode.className?.toString().orEmpty(),
+                        bounds.flattenToString()
+                    ).joinToString("|")
+                    if (candidateKeys.add(key)) candidates += selectedNode
+                    else {
+                        @Suppress("DEPRECATION")
+                        selectedNode.recycle()
+                    }
+                }
+            } finally {
+                matches.forEach {
+                    @Suppress("DEPRECATION")
+                    it.recycle()
+                }
             }
-            if (node == null || !isActionableNode(node, action) || isSensitiveNode(node)) null else node
-        }.distinct()
-        if (candidates.size != 1) return false
-        val selected = candidates.single()
-        if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
-            if (selected.viewIdResourceName != expectedId) return false
-        } else if (expectedClassName != null && expectedBounds != null) {
-            val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
-            if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
-                return false
+            if (candidates.size != 1) return false
+            val selected = candidates.single()
+            if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
+                if (selected.viewIdResourceName != expectedId) return false
+            } else if (expectedClassName != null && expectedBounds != null) {
+                val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
+                if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
+                    return false
+                }
             }
+            return selected.performAction(action)
+        } finally {
+            candidates.forEach {
+                @Suppress("DEPRECATION")
+                it.recycle()
+            }
+            @Suppress("DEPRECATION")
+            root.recycle()
         }
-        return selected.performAction(action)
     }
 
     private fun isActionableNode(node: AccessibilityNodeInfo, action: Int): Boolean {
