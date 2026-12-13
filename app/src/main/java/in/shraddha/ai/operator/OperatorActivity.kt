@@ -146,7 +146,10 @@ class OperatorActivity : Activity() {
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("श्रद्धा AI • Wellbeing Check-in")
-            .setView(content)
+            .setView(android.widget.ScrollView(this).apply {
+                isFillViewport = true
+                addView(content)
+            })
             .setNegativeButton("रद्द करें", null)
             .setNeutralButton(if (current.enabled) "बंद करें" else null) { _, _ ->
                 store.configure(false, current.primaryNumber, current.alternateNumber, "", current.thresholdHours,
