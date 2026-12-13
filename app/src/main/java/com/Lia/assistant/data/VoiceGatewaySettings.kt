@@ -85,6 +85,9 @@ object VoiceGatewaySettings {
             (uri.port == -1 || uri.port == 443)
         ) { "Backend URL must be a standard HTTPS origin without credentials, custom paths, query or fragment" }
         val host = uri.host ?: throw IllegalArgumentException("Backend hostname is invalid")
+        require(uri.rawAuthority.equals(host, ignoreCase = true) ||
+            uri.rawAuthority.equals("$host:443", ignoreCase = true)
+        ) { "Backend URL authority is invalid" }
         val asciiHost = java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
         require(asciiHost.length in 4..253 && !asciiHost.endsWith('.') &&
             asciiHost.contains('.') && !asciiHost.startsWith('[') &&
