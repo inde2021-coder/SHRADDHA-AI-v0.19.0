@@ -11,6 +11,7 @@ try:
     from .gmail_web_adapter import GmailWebAdapter
     from .instagram_web_adapter import InstagramWebAdapter
     from .social_text_publishers import FacebookWebAdapter, XWebAdapter
+    from .youtube_studio_adapter import YouTubeStudioAdapter
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
@@ -21,6 +22,7 @@ except ImportError:
     from gmail_web_adapter import GmailWebAdapter
     from instagram_web_adapter import InstagramWebAdapter
     from social_text_publishers import FacebookWebAdapter, XWebAdapter
+    from youtube_studio_adapter import YouTubeStudioAdapter
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
@@ -42,6 +44,8 @@ def build_default_registry(browser_page=None):
             registry.register(FacebookWebAdapter(browser_page))
         if host in {"x.com", "www.x.com", "twitter.com", "www.twitter.com"}:
             registry.register(XWebAdapter(browser_page))
+        if host == "studio.youtube.com":
+            registry.register(YouTubeStudioAdapter(browser_page))
     else:
         registry.mark_unavailable("browser.navigation", "Open the visible General Website Workspace first.")
         registry.mark_unavailable("browser.page", "Open the visible General Website Workspace first.")
@@ -53,6 +57,7 @@ def build_default_registry(browser_page=None):
         "instagram.profile": "Open Instagram in the visible workspace and sign in manually; profile follow is supported on a unique profile page.",
         "facebook.publish": "Open Facebook in the visible workspace and sign in manually.",
         "x.publish": "Open X in the visible workspace and sign in manually.",
+        "youtube.publish": "Open YouTube Studio in the visible workspace and sign in manually.",
         "email.send": "Open Gmail in the visible workspace and sign in manually.",
     }
     for capability, reason in unavailable.items():
