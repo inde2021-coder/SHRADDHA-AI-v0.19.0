@@ -216,8 +216,12 @@ object BackgroundTaskQueue {
                             .getOrDefault(false)
                     }
                     .forEach { snapshot ->
-                        runCatching { scheduler.cancel(snapshot.task.id) }
-                            .onFailure { error -> Log.w(LOG_TAG, "Emergency cancellation raced for ${snapshot.task.id}", error) }
+                        val current = scheduler.get(snapshot.task.id)
+                        if (current?.state == SharedTaskScheduler.State.PENDING ||
+                            current?.state == SharedTaskScheduler.State.RUNNING) {
+                            runCatching { scheduler.cancel(snapshot.task.id) }
+                                .onFailure { error -> Log.w(LOG_TAG, "Emergency cancellation raced for ${snapshot.task.id}", error) }
+                        }
                     }
             }
             .onFailure { error -> Log.e(LOG_TAG, "Could not update background task state during emergency stop", error) }
