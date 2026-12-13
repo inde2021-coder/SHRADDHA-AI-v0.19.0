@@ -24,6 +24,22 @@ class SocialPublishingClientPolicyTest {
     }
 
     @Test
+    fun rejectsCallbackPathsThatDoNotMatchTheGatewayOAuthRoute() {
+        listOf(
+            "https://gateway.example.com/callback",
+            "https://gateway.example.com/api/social/x/oauth/callback/extra",
+            "https://gateway.example.com/api/social/x/oauth/callback?next=https://attacker.example"
+        ).forEach { callback ->
+            try {
+                validateXAuthorizationUrl(authorizationUrl(callback), "https://gateway.example.com")
+                fail("Unexpected callback path must be rejected: $callback")
+            } catch (_: IllegalArgumentException) {
+                // Expected exact callback path/query rejection.
+            }
+        }
+    }
+
+    @Test
     fun rejectsOAuthCallbackToAnUnrelatedPublicOrigin() {
         val url = authorizationUrl("https://attacker.example/callback")
         try {
