@@ -149,6 +149,7 @@ export function createXOAuthManager({
   }
 
   const refreshes = new Map();
+  const completions = new Map();
   const disconnecting = new Set();
 
   function validateConfig() {
@@ -214,7 +215,11 @@ export function createXOAuthManager({
       if (!record || expiresAtMs <= now() || !validOwnerUid(record.uid)) {
         fail(400, 'X OAuth state expired or was already used. Start account connection again.');
       }
-      if (disconnecting.has(record.uid)) fail(409, 'X account is being disconnected; restart the connection if needed');
+      let releaseCompletion;
+      const completion = new Promise(resolve => { releaseCompletion = resolve; });
+      completions.set(record.uid, completion);
+      try {
+        if (disconnecting.has(record.uid)) fail(409, 'X account is being disconnected; restart the connection if needed');
       let verifierRecord;
       try { verifierRecord = unseal(record, key); } catch { fail(400, 'X OAuth state could not be verified. Start account connection again.'); }
       if (typeof verifierRecord.verifier !== 'string' || verifierRecord.verifier.length < 43) {
@@ -248,7 +253,11 @@ export function createXOAuthManager({
       await collection.doc(record.uid).set({
         version: 1, ...encrypted, updatedAt: now()
       }, { merge: true });
-      return { uid: record.uid, connected: true };
+        return { uid: record.uid, connected: true };
+      } finally {
+        if (completions.get(record.uid) === completion) completions.delete(record.uid);
+        releaseCompletion();
+      }
     },
 
     async accessToken(uid) {
@@ -318,6 +327,8 @@ export function createXOAuthManager({
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       disconnecting.add(uid);
       try {
+        const pendingCompletion = completions.get(uid);
+        if (pendingCompletion) await pendingCompletion.catch(() => {});
         const pendingRefresh = refreshes.get(uid);
         if (pendingRefresh) await pendingRefresh.catch(() => {});
         await collection.doc(uid).delete();
