@@ -116,6 +116,7 @@ def windows_meeting_app_active() -> bool:
     if os.name != "nt":
         return False
     handle = None
+    kernel32 = None
     try:
         import ctypes
         from ctypes import wintypes
@@ -151,9 +152,9 @@ def windows_meeting_app_active() -> bool:
     except (AttributeError, OSError, TypeError, ValueError):
         return False
     finally:
-        if handle:
+        if handle and kernel32 is not None:
             try:
-                ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(handle)
+                kernel32.CloseHandle(handle)
             except Exception:
                 pass
 
