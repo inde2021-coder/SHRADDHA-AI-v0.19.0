@@ -133,6 +133,8 @@ private fun SettingsScreenContent(
     var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
     var pawariCloudSharing by remember { mutableStateOf(PawariPhrasebook.isCloudSharingEnabled(context)) }
     var showPawariPhraseDialog by remember { mutableStateOf(false) }
+    var showPawariPhraseListDialog by remember { mutableStateOf(false) }
+    var pawariEntries by remember { mutableStateOf(PawariPhrasebook.entries(context, PawariDialectProfile.SEONI_MP)) }
     var pawariSourcePhrase by remember { mutableStateOf("") }
     var pawariLocalPhrase by remember { mutableStateOf("") }
     var pawariPhraseNote by remember { mutableStateOf("") }
@@ -359,6 +361,17 @@ private fun SettingsScreenContent(
                             pawariPhraseNote = ""
                             pawariPhraseSaveMessage = null
                             showPawariPhraseDialog = true
+                        }
+                    )
+                }
+                if (appState.language == LanguagePreference.PAWARI) {
+                    NovaSettingsRow(
+                        title = "Manage Pawari phrase corrections",
+                        subtitle = "${PawariPhrasebook.entries(context, pawariProfile).size} saved for ${pawariProfile.displayName} • remove incorrect entries",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                            showPawariPhraseListDialog = true
                         }
                     )
                 }
@@ -1527,6 +1540,37 @@ private fun SettingsScreenContent(
                 )
             },
             containerColor = colors.surfaceRaised
+        )
+    }
+    if (showPawariPhraseListDialog) {
+        AlertDialog(
+            onDismissRequest = { showPawariPhraseListDialog = false },
+            title = { Text("Saved Pawari corrections") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (pawariEntries.isEmpty()) {
+                        Text("No speaker corrections are saved for ${pawariProfile.displayName}.")
+                    } else {
+                        pawariEntries.forEach { entry ->
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.sourceText, color = colors.textPrimary)
+                                    Text(entry.pawariText, color = colors.textSecondary)
+                                    if (entry.note.isNotBlank()) Text(entry.note, color = colors.textSecondary, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = {
+                                    val removed = PawariPhrasebook.removeSpeakerCorrection(context, pawariProfile, entry.sourceText)
+                                    if (removed) pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                                }) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPawariPhraseListDialog = false }) { Text("Close") } }
         )
     }
     if (showPawariPhraseDialog) {
