@@ -102,10 +102,15 @@ class YouTubeUploadRecovery(context: Context) {
         }
     }
 
-    fun pendingFile(record: YouTubePendingUpload): File? {
-        val file = File(appContext.filesDir, record.fileName)
-        return file.takeIf { it.isFile && it.canRead() && it.length() == record.totalBytes }
-    }
+    fun pendingFile(record: YouTubePendingUpload): File? = runCatching {
+        validateRecord(record)
+        val root = appContext.filesDir.canonicalFile
+        val file = File(root, record.fileName).canonicalFile
+        require(file.parentFile == root && file.name.startsWith("shraddha_youtube_")) {
+            "Pending video file is outside the private app storage directory."
+        }
+        file.takeIf { it.isFile && it.canRead() && it.length() == record.totalBytes }
+    }.getOrNull()
 
     companion object {
         /** Stream the source file into SHA-256 without loading the video into memory. */
@@ -140,11 +145,16 @@ class YouTubeUploadRecovery(context: Context) {
     fun clear(deleteVideo: Boolean = true): Boolean {
         // Do not discard recovery metadata when it cannot be decrypted.
         val old = load().getOrThrow()
-        val removed = store.remove(recordKey)
-        // A failed preference commit must never destroy resumable source data.
-        if (removed && deleteVideo && old != null) {
-            File(appContext.filesDir, old.fileName).delete()
+        if (!store.remove(recordKey)) return false
+        if (deleteVideo && old != null) {
+            val root = appContext.filesDir.canonicalFile
+            val file = File(root, old.fileName).canonicalFile
+            if (file.parentFile != root || (file.exists() && !file.delete())) {
+                // Restore the recovery record if the source file could not be safely removed.
+                save(old)
+                return false
+            }
         }
-        return removed
+        return true
     }
 }
