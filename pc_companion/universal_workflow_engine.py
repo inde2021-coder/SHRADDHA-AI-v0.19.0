@@ -36,6 +36,7 @@ class UniversalWorkflowEngine:
         self.path = Path(journal_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._cancelled = set()
+        self._paused = set()
         self._lock = threading.RLock()
         self._init_db()
 
@@ -61,7 +62,20 @@ class UniversalWorkflowEngine:
     def cancel(self, request_id):
         with self._lock:
             self._cancelled.add(request_id)
+            self._paused.discard(request_id)
         return True
+
+    def pause(self, request_id):
+        with self._lock:
+            if request_id in self._cancelled:
+                return False
+            self._paused.add(request_id)
+        return True
+
+    def resume(self, plan, idempotency_key, confirmed=False):
+        with self._lock:
+            self._paused.discard(plan.request_id)
+        return self.execute(plan, idempotency_key, confirmed=confirmed, resume=True)
 
     def _record(self, request_id, key, plan, state, index, reason=""):
         with self._connect() as db:
@@ -74,7 +88,7 @@ class UniversalWorkflowEngine:
                  state, index, time.time(), reason[:300]),
             )
 
-    def execute(self, plan, idempotency_key, confirmed=False):
+    def execute(self, plan, idempotency_key, confirmed=False, resume=False):
         if not isinstance(idempotency_key, str) or not (12 <= len(idempotency_key) <= 128):
             raise ValueError("invalid_idempotency_key")
         if not plan.steps:
@@ -93,27 +107,47 @@ class UniversalWorkflowEngine:
                 for step in plan.steps
             ],
         }
-        with self._connect() as db:
-            existing = db.execute(
-                "SELECT request_id,state,next_step FROM workflows WHERE idempotency_key=?",
-                (idempotency_key,),
-            ).fetchone()
-            if existing:
-                return WorkflowResult(existing[0], "DUPLICATE_BLOCKED",
-                                      int(existing[2]), "idempotency_key_already_claimed")
-            db.execute(
-                "INSERT INTO workflows VALUES(?,?,?,?,?,?,?)",
-                (plan.request_id, idempotency_key,
-                 json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-                 "running", 0, time.time(), ""),
-            )
+        start_index = 0
+        if resume:
+            with self._connect() as db:
+                existing = db.execute(
+                    "SELECT request_id,state,next_step FROM workflows WHERE idempotency_key=?",
+                    (idempotency_key,),
+                ).fetchone()
+                if (not existing or existing[0] != plan.request_id or existing[1] != "paused"
+                        or type(existing[2]) is not int or not 0 <= existing[2] < len(plan.steps)):
+                    return WorkflowResult(plan.request_id, "RESUME_BLOCKED", reason="no_safe_paused_checkpoint")
+                start_index = existing[2]
+                db.execute(
+                    "UPDATE workflows SET state='running',reason='',updated_at=? WHERE request_id=?",
+                    (time.time(), plan.request_id),
+                )
+        else:
+            with self._connect() as db:
+                existing = db.execute(
+                    "SELECT request_id,state,next_step FROM workflows WHERE idempotency_key=?",
+                    (idempotency_key,),
+                ).fetchone()
+                if existing:
+                    return WorkflowResult(existing[0], "DUPLICATE_BLOCKED",
+                                          int(existing[2]), "idempotency_key_already_claimed")
+                db.execute(
+                    "INSERT INTO workflows VALUES(?,?,?,?,?,?,?)",
+                    (plan.request_id, idempotency_key,
+                     json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                     "running", 0, time.time(), ""),
+                )
 
-        completed = 0
-        for index, (step, adapter) in enumerate(zip(plan.steps, adapters)):
+        completed = start_index
+        for index in range(start_index, len(plan.steps)):
+            step, adapter = plan.steps[index], adapters[index]
             with self._lock:
                 if plan.request_id in self._cancelled:
                     self._record(plan.request_id, idempotency_key, payload, "cancelled", index, "cancelled_by_user")
                     return WorkflowResult(plan.request_id, "CANCELLED", completed, "cancelled_by_user")
+                if plan.request_id in self._paused:
+                    self._record(plan.request_id, idempotency_key, payload, "paused", index, "paused_at_safe_step_boundary")
+                    return WorkflowResult(plan.request_id, "PAUSED", completed, "paused_at_safe_step_boundary")
             step_data = {
                 "capability": step.capability, "action": step.action,
                 "target": step.target, "arguments": dict(step.arguments),
