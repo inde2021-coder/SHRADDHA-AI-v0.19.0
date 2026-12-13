@@ -1062,7 +1062,7 @@ object DeviceLinkManager {
         val builder = Request.Builder().url("$safeBaseUrl/api/vision")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
         if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
-        val aiCall = requestClient.newCall(builder.build())
+        val aiCall = visionClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
                 JSONObject(raw).optString("error", "HTTP ${response.code}")
