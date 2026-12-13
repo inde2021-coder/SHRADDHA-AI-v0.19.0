@@ -31,6 +31,24 @@ class OperatorEngine(
     private val emit: (OperatorEvent) -> Unit,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> }
 ) {
+    private companion object {
+        // Weak references avoid keeping completed screen/view-model engines alive.
+        private val activeEngines = java.util.WeakHashMap<OperatorEngine, Unit>()
+
+        fun emergencyStopAll() {
+            val snapshot = synchronized(activeEngines) { activeEngines.keys.toList() }
+            snapshot.forEach { engine -> runCatching { engine.cancel() } }
+        }
+    }
+
+    init {
+        synchronized(activeEngines) { activeEngines[this] = Unit }
+    }
+
+    /** Cancel every currently reachable local Operator session during Privacy Emergency Stop. */
+    fun registerForPrivacyEmergencyStop() {
+        // Kept as a named instance hook for adapters; registration occurs at construction.
+    }
     private fun auditSafePackage(value: String?): String =
         value.orEmpty()
             .replace(Regex("""[\p{Cc}\p{Cf}]"""), " ")
