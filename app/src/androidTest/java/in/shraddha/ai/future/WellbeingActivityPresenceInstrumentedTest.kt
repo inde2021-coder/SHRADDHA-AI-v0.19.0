@@ -5,6 +5,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.Lia.assistant.MainActivity
+import `in`.shraddha.ai.operator.OperatorActivity
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -58,6 +59,17 @@ class WellbeingActivityPresenceInstrumentedTest {
             assertTrue("Only one worker may claim the daily notification", claimed == 1)
         } finally {
             pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun resumingAnotherAppScreenAlsoRefreshesActivityTimestamp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("shraddha_wellbeing_checkin", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = WellbeingCheckInStore(context)
+        val before = System.currentTimeMillis()
+        ActivityScenario.launch(OperatorActivity::class.java).use {
+            assertTrue("Any resumed app screen must refresh activity", store.lastActivityAt() >= before)
         }
     }
 
