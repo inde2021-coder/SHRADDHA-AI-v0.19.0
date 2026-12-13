@@ -3,6 +3,8 @@ package `in`.shraddha.ai.brain
 import android.content.Context
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Call
+import okhttp3.Response
 import okhttp3.Request
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -84,9 +86,10 @@ class HomeAssistantGateway(context: Context) {
     }
 
     fun listEntities(): Result<List<Entity>> = runCatching {
+        val requestGeneration = emergencyStopGeneration.get()
         val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
         val request = request(config, "/api/states").get().build()
-        client.newCall(request).execute().use { response ->
+        executeTracked(request, requestGeneration) { response ->
             val body = readBoundedBody(response)
             check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}." }
             val array = JSONArray(body)
@@ -115,11 +118,11 @@ class HomeAssistantGateway(context: Context) {
      * platform Matter controller; this method only discovers already-commissioned devices.
      */
     fun listMatterEntities(): Result<List<Entity>> = runCatching {
+        val discoveryGeneration = emergencyStopGeneration.get()
         val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
         val states = listEntities().getOrThrow().associateBy { it.entityId }
         val wsUrl = config.baseUrl.replaceFirst("https://", "wss://") + "/api/websocket"
         val done = CountDownLatch(1)
-        val discoveryGeneration = emergencyStopGeneration.get()
         activeMatterStops.add(done)
         val failure = AtomicReference<Throwable?>(null)
         val found = AtomicReference<List<Entity>>(emptyList())
@@ -230,6 +233,7 @@ class HomeAssistantGateway(context: Context) {
         service: String,
         temperatureCelsius: Double? = null
     ): Result<String> = runCatching {
+        val requestGeneration = emergencyStopGeneration.get()
         require(confirmed) { "Explicit confirmation is required before controlling a smart-home device." }
         require(ENTITY_ID.matches(entityId)) { "Invalid Home Assistant entity ID." }
         val domain = entityId.substringBefore('.')
@@ -247,10 +251,25 @@ class HomeAssistantGateway(context: Context) {
         val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
         val request = request(config, "/api/services/$domain/$service")
             .post(data.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
-        client.newCall(request).execute().use { response ->
+        executeTracked(request, requestGeneration) { response ->
             val body = readBoundedBody(response, 16 * 1024)
             check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}: ${body.take(300)}" }
             "Home Assistant accepted $domain.$service for $entityId."
+        }
+    }
+
+    private inline fun <T> executeTracked(
+        request: Request,
+        generation: Long,
+        block: (Response) -> T
+    ): T {
+        val call = client.newCall(request)
+        activeRestCalls.add(call)
+        if (generation != emergencyStopGeneration.get()) call.cancel()
+        return try {
+            call.execute().use(block)
+        } finally {
+            activeRestCalls.remove(call)
         }
     }
 
@@ -260,6 +279,7 @@ class HomeAssistantGateway(context: Context) {
             .header("Accept", "application/json")
 
     companion object {
+        private val activeRestCalls = ConcurrentHashMap.newKeySet<Call>()
         private val activeMatterSockets = ConcurrentHashMap.newKeySet<WebSocket>()
         private val activeMatterClients = ConcurrentHashMap.newKeySet<OkHttpClient>()
         private val activeMatterStops = ConcurrentHashMap.newKeySet<CountDownLatch>()
@@ -268,6 +288,8 @@ class HomeAssistantGateway(context: Context) {
         fun emergencyStop() {
             emergencyStopGeneration.incrementAndGet()
             activeMatterStops.toList().forEach { it.countDown() }
+            activeRestCalls.toList().forEach { call -> runCatching { call.cancel() } }
+            activeRestCalls.clear()
             activeMatterSockets.toList().forEach { socket ->
                 runCatching { socket.cancel() }
             }
