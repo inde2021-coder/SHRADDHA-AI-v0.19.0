@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from pc_companion.capability_registry import CapabilityRegistry
 from pc_companion.universal_task_planner import plan_command
@@ -79,6 +80,12 @@ class UniversalTaskPlannerTests(unittest.TestCase):
         self.assertEqual(plan.steps[0].action, "send_email")
         self.assertTrue(plan.steps[0].arguments["send_after_compose"])
 
+    def test_gmail_attachment_command_uses_approved_relative_file_path(self):
+        plan = plan_command(
+            "send email to rahul@example.com subject: Report body: Attached attach: Documents/report.pdf",
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].arguments["attachment"], "Documents/report.pdf")
     def test_gmail_reply_command_is_understood_without_training(self):
         plan = plan_command(
             "reply to sender@example.com with: Thanks, received",
