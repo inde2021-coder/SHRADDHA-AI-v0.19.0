@@ -428,7 +428,7 @@ private fun SettingsScreenContent(
                     )
                     NovaSettingsRow(
                         title = "पवारी ज्ञानदीप — डॉ. डी. बी. टेम्भरे (2021)",
-                        subtitle = "विदर्भ–महाकौशल का पवार समाज • पवारी बोली पर 2011 और 1974 के संदर्भ ग्रंथ",
+                        subtitle = "व्याकरण, लोकसाहित्य और शब्दकोश • विदर्भ–महाकौशल का पवार समाज",
                         icon = Icons.Default.Language,
                         onClick = {
                             PawariCorpusRegistry.get("pawari-gyandeep-d-b-tembhare")?.let { resource ->
@@ -1848,6 +1848,8 @@ private fun SettingsScreenContent(
                         }
                     }
                     Text("पवारी ज्ञानदीप — ${PawariGyandeepLexicon.entries.size} पुस्तक-स्रोत candidates", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("व्याकरण संदर्भ: ${PawariGyandeepLexicon.GRAMMAR_SUMMARY}", color = colors.textSecondary, fontSize = 11.sp)
+                    Text("पुस्तक का उदाहरण: ${PawariGyandeepLexicon.GRAMMAR_SAMPLE} — ${PawariGyandeepLexicon.GRAMMAR_SAMPLE_HINDI}", color = colors.textSecondary, fontSize = 11.sp)
                     Text("श्रेणी: व्यवसाय/भूमिका, स्थान/प्रकृति, विलोम और पर्यायवाची। OCR में संदिग्ध रूप शामिल नहीं किए गए हैं।", color = colors.textSecondary, fontSize = 11.sp)
                     gyandeepMatches.forEach { entry ->
                         Column(modifier = Modifier.fillMaxWidth()) {
