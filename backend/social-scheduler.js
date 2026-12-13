@@ -115,13 +115,15 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
     let needsReview = 0;
     for (const candidate of snapshot.docs) {
       const candidateData = candidate.data();
-      if (!Number.isFinite(candidateData.dispatchStartedAtMs) || candidateData.dispatchStartedAtMs > cutoff) continue;
+      if (Number.isFinite(candidateData.dispatchStartedAtMs) &&
+          candidateData.dispatchStartedAtMs > cutoff) continue;
       const ref = collection.doc(candidate.id);
       const updated = await collection.firestore.runTransaction(async tx => {
         const current = await tx.get(ref);
+        const currentStartedAt = current.data()?.dispatchStartedAtMs;
         if (!current.exists || current.data().status !== 'dispatching' ||
             current.data().claimToken !== candidateData.claimToken ||
-            current.data().dispatchStartedAtMs > cutoff) return false;
+            (Number.isFinite(currentStartedAt) && currentStartedAt > cutoff)) return false;
         tx.update(ref, {
           status: 'needs_review',
           claimToken: null,
