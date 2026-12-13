@@ -311,9 +311,13 @@ class ProjectWorkflowStore(context: Context) {
         }
         val state = ProjectWorkflowState.valueOf(json.getString("state"))
         val revision = json.getLong("revision")
+        val message = json.optString("message")
+        require(message.length <= 1000 && message.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Workflow checkpoint message is invalid." }
         return ProjectWorkflowSnapshot(json.getString("projectId"), state,
             json.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" }, ids,
-            json.getLong("updatedAt"), json.optString("message").take(1000), revision)
+            json.getLong("updatedAt"), message, revision)
             .also {
                 validateId(it.projectId)
                 require(it.updatedAt > 0 && it.revision in 1 until Long.MAX_VALUE &&
