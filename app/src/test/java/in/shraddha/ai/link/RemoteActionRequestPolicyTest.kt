@@ -64,7 +64,13 @@ class RemoteActionRequestPolicyTest {
             "https://example.com/?code=secret",
             "https://example.com/?session=secret",
             "https://example.com/path\u202Ehidden",
-            "https://example.com/?safe=one\u2066two"
+            "https://example.com/?safe=one\u2066two",
+            "https://example.com:",
+            "https://example.com:/path",
+            "https://example.com..",
+            "https://printer.lan",
+            "https://machine.home",
+            "https://host.example"
         )) {
             assertFalse("Should reject unsafe browser URL: $url",
                 RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to url)))
@@ -188,4 +194,19 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to "x".repeat(121))))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "x".repeat(81))))
     }
+    @Test fun rejectsHiddenControlsInAppNamesAndWorkspaceDocuments() {
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "open_app", "appName" to "Chrome\u202E"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "safe\u202Ehidden"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "bad\u0000text"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "line one\nline two"
+        )))
+    }
+
 }
