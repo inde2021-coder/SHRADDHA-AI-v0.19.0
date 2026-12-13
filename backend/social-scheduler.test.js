@@ -330,6 +330,26 @@ test('late publisher completion cannot overwrite a reconciled claim or inflate s
   assert.equal(db.records.get(item.id).status, 'needs_review');
 });
 
+test('provider receipt URLs must match the publishing platform domain', async () => {
+  const db = new FakeDb();
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => ({
+      ok: true, confirmedPreview: true, postId: '123456789',
+      url: 'https://attacker.example/phishing'
+    }),
+    now: () => now
+  });
+  const item = await scheduler.schedule('firebaseUser123', {
+    ...valid('2026-11-23T07:00:00.000Z'),
+    platform: 'x'
+  });
+  now = Date.parse('2026-11-23T07:01:00.000Z');
+  assert.equal((await scheduler.dispatchDue()).published, 1);
+  assert.equal(db.records.get(item.id).result.url, undefined);
+});
+
 test('schedule history and cancellation reject malformed owner identities', async () => {
   const db = new FakeDb();
   const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => ({ ok: true }) });
