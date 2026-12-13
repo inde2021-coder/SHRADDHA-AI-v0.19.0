@@ -6,6 +6,16 @@ import org.junit.Test
 
 class OperatorStepInputPolicyTest {
     @Test
+    fun privacyEmergencyStopCancelsRegisteredOperatorSessions() {
+        val engine = OperatorEngine(emit = {})
+        assertFalse(engine.isCancelled())
+
+        OperatorEngine.emergencyStopAll()
+
+        assertTrue(engine.isCancelled())
+    }
+
+    @Test
     fun rejectsHiddenControlsInEveryPlannerEvidenceField() {
         val base = OperatorStep(action = OperatorActionType.CLICK_TEXT)
         val invalid = listOf(
