@@ -159,8 +159,7 @@ class AgentCouncilExecutionTest {
     @Test fun synchronousCouncilDiscardsProviderOutputIfCancellationArrivesDuringCall() {
         var keepRunning = true
         val calls = mutableListOf<String>()
-        assertThrows(CancellationException::class.java) {
-            AgentCouncil.execute(
+        val stopped = AgentCouncil.execute(
                 goal = "Long running work",
                 provider = "OPENAI",
                 executor = { role, _, _ ->
@@ -170,7 +169,7 @@ class AgentCouncilExecutionTest {
                 },
                 shouldContinue = { keepRunning }
             )
-        }
+        assertTrue(stopped.isFailure)
         assertEquals(listOf("Planner"), calls)
     }
 
@@ -324,9 +323,10 @@ class AgentCouncilExecutionTest {
             provider = "GEMINI",
             executor = { _, _, _ -> "unused" }
         ).isFailure)
-        val plan = AgentCouncil.plan("x".repeat(5000))
-        assertEquals(4000, plan.goal.length)
-        assertFalse(plan.guardrails.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentCouncil.plan("x".repeat(5000))
+        }
+        assertFalse(AgentCouncil.plan("A bounded valid goal").guardrails.isEmpty())
     }
 
     @Test fun specialistRoutingPrefersClaudeAndResearcherPrefersPerplexityWhenConfigured() {
