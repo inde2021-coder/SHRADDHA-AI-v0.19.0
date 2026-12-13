@@ -39,14 +39,20 @@ object LiveFrameIntelligence {
     private val inFlight = AtomicBoolean(false)
 
     fun analyzeJpeg(jpeg: ByteArray, onResult: (Result<Observation>) -> Unit) {
-        if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) return
+        if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) {
+            runCatching { onResult(Result.failure(IllegalArgumentException("Live vision frame is empty or exceeds the 2.5 MB limit."))) }
+            return
+        }
         val runtime = Runtime.getRuntime()
         val pressure = RuntimePerformanceBudget.memoryPressure(runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory())
         if (!RuntimePerformanceBudget.allowLocalInference(pressure)) {
-            onResult(Result.failure(IllegalStateException("On-device vision paused briefly to protect available memory.")))
+            runCatching { onResult(Result.failure(IllegalStateException("On-device vision paused briefly to protect available memory."))) }
             return
         }
-        if (!inFlight.compareAndSet(false, true)) return
+        if (!inFlight.compareAndSet(false, true)) {
+            runCatching { onResult(Result.failure(IllegalStateException("On-device vision is already processing a frame."))) }
+            return
+        }
         val frame = jpeg.copyOf()
         try {
             val image = InputImage.fromByteArray(frame, 0, frame.size, 0, ImageFormat.JPEG)
@@ -55,7 +61,7 @@ object LiveFrameIntelligence {
             val objectTask = detector.process(image)
             Tasks.whenAllComplete(latinTask, devanagariTask, objectTask)
                 .addOnSuccessListener {
-                    try {
+                    val result = try {
                         val latinText = latinTask.result?.text.orEmpty()
                         val devanagariText = devanagariTask.result?.text.orEmpty()
                         val combinedText = listOf(latinText, devanagariText)
@@ -70,23 +76,25 @@ object LiveFrameIntelligence {
                             }
                         }.distinct().take(20)
                         val ids = objectTask.result.orEmpty().mapNotNull { it.trackingId }.distinct().take(20)
-                        onResult(Result.success(Observation(combinedText, objects, ids)))
+                        Result.success(Observation(combinedText, objects, ids))
                     } catch (error: Exception) {
-                        onResult(Result.failure(error))
+                        Result.failure(error)
                     } finally {
                         frame.fill(0)
                         inFlight.set(false)
                     }
+                    // A caller callback failure must never cause a second completion callback.
+                    runCatching { onResult(result) }
                 }
                 .addOnFailureListener { error ->
                     frame.fill(0)
                     inFlight.set(false)
-                    onResult(Result.failure(error))
+                    runCatching { onResult(Result.failure(error)) }
                 }
         } catch (error: Exception) {
             frame.fill(0)
             inFlight.set(false)
-            onResult(Result.failure(error))
+            runCatching { onResult(Result.failure(error)) }
         }
     }
 
