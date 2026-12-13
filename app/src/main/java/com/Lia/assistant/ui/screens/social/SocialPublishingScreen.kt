@@ -159,7 +159,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 when (platform) {
                     "instagram", "facebook" -> SocialPublishingClient.uploadSharedMediaFile(context, file, platform, selectedKind)
                         .also { mediaUrl = it; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = "" }
-                    "telegram", "mastodon", "x" -> SocialPublishingClient.encodeSharedBinaryMediaFile(file, platform, selectedKind).also {
+                    "telegram", "mastodon", "x" -> SocialPublishingClient.encodeSharedBinaryMediaFile(context, file, platform, selectedKind).also {
                         mediaBase64 = it.getString("mediaBase64")
                         mediaMimeType = it.getString("mimeType")
                         mediaFileName = it.getString("fileName")
