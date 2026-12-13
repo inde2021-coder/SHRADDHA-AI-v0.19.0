@@ -236,6 +236,12 @@ class PhoneAgentActivity : AppCompatActivity() {
     private fun handlePendingContactIntent(source: Intent?) {
         val query = source?.getStringExtra(EXTRA_PENDING_CONTACT_QUERY)?.trim().orEmpty()
         if (query.isBlank()) return
+        if (query.length > MAX_PENDING_CONTACT_QUERY_LENGTH ||
+            query.any { it.isISOControl() }
+        ) {
+            voiceStatus.text = "Contact query मान्य नहीं है। कृपया नाम दोबारा बोलें।"
+            return
+        }
         pendingContactQuery = query
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             pendingContactQuery = null
@@ -249,8 +255,17 @@ class PhoneAgentActivity : AppCompatActivity() {
     private fun handleDialIntent(source: Intent?) {
         val number = source?.data?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
         if (!number.isNullOrBlank()) {
+            val normalized = number.trim()
+            if (normalized.length > MAX_DIAL_NUMBER_LENGTH ||
+                !normalized.matches(Regex("^\\+?[0-9]{3,20}$"))
+            ) {
+                pendingDialNumber = null
+                pendingDialButton.visibility = android.view.View.GONE
+                voiceStatus.text = "Dialer से मिला नंबर मान्य नहीं है; कॉल नहीं लगाई गई।"
+                return
+            }
             // ACTION_DIAL displays a number; it is not authorization to place a call.
-            pendingDialNumber = number
+            pendingDialNumber = normalized
             voiceStatus.text = "Dialed number: $number — review it, then tap the call button."
             pendingDialButton.text = "📞  Confirm call to $number"
             pendingDialButton.visibility = android.view.View.VISIBLE
@@ -519,6 +534,8 @@ class PhoneAgentActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val MAX_PENDING_CONTACT_QUERY_LENGTH = 120
+        private const val MAX_DIAL_NUMBER_LENGTH = 40
         const val KEY_LAST_CALL = "last_call_note"
         const val EXTRA_PENDING_CONTACT_QUERY = "extra_pending_contact_query"
     }
