@@ -11,6 +11,7 @@ from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
 from pc_companion.gmail_web_adapter import GmailWebAdapter
 from pc_companion.instagram_web_adapter import InstagramWebAdapter
 from pc_companion.social_text_publishers import FacebookWebAdapter, XWebAdapter
+from pc_companion.youtube_studio_adapter import YouTubeStudioAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
 from pc_companion.universal_automation import build_default_registry, preview_universal_command, set_peer_context, clear_peer_context
 
@@ -1169,6 +1170,161 @@ class SocialTextPublisherTests(unittest.TestCase):
         adapter = FacebookWebAdapter(page)
         with self.assertRaises(PermissionError):
             adapter.observe({"action": "publish_post", "arguments": {"text": "Hello"}})
+
+
+class YouTubeFakeLocator:
+    def __init__(self, page, kind):
+        self.page, self.kind = page, kind
+
+    def count(self):
+        if self.kind == "dialog":
+            return int(self.page.dialog_open)
+        if self.kind in {"toast_published", "toast_uploaded"}:
+            return int(self.page.toast == self.kind)
+        if self.kind == "title_text":
+            return self.page.titles.count(self.page.title)
+        return 1
+
+    def is_visible(self):
+        return self.kind != "dialog" or self.page.dialog_open
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        if self.kind in {"create", "upload_menu"}:
+            self.page.dialog_open = True
+        elif self.kind.startswith("audience_"):
+            self.page.audience = self.kind.removeprefix("audience_")
+        elif self.kind.startswith("visibility_"):
+            self.page.visibility = self.kind.removeprefix("visibility_")
+        elif self.kind in {"publish", "save"}:
+            self.page.titles.append(self.page.title)
+            self.page.toast = "toast_published" if self.page.visibility == "public" else "toast_uploaded"
+            self.page.dialog_open = False
+
+    def fill(self, value, timeout=0):
+        if self.kind == "title":
+            self.page.title = value
+        elif self.kind == "description":
+            self.page.description = value
+
+    def input_value(self, timeout=0):
+        return self.page.title if self.kind == "title" else self.page.description
+
+    def wait_for(self, state, timeout=0):
+        return None
+
+
+class YouTubeFakeFileInput:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def set_input_files(self, path, timeout=0):
+        self.page.media_name = Path(path).name
+
+
+class YouTubeFakeDialog:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.dialog_open)
+
+    def is_visible(self):
+        return self.page.dialog_open
+
+    def get_by_role(self, role, name, exact):
+        if role == "textbox" and name == "Title (required)":
+            return YouTubeFakeLocator(self.page, "title")
+        if role == "textbox" and name == "Description":
+            return YouTubeFakeLocator(self.page, "description")
+        if role == "button" and name == "Next":
+            return YouTubeFakeLocator(self.page, "next")
+        if role == "radio" and name == "Yes, it's made for kids":
+            return YouTubeFakeLocator(self.page, "audience_made_for_kids")
+        if role == "radio" and name == "No, it's not made for kids":
+            return YouTubeFakeLocator(self.page, "audience_not_made_for_kids")
+        if role == "radio" and name in {"Public", "Unlisted", "Private"}:
+            return YouTubeFakeLocator(self.page, "visibility_" + name.casefold())
+        if role == "button" and name == "Publish":
+            return YouTubeFakeLocator(self.page, "publish")
+        if role == "button" and name == "Save":
+            return YouTubeFakeLocator(self.page, "save")
+        return YouTubeFakeLocator(self.page, "missing")
+
+
+class YouTubeFakePage:
+    url = "https://studio.youtube.com/channel/test"
+
+    def __init__(self):
+        self.dialog_open = False
+        self.title = ""
+        self.description = ""
+        self.media_name = None
+        self.audience = None
+        self.visibility = None
+        self.toast = None
+        self.titles = []
+
+    def get_by_role(self, role, name=None, exact=None):
+        if role == "dialog":
+            return YouTubeFakeDialog(self)
+        if role == "button" and name == "Create":
+            return YouTubeFakeLocator(self, "create")
+        if role == "button" and name == "Upload videos":
+            return YouTubeFakeLocator(self, "upload_menu")
+        if role == "textbox" and name == "Title (required)":
+            return YouTubeFakeLocator(self, "title")
+        if role == "textbox" and name == "Description":
+            return YouTubeFakeLocator(self, "description")
+        return YouTubeFakeLocator(self, "missing")
+
+    def locator(self, selector):
+        if selector == 'input[type="file"]':
+            return YouTubeFakeFileInput(self)
+        return YouTubeFakeLocator(self, "missing")
+
+    def get_by_text(self, text, exact):
+        if text == "Video published":
+            return YouTubeFakeLocator(self, "toast_published")
+        if text == "Video uploaded":
+            return YouTubeFakeLocator(self, "toast_uploaded")
+        return YouTubeFakeLocator(self, "title_text")
+
+
+class YouTubeStudioAdapterTests(unittest.TestCase):
+    def test_upload_requires_explicit_audience_visibility_and_postcondition(self):
+        page = YouTubeFakePage()
+        adapter = YouTubeStudioAdapter(page)
+        step = {
+            "action": "upload_video", "target": "youtube_channel",
+            "arguments": {
+                "media_path": "Videos/demo.mp4", "title": "Demo video",
+                "description": "A demo", "audience": "not_made_for_kids",
+                "visibility": "public",
+            },
+        }
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as media:
+            media.write(b"video-data")
+            media.flush()
+            with patch("pc_companion.youtube_studio_adapter.resolve_user_path", return_value=Path(media.name)):
+                before = adapter.observe(step)
+                result = adapter.execute(step, before)
+                self.assertTrue(adapter.verify(step, before, result))
+            self.assertEqual(page.audience, "not_made_for_kids")
+            self.assertEqual(page.visibility, "public")
+            self.assertEqual(page.titles, ["Demo video"])
+
+    def test_youtube_upload_rejects_wrong_origin(self):
+        page = YouTubeFakePage()
+        page.url = "https://youtube.com/"
+        adapter = YouTubeStudioAdapter(page)
+        with self.assertRaises(PermissionError):
+            adapter.observe({"action": "upload_video", "arguments": {}})
 
 
 class UniversalWorkflowEngineTests(unittest.TestCase):
