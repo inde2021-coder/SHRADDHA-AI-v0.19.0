@@ -217,6 +217,19 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                caption=caption, media_path=media,
                                requires_confirmation=True, public_post=True))
     if not steps:
+        match = re.match(r"(?is)^(?:publish|post)\s+(?:a\s+)?facebook\s+post\s*:\s*(.+)$", text)
+        if match:
+            content = _safe_text(match.group(1), "post", 5000)
+            steps.append(_step("facebook.publish", "publish_post", "facebook_feed",
+                               text=content, requires_confirmation=True, public_post=True))
+        else:
+            match = re.match(r"(?is)^(?:publish|post)\s+(?:on\s+)?(?:x|twitter)\s*:\s*(.+)$", text)
+            if match:
+                content = _safe_text(match.group(1), "post", 5000)
+                steps.append(_step("x.publish", "publish_post", "x_feed",
+                                   text=content, requires_confirmation=True, public_post=True))
+
+    if not steps:
         match = re.match(r"(?is)^reply\s+to\s+([^\s<>]+@[^\s<>]+\.[A-Z]{2,})\s+(?:with|:)\s*(.+)$", text)
         if match:
             sender = _safe_text(match.group(1), "sender", 160)
