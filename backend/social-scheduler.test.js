@@ -306,3 +306,38 @@ test('schedule history and cancellation reject malformed owner identities', asyn
   await assert.rejects(() => scheduler.cancel('owner/other', 'firebaseUser123_schedule_key_123456'), /Authenticated Firebase user/);
   await assert.rejects(() => scheduler.cancel('short', 'firebaseUser123_schedule_key_123456'), /Authenticated Firebase user/);
 });
+
+test('scheduled provider receipts persist only safe HTTPS or Bluesky record URLs', async () => {
+  const db = new FakeDb();
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => ({
+      ok: true, confirmedPreview: true, postId: '123456789',
+      url: 'https://user:pass@127.0.0.1/private'
+    }),
+    now: () => now
+  });
+  const item = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
+  now = Date.parse('2026-11-23T07:01:00.000Z');
+  assert.equal((await scheduler.dispatchDue()).published, 1);
+  assert.equal(db.records.get(item.id).result.url, undefined);
+
+  const blueskyDb = new FakeDb();
+  const bluesky = createSocialScheduler({
+    collection: blueskyDb.collection(),
+    publish: async () => ({
+      ok: true, confirmedPreview: true,
+      postId: 'at://did:plc:abcdefghijklmnopqrstuv/app.bsky.feed.post/3lxyz123',
+      url: 'at://did:plc:abcdefghijklmnopqrstuv/app.bsky.feed.post/3lxyz123'
+    }),
+    now: () => now
+  });
+  const bskyItem = await bluesky.schedule('firebaseUser123', {
+    platform: 'bluesky', text: 'Approved', preview: 'Approved', confirmed: true,
+    idempotencyKey: 'bluesky_key_123456', scheduledAt: '2026-11-23T08:00:00.000Z'
+  });
+  now = Date.parse('2026-11-23T08:01:00.000Z');
+  assert.equal((await bluesky.dispatchDue()).published, 1);
+  assert.match(blueskyDb.records.get(bskyItem.id).result.url, /^at:\/\//);
+});
