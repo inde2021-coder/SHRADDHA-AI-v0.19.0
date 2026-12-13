@@ -74,6 +74,13 @@ object VoiceGatewaySettings {
      * Validate and canonicalize the HTTPS origin before credentials are sent.
      * Gateway credentials must never be sent to local, single-label, or non-standard-port hosts.
      */
+    internal fun validateGatewaySessionToken(value: String, minLength: Int = 16): String {
+        require(value.length in minLength..512 && value.all { it.code in 0x21..0x7e }) {
+            "Gateway session token must be bounded printable ASCII without whitespace or hidden controls."
+        }
+        return value
+    }
+
     internal fun validateBaseUrl(baseUrl: String): String {
         val input = baseUrl.trim().trimEnd('/')
         require(input.length in 9..500 && input.none { it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
@@ -185,8 +192,7 @@ object VoiceGatewaySettings {
     fun save(context: Context, baseUrl: String, gatewayToken: String): Result<Unit> = runCatching {
         providerCache = null
         val url = validateBaseUrl(baseUrl)
-        val secret = gatewayToken.trim()
-        require(secret.length in 16..512) { "Gateway token must contain 16-512 characters" }
+        val secret = validateGatewaySessionToken(gatewayToken.trim())
         val (payload, iv) = encrypt(context, JSONObject().put("baseUrl", url).put("gatewayToken", secret).toString())
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(PAYLOAD, payload).putString(IV, iv).commit()) {
@@ -196,17 +202,18 @@ object VoiceGatewaySettings {
 
     /** Authenticates the owner with the shared username/password and stores only the short-lived signed session token. */
     fun login(context: Context, baseUrl: String, username: String, password: String): Result<Unit> = runCatching {
-        val url = baseUrl.trim().trimEnd('/')
-        require(url.startsWith("https://", true)) { "Secure HTTPS backend URL required" }
-        require(url.length <= 500 && !url.contains(" ")) { "Backend URL is invalid" }
-        val uri = java.net.URI(url)
-        require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null &&
-            (uri.path.isNullOrBlank() || uri.path == "/") && (uri.port == -1 || uri.port in 1..65535)) {
-            "Backend URL must be an HTTPS origin without credentials, custom paths, query or fragment"
-        }
+        // Validate the exact same trusted origin used by every later bearer-token request
+        // before transmitting the account password; do not permit custom ports or local hosts.
+        val url = validateBaseUrl(baseUrl)
         val user = username.trim()
-        require(user.isNotBlank() && user.length <= 80) { "Username must contain 1-80 characters" }
-        require(password.length in 12..256) { "Password must contain 12-256 characters" }
+        require(user.isNotBlank() && user.length <= 80 && user.none {
+            Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Username must contain 1-80 safe characters" }
+        require(password.length in 12..256 && password.none {
+            Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Password must contain 12-256 characters without hidden controls" }
         val body = JSONObject().put("username", user).put("password", password)
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url("$url/api/auth/login").post(body).build()
@@ -219,7 +226,7 @@ object VoiceGatewaySettings {
                 throw IllegalStateException(message.ifBlank { "Password login failed (HTTP ${response.code})." })
             }
             val token = JSONObject(raw).optString("token")
-            require(token.length in 32..2048) { "Backend returned an invalid login session." }
+            validateGatewaySessionToken(token, minLength = 32)
             save(context, url, token).getOrThrow()
         }
     }
