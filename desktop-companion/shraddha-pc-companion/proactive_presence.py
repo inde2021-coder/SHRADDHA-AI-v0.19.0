@@ -295,6 +295,8 @@ class PresenceStore:
                 "notifications_today,away_since FROM presence WHERE id=1"
             ).fetchone()
             enabled, last_activity, last_notice, day, count, away_since = row
+            if not enabled:
+                return PresenceDecision("disabled", False, "opt_in_disabled")
             settings = dict(db.execute("SELECT key,value FROM presence_settings").fetchall())
             if settings.get("paused", "0") == "1":
                 return PresenceDecision("paused", False, "user_paused")
@@ -304,8 +306,6 @@ class PresenceStore:
                 snooze_until = 0.0
             if now < snooze_until:
                 return PresenceDecision("snoozed", False, "user_snoozed")
-            if not enabled:
-                return PresenceDecision("disabled", False, "opt_in_disabled")
             if idle_seconds is None:
                 return PresenceDecision("unknown", False, "idle_signal_unavailable")
             if idle_seconds < 0:
