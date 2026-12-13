@@ -47,6 +47,23 @@ object WellbeingCheckInPolicy {
         return a.length >= 7 && a == b
     }
 
+    /** Ordered, user-confirmed destinations with caller-SIM self-calls removed. */
+    fun eligibleDestinations(
+        primary: String,
+        primaryConfirmed: Boolean,
+        alternate: String,
+        alternateConfirmed: Boolean,
+        callerSimNumber: String
+    ): List<String> {
+        val candidates = listOf(
+            primary.takeIf { primaryConfirmed },
+            alternate.takeIf { alternateConfirmed }
+        ).filterNotNull().filter(::validPhoneNumber)
+        return candidates.filterNot { destination ->
+            callerSimNumber.isNotBlank() && isSamePhoneNumber(destination, callerSimNumber)
+        }.distinctBy { it.filter(Char::isDigit) }
+    }
+
     fun quietHoursContains(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
         if (nowMinutes !in 0..1439 || startMinutes !in 0..1439 || endMinutes !in 0..1439) return false
         if (startMinutes == endMinutes) return false
