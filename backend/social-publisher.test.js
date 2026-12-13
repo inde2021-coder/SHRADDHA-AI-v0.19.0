@@ -377,3 +377,44 @@ test('Bluesky publisher rejects malformed provider session tokens and DIDs', asy
     }
   }
 });
+
+test('Telegram destination and X provider post identifiers are strictly validated', async () => {
+  const previous = globalThis.fetch;
+  try {
+    for (const chatId of ['@bad-name!', '12345\\nInjected', 'https://attacker.example']) {
+      await assert.rejects(() => publishSocialPost({}, { platform: 'telegram', text: 'approved' }, {
+        TELEGRAM_BOT_TOKEN: '123456:abcdefghijklmnopqrstuvwxyz0123456789',
+        TELEGRAM_CHAT_ID: chatId
+      }), /credentials and destination/);
+    }
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: { id: 'javascript:alert(1)' } }), { status: 200 });
+    await assert.rejects(() => publishSocialPost({}, { platform: 'x', text: 'approved X post' }, {
+      X_USER_ACCESS_TOKEN: 'x-user-access-token-abcdefghijklmnopqrstuvwxyz'
+    }), /did not accept the post/);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('Bluesky refuses a post reference belonging to another DID or collection', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({
+      accessJwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkaWQ6cGxjOmFiY2RlZmdoaWprbG1ub3BxcnN0dXYifQ.signature',
+      did: 'did:plc:abcdefghijklmnopqrstuv'
+    }), { status: 200 });
+    return new Response(JSON.stringify({
+      uri: 'at://did:plc:attackerabcdefghijkl/app.bsky.feed.post/3lxyz123'
+    }), { status: 200 });
+  };
+  try {
+    await assert.rejects(() => publishSocialPost({}, { platform: 'bluesky', text: 'Approved post' }, {
+      BLUESKY_IDENTIFIER: 'shraddha.example.com',
+      BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop'
+    }), /valid post reference/);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
