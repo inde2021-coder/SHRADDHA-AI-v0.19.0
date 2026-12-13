@@ -148,6 +148,22 @@ class SharedTaskSchedulerTest {
         assertEquals(SharedTaskScheduler.State.RUNNING, scheduler.get("background_ready")?.state)
     }
 
+    @Test fun adapterClaimUsesAllAvailableSlotsForMatchingTasks() {
+        val scheduler = SharedTaskScheduler(maxParallel = 2)
+        scheduler.submitAll(listOf(
+            SharedTaskScheduler.Task("operator_urgent", "Operator task", priority = 1),
+            SharedTaskScheduler.Task("background_first", "Background first", priority = 2),
+            SharedTaskScheduler.Task("background_second", "Background second", priority = 3),
+            SharedTaskScheduler.Task("background_blocked", "Background blocked", dependsOn = setOf("operator_urgent"), priority = 1)
+        ))
+
+        val claimed = scheduler.claimReadyMatching { it.task.id.startsWith("background_") }
+
+        assertEquals(listOf("background_first", "background_second"), claimed.map { it.task.id })
+        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("operator_urgent")?.state)
+        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("background_blocked")?.state)
+        assertEquals(2, scheduler.availableSlots())
+    }
     @Test fun pendingForegroundTasksAreFailedClosedWithoutExecution() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(SharedTaskScheduler.Task("voice", "Voice tool")))
