@@ -12,9 +12,11 @@ internal object ExternalActionRateLimitPolicy {
     private val dispatchTimes = mutableMapOf<String, ArrayDeque<Long>>()
 
     private val externalTargets = setOf(
-        "send", "send message", "send now", "like", "share", "forward",
-        "follow", "unfollow", "comment", "publish", "post", "submit",
-        "delete", "remove", "pay", "pay now", "purchase", "buy",
+        "send", "send message", "send now", "send button", "like", "like button",
+        "share", "share button", "forward", "forward button", "follow", "follow button",
+        "unfollow", "comment", "comment button", "publish", "publish button", "post",
+        "submit", "submit button", "delete", "delete button", "remove", "pay", "pay now",
+        "purchase", "buy",
         "भेजें", "भेजो", "सेंड", "लाइक", "शेयर", "फॉरवर्ड", "फॉलो",
         "कमेंट", "प्रकाशित करें", "पोस्ट करें", "सबमिट", "हटाएं",
         "हटाओ", "मिटाओ", "भुगतान", "खरीदें", "पाठवा", "सामायिक करा",
