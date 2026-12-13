@@ -1632,7 +1632,9 @@ private fun SettingsScreenContent(
                                             PawariPhrasebook.removeSpeakerCorrection(context, pawariProfile, entry.sourceText)
                                         }
                                         if (removed) {
-                                            pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                                            pawariEntries = withContext(Dispatchers.IO) {
+                                                PawariPhrasebook.entries(context, pawariProfile)
+                                            }
                                             pawariEntryCount = pawariEntries.size
                                             VoiceSessionManager.refreshInstructions(context)
                                         }
