@@ -187,6 +187,32 @@ test('stale dispatch claims move to manual review and are never blindly replayed
 });
 
 
+test('dispatches with missing or malformed lease timestamps require manual review', async () => {
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const db = new FakeDb();
+  let calls = 0;
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => { calls++; return { ok: true, confirmedPreview: true, postId: 'must-not-publish' }; },
+    now: () => now
+  });
+  const missing = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z', 'missing_lease_key_123456'));
+  const malformed = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z', 'malformed_lease_key_1234'));
+  now = Date.parse('2026-11-23T09:00:00.000Z');
+  const first = db.records.get(missing.id);
+  delete first.dispatchStartedAtMs;
+  db.records.set(missing.id, { ...first, status: 'dispatching', claimToken: 'missing-time' });
+  const second = db.records.get(malformed.id);
+  db.records.set(malformed.id, { ...second, status: 'dispatching', claimToken: 'bad-time', dispatchStartedAtMs: 'not-a-timestamp' });
+
+  const result = await scheduler.dispatchDue(10);
+  assert.equal(result.needsReview, 2);
+  assert.equal(result.scanned, 0);
+  assert.equal(calls, 0);
+  assert.equal(db.records.get(missing.id).status, 'needs_review');
+  assert.equal(db.records.get(malformed.id).status, 'needs_review');
+});
+
 test('scheduled history rejects hidden Unicode controls in persisted content and receipts', async () => {
   const db = new FakeDb();
   db.records.set('firebaseUser123_legacy_hidden_123456', {
