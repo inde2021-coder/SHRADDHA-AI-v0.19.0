@@ -37,7 +37,7 @@ class VoiceGatewaySettingsTest {
             "https://relay.example.com/path",
             "https://relay.example.com/?token=secret",
             "https://relay.example.com/#fragment",
-            "https://relay.example.com\\u202E.evil"
+            "https://relay.example.com\u202E.evil"
         ).forEach { value ->
             assertRejected(value)
         }
