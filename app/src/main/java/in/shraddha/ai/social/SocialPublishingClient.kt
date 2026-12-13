@@ -98,11 +98,12 @@ object SocialPublishingClient {
     private suspend fun ensurePasswordLinkedFirebaseUser(context: Context) = firebaseSessionMutex.withLock {
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Encrypted backend settings could not be read." }
-        require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+        require(config.gatewayToken.isNotBlank()) {
             "Sign in to the Shraddha AI backend with the app username and password first."
         }
+        val trustedBaseUrl = VoiceGatewaySettings.validateBaseUrl(config.baseUrl)
         val request = Request.Builder()
-            .url(config.baseUrl.trimEnd('/') + "/api/auth/firebase-custom-token")
+            .url(trustedBaseUrl + "/api/auth/firebase-custom-token")
             .header("Authorization", "Bearer " + config.gatewayToken)
             .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
