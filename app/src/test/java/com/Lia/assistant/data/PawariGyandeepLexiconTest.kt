@@ -48,5 +48,7 @@ class PawariGyandeepLexiconTest {
         assertTrue(context.contains(PawariGyandeepLexicon.SOURCE_PAGES))
         assertTrue(context.contains("not speaker-verified"))
         assertTrue(context.contains("book_listed_form"))
+        assertTrue(context.contains(PawariGyandeepLexicon.GRAMMAR_SUMMARY))
+        assertTrue(context.contains(PawariGyandeepLexicon.GRAMMAR_SAMPLE))
     }
 }
