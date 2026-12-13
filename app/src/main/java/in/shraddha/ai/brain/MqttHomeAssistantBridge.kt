@@ -69,15 +69,16 @@ class MqttHomeAssistantBridge(context: Context) {
         })
         clientRef.set(client)
         val passwordChars = config.password.toCharArray()
-        val options = MqttConnectOptions().apply {
-            isCleanSession = true
-            isAutomaticReconnect = true
-            connectionTimeout = 10
-            keepAliveInterval = 30
-            userName = config.username
-            password = passwordChars
-        }
         try {
+            val options = MqttConnectOptions().apply {
+                isCleanSession = true
+                isAutomaticReconnect = true
+                connectionTimeout = 10
+                keepAliveInterval = 30
+                userName = config.username
+                password = passwordChars
+            }
+            passwordRef.set(passwordChars)
             client.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken?) {
                     // Keep the Paho-owned credential available for automatic TLS reconnects.
@@ -86,18 +87,22 @@ class MqttHomeAssistantBridge(context: Context) {
                     } else {
                         runCatching { client.disconnectForcibly(1_000L, 1_000L) }
                         runCatching { client.close() }
+                        passwordRef.compareAndSet(passwordChars, null)
+                        passwordChars.fill('\u0000')
                     }
                 }
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                    passwordRef.compareAndSet(passwordChars, null)
                     passwordChars.fill('\u0000')
                     if (clientRef.compareAndSet(client, null)) {
-                        runCatching { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
+                        runCatching { onStatus("MQTT connection failed: \${exception?.message ?: "unknown error"}") }
                     }
                     runCatching { client.disconnectForcibly(1_000L, 1_000L) }
                     runCatching { client.close() }
                 }
             })
         } catch (error: Throwable) {
+            passwordRef.compareAndSet(passwordChars, null)
             passwordChars.fill('\u0000')
             clientRef.compareAndSet(client, null)
             runCatching { client.disconnectForcibly(1_000L, 1_000L) }
@@ -158,6 +163,7 @@ class MqttHomeAssistantBridge(context: Context) {
             runCatching { client.disconnectForcibly(1_000L, 1_000L) }
             runCatching { client.close() }
         }
+        passwordRef.getAndSet(null)?.fill('\u0000')
     }
     fun clearConfig(): Result<Unit> = synchronized(connectionLock) {
         runCatching {
@@ -211,5 +217,6 @@ class MqttHomeAssistantBridge(context: Context) {
         private val connectionLock = Any()
         // One process-wide connection so the privacy emergency stop can close it from any screen.
         private val clientRef = AtomicReference<MqttAsyncClient?>(null)
+        private val passwordRef = AtomicReference<CharArray?>(null)
     }
 }
