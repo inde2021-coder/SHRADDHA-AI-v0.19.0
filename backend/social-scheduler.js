@@ -47,7 +47,7 @@ function trustedProviderResultUrl(value, platform) {
 
 function trustedPublicMediaUrl(value) {
   if (typeof value !== 'string' || value.length < 8 || value.length > 2048 ||
-      /[\\s\\p{Cc}\\p{Cf}\\\\]/u.test(value)) return '';
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value)) return '';
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
