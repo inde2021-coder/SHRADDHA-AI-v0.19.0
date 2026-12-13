@@ -99,8 +99,18 @@ object PasswordProtectedApiKeyVault {
         val saltText = store.getString(SALT, null) ?: return false
         val checkText = store.getString(CHECK, null) ?: return false
         val ivText = store.getString(CHECK_IV, null) ?: return false
-        val salt = try { decodeBounded(saltText, SALT_BYTES).also { require(it.size == SALT_BYTES) } } catch (_: Exception) { return false }
-        val key = try { derive(password, salt) } catch (_: Exception) {
+        val salt = try {
+            decodeBounded(saltText, SALT_BYTES)
+        } catch (_: Exception) {
+            return false
+        }
+        if (salt.size != SALT_BYTES) {
+            salt.fill(0)
+            return false
+        }
+        val key = try {
+            derive(password, salt)
+        } catch (_: Exception) {
             salt.fill(0)
             return false
         }
