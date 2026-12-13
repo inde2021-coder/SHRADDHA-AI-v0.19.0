@@ -249,3 +249,25 @@ test('scheduler does not mark unconfirmed provider results as published', async 
   assert.equal(result.failed, 1);
   assert.equal(db.records.get(item.id).status, 'failed');
 });
+
+
+test('late publisher completion cannot overwrite a reconciled claim or inflate success counts', async () => {
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const db = new FakeDb();
+  let item;
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => {
+      const row = db.records.get(item.id);
+      db.records.set(item.id, { ...row, status: 'needs_review', claimToken: null });
+      return { ok: true, confirmedPreview: true, postId: 'late-provider-id' };
+    },
+    now: () => now
+  });
+  item = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
+  now = Date.parse('2026-11-23T07:01:00.000Z');
+  const summary = await scheduler.dispatchDue();
+  assert.equal(summary.published, 0);
+  assert.equal(summary.skipped, 1);
+  assert.equal(db.records.get(item.id).status, 'needs_review');
+});
