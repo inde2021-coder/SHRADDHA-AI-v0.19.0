@@ -156,6 +156,7 @@ private fun SettingsScreenContent(
     val wellbeingStore = remember { `in`.shraddha.ai.future.WellbeingCheckInStore(context) }
     val initialWellbeing = remember { wellbeingStore.settings() }
     var wellbeingEnabled by remember { mutableStateOf(initialWellbeing.enabled) }
+    var wellbeingActivitySyncEnabled by remember { mutableStateOf(wellbeingStore.isActivitySyncEnabled()) }
     var wellbeingPrimary by remember { mutableStateOf(initialWellbeing.primaryNumber) }
     var wellbeingAlternate by remember { mutableStateOf(initialWellbeing.alternateNumber) }
     var wellbeingCallerDevice by remember { mutableStateOf(initialWellbeing.callerDeviceId) }
@@ -885,6 +886,15 @@ private fun SettingsScreenContent(
         if (expandedSettingsGroup == "Proactive Companion & SIM Check-in") {
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
+                    NovaSettingsRow(
+                        title = "Share activity timestamps with paired devices",
+                        subtitle = if (wellbeingActivitySyncEnabled) "ON • encrypted coarse timestamps only" else "OFF • activity stays on this device",
+                        icon = Icons.Default.Security,
+                        switch = wellbeingActivitySyncEnabled,
+                        onCheckedChange = { enabled ->
+                            if (wellbeingStore.setActivitySyncEnabled(enabled)) wellbeingActivitySyncEnabled = enabled
+                        }
+                    )
                     NovaSettingsRow(
                         title = "48-hour SIM wellbeing check-in",
                         subtitle = if (wellbeingEnabled) "ON • uses selected Android phone's normal SIM plan" else "OFF • no calls or check-in notifications",
