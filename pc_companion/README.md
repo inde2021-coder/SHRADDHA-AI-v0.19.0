@@ -49,6 +49,8 @@ The generic browser agent is currently a guarded website workspace, not an unres
 
 ## General website workspace
 
+The workspace supports up to 30 named website profiles. Use **Save current** to save the current safe HTTPS route, **Open profile** to switch the visible Edge workspace to a saved site, and **Remove** to delete a profile. Profiles store only a label and a validated HTTPS origin/path; query strings, fragments, credentials, cookies and form values are not saved or restored. Opening a profile repeats URL validation and public-IP pinning.
+
 The Windows companion also provides a visible **General Website Workspace** for public HTTPS sites such as GitHub, Vercel and other dashboards. Open it from the companion window, navigate to the site, and sign in manually in Microsoft Edge. **Read current page** extracts visible page text, headings, safe links and visible control labels; it does not read form values, passwords, OTPs, cookies, hidden content or browser storage. **Click exact button/link** requires one unique exact visible label and a separate local confirmation. Sensitive and high-impact labels (including payment, delete, publish, deploy and merge) are blocked in this generic click flow. Re-read the page after an action; a click is not proof that a server-side change succeeded. The browser profile is local under the current Windows user's AppData. This general workspace is currently read/inspect plus guarded exact click; it does not yet provide unrestricted website form editing, repository operations, deployment or merge automation.
 
 ## Universal command automation core (issue #131)
