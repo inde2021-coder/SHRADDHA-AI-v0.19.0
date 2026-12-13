@@ -193,6 +193,7 @@ class HomeAssistantGateway(context: Context) {
             }
         })
         } catch (error: Throwable) {
+            activeMatterStops.remove(done)
             activeMatterClients.remove(clientForSocket)
             clientForSocket.dispatcher.cancelAll()
             clientForSocket.connectionPool.evictAll()
