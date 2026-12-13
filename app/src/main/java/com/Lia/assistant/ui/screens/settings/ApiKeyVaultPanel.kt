@@ -111,7 +111,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
             } else if (!unlocked) {
                 Text("Vault is locked. Unlock it to view, test, add, or remove provider keys.", color = colors.textSecondary)
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it },
+                    value = password, onValueChange = { password = it.take(256) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Vault password") },
                     visualTransformation = PasswordVisualTransformation()
