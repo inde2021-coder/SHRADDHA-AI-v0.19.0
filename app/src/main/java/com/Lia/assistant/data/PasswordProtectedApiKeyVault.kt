@@ -273,7 +273,7 @@ object PasswordProtectedApiKeyVault {
         sessionKey ?: error("API-key vault is locked. Unlock it in AI API Key settings.")
 
     private fun validatePassword(password: CharArray) {
-        require(password.size >= 10) { "Use a vault password with at least 10 characters." }
+        require(password.size in 10..256) { "Use a vault password between 10 and 256 characters." }
         require(password.any { it.isLetter() } && password.any { it.isDigit() }) {
             "Vault password must include at least one letter and one number."
         }
