@@ -34,6 +34,13 @@ class HomeAssistantGatewayValidationTest {
     }
 
     @Test
+    fun websocketJsonDepthGateRejectsDeepOrMalformedFrames() {
+        assertTrue(HomeAssistantGateway.hasSafeJsonNesting("{\\"result\\":[1,2,{\\"name\\":\\"lamp {west}\\\"}]}"))
+        assertFalse(HomeAssistantGateway.hasSafeJsonNesting("{".repeat(40) + "}".repeat(40)))
+        assertFalse(HomeAssistantGateway.hasSafeJsonNesting("{\\"broken\\":\\"unterminated}"))
+    }
+
+    @Test
     fun accessTokensRejectWhitespaceAndUnicodeControls() {
         listOf(
             " token-with-leading-space",
