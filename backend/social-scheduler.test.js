@@ -92,7 +92,7 @@ test('scheduled history bounds and normalizes legacy persisted records', async (
   assert.equal(row.mediaUrl, null);
   assert.equal(row.status, 'needs_review');
   assert.equal(row.result, null);
-  assert.equal(row.lastError, 'The provider rejected the request. Review provider configuration and response details.');
+  assert.equal(row.lastError, 'The provider outcome is unknown. Verify the provider account before any manual retry.');
 });
 
 test('scheduled publish receipts persist only bounded provider identifiers', async () => {
