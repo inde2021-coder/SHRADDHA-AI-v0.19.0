@@ -26,7 +26,11 @@ class ShraddhaInCallService : InCallService() {
                 // A callback may already be queued when onCallRemoved unregisters it.
                 // Ignore it unless this exact callback is still registered.
                 if (callbacks[call] !== this) return
-                activeCall = call
+                // A held/secondary call can emit a late state callback after another
+                // call became active. Do not let that callback steal the foreground call UI.
+                if (state == Call.STATE_ACTIVE || activeCall == null || activeCall === call) {
+                    activeCall = call
+                }
                 saveEvent(call, state)
                 sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
             }
@@ -59,7 +63,8 @@ class ShraddhaInCallService : InCallService() {
         if (activeCall === call) {
             // Telecom can keep another call alive (for example, a held call).
             // Promote a remaining registered call instead of losing the call UI.
-            activeCall = callbacks.keys.lastOrNull()
+            activeCall = callbacks.keys.lastOrNull { currentCallState(it) == Call.STATE_ACTIVE }
+                ?: callbacks.keys.lastOrNull()
             isMuted = false
         }
         sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
