@@ -36,8 +36,19 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
         val hasTelephony = applicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
         if (!hasTelephony) return Result.success()
         if (!store.shouldPrompt()) return Result.success()
-        val destination = listOf(settings.primaryNumber, settings.alternateNumber)
-            .firstOrNull { WellbeingCheckInPolicy.validPhoneNumber(it) } ?: return Result.success()
+        // Only numbers the user explicitly confirmed are eligible. A destination
+        // matching the caller SIM is excluded where the user supplied that SIM number.
+        val destinations = listOf(
+            settings.primaryNumber.takeIf { settings.primaryNumberConfirmed },
+            settings.alternateNumber.takeIf { settings.alternateNumberConfirmed }
+        ).filterNotNull()
+            .filter { WellbeingCheckInPolicy.validPhoneNumber(it) }
+            .filterNot {
+                settings.callerSimNumber.isNotBlank() &&
+                    WellbeingCheckInPolicy.isSamePhoneNumber(it, settings.callerSimNumber)
+            }
+            .distinctBy { it.filter(Char::isDigit) }
+        val destination = destinations.firstOrNull() ?: return Result.success()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return Result.success()
@@ -60,14 +71,14 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
             Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val alternate = settings.alternateNumber.takeIf { WellbeingCheckInPolicy.validPhoneNumber(it) && it != destination }
+        val alternate = destinations.drop(1).firstOrNull()
         val notificationBuilder = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(applicationContext.applicationInfo.icon)
             .setContentTitle("Shraddha AI — wellbeing check-in")
             .setContentText("आपसे काफी समय से बातचीत नहीं हुई। क्या आप ठीक हैं?")
             .setStyle(NotificationCompat.BigTextStyle().bigText("आपसे काफी समय से बातचीत नहीं हुई। क्या आप ठीक हैं? चाहें तो नीचे दिए बटन से अपने फोन की SIM से कॉल करें।"))
             .setContentIntent(openIntent)
-            .addAction(0, "प्राथमिक नंबर पर SIM कॉल", pending)
+            .addAction(0, if (destination == settings.primaryNumber) "प्राथमिक नंबर पर SIM कॉल" else "पुष्ट वैकल्पिक नंबर पर SIM कॉल", pending)
             .setAutoCancel(true)
         if (alternate != null) {
             val alternateIntent = store.callIntent(applicationContext, alternate)
