@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publishSocialPost } from './social-publisher.js';
 import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
+import { validateInstagramMediaUrl, validateMastodonOrigin } from './social-publishing.js';
 
 test('Telegram text publishing uses only configured server credentials', async () => {
   const previous = globalThis.fetch;
@@ -213,5 +214,43 @@ test('X GIF publishing rejects oversized upload receipts', async () => {
     assert.equal(calls, 1);
   } finally {
     globalThis.fetch = previous;
+  }
+});
+
+
+test('public social media URLs reject IP literals, local suffixes, hidden controls and nonstandard ports', () => {
+  assert.equal(validateInstagramMediaUrl('https://cdn.example.com/media/photo.jpg'), 'https://cdn.example.com/media/photo.jpg');
+  for (const value of [
+    'http://cdn.example.com/photo.jpg',
+    'https://127.0.0.1/photo.jpg',
+    'https://2130706433/photo.jpg',
+    'https://127.1/photo.jpg',
+    'https://printer.local/photo.jpg',
+    'https://service.internal/photo.jpg',
+    'https://cdn.example.com:8443/photo.jpg',
+    'https://cdn.example.com:/photo.jpg',
+    'https://user:pass@cdn.example.com/photo.jpg',
+    'https://cdn.example.com/photo.jpg\u202E'
+  ]) {
+    assert.throws(() => validateInstagramMediaUrl(value));
+  }
+});
+
+test('Mastodon origin rejects noncanonical and private host forms', () => {
+  assert.equal(validateMastodonOrigin('https://mastodon.example'), 'https://mastodon.example');
+  for (const value of [
+    'http://mastodon.example',
+    'https://127.0.0.1',
+    'https://2130706433',
+    'https://127.1',
+    'https://printer.local',
+    'https://service.internal',
+    'https://mastodon.example:8443',
+    'https://mastodon.example:',
+    'https://user:pass@mastodon.example',
+    'https://mastodon.example/path',
+    'https://mastodon.example?token=secret'
+  ]) {
+    assert.throws(() => validateMastodonOrigin(value));
   }
 });
