@@ -21,6 +21,19 @@ function fakeCollection() {
       });
     }
   };
+  collection.where = (field, operator, value) => ({
+    async get() {
+      if (operator !== '==') throw new Error('Unsupported fake query operator');
+      const docs = [...documents.entries()]
+        .filter(([, record]) => record?.[field] === value)
+        .map(([id, record]) => ({
+          id,
+          ref: collection.doc(id),
+          data: () => record
+        }));
+      return { docs };
+    }
+  });
   return collection;
 }
 
@@ -84,6 +97,26 @@ test('X OAuth rejects oversized token responses before parsing', async () => {
   await assert.rejects(
     () => manager.complete('authorization-code-12345', state),
     /oversized token response/
+  );
+});
+
+test('disconnect revokes pending X OAuth states before a delayed callback can reconnect', async () => {
+  const collection = fakeCollection();
+  const manager = createXOAuthManager({
+    collection, clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example.com/api/social/x/oauth/callback',
+    encryptionKey: KEY
+  });
+  const start = await manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  assert.equal(collection.documents.has(state), true);
+
+  await manager.disconnect('owner-uid-123');
+
+  assert.equal(collection.documents.has(state), false);
+  await assert.rejects(
+    () => manager.complete('authorization-code-12345', state),
+    /expired or was already used/
   );
 });
 
