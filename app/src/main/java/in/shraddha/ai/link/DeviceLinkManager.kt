@@ -991,7 +991,7 @@ object DeviceLinkManager {
         val safeBaseUrl = runCatching { normalizedRelayBaseUrl(baseUrl) }
             .getOrElse { done(Result.failure(it)); return }
         val builder = Request.Builder().url("$safeBaseUrl/api/ai/providers").get()
-        if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        builder.header("Authorization", "Bearer $safeToken")
         val aiCall = requestClient.newCall(builder.build())
         enqueueOnlineAiCall(aiCall, done) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException("HTTP ${response.code}"))
