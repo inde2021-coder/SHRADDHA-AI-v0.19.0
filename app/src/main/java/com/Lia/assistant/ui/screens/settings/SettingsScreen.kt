@@ -1529,26 +1529,6 @@ private fun SettingsScreenContent(
             containerColor = colors.surfaceRaised
         )
     }
-}
-
-@Composable
-private fun SettingsGroupHeader(title: String, expanded: Boolean, onClick: () -> Unit) {
-    val colors = LocalNovaColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surfaceRaised)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Spacer(Modifier.weight(1f))
-        Text(if (expanded) "−" else "+", color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    }
-
     if (showPawariPhraseDialog) {
         AlertDialog(
             onDismissRequest = { showPawariPhraseDialog = false },
@@ -1573,3 +1553,23 @@ private fun SettingsGroupHeader(title: String, expanded: Boolean, onClick: () ->
         )
     }
 }
+
+@Composable
+private fun SettingsGroupHeader(title: String, expanded: Boolean, onClick: () -> Unit) {
+    val colors = LocalNovaColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceRaised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.weight(1f))
+        Text(if (expanded) "−" else "+", color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+
+
