@@ -39,7 +39,7 @@ class VoiceToolActionJournalInstrumentedTest {
         EncryptedFeatureStore(context).remove(voiceKey)
     }
 
-    private fun beginUncertainVoiceAction(command: String) {
+    private fun beginUncertainVoiceAction(command: String): String {
         val plan = requireNotNull(commandJournal.createPlan(
             command,
             listOf(CommandTaskStep("voice-action", "voice_tool", "external_action"))
@@ -51,11 +51,12 @@ class VoiceToolActionJournalInstrumentedTest {
                 plan.id, "voice-action", CommandStepState.UNCERTAIN, "dispatch_acknowledgement"
             )).state
         )
+        return plan.id
     }
 
     @Test
     fun manualVerificationUpdatesBothJournalsAndNeverReplaysTheAction() {
-        beginUncertainVoiceAction("publish an approved social post")
+        val planId = beginUncertainVoiceAction("publish an approved social post")
         val taskId = "voice_0123456789abcdef0123456789abcdef"
         assertTrue(voiceJournal.begin(taskId, "execute_social_media_task"))
         assertTrue(voiceJournal.finish(
@@ -67,9 +68,10 @@ class VoiceToolActionJournalInstrumentedTest {
         assertTrue(voiceJournal.markManuallyVerified(taskId))
         assertEquals("MANUALLY_VERIFIED", requireNotNull(voiceJournal.latest()).state)
         assertFalse(commandJournal.hasUnresolvedSideEffects())
-        assertEquals(CommandStepState.SUCCEEDED,
-            requireNotNull(commandJournal.recoverablePlans().firstOrNull()).steps.singleOrNull()?.state
-                ?: CommandStepState.SUCCEEDED)
+        assertEquals(
+            CommandStepState.SUCCEEDED,
+            requireNotNull(commandJournal.get(planId)).steps.single().state
+        )
     }
 
     @Test
