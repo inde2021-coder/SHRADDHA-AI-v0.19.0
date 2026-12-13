@@ -58,6 +58,9 @@ fun PhoneCallAgentScreen(navController: NavController) {
     }
     var callRows by remember { mutableStateOf(emptyList<String>()) }
 
+    fun safeDisplay(value: String?, maxLength: Int): String =
+        value.orEmpty().filterNot { it.isISOControl() }.trim().take(maxLength)
+
     fun runRequest(request: suspend () -> JSONObject, onSuccess: (JSONObject) -> Unit) {
         if (loading) return
         scope.launch {
@@ -215,19 +218,21 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 NovaButton(text = "Refresh Call History", onClick = {
                     runRequest({ EdesyCallAgentClient.calls(context) }) { body ->
                         val calls = body.optJSONArray("calls")
-                        callRows = (0 until (calls?.length() ?: 0)).mapNotNull { index ->
+                        callRows = (0 until minOf(calls?.length() ?: 0, 50)).mapNotNull { index ->
                             val item = calls?.optJSONObject(index) ?: return@mapNotNull null
                             buildString {
-                                append(item.optString("startedAt", "Time unavailable"))
-                                append(" • ").append(item.optString("caller", "Unknown caller"))
-                                append(" • ").append(item.optString("status", "unknown"))
+                                append(safeDisplay(item.optString("startedAt", "Time unavailable"), 64).ifBlank { "Time unavailable" })
+                                append(" • ").append(safeDisplay(item.optString("caller", "Unknown caller"), 80).ifBlank { "Unknown caller" })
+                                append(" • ").append(safeDisplay(item.optString("status", "unknown"), 40).ifBlank { "unknown" })
                                 val transcript = item.optJSONArray("transcript")
-                                append(" • Transcript: ").append(transcript?.length() ?: 0).append(" lines")
-                                val summary = item.optString("summary").trim()
-                                if (summary.isNotBlank()) append("\\nSummary: ").append(summary.take(500))
+                                append(" • Transcript: ").append(minOf(transcript?.length() ?: 0, 10_000)).append(" lines")
+                                val summary = safeDisplay(item.optString("summary"), 500)
+                                if (summary.isNotBlank()) append("\\nSummary: ").append(summary)
                             }
                         }
-                        resultText = "Loaded ${callRows.size} recent call record(s). Storage: ${if (body.optBoolean("durable")) "encrypted Firestore" else "not durable / unavailable"}." + if (body.optString("warning").isNotBlank()) "\\n" + body.optString("warning") else ""
+                        val warning = safeDisplay(body.optString("warning"), 240)
+                        resultText = "Loaded ${callRows.size} recent call record(s). Storage: ${if (body.optBoolean("durable")) "encrypted Firestore" else "not durable / unavailable"}." +
+                            if (warning.isNotBlank()) "\\n$warning" else ""
                     }
                 }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY, enabled = !loading)
                 if (loading) Text("Connecting securely…", color = colors.accent, fontSize = 12.sp)
