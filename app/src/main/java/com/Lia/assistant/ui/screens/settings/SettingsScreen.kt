@@ -145,6 +145,8 @@ private fun SettingsScreenContent(
     var wellbeingAlternate by remember { mutableStateOf(initialWellbeing.alternateNumber) }
     var wellbeingCallerDevice by remember { mutableStateOf(initialWellbeing.callerDeviceId) }
     var wellbeingThreshold by remember { mutableStateOf(initialWellbeing.thresholdHours.toString()) }
+    var wellbeingQuietStart by remember { mutableStateOf(String.format(java.util.Locale.US, "%02d:%02d", initialWellbeing.quietStartMinutes / 60, initialWellbeing.quietStartMinutes % 60)) }
+    var wellbeingQuietEnd by remember { mutableStateOf(String.format(java.util.Locale.US, "%02d:%02d", initialWellbeing.quietEndMinutes / 60, initialWellbeing.quietEndMinutes % 60)) }
     var showWellbeingDialog by remember { mutableStateOf(false) }
     var wellbeingError by remember { mutableStateOf<String?>(null) }
     var wellbeingPairedDevices by remember { mutableStateOf(DeviceLinkManager.pairedDevices()) }
@@ -976,6 +978,11 @@ private fun SettingsScreenContent(
                     Text("Caller device ID: " + thisPhoneDeviceId.ifBlank { "Not paired" }, color = colors.textSecondary, fontSize = 10.sp)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingThreshold, onValueChange = { wellbeingThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("Inactive hours (24–720)") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = wellbeingQuietStart, onValueChange = { wellbeingQuietStart = it.take(5) }, label = { Text("Quiet start (HH:mm)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = wellbeingQuietEnd, onValueChange = { wellbeingQuietEnd = it.take(5) }, label = { Text("Quiet end (HH:mm)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
                     if (wellbeingError != null) {
                         Spacer(Modifier.height(6.dp))
                         Text(wellbeingError!!, color = colors.error, fontSize = 12.sp)
@@ -986,12 +993,16 @@ private fun SettingsScreenContent(
                 NovaButton(text = "Enable", onClick = {
                     val threshold = wellbeingThreshold.toIntOrNull()
                     val caller = `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty()
-                    val saved = threshold != null && caller.isNotBlank() && wellbeingStore.configure(
+                    val quietStart = `in`.shraddha.ai.future.WellbeingCheckInPolicy.parseQuietTime(wellbeingQuietStart)
+                    val quietEnd = `in`.shraddha.ai.future.WellbeingCheckInPolicy.parseQuietTime(wellbeingQuietEnd)
+                    val saved = threshold != null && quietStart != null && quietEnd != null && caller.isNotBlank() && wellbeingStore.configure(
                         enabled = true,
                         primaryNumber = wellbeingPrimary,
                         alternateNumber = wellbeingAlternate,
                         callerDeviceId = caller,
-                        thresholdHours = threshold
+                        thresholdHours = threshold,
+                        quietStartMinutes = quietStart,
+                        quietEndMinutes = quietEnd
                     )
                     if (saved && wellbeingPrimary.isNotBlank()) {
                         wellbeingEnabled = true
@@ -1030,6 +1041,8 @@ private fun SettingsScreenContent(
                     wellbeingPrimary = pendingWellbeingProposal.primaryNumber
                     wellbeingAlternate = pendingWellbeingProposal.alternateNumber
                     wellbeingThreshold = pendingWellbeingProposal.thresholdHours.toString()
+                    wellbeingQuietStart = String.format(java.util.Locale.US, "%02d:%02d", pendingWellbeingProposal.quietStartMinutes / 60, pendingWellbeingProposal.quietStartMinutes % 60)
+                    wellbeingQuietEnd = String.format(java.util.Locale.US, "%02d:%02d", pendingWellbeingProposal.quietEndMinutes / 60, pendingWellbeingProposal.quietEndMinutes % 60)
                     wellbeingCallerDevice = localId
                     wellbeingSyncStatus = "Approved. Local calling consent was preserved."
                     WellbeingSettingsProposalHandoff.clear()
