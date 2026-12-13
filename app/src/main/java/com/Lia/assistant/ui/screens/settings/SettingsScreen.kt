@@ -85,6 +85,7 @@ import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.data.PawariCorpusRegistry
 import com.Lia.assistant.data.PawariReferenceLexicon
 import com.Lia.assistant.data.PawariGyandeepLexicon
+import com.Lia.assistant.data.PawariFolkLiterature
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -1850,6 +1851,13 @@ private fun SettingsScreenContent(
                     Text("पवारी ज्ञानदीप — ${PawariGyandeepLexicon.entries.size} पुस्तक-स्रोत candidates", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                     Text("व्याकरण संदर्भ: ${PawariGyandeepLexicon.GRAMMAR_SUMMARY}", color = colors.textSecondary, fontSize = 11.sp)
                     Text("पुस्तक का उदाहरण: ${PawariGyandeepLexicon.GRAMMAR_SAMPLE} — ${PawariGyandeepLexicon.GRAMMAR_SAMPLE_HINDI}", color = colors.textSecondary, fontSize = 11.sp)
+                    Text("लोकसाहित्य सूची — अभी विधाओं का संदर्भ, मूल गीत/कथा/कहावतें आयात नहीं की गईं", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    PawariFolkLiterature.catalogue.forEach { genre ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(genre.displayName, color = colors.textPrimary, fontWeight = FontWeight.Medium)
+                            Text(genre.intakeHint, color = colors.textSecondary, fontSize = 10.sp)
+                        }
+                    }
                     Text("श्रेणी: व्यवसाय/भूमिका, स्थान/प्रकृति, विलोम और पर्यायवाची। OCR में संदिग्ध रूप शामिल नहीं किए गए हैं।", color = colors.textSecondary, fontSize = 11.sp)
                     gyandeepMatches.forEach { entry ->
                         Column(modifier = Modifier.fillMaxWidth()) {
