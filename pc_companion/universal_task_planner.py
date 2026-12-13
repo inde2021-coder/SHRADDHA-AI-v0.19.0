@@ -217,6 +217,19 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                caption=caption, media_path=media,
                                requires_confirmation=True, public_post=True))
     if not steps:
+        match = re.match(r"(?is)^upload\s+youtube\s+video\s+(.+?)\s+title\s*:\s*(.+?)\s+description\s*:\s*(.+?)\s+audience\s*:\s*(made\s+for\s+kids|not\s+made\s+for\s+kids)\s+visibility\s*:\s*(public|unlisted|private)$", text)
+        if match:
+            media = _safe_text(match.group(1), "media_path", 260)
+            title = _safe_text(match.group(2), "title", 100)
+            description = _safe_text(match.group(3), "description", 5000)
+            audience = "made_for_kids" if "made for kids" == match.group(4).casefold() else "not_made_for_kids"
+            visibility = match.group(5).casefold()
+            steps.append(_step("youtube.publish", "upload_video", "youtube_channel",
+                               media_path=media, title=title, description=description,
+                               audience=audience, visibility=visibility,
+                               requires_confirmation=True, public_or_unlisted_publish=True))
+
+    if not steps:
         match = re.match(r"(?is)^(?:publish|post)\s+(?:a\s+)?facebook\s+post\s*:\s*(.+)$", text)
         if match:
             content = _safe_text(match.group(1), "post", 5000)
