@@ -10,6 +10,7 @@ import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.OperatorActionJournal
 import `in`.shraddha.ai.operator.UniversalCommandAdapterRegistry
 import `in`.shraddha.ai.operator.AndroidAccessibilityCommandAdapter
+import `in`.shraddha.ai.operator.WindowsCompanionCommandAdapter
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 import android.content.Context
 import org.json.JSONObject
@@ -280,6 +281,7 @@ class MainBrain(
             shouldContinue: () -> Boolean,
             onProgress: (String, Int, Int) -> Unit,
             onStageCompleted: (String, String, String) -> Unit = { _, _, _ -> },
+            onStageFingerprintCompleted: (String, String, String, String) -> Unit = { _, _, _, _ -> },
             resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
             budget: CouncilExecutionBudget = CouncilExecutionBudget(),
             onProviderCall: (String, Int, Int, Long) -> Unit = { _, _, _, _ -> },
@@ -294,6 +296,7 @@ class MainBrain(
                 shouldContinue = shouldContinue,
                 onProgress = onProgress,
                 onStageCompleted = onStageCompleted,
+                onStageFingerprintCompleted = onStageFingerprintCompleted,
                 resumeStages = resumeStages,
                 budget = budget,
                 onProviderCall = onProviderCall,
