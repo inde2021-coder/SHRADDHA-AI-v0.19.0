@@ -86,21 +86,35 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
       response.on('data', chunk => {
         total += chunk.length;
         if (total > maxResponseBytes) {
+          chunks.forEach(part => part.fill(0));
+          chunks.length = 0;
           req.destroy(new Error('Mastodon response exceeded the configured size limit'));
           return;
         }
-        chunks.push(chunk);
+        chunks.push(Buffer.from(chunk));
       });
       response.on('end', () => {
-        const raw = Buffer.concat(chunks).toString('utf8');
+        const raw = Buffer.concat(chunks, total);
+        chunks.forEach(part => part.fill(0));
+        let consumed = false;
         succeed({
           ok: response.statusCode >= 200 && response.statusCode < 300,
           status: response.statusCode || 0,
           headers: response.headers,
-          json: async () => { try { return JSON.parse(raw); } catch { return {}; } }
+          json: async () => {
+            if (consumed) return {};
+            consumed = true;
+            try { return JSON.parse(raw.toString('utf8')); }
+            catch { return {}; }
+            finally { raw.fill(0); }
+          }
         });
       });
-      response.on('error', fail);
+      response.on('error', error => {
+        chunks.forEach(part => part.fill(0));
+        chunks.length = 0;
+        fail(error);
+      });
     });
     // setTimeout is an inactivity timeout; this absolute deadline also stops slow-drip responses.
     deadline = setTimeout(() => req.destroy(new Error('Mastodon request exceeded its total time limit')), remainingMs);
