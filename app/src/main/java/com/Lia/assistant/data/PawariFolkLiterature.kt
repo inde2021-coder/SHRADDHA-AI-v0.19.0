@@ -18,7 +18,7 @@ object PawariFolkLiterature {
         PROSE("लोकगद्य / कथा", "कथा का शीर्षक, कथावाचक, क्षेत्र और साझा करने की अनुमति दर्ज करें।"),
         IDIOM("मुहावरे", "मुहावरे का अर्थ और वक्ता द्वारा दिया गया उदाहरण-वाक्य दर्ज करें।"),
         PROVERB("कहावतें", "कहावत का अर्थ, प्रयोग का प्रसंग और वक्ता की पुष्टि दर्ज करें।"),
-        RIDDLE("पहेलियाँ", "पहेली, उसका उत्तर और स्थानीय वक्ता की पुष्टि दर्ज करें。")
+        RIDDLE("पहेलियाँ", "पहेली, उसका उत्तर और स्थानीय वक्ता की पुष्टि दर्ज करें।")
     }
 
     enum class ReviewState(val label: String) {
@@ -40,7 +40,13 @@ object PawariFolkLiterature {
         val reviewState: ReviewState = ReviewState.CONTRIBUTOR_SUPPLIED
     )
 
-    val catalogue: List<Genre> = Genre.entries
+    val catalogue: List<Genre> = Genre.values().toList()
+
+    /** Both speaker review and explicit rights/consent are required before app use. */
+    fun isEligibleForApp(record: IntakeRecord): Boolean =
+        record.consentRecorded &&
+            record.rightsCleared &&
+            record.reviewState == ReviewState.APPROVED_FOR_APP
 
     /** Metadata-only context; never invent or reconstruct missing folk texts. */
     fun promptContext(): String = buildString {
