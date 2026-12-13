@@ -82,6 +82,36 @@ test('supports approved clipboard and public HTTPS actions but rejects unsafe UR
     assert.throws(() => validatePluginManifest(signed({ capabilities: ['open_https_url'], actions: [{ type: 'open_https_url', title: 'Unsafe', url }] })), /public HTTPS/);
   }
 });
+test('rejects hidden Unicode controls in plugin identity and action display text', () => {
+  assert.throws(() => validatePluginManifest(signed({ name: 'Sample\u202ENotes' })), /name is invalid/);
+  assert.throws(() => validatePluginManifest(signed({
+    actions: [{ type: 'create_note', title: 'Hello\u2066', body: 'safe body' }]
+  })), /note action is invalid/);
+  assert.throws(() => validatePluginManifest(signed({
+    actions: [{ type: 'create_note', title: 'Hello', body: 'unsafe\u0000body' }]
+  })), /note action is invalid/);
+  assert.doesNotThrow(() => validatePluginManifest(signed({
+    actions: [{ type: 'create_note', title: 'Hello', body: 'line one\nline two' }]
+  })));
+});
+
+test('rejects private suffixes and ambiguous URL authorities in signed plugin links', () => {
+  for (const url of [
+    'https://printer.home.arpa',
+    'https://service.corp',
+    'https://service.intranet',
+    'https://hidden.onion',
+    'https://developer.android.com:',
+    'https://developer.android.com/#',
+    'https://developer\\.android.com'
+  ]) {
+    assert.throws(() => validatePluginManifest(signed({
+      capabilities: ['open_https_url'],
+      actions: [{ type: 'open_https_url', title: 'Unsafe', url }]
+    })), /public HTTPS/);
+  }
+});
+
 test('rejects actions whose capability was not declared', () => {
   const manifest = signed({
     capabilities: ['create_note'],
