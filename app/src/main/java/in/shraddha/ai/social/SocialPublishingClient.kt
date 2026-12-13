@@ -37,6 +37,18 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
 
+/** Shared-file entry points accept only files created by the hardened Android share receiver. */
+private fun requireTrustedSharedInboxFile(file: File, maxBytes: Long) {
+    val canonical = file.canonicalFile
+    require(canonical.parentFile?.name == "SharedInbox" &&
+        canonical.name.startsWith("share_") &&
+        canonical.isFile && canonical.canRead() &&
+        canonical.length() in 1L..maxBytes &&
+        canonical.extension.lowercase() in setOf("jpg", "png", "webp", "gif", "mp4", "webm", "mov")) {
+        "Choose a media file imported through Shraddha AI's private share inbox."
+    }
+}
+
 class SocialPublishRequestException(message: String, val requiresManualReview: Boolean) : IOException(message)
 
 /** Enforces the media cap even for SAF providers that report an unknown descriptor length. */
@@ -223,7 +235,7 @@ object SocialPublishingClient {
     suspend fun uploadSharedMediaFile(context: Context, file: File, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
         val user = ensurePasswordLinkedFirebaseUser(context)
         require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
-        require(file.isFile && file.length() in 1L..MAX_SOCIAL_MEDIA_BYTES) { "Shared media must be between 1 byte and 100 MiB." }
+        requireTrustedSharedInboxFile(file, MAX_SOCIAL_MEDIA_BYTES)
         val normalizedKind = mediaKind.trim().lowercase()
         val supportedKinds = if (platform == "instagram") {
             setOf("image", "reel", "story_image", "story_video")
@@ -255,7 +267,7 @@ object SocialPublishingClient {
     /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
     suspend fun encodeSharedBinaryMediaFile(file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
         require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
-        require(file.isFile && file.length() in 1L..(8L * 1024L * 1024L)) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+        requireTrustedSharedInboxFile(file, 8L * 1024L * 1024L)
         val mime = mimeTypeForSharedFile(file)
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
