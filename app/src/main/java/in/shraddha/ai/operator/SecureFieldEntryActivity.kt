@@ -66,6 +66,9 @@ class SecureFieldEntryActivity : Activity() {
             imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_DONE
             setSingleLine(true)
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            isLongClickable = false
+            setTextIsSelectable(false)
+            setOnLongClickListener { true }
         }
         root.addView(secretInput, LinearLayout.LayoutParams(-1, -2))
         status = TextView(this).apply {
