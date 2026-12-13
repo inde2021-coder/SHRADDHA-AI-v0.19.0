@@ -587,6 +587,18 @@ private fun SettingsScreenContent(
             }
         }
 
+        NovaSectionHeader(title = "Universal Command Automation")
+        NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Column {
+                NovaSettingsRow(
+                    title = "Task Recovery & Verification",
+                    subtitle = "Review interrupted actions, verify results, or cancel pending steps",
+                    icon = Icons.Default.Security,
+                    onClick = { navController.navigate("command_recovery") }
+                )
+            }
+        }
+
         SettingsGroupHeader(
             title = "Look & Feel",
             expanded = expandedSettingsGroup == "Look & Feel",
