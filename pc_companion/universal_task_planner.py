@@ -152,12 +152,26 @@ def plan_command(command: str, request_id: str) -> TaskPlan:
                                    require_unique_target=True))
 
     if not steps:
-        match = re.match(r"(?is)^open\s+(https://[^\s]+)$", text)
-        if match:
-            url = match.group(1)
-            if re.search(r"(?i)(token|password|otp|secret|session)=|@", url):
-                raise ValueError("credential_bearing_url_blocked")
-            steps.append(_step("browser.navigation", "open_url", "browser", url=url))
+        if folded in {"read current page", "पेज पढ़ो", "इस पेज को पढ़ो"}:
+            steps.append(_step("browser.page", "read_current", "active_page"))
+        else:
+            match = re.match(r"(?is)^(?:click|press)\s+(?:the\s+)?(?:exact\s+)?(?:button|link)\s+(.+)$", text)
+            if match:
+                label = _safe_text(match.group(1), "target_label", 120)
+                steps.append(_step("browser.page", "click_exact", label, role="button_or_link"))
+            else:
+                match = re.match(r"(?is)^(?:fill|enter|type)\s+(?:the\s+)?(?:exact\s+)?field\s+(.+?)\s+(?:with|as)\s+(.+)$", text)
+                if match:
+                    label = _safe_text(match.group(1), "field_label", 100)
+                    value = _safe_text(match.group(2), "field_value", 2000)
+                    steps.append(_step("browser.page", "fill_exact", label, value=value))
+                else:
+                    match = re.match(r"(?is)^open\s+(https://[^\s]+)$", text)
+                    if match:
+                        url = match.group(1)
+                        if re.search(r"(?i)(token|password|otp|secret|session)=|@", url):
+                            raise ValueError("credential_bearing_url_blocked")
+                        steps.append(_step("browser.navigation", "open_url", "browser", url=url))
 
     if not steps:
         raise ValueError("unsupported_or_ambiguous_command: specify a supported action and exact target")
