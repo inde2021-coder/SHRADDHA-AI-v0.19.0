@@ -39,6 +39,20 @@ class WellbeingCheckInPolicyTest {
             WellbeingCheckInPolicy.evaluate(true, 10_000L, 9_000L))
     }
 
+    @Test fun latestActivityAggregatesLocalAndAllPairedPhones() {
+        val local = 1_000L
+        val peerActivity = listOf(2_000L, 1_500L, 900L)
+        assertEquals(2_000L, WellbeingCheckInPolicy.latestActivityAt(local, peerActivity))
+        assertEquals(local, WellbeingCheckInPolicy.latestActivityAt(local, emptyList()))
+    }
+
+    @Test fun pairedDeviceIdentifiersMustBeBoundedAndUnambiguous() {
+        assertTrue(WellbeingCheckInPolicy.isValidDeviceId("phone_A123456"))
+        assertFalse(WellbeingCheckInPolicy.isValidDeviceId(""))
+        assertFalse(WellbeingCheckInPolicy.isValidDeviceId("short"))
+        assertFalse(WellbeingCheckInPolicy.isValidDeviceId("device id with spaces"))
+    }
+
     @Test fun onlyExplicitlySelectedCallerDeviceMayPrompt() {
         assertTrue(WellbeingCheckInPolicy.isAuthorizedCallerDevice("phone_A123456", "phone_A123456"))
         assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("", "phone_A123456"))
