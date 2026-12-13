@@ -48,6 +48,7 @@ import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.RemoteCameraService
 import `in`.shraddha.ai.phone.ShraddhaInCallService
+import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.social.SocialPublishingClient
 import `in`.shraddha.ai.social.YouTubeVideoPublisher
 
@@ -69,6 +70,7 @@ fun PrivacyScreen(
         // An exception in one subsystem must never prevent the remaining emergency-stop
         // actions from running.
         stop("voice session") { VoiceSessionManager.stop() }
+        stop("one-time sensitive field entry") { ShraddhaAccessibilityService.cancelPendingSensitiveFieldEntry() }
         stop("speech output") { MobileSpeechOutput.stop() }
         stop("online AI requests") { OnlineAiRequestRegistry.cancelAll() }
         stop("background agents") { BackgroundTaskQueue.cancelAll(context) }
@@ -90,11 +92,11 @@ fun PrivacyScreen(
             LocalAuditTrail(context).append(
                 "emergency_stop",
                 if (failures.isEmpty()) "completed" else "partial",
-                "Emergency stop attempted for voice, AI requests, background agents, Website Forge, camera, carrier/paired-device calls, screen-share, Home Assistant discovery, MQTT, social publishing, YouTube uploads and device relay sessions."
+                "Emergency stop attempted for voice, one-time sensitive field entry, AI requests, background agents, Website Forge, camera, carrier/paired-device calls, screen-share, Home Assistant discovery, MQTT, social publishing, YouTube uploads and device relay sessions."
             )
         }
         actionStatus = if (failures.isEmpty()) {
-            "स्थानीय voice, AI requests, background agents, Website Forge, camera, call, screen-share, Home Assistant discovery, MQTT, social publishing, YouTube uploads और device relay sessions रोकने का अनुरोध पूरा हुआ। Paired device records revoke नहीं हुए; उन्हें Device Center में अलग से revoke करें।"
+            "स्थानीय voice, one-time sensitive field entry, AI requests, background agents, Website Forge, camera, call, screen-share, Home Assistant discovery, MQTT, social publishing, YouTube uploads और device relay sessions रोकने का अनुरोध पूरा हुआ। Paired device records revoke नहीं हुए; उन्हें Device Center में अलग से revoke करें।"
         } else {
             "Emergency stop चलाया गया, लेकिन कुछ सेवाओं में stop error आया: ${failures.joinToString()}। संबंधित सेवा की स्थिति अलग से जाँचें।"
         }
