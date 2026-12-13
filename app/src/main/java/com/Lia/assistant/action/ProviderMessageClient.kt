@@ -129,10 +129,16 @@ object ProviderMessageClient {
                 require(body.optString("recipient") == recipientE164 && body.optString("channel") == channel) {
                     "Provider receipt does not match the approved recipient and channel."
                 }
+                val provider = body.optString("provider").trim()
+                val messageId = body.optString("messageId").trim()
+                val providerStatus = body.optString("providerStatus").trim()
+                require(provider.isNotBlank() && messageId.isNotBlank() && providerStatus.isNotBlank()) {
+                    "Provider accepted the request without a complete delivery receipt; verify message status before retrying."
+                }
                 Receipt(
-                    provider = body.optString("provider"),
-                    messageId = body.optString("messageId"),
-                    status = body.optString("providerStatus")
+                    provider = provider,
+                    messageId = messageId,
+                    status = providerStatus
                 )
             }
         }
