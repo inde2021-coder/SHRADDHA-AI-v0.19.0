@@ -330,3 +330,50 @@ test('Bluesky credentials reject hidden controls and malformed app passwords', (
 });
 
 });
+
+test('Bluesky publisher validates session identity and exact returned post URI', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), authorization: options.headers?.authorization });
+    if (calls.length === 1) {
+      return new Response(JSON.stringify({
+        accessJwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkaWQ6cGxjOmFiY2RlZmdoaWprbG1ub3BxcnN0dXYifQ.signature',
+        did: 'did:plc:abcdefghijklmnopqrstuv'
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      uri: 'at://did:plc:abcdefghijklmnopqrstuv/app.bsky.feed.post/3lxyz123'
+    }), { status: 200 });
+  };
+  try {
+    const result = await publishSocialPost({}, { platform: 'bluesky', text: 'Approved post' }, {
+      BLUESKY_IDENTIFIER: 'shraddha.example.com',
+      BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop'
+    });
+    assert.equal(result.platform, 'bluesky');
+    assert.equal(result.postId, 'at://did:plc:abcdefghijklmnopqrstuv/app.bsky.feed.post/3lxyz123');
+    assert.match(calls[1].authorization, /^Bearer /);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('Bluesky publisher rejects malformed provider session tokens and DIDs', async () => {
+  const previous = globalThis.fetch;
+  for (const session of [
+    { accessJwt: 'token with spaces and enough length', did: 'did:plc:abcdefghijklmnopqrstuv' },
+    { accessJwt: 'A'.repeat(40), did: 'not-a-did' },
+    { accessJwt: 'A'.repeat(9000), did: 'did:plc:abcdefghijklmnopqrstuv' }
+  ]) {
+    globalThis.fetch = async () => new Response(JSON.stringify(session), { status: 200 });
+    try {
+      await assert.rejects(() => publishSocialPost({}, { platform: 'bluesky', text: 'Approved post' }, {
+        BLUESKY_IDENTIFIER: 'shraddha.example.com',
+        BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop'
+      }), /authentication failed/);
+    } finally {
+      globalThis.fetch = previous;
+    }
+  }
+});
