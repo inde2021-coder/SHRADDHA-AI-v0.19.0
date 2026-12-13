@@ -47,8 +47,9 @@ class MqttHomeAssistantBridge(context: Context) {
     }
 
     fun connect(onStatus: (String) -> Unit): Result<Unit> = synchronized(connectionLock) { runCatching {
-        val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
+        // Tear down any prior authenticated connection even if the saved config is now corrupt.
         disconnect()
+        val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
         val client = MqttAsyncClient(config.brokerUrl, "shraddha-${UUID.randomUUID()}", MemoryPersistence())
         fun reportIfCurrent(message: String) {
             if (clientRef.get() === client) runCatching { onStatus(message) }
@@ -58,10 +59,10 @@ class MqttHomeAssistantBridge(context: Context) {
                 reportIfCurrent(if (reconnect) "MQTT TLS reconnected." else "MQTT TLS connected.")
             }
             override fun connectionLost(cause: Throwable?) {
-                reportIfCurrent("MQTT disconnected: ${cause?.message ?: "connection lost"}")
+                reportIfCurrent("MQTT connection lost. Check broker availability and TLS connectivity.")
             }
             override fun messageArrived(topic: String, message: MqttMessage) {
-                reportIfCurrent("MQTT update received on ${topic.take(100)} (${message.payload.size} bytes).")
+                reportIfCurrent("MQTT update received on ${topic.filterNot { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }.take(100)} (${message.payload.size} bytes).")
             }
             override fun deliveryComplete(token: IMqttDeliveryToken?) {
                 reportIfCurrent("MQTT command delivery acknowledged by broker.")
@@ -126,7 +127,7 @@ class MqttHomeAssistantBridge(context: Context) {
                     report("Subscribed to approved device state topics.")
                 }
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                    report("MQTT subscription failed: ${exception?.message ?: "unknown error"}")
+                    report("MQTT subscription failed. Check broker connection and topic permissions.")
                 }
             })
         }
