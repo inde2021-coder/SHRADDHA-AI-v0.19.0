@@ -23,6 +23,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.Lia.assistant.data.VoiceGatewaySettings
@@ -46,6 +48,7 @@ class PhoneAgentActivity : AppCompatActivity() {
     private var pendingDialNumber: String? = null
     // Retain the number only after the user explicitly confirms the call dialog.
     private var pendingConfirmedCallNumber: String? = null
+    private var edesyRefreshGeneration = 0
     private lateinit var pendingDialButton: Button
     private val voiceCallResultLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -467,46 +470,25 @@ class PhoneAgentActivity : AppCompatActivity() {
     }
 
     private fun refreshEdesyHistory() {
+        val requestGeneration = ++edesyRefreshGeneration
         edesyHistory.text = "Edesy AI call history is loading…"
-        Thread {
-            val config = VoiceGatewaySettings.get(this)
-            if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) {
-                runOnUiThread { edesyHistory.text = "पहले Settings में secure HTTPS Backend URL और Gateway Token configure करें।" }
-                return@Thread
-            }
-            val client = OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .callTimeout(20, TimeUnit.SECONDS)
-                .build()
-            fun getJson(path: String): JSONObject {
-                val request = Request.Builder()
-                    .url(config.baseUrl.trimEnd('/') + path)
-                    .header("Authorization", "Bearer ${config.gatewayToken}")
-                    .get().build()
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
-                        val error = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
-                        throw IllegalStateException(error.ifBlank { "HTTP ${response.code}" })
-                    }
-                    return JSONObject(body)
-                }
-            }
+        lifecycleScope.launch {
             val message = runCatching {
-                val readiness = getJson("/api/telephony/edesy/status")
+                val readiness = EdesyCallAgentClient.status(this@PhoneAgentActivity)
                 if (!readiness.optBoolean("configured")) {
                     "Backend connected, लेकिन Edesy stream token या OpenAI API key server पर configured नहीं है."
                 } else {
-                    val calls = getJson("/api/telephony/edesy/calls").optJSONArray("calls")
+                    val calls = EdesyCallAgentClient.calls(this@PhoneAgentActivity)
+                        .optJSONArray("calls")
                     if (calls == null || calls.length() == 0) {
                         "Edesy configured है। अभी कोई forwarded AI call record नहीं मिला."
                     } else {
                         (0 until calls.length()).mapNotNull { index ->
                             calls.optJSONObject(index)?.let { call ->
-                                val caller = call.optString("callerName").ifBlank { call.optString("caller", "Unknown caller") }
+                                val caller = call.optString("callerName")
+                                    .ifBlank { call.optString("caller", "Unknown caller") }
                                 val started = call.optString("startedAt")
-                                val statusText = call.optString("status")
+                                val callStatus = call.optString("status")
                                 val summary = call.optString("summary").ifBlank {
                                     when (call.optString("summaryStatus")) {
                                         "disabled" -> "Summary disabled (transcript consent/configuration required)."
@@ -515,14 +497,18 @@ class PhoneAgentActivity : AppCompatActivity() {
                                         else -> "No summary available."
                                     }
                                 }
-                                "• $caller\n  $started • $statusText\n  $summary"
+                                "• $caller\\n  $started • $callStatus\\n  $summary"
                             }
-                        }.joinToString("\n\n").ifBlank { "No readable call records." }
+                        }.joinToString("\\n\\n").ifBlank { "No readable call records." }
                     }
                 }
-            }.getOrElse { "Edesy status/history could not be loaded: ${it.message ?: "network error"}" }
-            runOnUiThread { if (!isFinishing && !isDestroyed) edesyHistory.text = message }
-        }.start()
+            }.getOrElse {
+                "Edesy status/history could not be loaded: ${it.message ?: "network error"}"
+            }
+            if (requestGeneration == edesyRefreshGeneration && !isFinishing && !isDestroyed) {
+                edesyHistory.text = message
+            }
+        }
     }
 
     private fun shareCallSummary() {
