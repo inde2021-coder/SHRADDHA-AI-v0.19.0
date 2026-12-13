@@ -186,6 +186,21 @@ class OperatorSafetyPolicyTest {
                 OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
         }
     }
+
+    @Test fun blocksAdditionalFinancialAndIdentitySecrets() {
+        listOf("Routing number", "Sort code", "IBAN", "SWIFT code", "IFSC", "Aadhaar", "PAN number", "Passport number", "Security answer", "Recovery key", "आधार", "पैन नंबर", "पासपोर्ट").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
+                OperatorSafetyPolicy.assess("TYPE", label, "sample-value").risk)
+        }
+    }
+
+    @Test fun blocksBidiAndFormatControlObfuscationOfSecretLabels() {
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Pass\u202Eword", "sample"))
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "A\u2066PI key", "sample"))
+    }
+
     @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Code", "").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk)
