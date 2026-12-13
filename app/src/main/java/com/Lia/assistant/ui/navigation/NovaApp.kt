@@ -50,6 +50,7 @@ import com.Lia.assistant.ui.screens.phone.PhoneCallAgentScreen
 import com.Lia.assistant.ui.screens.phone.CommunicationHubScreen
 import com.Lia.assistant.ui.screens.quickactions.QuickActionsScreen
 import com.Lia.assistant.ui.screens.settings.SettingsScreen
+import com.Lia.assistant.ui.screens.settings.CommandRecoveryScreen
 import com.Lia.assistant.ui.screens.settings.ApiKeysScreen
 import com.Lia.assistant.ui.screens.voice.VoiceScreen
 import com.Lia.assistant.ui.screens.vision.VisualLensScreen
@@ -131,6 +132,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("chat") { ChatScreen(navController, appState) }
                     composable("history") { HistoryScreen(navController, appState) }
                     composable("settings") { SettingsScreen(navController, appState) }
+                    composable("command_recovery") { CommandRecoveryScreen(navController) }
                     composable("api_keys") { ApiKeysScreen(navController) }
                     composable("voice") { VoiceScreen(navController, appState) }
                     composable("visual_lens") { VisualLensScreen(navController) }
