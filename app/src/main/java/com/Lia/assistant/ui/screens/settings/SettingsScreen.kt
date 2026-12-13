@@ -153,6 +153,7 @@ private fun SettingsScreenContent(
     var voiceActionEntry by remember { mutableStateOf(initialVoiceAction.getOrNull()) }
     var voiceActionError by remember { mutableStateOf(initialVoiceAction.exceptionOrNull()?.localizedMessage) }
     var showVoiceActionConfirm by remember { mutableStateOf(false) }
+    var showVoiceActionNotExecutedConfirm by remember { mutableStateOf(false) }
     val wellbeingStore = remember { `in`.shraddha.ai.future.WellbeingCheckInStore(context) }
     val initialWellbeing = remember { wellbeingStore.settings() }
     var wellbeingEnabled by remember { mutableStateOf(initialWellbeing.enabled) }
@@ -554,7 +555,7 @@ private fun SettingsScreenContent(
 
         }
 
-        if (voiceActionError != null || voiceActionEntry?.state in setOf("EXECUTING", "FAILED")) {
+        if (voiceActionError != null || voiceActionEntry?.state in setOf("EXECUTING", "FAILED", "UNCERTAIN")) {
             NovaSectionHeader(title = "Voice Action Recovery")
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
@@ -563,7 +564,7 @@ private fun SettingsScreenContent(
                         color = if (voiceActionError != null) colors.error else colors.textPrimary,
                         fontSize = 13.sp
                     )
-                    voiceActionEntry?.takeIf { it.state in setOf("EXECUTING", "FAILED") }?.let { entry ->
+                    voiceActionEntry?.takeIf { it.state in setOf("EXECUTING", "FAILED", "UNCERTAIN") }?.let { entry ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Tool: ${entry.tool} • State: ${entry.state}",
@@ -580,6 +581,13 @@ private fun SettingsScreenContent(
                             text = "I checked the app — mark verified",
                             onClick = { showVoiceActionConfirm = true },
                             type = NovaButtonType.SECONDARY,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NovaButton(
+                            text = "I checked — action did not happen",
+                            onClick = { showVoiceActionNotExecutedConfirm = true },
+                            type = NovaButtonType.TEXT,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1451,6 +1459,30 @@ private fun SettingsScreenContent(
             },
             dismissButton = {
                 NovaButton(text = "Cancel", onClick = { showVoiceActionConfirm = false }, type = NovaButtonType.TEXT)
+            }
+        )
+    }
+
+    if (showVoiceActionNotExecutedConfirm) {
+        AlertDialog(
+            onDismissRequest = { showVoiceActionNotExecutedConfirm = false },
+            title = { Text("Confirm action was not executed") },
+            text = { Text("Have you personally inspected the target app and confirmed that the action did not happen? This marks the old action blocked; it does not retry it. You may issue a new command yourself afterward.") },
+            confirmButton = {
+                NovaButton(text = "Yes, it did not happen", onClick = {
+                    showVoiceActionNotExecutedConfirm = false
+                    val entry = voiceActionEntry
+                    if (entry != null && voiceActionJournal.markManuallyNotExecuted(entry.taskId)) {
+                        val refreshed = voiceActionJournal.latestResult()
+                        voiceActionEntry = refreshed.getOrNull()
+                        voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
+                    } else {
+                        voiceActionError = "Could not save the recovery decision. The previous action remains unresolved."
+                    }
+                })
+            },
+            dismissButton = {
+                NovaButton(text = "Cancel", onClick = { showVoiceActionNotExecutedConfirm = false }, type = NovaButtonType.TEXT)
             }
         )
     }
