@@ -10,6 +10,7 @@ from pc_companion.playwright_browser_adapter import PlaywrightBrowserAdapter
 from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
 from pc_companion.gmail_web_adapter import GmailWebAdapter
 from pc_companion.instagram_web_adapter import InstagramWebAdapter
+from pc_companion.social_text_publishers import FacebookWebAdapter, XWebAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
 from pc_companion.universal_automation import build_default_registry, preview_universal_command, set_peer_context, clear_peer_context
 
@@ -1031,6 +1032,130 @@ class InstagramWebAdapterTests(unittest.TestCase):
         adapter = InstagramWebAdapter(InstagramFakePage(1))
         with self.assertRaisesRegex(LookupError, "not_enough_visible_reels"):
             adapter.observe({"action": "like_first_items", "arguments": {"count": 2}})
+
+
+class SocialPublisherLocator:
+    def __init__(self, page, kind):
+        self.page, self.kind = page, kind
+
+    def count(self):
+        if self.kind == "dialog":
+            return int(self.page.dialog_open)
+        if self.kind == "toast":
+            return int(self.page.toast)
+        if self.kind == "post_button":
+            return int(self.page.dialog_open if isinstance(self.page, FacebookFakePage) else True)
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        if self.kind == "composer":
+            self.page.dialog_open = True
+        elif self.kind == "post_button":
+            self.page.posts.append(self.page.content)
+            self.page.toast = True
+            self.page.dialog_open = False
+            if isinstance(self.page, XFakePage):
+                self.page.content = ""
+
+    def fill(self, value, timeout=0):
+        self.page.content = value
+
+    def input_value(self, timeout=0):
+        return self.page.content
+
+
+class FacebookFakeDialog:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.dialog_open)
+
+    def is_visible(self):
+        return self.page.dialog_open
+
+    def get_by_role(self, role, name, exact):
+        if role == "textbox":
+            return SocialPublisherLocator(self.page, "textbox")
+        if role == "button" and name == "Post":
+            return SocialPublisherLocator(self.page, "post_button")
+        return SocialPublisherLocator(self.page, "missing")
+
+
+class FacebookFakePage:
+    url = "https://www.facebook.com/"
+
+    def __init__(self):
+        self.dialog_open = False
+        self.toast = False
+        self.content = ""
+        self.posts = []
+
+    def get_by_role(self, role, name, exact):
+        if role == "dialog":
+            return FacebookFakeDialog(self)
+        if role == "button" and name in {"What's on your mind?", "What's on your mind", "Create post"}:
+            return SocialPublisherLocator(self, "composer")
+        return SocialPublisherLocator(self, "missing")
+
+    def get_by_text(self, text, exact):
+        if text == "Your post has been published":
+            return SocialPublisherLocator(self, "toast")
+        return type("TextCount", (), {"count": lambda self_: self.posts.count(text)})()
+
+
+class XFakePage:
+    url = "https://x.com/home"
+
+    def __init__(self):
+        self.content = ""
+        self.posts = []
+        self.toast = False
+
+    def get_by_role(self, role, name, exact):
+        if role == "textbox" and name in {"What's happening?", "Post text", "Write a post"}:
+            return SocialPublisherLocator(self, "textbox")
+        if role == "button" and name == "Post":
+            return SocialPublisherLocator(self, "post_button")
+        return SocialPublisherLocator(self, "missing")
+
+    def get_by_text(self, text, exact):
+        return type("TextCount", (), {"count": lambda self_: self.posts.count(text)})()
+
+
+class SocialTextPublisherTests(unittest.TestCase):
+    def test_facebook_post_requires_fresh_publish_confirmation(self):
+        page = FacebookFakePage()
+        adapter = FacebookWebAdapter(page)
+        step = {"action": "publish_post", "target": "facebook_feed",
+                "arguments": {"text": "Opening soon"}}
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertEqual(page.posts, ["Opening soon"])
+
+    def test_x_post_requires_new_visible_post_and_cleared_composer(self):
+        page = XFakePage()
+        adapter = XWebAdapter(page)
+        step = {"action": "publish_post", "target": "x_feed",
+                "arguments": {"text": "Hello X"}}
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertEqual(page.posts, ["Hello X"])
+
+    def test_facebook_adapter_rejects_wrong_origin(self):
+        page = FacebookFakePage()
+        page.url = "https://evil.example/"
+        adapter = FacebookWebAdapter(page)
+        with self.assertRaises(PermissionError):
+            adapter.observe({"action": "publish_post", "arguments": {"text": "Hello"}})
 
 
 class UniversalWorkflowEngineTests(unittest.TestCase):
