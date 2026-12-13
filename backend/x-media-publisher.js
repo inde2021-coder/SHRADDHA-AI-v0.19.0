@@ -6,6 +6,11 @@ function fail(status, message) {
   throw error;
 }
 
+function isValidXAccessToken(value) {
+  return typeof value === 'string' && value.length >= 20 && value.length <= 8192 &&
+    /^[!-~]+$/.test(value);
+}
+
 const MAX_X_PROVIDER_RESPONSE_BYTES = 64 * 1024;
 
 async function readBoundedResponse(response, maxBytes = MAX_X_PROVIDER_RESPONSE_BYTES) {
@@ -79,7 +84,7 @@ async function boundedText(response, maxBytes = 8 * 1024) {
  */
 export async function publishXImagePost(body, intent, env = process.env) {
   const accessToken = env.X_USER_ACCESS_TOKEN || '';
-  if (accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
+  if (!isValidXAccessToken(accessToken)) {
     fail(503, 'X_USER_ACCESS_TOKEN must be configured with media.write and tweet.write permissions');
   }
   const media = validateMediaAttachment(body, 'x');
@@ -170,7 +175,7 @@ async function waitForXMediaProcessing(endpoint, mediaId, processing, accessToke
 /** X API v2 media upload for approved MP4 video and animated GIF posts. */
 export async function publishXVideoOrGifPost(body, intent, env = process.env) {
   const accessToken = env.X_USER_ACCESS_TOKEN || '';
-  if (accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
+  if (!isValidXAccessToken(accessToken)) {
     fail(503, 'X_USER_ACCESS_TOKEN must be an OAuth 2.0 user token with media.write and tweet.write scopes');
   }
   const media = validateMediaAttachment(body, 'x');
