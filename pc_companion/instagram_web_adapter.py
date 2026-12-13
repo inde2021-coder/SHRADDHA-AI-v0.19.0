@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 class InstagramWebAdapter:
     name = "instagram_web"
-    capabilities = {"instagram.feed", "instagram.post", "instagram.profile"}
+    capabilities = {"instagram.feed", "instagram.post", "instagram.profile", "instagram.share"}
 
     def __init__(self, page):
         if page is None:
@@ -82,6 +82,22 @@ class InstagramWebAdapter:
             if following.count() == 1 and follow.count() == 0:
                 return {"url": self.page.url, "following_before": True}
             raise LookupError("instagram_follow_state_not_unique")
+        if action == "share":
+            parsed = urlsplit(self.page.url)
+            if not any(segment in parsed.path for segment in ("/p/", "/reel/")):
+                raise LookupError("open_the_exact_instagram_post_first")
+            recipient = step.get("arguments", {}).get("recipient")
+            if not isinstance(recipient, str) or not recipient.strip() or len(recipient) > 120:
+                raise ValueError("invalid_instagram_share_recipient")
+            article = self._selected_post()
+            share = article.get_by_role("button", name="Share", exact=True)
+            if share.count() != 1 or not share.is_visible() or not share.is_enabled():
+                raise LookupError("instagram_share_button_not_unique")
+            return {
+                "url": self.page.url,
+                "recipient": recipient.strip(),
+                "sent_count_before": self.page.get_by_text("Sent", exact=True).count(),
+            }
         if action == "comment":
             parsed = urlsplit(self.page.url)
             if not any(segment in parsed.path for segment in ("/p/", "/reel/")):
@@ -106,6 +122,19 @@ class InstagramWebAdapter:
         if articles.count() != 1:
             raise LookupError("instagram_selected_post_article_not_unique")
         return articles.nth(0)
+
+    def _share_dialog(self):
+        dialog = self.page.get_by_role("dialog")
+        if dialog.count() != 1 or not dialog.is_visible():
+            raise LookupError("instagram_share_dialog_not_unique_visible")
+        return dialog
+
+    def _share_search(self, dialog):
+        for name in ("Search", "Search people", "Search..."):
+            locator = dialog.get_by_role("textbox", name=name, exact=True)
+            if locator.count() == 1 and locator.is_visible() and locator.is_enabled():
+                return locator
+        raise LookupError("instagram_share_search_not_unique_visible")
 
     def _comment_box(self):
         for name in ("Add a comment...", "Write a comment..."):
@@ -147,6 +176,30 @@ class InstagramWebAdapter:
                 button.click(timeout=10000)
             following = self.page.get_by_role("button", name="Following", exact=True)
             return {"url": self.page.url, "following_after": following.count() == 1}
+        if action == "share":
+            article = self._selected_post()
+            share = article.get_by_role("button", name="Share", exact=True)
+            if share.count() != 1 or not share.is_visible() or not share.is_enabled():
+                raise LookupError("instagram_share_button_not_unique")
+            share.click(timeout=10000)
+            dialog = self._share_dialog()
+            recipient = step["arguments"]["recipient"].strip()
+            search = self._share_search(dialog)
+            search.fill(recipient, timeout=10000)
+            result = dialog.get_by_text(recipient, exact=True)
+            if result.count() != 1 or not result.is_visible():
+                raise LookupError("instagram_share_recipient_not_unique")
+            result.click(timeout=10000)
+            send = dialog.get_by_role("button", name="Send", exact=True)
+            if send.count() != 1 or not send.is_visible() or not send.is_enabled():
+                raise LookupError("instagram_share_send_button_not_unique")
+            send.click(timeout=10000)
+            return {
+                "url": self.page.url,
+                "recipient": recipient,
+                "sent_count_after": self.page.get_by_text("Sent", exact=True).count(),
+                "dialog_count_after": self.page.get_by_role("dialog").count(),
+            }
         if action == "comment":
             article = self._selected_post()
             comment = step["arguments"]["text"]
@@ -191,6 +244,14 @@ class InstagramWebAdapter:
                 execution.get("url") == self.page.url == before.get("url")
                 and execution.get("following_after") is True
                 and self.page.get_by_role("button", name="Following", exact=True).count() == 1
+            )
+        if action == "share":
+            return (
+                execution.get("url") == self.page.url == before.get("url")
+                and execution.get("recipient") == before.get("recipient")
+                and type(execution.get("sent_count_after")) is int
+                and execution["sent_count_after"] > before.get("sent_count_before", 0)
+                and execution.get("dialog_count_after") == 0
             )
         if action == "comment":
             if execution.get("url") != before.get("url") or self.page.url != before.get("url"):
