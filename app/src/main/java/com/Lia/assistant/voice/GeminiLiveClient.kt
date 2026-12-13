@@ -18,6 +18,38 @@ internal object GeminiJsonPolicy {
         id.length in 1..128 && id.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) &&
             name.length in 1..120 && name.matches(Regex("[A-Za-z0-9_]{1,120}"))
 
+    /** Cheap lexical depth gate before org.json recursively parses model-controlled payloads. */
+    fun hasSafeNesting(json: String, maxDepth: Int = 32): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (character in json) {
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    character == '\\\\' -> escaped = true
+                    character == '"' -> inString = false
+                    character.code < 0x20 && character !in charArrayOf('\\n', '\\r', '\\t') -> return false
+                }
+            } else {
+                when (character) {
+                    '"' -> inString = true
+                    '{', '[' -> {
+                        depth++
+                        if (depth > maxDepth) return false
+                    }
+                    '}', ']' -> {
+                        depth--
+                        if (depth < 0) return false
+                    }
+                    else -> if (character.code < 0x20 &&
+                        character !in charArrayOf(' ', '\\n', '\\r', '\\t')) return false
+                }
+            }
+        }
+        return !inString && !escaped && depth == 0
+    }
+
     /** Iterative bounded JSON inspection; avoids recursive toString() on model-controlled arguments. */
     fun isBoundedJson(root: Any, maxChars: Int = 32 * 1024): Boolean = runCatching {
         val pending = java.util.ArrayDeque<Pair<Any, Int>>()
@@ -160,7 +192,12 @@ class GeminiLiveClient(
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (isCurrent(webSocket, generation)) handleServerMessage(bytes.utf8(), webSocket, generation)
+                if (!isCurrent(webSocket, generation)) return
+                if (bytes.size > MAX_SERVER_MESSAGE_CHARS * 4) {
+                    failConnection(webSocket, "Gemini Live returned an oversized binary message.")
+                    return
+                }
+                handleServerMessage(bytes.utf8(), webSocket, generation)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -296,8 +333,8 @@ class GeminiLiveClient(
 
     private fun handleServerMessage(message: String, source: WebSocket, generation: Long) {
         if (!isCurrent(source, generation)) return
-        if (message.length > MAX_SERVER_MESSAGE_CHARS) {
-            failConnection(source, "Gemini Live returned an oversized message; reconnecting safely.")
+        if (message.length > MAX_SERVER_MESSAGE_CHARS || !GeminiJsonPolicy.hasSafeNesting(message)) {
+            failConnection(source, "Gemini Live returned an oversized or deeply nested message; reconnecting safely.")
             return
         }
         try {
