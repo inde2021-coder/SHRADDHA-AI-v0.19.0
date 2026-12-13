@@ -191,7 +191,9 @@ fun VoiceScreen(
         if (isGranted) {
             if (pendingOfflineStart) {
                 pendingOfflineStart = false
-                VoiceForegroundService.startOffline(context, offlineLanguage)
+                if (!isPawariSelected) {
+                    VoiceForegroundService.startOffline(context, offlineLanguage)
+                }
             } else {
                 VoiceForegroundService.start(context)
             }
