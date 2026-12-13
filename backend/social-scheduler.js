@@ -19,7 +19,7 @@ function boundedStoredText(value, maxLength) {
 
 function trustedProviderResultUrl(value, platform) {
   if (typeof value !== 'string' || value.length < 8 || value.length > 2048 ||
-      /[\\s\\p{Cc}\\p{Cf}\\\\]/u.test(value)) return '';
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value)) return '';
   if (platform === 'bluesky') {
     return /^at:\/\/did:[a-z0-9]+:[A-Za-z0-9._:%-]+\/app\.bsky\.feed\.post\/[A-Za-z0-9]+$/.test(value)
       ? value : '';
