@@ -2346,7 +2346,7 @@ async def run_once(args) -> None:
                 proactive_presence_monitor(args, ws, peer_keys, session_id, device_id),
                 name="shraddha-proactive-presence",
             )
-            if args.proactive_presence else None
+            if (args.proactive_presence or args.share_presence_activity) else None
         )
         approved_until = 0.0
         approved_device_id = ""
@@ -2814,19 +2814,21 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
     from proactive_presence import (
         PresenceStore, build_proactive_return_payload, default_state_path,
         is_quiet_hours, show_presence_notification, windows_fullscreen_focus,
-        windows_idle_seconds,
+        windows_meeting_app_active, windows_idle_seconds,
     )
 
     target_id = str(args.proactive_return_to or "")
     if target_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target_id):
         raise ValueError("The proactive-return target must be a valid paired Android device ID.")
     store = PresenceStore(default_state_path())
-    store.configure(True)
+    if args.proactive_presence:
+        store.configure(True)
     pending_payload = None
     pending_deadline = 0.0
+    last_activity_sent = {}
     print(
-        "Shraddha proactive presence is ON (local idle timing only; no keys, titles, "
-        "screens, camera, or microphone are collected)."
+        "Shraddha proactive monitor is running. "
+        "Local reminders and paired-device activity sharing follow their separate opt-ins."
     )
     while True:
         # Never send to an unverified/offline peer. Keep a return suggestion briefly
@@ -2837,27 +2839,69 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
             and peer_state.get("remote_confirmed")
         )
         idle_seconds = await asyncio.to_thread(windows_idle_seconds)
-        quiet = is_quiet_hours(
-            start=args.presence_quiet_start,
-            end=args.presence_quiet_end,
+        # Read settings on every poll so pause, snooze and threshold changes take
+        # effect immediately without restarting the companion.
+        settings = store.get_settings()
+        away_after_seconds = (
+            settings["away_after_seconds"]
+            if args.presence_away_after_seconds == 120 else args.presence_away_after_seconds
         )
-        decision = store.evaluate(
-            idle_seconds=idle_seconds,
-            away_after_seconds=args.presence_away_after_seconds,
-            long_absence_seconds=args.presence_long_absence_hours * 3600,
-            cooldown_seconds=args.presence_cooldown_seconds,
-            daily_limit=args.presence_daily_limit,
-            quiet_hours=quiet,
-            focus_suppressed=(
-                args.presence_focus_suppressed
-                or await asyncio.to_thread(windows_fullscreen_focus)
-            ),
+        long_absence_hours = (
+            settings["long_absence_hours"]
+            if args.presence_long_absence_hours == 48 else args.presence_long_absence_hours
         )
-        if decision.should_notify:
+        cooldown_seconds = (
+            settings["cooldown_seconds"]
+            if args.presence_cooldown_seconds == 3600 else args.presence_cooldown_seconds
+        )
+        daily_limit = (
+            settings["daily_limit"]
+            if args.presence_daily_limit == 3 else args.presence_daily_limit
+        )
+        quiet_start = settings["quiet_start"] if args.presence_quiet_start == "22:00" else args.presence_quiet_start
+        quiet_end = settings["quiet_end"] if args.presence_quiet_end == "08:00" else args.presence_quiet_end
+        quiet = is_quiet_hours(start=quiet_start, end=quiet_end)
+        if settings["share_activity"]:
+            # The PC sends only a coarse timestamp while recently active. It never
+            # sends input events, window titles, content, screenshots or audio.
+            if idle_seconds is not None and idle_seconds < away_after_seconds:
+                import time
+                observed_at = int(time.time() * 1000)
+                for peer_id, peer_state in list(peer_keys.items()):
+                    if not (peer_state.get("local_confirmed") and peer_state.get("remote_confirmed")):
+                        continue
+                    if time.monotonic() - last_activity_sent.get(peer_id, 0.0) < 30:
+                        continue
+                    try:
+                        await send_e2e_message(
+                            ws, peer_keys, session_id, device_id, peer_id,
+                            "presence_activity", "", {"observedAt": observed_at},
+                        )
+                        last_activity_sent[peer_id] = time.monotonic()
+                    except Exception as exc:
+                        print("Paired activity heartbeat will retry:", str(exc)[:160])
+
+        decision = None
+        if args.proactive_presence:
+            decision = store.evaluate(
+                idle_seconds=idle_seconds,
+                away_after_seconds=away_after_seconds,
+                long_absence_seconds=long_absence_hours * 3600,
+                cooldown_seconds=cooldown_seconds,
+                daily_limit=daily_limit,
+                quiet_hours=quiet,
+                focus_suppressed=(
+                    args.presence_focus_suppressed
+                    or settings["focus_suppressed"]
+                    or await asyncio.to_thread(windows_fullscreen_focus)
+                    or await asyncio.to_thread(windows_meeting_app_active)
+                ),
+            )
+        if decision is not None and decision.should_notify:
             message = (
-                "Welcome back. It has been a while—take a moment to settle in."
+                "Welcome back. आप वापस आ गए हैं। Take a moment to settle in."
                 if decision.reason == "long_absence_return"
-                else "Welcome back. Your PC is active again."
+                else "Welcome back. आपका PC फिर active है।"
             )
             await asyncio.to_thread(show_presence_notification, message)
             if target_id:
@@ -2917,6 +2961,7 @@ def main() -> int:
     parser.add_argument("--browser-start-url", default="https://github.com", help="Initial public HTTPS page for --browser-workspace")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     parser.add_argument("--proactive-presence", action="store_true", help="Opt in to local idle/return reminders; asks for confirmation and stores only coarse timestamps")
+    parser.add_argument("--presence-settings", action="store_true", help="Open the local Proactive Companion settings window and exit")
     parser.add_argument("--proactive-return-to", default="", help="Optional exact paired Android device ID for encrypted return suggestions; requires --proactive-presence and mutual E2E verification")
     parser.add_argument("--disable-proactive-presence", action="store_true", help="Disable and pause saved local proactive-presence settings")
     parser.add_argument("--clear-presence-data", action="store_true", help="Erase locally stored proactive-presence state and opt out")
@@ -2929,6 +2974,16 @@ def main() -> int:
     parser.add_argument("--presence-quiet-end", default="08:00", help="Local quiet-hours end in 24-hour HH:MM format")
     parser.add_argument("--presence-focus-suppressed", action="store_true", help="Suppress all proactive reminders for this run (manual focus mode)")
     args = parser.parse_args()
+    from proactive_presence import PresenceStore, default_state_path
+    args.share_presence_activity = PresenceStore(default_state_path()).get_settings()["share_activity"]
+    if args.presence_settings:
+        try:
+            from proactive_presence import PresenceStore, default_state_path, show_presence_settings_dialog
+            show_presence_settings_dialog(PresenceStore(default_state_path()))
+            return 0
+        except Exception as exc:
+            print("Proactive Companion settings could not open:", str(exc)[:240], file=sys.stderr)
+            return 1
     if args.disable_proactive_presence or args.clear_presence_data:
         from proactive_presence import PresenceStore, default_state_path
         store = PresenceStore(default_state_path())

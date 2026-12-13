@@ -17,6 +17,7 @@ import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 import `in`.shraddha.ai.future.WorkflowStatus
 import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.future.WellbeingCheckInPolicy
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.link.DeviceCredentialStore
 import com.Lia.assistant.data.AssistantBrand
@@ -66,6 +67,12 @@ class OperatorActivity : Activity() {
         val deviceId = runCatching {
             DeviceCredentialStore(applicationContext).loadResult().getOrNull()?.deviceId.orEmpty()
         }.getOrDefault("")
+        val activitySync = Switch(this).apply {
+            text = "Paired devices के साथ activity timestamps साझा करें (OFF by default)"
+            isChecked = store.isActivitySyncEnabled()
+            setTextColor(Color.WHITE)
+            textSize = 13f
+        }
         val enabled = Switch(this).apply {
             text = "मैं 48 घंटे की निष्क्रियता के बाद check-in reminder की अनुमति देता/देती हूँ"
             isChecked = current.enabled
@@ -84,6 +91,8 @@ class OperatorActivity : Activity() {
         val threshold = input("निष्क्रियता घंटे (24–720)", current.thresholdHours.toString()).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
         }
+        val quietStart = input("शांत समय शुरू (HH:mm)", String.format(java.util.Locale.US, "%02d:%02d", current.quietStartMinutes / 60, current.quietStartMinutes % 60))
+        val quietEnd = input("शांत समय समाप्त (HH:mm)", String.format(java.util.Locale.US, "%02d:%02d", current.quietEndMinutes / 60, current.quietEndMinutes % 60))
         val device = input("इस फोन की caller device ID", current.callerDeviceId.ifBlank { deviceId }).apply {
             isFocusable = false
             isClickable = false
@@ -91,10 +100,13 @@ class OperatorActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpWellbeing(20), dpWellbeing(8), dpWellbeing(20), dpWellbeing(8))
+            addView(activitySync)
             addView(enabled)
             addView(primary)
             addView(alternate)
             addView(threshold)
+            addView(quietStart)
+            addView(quietEnd)
             addView(TextView(this@OperatorActivity).apply {
                 text = "SIM कॉल केवल इस चुने हुए फोन पर notification से खुलेगी। कॉल अपने-आप नहीं लगेगी; notification दबाकर dialer में स्वयं पुष्टि करनी होगी। कोई call log, contact या microphone data नहीं पढ़ा जाता।"
                 setTextColor(0xFFB7D0DC.toInt())
@@ -118,6 +130,8 @@ class OperatorActivity : Activity() {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val hours = threshold.text.toString().toIntOrNull() ?: -1
                         val callerId = if (enabled.isChecked) deviceId else ""
+                        val quietStartMinutes = WellbeingCheckInPolicy.parseQuietTime(quietStart.text.toString())
+                        val quietEndMinutes = WellbeingCheckInPolicy.parseQuietTime(quietEnd.text.toString())
                         if (enabled.isChecked && android.os.Build.VERSION.SDK_INT >= 33 &&
                             androidx.core.content.ContextCompat.checkSelfPermission(
                                 this, android.Manifest.permission.POST_NOTIFICATIONS
@@ -131,17 +145,21 @@ class OperatorActivity : Activity() {
                             threshold.error = "पहले इस फोन को paired device बनाइए"
                             return@setOnClickListener
                         }
-                        val ok = store.configure(
+                        val ok = quietStartMinutes != null && quietEndMinutes != null && store.configure(
                             enabled = enabled.isChecked,
                             primaryNumber = primary.text.toString(),
                             alternateNumber = alternate.text.toString(),
                             callerDeviceId = callerId,
                             thresholdHours = hours,
-                            quietStartMinutes = current.quietStartMinutes,
-                            quietEndMinutes = current.quietEndMinutes
+                            quietStartMinutes = quietStartMinutes,
+                            quietEndMinutes = quietEndMinutes
                         )
                         if (!ok) {
                             threshold.error = "24–720 घंटे और सही फोन नंबर दर्ज करें"
+                            return@setOnClickListener
+                        }
+                        if (!store.setActivitySyncEnabled(activitySync.isChecked)) {
+                            Toast.makeText(this, "Activity sharing consent save नहीं हुआ।", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                         Toast.makeText(this, if (enabled.isChecked) "सहमति सुरक्षित; केवल इसी फोन पर reminder आएगा।" else "Settings सुरक्षित।", Toast.LENGTH_LONG).show()

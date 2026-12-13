@@ -39,11 +39,32 @@ class WellbeingCheckInPolicyTest {
             WellbeingCheckInPolicy.evaluate(true, 10_000L, 9_000L))
     }
 
+    @Test fun latestActivityAggregatesLocalAndAllPairedPhones() {
+        val local = 1_000L
+        val peerActivity = listOf(2_000L, 1_500L, 900L)
+        assertEquals(2_000L, WellbeingCheckInPolicy.latestActivityAt(local, peerActivity))
+        assertEquals(local, WellbeingCheckInPolicy.latestActivityAt(local, emptyList()))
+    }
+
+    @Test fun pairedDeviceIdentifiersMustBeBoundedAndUnambiguous() {
+        assertTrue(WellbeingCheckInPolicy.isValidDeviceId("phone_A123456"))
+        assertFalse(WellbeingCheckInPolicy.isValidDeviceId(""))
+        assertFalse(WellbeingCheckInPolicy.isValidDeviceId("short"))
+        assertFalse(WellbeingCheckInPolicy.isValidDeviceId("device id with spaces"))
+    }
+
     @Test fun onlyExplicitlySelectedCallerDeviceMayPrompt() {
         assertTrue(WellbeingCheckInPolicy.isAuthorizedCallerDevice("phone_A123456", "phone_A123456"))
         assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("", "phone_A123456"))
         assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("phone_A123456", "phone_B123456"))
         assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("bad", "bad"))
+    }
+
+    @Test fun quietTimeInputMustBeValidTwentyFourHourTime() {
+        assertEquals(1350, WellbeingCheckInPolicy.parseQuietTime("22:30"))
+        assertEquals(420, WellbeingCheckInPolicy.parseQuietTime("07:00"))
+        assertEquals(null, WellbeingCheckInPolicy.parseQuietTime("25:00"))
+        assertEquals(null, WellbeingCheckInPolicy.parseQuietTime("7:00"))
     }
 
     @Test fun validatesPrimaryAndAlternateNumbersWithoutGuessing() {

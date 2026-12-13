@@ -370,7 +370,10 @@ object DeviceLinkManager {
                                         return
                                     }
                                     val context = appContext ?: return
-                                    val accepted = WellbeingCheckInStore(context).recordPeerActivity(peerId, observedAt)
+                                    val wellbeingStore = WellbeingCheckInStore(context)
+                                    // Receiving peer activity is also opt-in; disabled devices do not persist it.
+                                    val accepted = wellbeingStore.isActivitySyncEnabled() &&
+                                        wellbeingStore.recordPeerActivity(peerId, observedAt)
                                     if (accepted) {
                                         onPeerMessage?.invoke(
                                             JSONObject().put("type", "presence_activity")

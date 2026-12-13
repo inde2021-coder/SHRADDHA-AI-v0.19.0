@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from proactive_presence import PresenceStore, build_proactive_return_payload, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds
+from proactive_presence import PresenceStore, build_proactive_return_payload, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds, is_meeting_process_name, windows_meeting_app_active
 
 
 class FakeClock:
@@ -22,7 +22,10 @@ class ProactiveReturnPayloadTests(unittest.TestCase):
         first = build_proactive_return_payload(1_800_000_000_000)
         second = build_proactive_return_payload(1_800_000_000_000)
         self.assertEqual(first["createdAt"], 1_800_000_000_000)
-        self.assertEqual(first["prompt"], "Windows PC is active again. Would you like to continue your Shraddha AI task?")
+        self.assertIn("selected language (Hindi or English)", first["prompt"])
+        self.assertIn("explicitly saved memory", first["prompt"])
+        self.assertIn("greet neutrally", first["prompt"])
+        self.assertIn("Do not infer where the user was", first["prompt"])
         self.assertRegex(first["requestId"], r"^[0-9a-f]{32}$")
         self.assertNotEqual(first["requestId"], second["requestId"])
 
@@ -77,6 +80,50 @@ class PresenceStoreTests(unittest.TestCase):
             "cooldown_or_clock_rollback",
         )
 
+    def test_settings_persist_and_validate(self):
+        settings = self.store.get_settings()
+        self.assertEqual(settings["away_after_seconds"], 120)
+        settings.update({
+            "away_after_seconds": 180,
+            "long_absence_hours": 72,
+            "cooldown_seconds": 900,
+            "daily_limit": 2,
+            "quiet_start": "21:30",
+            "quiet_end": "07:30",
+            "paused": False,
+            "focus_suppressed": True,
+        })
+        self.store.save_settings(settings)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertEqual(reopened.get_settings()["away_after_seconds"], 180)
+        self.assertEqual(reopened.get_settings()["long_absence_hours"], 72)
+        self.assertTrue(reopened.get_settings()["focus_suppressed"])
+        with self.assertRaises(ValueError):
+            reopened.save_settings({**settings, "away_after_seconds": 20})
+
+    def test_paired_activity_sharing_is_off_by_default_and_persists(self):
+        self.assertFalse(self.store.get_settings()["share_activity"])
+        settings = self.store.get_settings()
+        settings["share_activity"] = True
+        self.store.save_settings(settings)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertTrue(reopened.get_settings()["share_activity"])
+        reopened.clear()
+        self.assertFalse(reopened.get_settings()["share_activity"])
+
+    def test_pause_and_snooze_suppress_notifications(self):
+        self.store.configure(True)
+        settings = self.store.get_settings()
+        settings["paused"] = True
+        self.store.save_settings(settings)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "user_paused")
+        settings["paused"] = False
+        self.store.save_settings(settings)
+        self.store.snooze(10)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "user_snoozed")
+        self.clock.value += 11 * 60
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+
     def test_unknown_idle_signal_fails_closed(self):
         self.store.configure(True)
         self.assertEqual(self.store.evaluate(idle_seconds=None).reason, "idle_signal_unavailable")
@@ -114,10 +161,35 @@ class PresenceStoreTests(unittest.TestCase):
         self.assertFalse(decision.should_notify)
         self.assertEqual(decision.reason, "no_return_transition")
 
+    def test_meeting_process_active_adapter_fails_safe_off_windows(self):
+        if __import__("os").name != "nt":
+            self.assertFalse(windows_meeting_app_active())
+
+    def test_meeting_process_detection_uses_only_executable_name(self):
+        self.assertTrue(is_meeting_process_name("C:/Program Files/Microsoft Teams/ms-teams.exe"))
+        self.assertTrue(is_meeting_process_name("zoom.exe"))
+        self.assertFalse(is_meeting_process_name("chrome.exe"))
+        self.assertFalse(is_meeting_process_name(""))
+
+    def test_last_notification_reason_is_persisted_for_local_explanation(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.assertTrue(self.store.evaluate(idle_seconds=0).should_notify)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertEqual(reopened.get_settings()["last_notification_reason"], "short_return")
+
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
+        settings = self.store.get_settings()
+        settings.update({"paused": True, "focus_suppressed": True, "share_activity": True})
+        self.store.save_settings(settings)
         self.store.clear()
         self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "opt_in_disabled")
+        cleared = self.store.get_settings()
+        self.assertFalse(cleared["paused"])
+        self.assertFalse(cleared["focus_suppressed"])
+        self.assertFalse(cleared["share_activity"])
 
     def test_quiet_hours_support_cross_midnight_and_daytime_ranges(self):
         from time import struct_time
@@ -177,6 +249,7 @@ class PresenceStoreTests(unittest.TestCase):
             "--clear-presence-data",
             "--presence-quiet-start",
             "--presence-focus-suppressed",
+            "--presence-settings",
         ):
             self.assertIn(option, result.stdout)
 

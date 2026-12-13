@@ -71,6 +71,17 @@ class WellbeingCheckInStore(context: Context) {
         }
     }
 
+    /** Cross-device activity sharing is a separate, explicit opt-in and defaults OFF. */
+    fun isActivitySyncEnabled(): Boolean = prefs.getBoolean("activity_sync_enabled", false)
+
+    fun setActivitySyncEnabled(enabled: Boolean): Boolean {
+        val editor = prefs.edit().putBoolean("activity_sync_enabled", enabled)
+        if (!enabled) {
+            prefs.all.keys.filter { it.startsWith("peer_activity_") }.forEach(editor::remove)
+        }
+        return editor.commit()
+    }
+
     fun localActivityAt(): Long = prefs.getLong("last_activity_at", 0L)
 
     /** Store only a bounded, coarse timestamp from a mutually verified paired device. */
@@ -89,6 +100,12 @@ class WellbeingCheckInStore(context: Context) {
         if (WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) {
             prefs.edit().remove("peer_activity_$peerDeviceId").apply()
         }
+    }
+
+    /** Last known timestamp for UI disclosure; null means this peer has not reported activity. */
+    fun peerActivityAt(peerDeviceId: String): Long? {
+        if (!WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) return null
+        return prefs.getLong("peer_activity_$peerDeviceId", 0L).takeIf { it > 0L }
     }
 
     /** Latest activity on this phone or any paired phone that has reported recently. */
@@ -118,11 +135,24 @@ class WellbeingCheckInStore(context: Context) {
         return decision == WellbeingCheckInPolicy.Decision.READY
     }
 
-    fun markPrompted(now: Long = System.currentTimeMillis()) {
+    /** Atomically reserve the daily prompt so concurrent WorkManager runs cannot duplicate it. */
+    fun claimPrompt(now: Long = System.currentTimeMillis()): Boolean = synchronized(promptLock) {
+        if (!shouldPrompt(now)) return@synchronized false
         val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
         val previous = if (prefs.getString("attempt_day", "") == day) prefs.getInt("attempts_today", 0) else 0
-        prefs.edit().putString("attempt_day", day).putInt("attempts_today", previous + 1).putLong("last_prompt_at", now).apply()
+        prefs.edit().putString("attempt_day", day).putInt("attempts_today", previous + 1).putLong("last_prompt_at", now).commit()
     }
+
+    @Deprecated("Use claimPrompt() to avoid duplicate notifications")
+    fun markPrompted(now: Long = System.currentTimeMillis()) {
+        synchronized(promptLock) {
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+            val previous = if (prefs.getString("attempt_day", "") == day) prefs.getInt("attempts_today", 0) else 0
+            prefs.edit().putString("attempt_day", day).putInt("attempts_today", previous + 1).putLong("last_prompt_at", now).commit()
+        }
+    }
+
+    private companion object { val promptLock = Any() }
 
     fun callIntent(context: Context, destination: String): Intent? {
         if (!WellbeingCheckInPolicy.validPhoneNumber(destination)) return null
