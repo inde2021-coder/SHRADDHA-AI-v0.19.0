@@ -81,8 +81,12 @@ object PluginActionPolicy {
             verified.optString("execution") == "declarative-allowlisted-only") {
             "Gateway did not return a verified declarative plugin."
         }
-        require(verified.optString("id") == signedManifest.optString("id") &&
-            verified.optString("name") == signedManifest.optString("name").trim() &&
+        val signedName = signedManifest.optString("name").trim()
+        require(signedManifest.optString("id").matches(Regex("[a-z][a-z0-9._-]{2,63}")) &&
+            signedName.isNotBlank() && isSafePluginText(signedName, 80) &&
+            verified.optString("id") == signedManifest.optString("id") &&
+            verified.optString("name") == signedName &&
+            isSafePluginText(verified.optString("name"), 80) &&
             verified.optString("version") == signedManifest.optString("version") &&
             verified.optString("keyId") == signedManifest.optString("keyId")) {
             "Verified plugin identity does not match the signed manifest."
@@ -111,6 +115,32 @@ object PluginActionPolicy {
             require(expectedKeys == actualKeys && expectedKeys.all { key ->
                 expected.opt(key)?.toString() == actual.opt(key)?.toString()
             }) { "Verified plugin action $index differs from the signed manifest." }
+            val type = expected.optString("type")
+            val title = expected.optString("title")
+            val body = expected.optString("body")
+            when (type) {
+                "create_note" -> require(expectedKeys == setOf("type", "title", "body") &&
+                    title.isNotBlank() && isSafePluginText(title, 120) &&
+                    isSafePluginText(body, 4000, allowMultiline = true)) {
+                    "Signed plugin note content is invalid."
+                }
+                "show_notification" -> require(expectedKeys == setOf("type", "title", "body") &&
+                    title.isNotBlank() && isSafePluginText(title, 80) &&
+                    isSafePluginText(body, 240, allowMultiline = true)) {
+                    "Signed plugin notification content is invalid."
+                }
+                "copy_text" -> require(expectedKeys == setOf("type", "title", "body") &&
+                    title.isNotBlank() && isSafePluginText(title, 80) &&
+                    body.isNotEmpty() && isSafePluginText(body, 4000, allowMultiline = true)) {
+                    "Signed plugin clipboard content is invalid."
+                }
+                "open_https_url" -> require(expectedKeys == setOf("type", "title", "url") &&
+                    title.isNotBlank() && isSafePluginText(title, 80) &&
+                    isSafePluginHttpsUrl(expected.optString("url"))) {
+                    "Signed plugin URL content is invalid."
+                }
+                else -> error("Signed plugin action is unsupported.")
+            }
         }
         return verified
     }
