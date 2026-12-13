@@ -5,12 +5,15 @@ import com.Lia.assistant.data.BoundedHttpResponse
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.Call
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 /** Resumable YouTube Data API v3 publisher. OAuth access tokens must come from a user-authorized flow. */
 class YouTubeVideoPublisher(
@@ -34,6 +37,16 @@ class YouTubeVideoPublisher(
     data class PublishResult(val videoId: String, val watchUrl: String, val bytesUploaded: Long)
     data class UploadStatus(val nextOffset: Long, val completedVideoId: String? = null)
 
+    private fun <T> withResponse(request: Request, block: (Response) -> T): T {
+        val call = client.newCall(request)
+        activeCalls.add(call)
+        return try {
+            call.execute().use(block)
+        } finally {
+            activeCalls.remove(call)
+        }
+    }
+
     /**
      * Checks a previously saved resumable session before any retry. The upload URL is a
      * bearer-like secret and must be stored only in encrypted app-private storage.
@@ -56,7 +69,7 @@ class YouTubeVideoPublisher(
             .header("Content-Range", "bytes */${video.length()}")
             .put(ByteArray(0).toRequestBody("application/octet-stream".toMediaType()))
             .build()
-        client.newCall(request).execute().use { response ->
+        withResponse(request) { response ->
             when (response.code) {
                 308 -> {
                     val range = response.header("Range")
@@ -221,6 +234,13 @@ class YouTubeVideoPublisher(
     }
 
     companion object {
+        private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+
+        /** Cancel active resumable uploads during the privacy emergency stop. */
+        fun emergencyStop() {
+            activeCalls.toList().forEach { call -> runCatching { call.cancel() } }
+        }
+
         private const val UPLOAD_INIT_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
         private const val CHUNK_BYTES = 8 * 1024 * 1024
         private const val MAX_VIDEO_BYTES = 20L * 1024L * 1024L * 1024L
