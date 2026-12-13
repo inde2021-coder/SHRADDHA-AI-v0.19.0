@@ -487,18 +487,22 @@ object OfflineShraddhaVoiceRuntime {
                 FileOutputStream(target).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        byteCounter[0] += count.toLong()
-                        check(total <= maxBytes) { "Voice pack file exceeded its size limit." }
-                        check(byteCounter[0] <= MAX_VOICE_PACK_TOTAL_BYTES) {
-                            "Complete voice pack exceeded the 475 MB total storage limit."
+                    try {
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            byteCounter[0] += count.toLong()
+                            check(total <= maxBytes) { "Voice pack file exceeded its size limit." }
+                            check(byteCounter[0] <= MAX_VOICE_PACK_TOTAL_BYTES) {
+                                "Complete voice pack exceeded the 475 MB total storage limit."
+                            }
+                            output.write(buffer, 0, count)
                         }
-                        output.write(buffer, 0, count)
+                        check(total > 0L) { "Voice pack file is empty: ${source.name}" }
+                    } finally {
+                        buffer.fill(0)
                     }
-                    check(total > 0L) { "Voice pack file is empty: ${source.name}" }
                 }
             }
         }
