@@ -1,10 +1,9 @@
 package `in`.shraddha.ai.brain
 
-import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,7 +12,7 @@ import org.junit.runner.RunWith
 class MqttHomeAssistantBridgeValidationTest {
     @Test
     fun validatesTlsOriginAndStoredCredentialsBeforeReplacingConfiguration() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val bridge = MqttHomeAssistantBridge(context)
         try {
             assertTrue(
