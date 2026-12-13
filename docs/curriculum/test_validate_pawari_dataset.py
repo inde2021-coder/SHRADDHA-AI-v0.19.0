@@ -73,6 +73,13 @@ class PawariDatasetValidatorTests(unittest.TestCase):
         errors = validator.validate(self.csv_path, Path(self.temp.name) / "audio")
         self.assertTrue(any("safe relative path" in error for error in errors))
 
+    def test_audio_path_control_characters_are_rejected(self) -> None:
+        row = self.row.copy()
+        row["audio_filename"] = "speaker_0001/record_\x00.wav"
+        self.write_rows([row])
+        errors = validator.validate(self.csv_path, Path(self.temp.name) / "audio")
+        self.assertTrue(any("control or drive characters" in error for error in errors))
+
     def test_blank_consent_is_not_treated_as_permission(self) -> None:
         row = self.row.copy()
         row["consent_voice_synthesis"] = ""
