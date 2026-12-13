@@ -11,6 +11,14 @@ internal object ExternalActionRateLimitPolicy {
     private const val MAX_ACTIONS_PER_WINDOW = 5
     private val dispatchTimes = mutableMapOf<String, ArrayDeque<Long>>()
 
+    private val externalActionTokens = setOf(
+        "send", "like", "share", "forward", "follow", "unfollow", "comment",
+        "publish", "post", "submit", "delete", "remove", "pay", "purchase", "buy",
+        "भेजें", "भेजो", "सेंड", "लाइक", "शेयर", "फॉरवर्ड", "फॉलो", "कमेंट",
+        "प्रकाशित", "पोस्ट", "सबमिट", "हटाएं", "हटाओ", "मिटाओ", "भुगतान",
+        "खरीदें", "पाठवा", "सामायिक", "करा"
+    )
+
     private val externalTargets = setOf(
         "send", "send message", "send now", "send button", "like", "like button",
         "share", "share button", "forward", "forward button", "follow", "follow button",
@@ -32,7 +40,8 @@ internal object ExternalActionRateLimitPolicy {
     ): Decision {
         if (action != OperatorActionType.CLICK_TEXT) return Decision(true)
         val normalizedTarget = target.trim().lowercase(Locale.ROOT)
-        if (normalizedTarget !in externalTargets) return Decision(true)
+        val targetTokens = normalizedTarget.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+        if (normalizedTarget !in externalTargets && targetTokens.none { it in externalActionTokens }) return Decision(true)
         val normalizedPackage = packageName.trim().lowercase(Locale.ROOT)
         if (normalizedPackage.length !in 3..255 || nowMillis <= 0L) return Decision(false, WINDOW_MS)
 
