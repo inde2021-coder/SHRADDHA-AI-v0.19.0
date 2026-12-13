@@ -26,6 +26,20 @@ class PasswordProtectedApiKeyVaultTest {
     }
 
     @Test
+    fun vaultCreationRefusesToReplaceOrphanedEncryptedKeyRecords() {
+        val prefs = context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+        prefs.edit().putString("key_GEMINI", "orphaned-ciphertext")
+            .putString("iv_GEMINI", "orphaned-iv").commit()
+
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        }.isFailure)
+        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        assertEquals("orphaned-ciphertext", prefs.getString("key_GEMINI", null))
+        assertEquals("orphaned-iv", prefs.getString("iv_GEMINI", null))
+    }
+
+    @Test
     fun passwordProtectsKeysAndSupportsRotationAndDeletion() {
         val firstPassword = "Shraddha1234".toCharArray()
         val secondPassword = "NewShraddha5678".toCharArray()
