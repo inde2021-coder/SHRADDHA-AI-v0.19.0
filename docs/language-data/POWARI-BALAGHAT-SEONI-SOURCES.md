@@ -161,3 +161,20 @@ The product target is the distinct Powari/Pōwāri language of the 36-kul Parmar
     - The book's item description discusses the Pawar community in Vidarbha and Mahakaushal, including the fertile Wainganga and Wardha river region. It is a Hindi-language social/historical reference; do not claim that the book itself supplies a verified contemporary Balaghat–Seoni–Gondia–Bhandara speech corpus.
     - Rights: the Internet Archive listing does not show an explicit open licence. Do not copy, OCR-extract, redistribute or train on the book's text without written permission from the rights holder.
     - Status: added to Shraddha AI as a bibliographic/reference link only. Next research leads are the cited 2011 *Powar Jagruti* article and Dr. Kulkarni's 1974 book; seek access and reuse permission separately.
+
+
+## 22. Pawari Gyandeep vocabulary excerpt supplied in chat
+
+The user supplied OCR text from *पवारी ज्ञानदीप* by Dr. D. B. Tembhare (2021), printed pages 195–198 (Archive.org BookReader scan page 6). Unlike the earlier bibliography-only excerpt, this material contains actual glossary content:
+- occupational and community-role terms;
+- place and nature terms;
+- antonym pairs;
+- synonym/gloss entries.
+
+A curated, searchable subset is represented in `PawariGyandeepLexicon.kt` and exposed in the Settings Powari reference dictionary. The same candidates are passed to the Powari voice prompt in a compact JSON data block only when Powari is selected. Prompt instructions explicitly label them as book-sourced, not speaker-verified, and prohibit treating isolated glossary items as proof of a modern locality-specific form or as a basis for fluent sentence generation.
+
+The source covers the wider Vidarbha–Mahakaushal region; the excerpt does not identify each word's village or district. Keep the entries tagged `BOOK_EXCERPT_LOCALITY_REVIEW_REQUIRED`; do not merge them into the approved speaker phrasebook or claim validation for Balaghat, Seoni, Gondia or Bhandara. OCR spellings are retained where legible; uncertain OCR forms were excluded from the curated list.
+
+The supplied excerpt contains word lists, glosses and antonym/synonym pairs, but no conversational sentence examples. Do not invent sample sentences and attribute them to the book. Archive.org availability does not itself grant reproduction, redistribution or model-training rights; obtain rights-holder permission before expanding this excerpt from additional pages or redistributing more of the book.
+
+Source: https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22/page/6/mode/1up
