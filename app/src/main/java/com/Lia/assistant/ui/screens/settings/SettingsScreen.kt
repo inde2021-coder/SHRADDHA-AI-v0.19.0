@@ -368,8 +368,8 @@ private fun SettingsScreenContent(
                         onClick = { showPawariLocalityDialog = true }
                     )
                     NovaSettingsRow(
-                        title = "Free Powari stories — 50 stories",
-                        subtitle = "Open Bible Stories • CC BY-SA 4.0 • variety needs local review",
+                        title = "Powari stories — 48 texts / 50 audio",
+                        subtitle = "Open Bible Stories • 48 text stories / 50 audio tracks • variety needs local review",
                         icon = Icons.Default.Language,
                         onClick = {
                             PawariCorpusRegistry.get("open-bible-stories-powari")?.let { resource ->
@@ -1812,7 +1812,7 @@ private fun SettingsScreenContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        "Historical reference candidates only. These are not verified modern Balaghat/Seoni forms; do not treat them as approved translations.",
+                        "Historical reference candidates only. These are not verified modern forms for Balaghat, Seoni, Gondia or Bhandara; do not treat them as approved translations.",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
