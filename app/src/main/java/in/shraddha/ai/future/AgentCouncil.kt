@@ -39,6 +39,35 @@ data class CouncilExecutionReport(
     val tokenUsage: List<com.Lia.assistant.voice.ProviderTokenUsage> = emptyList()
 )
 
+internal object AgentCouncilInputPolicy {
+    fun normalizeGoal(value: String): String {
+        val goal = value.trim()
+        require(goal.isNotBlank() && goal.length <= 4_000) {
+            "Council goal must contain 1-4000 characters; it will not be silently truncated."
+        }
+        require(goal.none { character ->
+            val type = Character.getType(character.code)
+            (type == Character.CONTROL.toInt() &&
+                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                character.code in 0x202A..0x202E || character.code in 0x2066..0x206F ||
+                character.code == 0x061C || character.code == 0x200E || character.code == 0x200F
+        }) { "Council goal contains hidden control or bidirectional formatting characters." }
+        return goal
+    }
+
+    fun validateLanguage(language: String) {
+        require(language.length in 2..32 && language.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Council response language is invalid." }
+    }
+
+    fun validateAssistantName(name: String) {
+        require(name.isNotBlank() && name.length <= 80 && name.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Assistant display name is invalid." }
+    }
+}
+
 object AgentCouncil {
     private val roles = listOf(
         CouncilRole("Planner", "Goal ko measurable steps, dependencies aur acceptance criteria me todna", "Ordered plan"),
@@ -49,8 +78,7 @@ object AgentCouncil {
     )
 
     fun plan(goal: String): CouncilPlan {
-        require(goal.isNotBlank()) { "Describe the goal first" }
-        val boundedGoal = goal.trim().take(4000)
+        val boundedGoal = AgentCouncilInputPolicy.normalizeGoal(goal)
         val localAnalysis = IndependentReasoningEngine.analyze(boundedGoal)
         require(localAnalysis.decision != IndependentDecision.REFUSE) {
             "Local safety analysis refused this request: sensitive credential or secret handling is not permitted."
@@ -82,6 +110,11 @@ object AgentCouncil {
         assistantName: String = AssistantBrand.FULL_NAME
     ): Result<CouncilExecutionReport> {
         return try {
+        AgentCouncilInputPolicy.validateLanguage(language)
+        AgentCouncilInputPolicy.validateAssistantName(assistantName)
+        require(provider.uppercase(Locale.ROOT) in AgentProviderPolicy.supportedProviders) {
+            "Configure one supported AI provider before running the council."
+        }
         val plan = plan(goal)
         val localAnalysis = IndependentReasoningEngine.analyze(plan.goal)
         require(localAnalysis.decision != IndependentDecision.REFUSE) {
@@ -164,6 +197,9 @@ object AgentCouncil {
         maxConcurrentProviderCalls: Int = 9,
         onStageFingerprintCompleted: (role: String, provider: String, output: String, inputFingerprint: String) -> Unit = { _, _, _, _ -> }
     ): Result<CouncilExecutionReport> {
+        AgentCouncilInputPolicy.normalizeGoal(goal)
+        AgentCouncilInputPolicy.validateLanguage(language)
+        AgentCouncilInputPolicy.validateAssistantName(assistantName)
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
         require(maxConcurrentProviderCalls in 1..9) { "Provider concurrency must be between one and nine calls." }
         val providers = providerNames.map { it.uppercase(Locale.ROOT) }.distinct()
