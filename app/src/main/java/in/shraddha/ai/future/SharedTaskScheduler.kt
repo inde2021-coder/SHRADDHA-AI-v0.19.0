@@ -127,18 +127,19 @@ class SharedTaskScheduler(
         val running = entries.values.count { it.state == State.RUNNING }
         val slots = (maxParallel - running).coerceAtLeast(0)
         if (slots == 0) return emptyList()
-        val nextReady = entries.values
+        val readyForAdapter = entries.values
             .asSequence()
             .filter { item ->
                 item.state == State.PENDING &&
                     item.task.dependsOn.all { dependency -> entries[dependency]?.state == State.SUCCEEDED }
             }
             .sortedWith(compareBy<Snapshot> { it.task.priority }.thenBy { it.submittedOrder })
-            // Filter by adapter before selecting. Otherwise an unrelated adapter's
-            // highest-priority task can block every task belonging to this adapter.
-            .firstOrNull(predicate)
-        if (nextReady == null) return emptyList()
-        val claimed = listOf(nextReady).take(slots).map { item ->
+            // Filter by adapter before taking capacity; claim every matching ready task.
+            .filter(predicate)
+            .take(slots)
+            .toList()
+        if (readyForAdapter.isEmpty()) return emptyList()
+        val claimed = readyForAdapter.map { item ->
             item.copy(state = State.RUNNING, executionAttempts = item.executionAttempts + 1).also { entries[item.task.id] = it }
         }
         if (claimed.isNotEmpty()) notifyChanged()
