@@ -66,7 +66,7 @@ class SharedTaskSchedulerTest {
         assertEquals(1, scheduler.claimReady().size)
     }
 
-    @Test fun failedDependencyNeverReleasesItsChild() {
+    @Test fun failedDependencyImmediatelyFailsItsQueuedDescendants() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(
             SharedTaskScheduler.Task("parent", "Parent"),
@@ -75,7 +75,22 @@ class SharedTaskSchedulerTest {
         scheduler.claimReady()
         scheduler.fail("parent", "worker crashed")
         assertTrue(scheduler.claimReady().isEmpty())
-        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("child")?.state)
+        assertEquals(SharedTaskScheduler.State.FAILED, scheduler.get("child")?.state)
+        assertTrue(scheduler.get("child")?.error?.contains("dependency") == true)
+    }
+
+    @Test fun cancelledDependencyImmediatelyFailsItsQueuedDescendants() {
+        val scheduler = SharedTaskScheduler()
+        scheduler.submitAll(listOf(
+            SharedTaskScheduler.Task("parent", "Parent"),
+            SharedTaskScheduler.Task("child", "Child", dependsOn = setOf("parent")),
+            SharedTaskScheduler.Task("grandchild", "Grandchild", dependsOn = setOf("child"))
+        ))
+        scheduler.cancel("parent")
+        assertEquals(SharedTaskScheduler.State.CANCELLED, scheduler.get("parent")?.state)
+        assertEquals(SharedTaskScheduler.State.FAILED, scheduler.get("child")?.state)
+        assertEquals(SharedTaskScheduler.State.FAILED, scheduler.get("grandchild")?.state)
+        assertTrue(scheduler.claimReady().isEmpty())
     }
 
     @Test fun batchRejectsCyclesWithoutPartiallySubmittingTasks() {
