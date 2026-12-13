@@ -221,20 +221,24 @@ class LiveEyesCameraService : Service() {
                     // Local OCR/object tracking stays on-device; cloud scene understanding is rate-limited.
                     // The camera frame is held only for this request and zeroed after dispatch.
                     LiveFrameIntelligence.analyzeJpeg(jpeg) { localResult ->
-                        if (!stopped && sessionEpoch.get() == epoch) {
-                            localResult.onSuccess { local ->
-                                runCatching {
-                                    val localContext = local.toContext()
-                                    if (localContext.isNotBlank()) {
-                                        VoiceSessionManager.updateLiveVisualContext(localContext)
-                                        EncryptedFeatureStore(applicationContext).apply {
-                                            put(PREF_OBSERVATION, localContext).getOrThrow()
-                                            put(PREF_OBSERVATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                        // ML Kit task listeners may run on the main thread. Keep encrypted
+                        // persistence and notification work on this camera worker instead.
+                        if (!stopped && sessionEpoch.get() == epoch) handler.post {
+                            if (!stopped && sessionEpoch.get() == epoch) {
+                                localResult.onSuccess { local ->
+                                    runCatching {
+                                        val localContext = local.toContext()
+                                        if (localContext.isNotBlank()) {
+                                            VoiceSessionManager.updateLiveVisualContext(localContext)
+                                            EncryptedFeatureStore(applicationContext).apply {
+                                                put(PREF_OBSERVATION, localContext).getOrThrow()
+                                                put(PREF_OBSERVATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                                            }
+                                            updateNotification("Live environment awareness active • local objects/text detected")
                                         }
-                                        updateNotification("Live environment awareness active • local objects/text detected")
+                                    }.onFailure { error ->
+                                        android.util.Log.w("ShraddhaLiveEyes", "Could not persist local frame observation", error)
                                     }
-                                }.onFailure { error ->
-                                    android.util.Log.w("ShraddhaLiveEyes", "Could not persist local frame observation", error)
                                 }
                             }
                         }
