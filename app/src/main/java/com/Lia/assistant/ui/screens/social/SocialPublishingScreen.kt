@@ -455,32 +455,43 @@ fun SocialPublishingScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { if (!busy) showManualRetryConfirm = false },
             title = { Text("Confirm account inspection") },
-            text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
+            text = { Text("Only continue if you opened ${(uncertainDraft?.platform ?: platform).uppercase()} yourself and verified that the exact attempted post is not already present. The draft must still match the original attempt. If you are unsure, cancel.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val selectedKind = mediaKind.takeIf {
+                    val blocked = uncertainDraft
+                    val currentKind = mediaKind.takeIf {
                         platform in setOf("instagram", "facebook") ||
-                            (platform in setOf("telegram", "mastodon") && mediaBase64.isNotBlank())
+                            (platform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank())
                     }
-                    val selectedUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }
-                    val selectedBase64 = mediaBase64.takeIf { it.isNotBlank() }
-                    val selectedMime = mediaMimeType.takeIf { it.isNotBlank() }
-                    val selectedName = mediaFileName.takeIf { it.isNotBlank() }
-                    val uiCleared = runCatching {
-                        SocialPublishingClient.clearUncertainPublishRequest(
-                            context, platform, text.trim(), selectedKind, selectedUrl,
-                            selectedBase64, selectedMime, selectedName
-                        )
-                    }.getOrDefault(false)
-                    val voiceCleared = runCatching {
-                        DeviceLinkManager.clearUncertainVoiceSocialRequest(context, platform, text.trim(), true)
-                    }.getOrDefault(false)
+                    val currentDraft = UncertainSocialDraft(
+                        platform, text.trim(), currentKind,
+                        mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" },
+                        mediaBase64.takeIf { it.isNotBlank() },
+                        mediaMimeType.takeIf { it.isNotBlank() },
+                        mediaFileName.takeIf { it.isNotBlank() }
+                    )
                     showManualRetryConfirm = false
-                    if (uiCleared || voiceCleared) {
-                        needsManualReview = false
-                        status = "Local retry ID cleared after your account inspection. Review the post again and tap PUBLISH NOW for a fresh confirmation."
+                    if (blocked == null || blocked != currentDraft) {
+                        status = "The draft changed after the uncertain request. Restore the exact original platform, text and attachment before clearing its retry guard."
                     } else {
-                        status = "Could not clear the local retry key. No new publish request was created."
+                        val uiCleared = runCatching {
+                            SocialPublishingClient.clearUncertainPublishRequest(
+                                context, blocked.platform, blocked.text, blocked.mediaKind,
+                                blocked.mediaUrl, blocked.mediaBase64, blocked.mimeType, blocked.fileName
+                            )
+                        }.getOrDefault(false)
+                        runCatching {
+                            DeviceLinkManager.clearUncertainVoiceSocialRequest(
+                                context, blocked.platform, blocked.text, true
+                            )
+                        }
+                        if (uiCleared) {
+                            needsManualReview = false
+                            uncertainDraft = null
+                            status = "Local retry ID cleared after your account inspection. Review the post again and tap PUBLISH NOW for a fresh confirmation."
+                        } else {
+                            status = "Could not clear the local retry key. No new publish request was created."
+                        }
                     }
                 }, enabled = !busy) { Text("I VERIFIED NO POST EXISTS") }
             },
