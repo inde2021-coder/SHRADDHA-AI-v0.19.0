@@ -33,12 +33,19 @@ function boundedPublishResult(value, expectedPlatform) {
   return result;
 }
 
+function requireOwnerUid(uid) {
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{10,128}$/.test(uid)) {
+    throw new Error('Authenticated Firebase user is required');
+  }
+  return uid;
+}
+
 /** Firestore-backed queue. A claimed post is never blindly replayed after an ambiguous crash. */
 export function createSocialScheduler({ collection, publish, now = () => Date.now() }) {
   if (!collection || typeof publish !== 'function') throw new Error('A durable collection and publisher are required');
 
   async function schedule(uid, body) {
-    if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{10,128}$/.test(uid)) throw new Error('Authenticated Firebase user is required');
+    requireOwnerUid(uid);
     const intent = validateScheduleIntent(body, now());
     const id = uid + '_' + intent.idempotencyKey;
     const ref = collection.doc(id);
@@ -65,7 +72,7 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
   }
 
   async function list(uid, limit = 50) {
-    if (typeof uid !== 'string' || !uid) throw new Error('Authenticated Firebase user is required');
+    requireOwnerUid(uid);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new Error('List limit must be 1-50');
     const snapshot = await collection.where('uid', '==', uid).orderBy('scheduledAtMs', 'desc').limit(limit).get();
     return snapshot.docs.map(doc => {
