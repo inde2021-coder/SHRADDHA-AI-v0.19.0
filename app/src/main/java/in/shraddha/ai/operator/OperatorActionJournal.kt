@@ -29,6 +29,9 @@ internal object OperatorActionJournalInputPolicy {
         type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
     }
 
+    fun canBeginFromExistingState(state: String?): Boolean =
+        state == null || state in setOf("VERIFIED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED")
+
     fun isValid(workflowId: String, stepId: String, step: OperatorStep): Boolean =
         workflowId.isNotBlank() && workflowId.length <= 200 && !hasUnsafeControl(workflowId) &&
             stepId.isNotBlank() && stepId.length <= 128 && !hasUnsafeControl(stepId) &&
@@ -88,9 +91,7 @@ class OperatorActionJournal(context: Context) {
             element.text.contains(expected, true) || element.description.contains(expected, true)
         }
         val existing = getResult(workflowId).getOrElse { return false }
-        if (existing != null && existing.state !in setOf(
-                "VERIFIED", "RECOVERED_VERIFIED", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED"
-            )) return false
+        if (!OperatorActionJournalInputPolicy.canBeginFromExistingState(existing?.state)) return false
         val entry = OperatorActionJournalEntry(
             workflowId = workflowId,
             stepId = action.id,
