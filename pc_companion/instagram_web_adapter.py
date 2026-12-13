@@ -9,11 +9,15 @@ from __future__ import annotations
 
 from pathlib import Path
 from urllib.parse import urlsplit
+import re
 
 try:
     from .approved_paths import resolve_user_path
 except ImportError:
     from approved_paths import resolve_user_path
+
+
+_SENSITIVE = re.compile(r"(?i)\b(password|passcode|otp|pin|cvv|secret|token|captcha)\b|पासवर्ड|ओटीपी|पिन|कैप्चा")
 
 
 class InstagramWebAdapter:
@@ -130,8 +134,9 @@ class InstagramWebAdapter:
                 raise LookupError("open_the_exact_instagram_post_first")
             article = self._selected_post()
             comment = step.get("arguments", {}).get("text")
-            if not isinstance(comment, str) or not comment.strip() or len(comment) > 1000:
-                raise ValueError("invalid_instagram_comment")
+            if (not isinstance(comment, str) or not comment.strip() or len(comment) > 1000
+                    or _SENSITIVE.search(comment)):
+                raise ValueError("invalid_or_sensitive_instagram_comment")
             textbox = self._comment_box()
             post_button = self.page.get_by_role("button", name="Post", exact=True)
             if post_button.count() != 1 or not post_button.is_visible():
@@ -160,8 +165,9 @@ class InstagramWebAdapter:
         if action == "publish_media":
             caption = step.get("arguments", {}).get("caption")
             media = self._media_path(step.get("arguments", {}).get("media_path"))
-            if not isinstance(caption, str) or not caption.strip() or len(caption) > 2000:
-                raise ValueError("invalid_instagram_caption")
+            if (not isinstance(caption, str) or not caption.strip() or len(caption) > 2000
+                    or _SENSITIVE.search(caption)):
+                raise ValueError("invalid_or_sensitive_instagram_caption")
             self._create_button()
             return {
                 "origin": self.page.url,
