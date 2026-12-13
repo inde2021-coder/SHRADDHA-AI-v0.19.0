@@ -100,7 +100,7 @@ test('scheduled publish receipts persist only bounded provider identifiers', asy
   assert.equal(receipt.url, 'https://provider.example/post/123');
   assert.equal(receipt.accessToken, undefined);
   assert.equal(receipt.debug, undefined);
-  assert.equal(receipt.messageId, undefined);
+  assert.equal(receipt.messageId, '123');
 });
 
 test('Instagram media schedule persists and dispatches its approved media metadata', async () => {
