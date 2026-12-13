@@ -299,6 +299,12 @@ object DeviceLinkManager {
                             } finally {
                                 plain.fill(0)
                             }
+                            // Only an authenticated, mutually verified encrypted packet refreshes
+                            // peer liveness. Missing packets are treated as stale/offline, never
+                            // as proof that the other device was inactive.
+                            appContext?.let { context ->
+                                WellbeingCheckInStore(context).recordPeerHeartbeat(peerId)
+                            }
                             when (kind) {
                                 in setOf("voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy",
                                     "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end"), "voice_call_signal" -> {
