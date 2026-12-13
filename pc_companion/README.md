@@ -87,7 +87,7 @@ Safety and completion rules:
 - All capabilities are preflighted before the first side effect. Missing adapters are reported as unavailable.
 - A mutation is not reported VERIFIED unless the adapter independently observes its postcondition. Ambiguous dispatch becomes UNKNOWN; the engine never blindly retries.
 - Workflow idempotency, per-step SQLite journaling, rate limiting, cancellation, pause/resume at verified step boundaries, and crash recovery are implemented. Command text, recipient names, and message bodies are not written to the workflow journal.
-- Instagram Stories/Reels-specific publishing, Facebook/X media uploads, and additional third-party workflows are **not yet implemented**; the registry explicitly reports Instagram share unavailable rather than claiming partial success. Do not close issue #131 until those remaining requested workflows and their sanctioned adapter tests are complete.
+- Instagram Story and Reel publishing now have dedicated visible-session adapters; Facebook and X media uploads now have dedicated visible-session adapters alongside text publishing. All four require explicit confirmation, approved local media paths, and provider-visible postconditions; UI drift fails closed. Live sanctioned-account upload validation remains pending. Additional third-party/API workflows outside these wired adapters remain out of scope for this implementation and must be reported unavailable rather than treated as completed.
 
 Run the companion suite with:
 
