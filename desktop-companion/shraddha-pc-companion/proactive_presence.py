@@ -285,7 +285,7 @@ class PresenceStore:
                 (self.clock(),),
             )
             db.execute("DELETE FROM presence_settings WHERE key='snooze_until'")
-            db.execute("UPDATE presence_settings SET value='0' WHERE key IN ('paused','share_activity')")
+            db.execute("UPDATE presence_settings SET value='0' WHERE key IN ('paused','focus_suppressed','share_activity')")
 
     def get_settings(self) -> dict:
         defaults = {
@@ -518,6 +518,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
             store.clear()
             enabled.set(False)
             paused.set(False)
+            focus_suppressed.set(False)
             share_activity.set(False)
             status.set("Local presence history cleared; opt-in and activity sharing are OFF.")
 
