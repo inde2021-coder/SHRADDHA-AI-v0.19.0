@@ -94,6 +94,11 @@ export async function pinnedHttpsJsonRequest(urlValue, options = {}, dependencie
         chunks.push(Buffer.from(chunk));
       });
       response.on('end', () => {
+        if (settled) {
+          chunks.forEach(part => part.fill(0));
+          chunks.length = 0;
+          return;
+        }
         const raw = Buffer.concat(chunks, total);
         chunks.forEach(part => part.fill(0));
         let consumed = false;
