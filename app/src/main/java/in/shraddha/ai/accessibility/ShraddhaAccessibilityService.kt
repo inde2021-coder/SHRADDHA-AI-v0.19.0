@@ -42,7 +42,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         // Never read, log, copy, or transmit the event's text.
         val pending = pendingSensitiveEntry ?: return
         if (SystemClock.elapsedRealtime() >= pending.expiresAt) {
-            clearPendingSensitiveEntry()
+            clearPendingSensitiveEntry(pending)
             return
         }
         val eventPackage = event?.packageName?.toString().orEmpty()
@@ -62,19 +62,21 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         // before touching the target so duplicate events cannot submit the secret twice.
         if (!pending.attemptStarted.compareAndSet(false, true)) return
         try {
-            fillSensitiveFieldOnce(
-                pending.targetLabel, pending.secret.copyOf(), pending.packageName
-            )
+            fillSensitiveFieldOnce(pending, pending.secret.copyOf())
         } finally {
             // An approval authorizes one attempt only, including a failed/ambiguous attempt.
-            if (pendingSensitiveEntry === pending) clearPendingSensitiveEntry()
+            clearPendingSensitiveEntry(pending)
         }
     }
 
-    private fun clearPendingSensitiveEntry() {
-        val pending = pendingSensitiveEntry
-        pendingSensitiveEntry = null
-        pending?.secret?.fill(0.toChar())
+    private fun clearPendingSensitiveEntry(expected: PendingSensitiveEntry? = null) {
+        val pending = pendingSensitiveEntry ?: return
+        if (expected != null && pending !== expected) return
+        synchronized(pending) {
+            if (pendingSensitiveEntry !== pending || (expected != null && pending !== expected)) return
+            pendingSensitiveEntry = null
+            pending.secret.fill(0.toChar())
+        }
     }
 
     override fun onInterrupt() {
@@ -717,8 +719,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
      * Fill exactly one uniquely-labelled sensitive field in the named foreground app.
      * The secret is never read back, logged, or sent to a model.
      */
-    private fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
-        val wanted = target.trim()
+    private fun fillSensitiveFieldOnce(pending: PendingSensitiveEntry, secret: CharArray): Boolean {
+        val wanted = pending.targetLabel.trim()
+        val expectedPackage = pending.packageName
         if (!SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
             !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
             !SensitiveFieldEntryPolicy.isValidSecret(secret)) {
@@ -806,14 +809,20 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 !selected.isVisibleToUser || !selected.isEnabled || !selected.isEditable ||
                 !(selected.isPassword || isSensitiveNode(selected))) return false
 
-            val value = String(secret)
-            val args = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
-            }
-            try {
-                selected.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            } finally {
-                args.clear()
+            synchronized(pending) {
+                if (pendingSensitiveEntry !== pending ||
+                    SystemClock.elapsedRealtime() >= pending.expiresAt ||
+                    !SensitiveFieldEntryPolicy.isValidSecret(secret)
+                ) return@synchronized false
+                val value = String(secret)
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }
+                try {
+                    selected.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                } finally {
+                    args.clear()
+                }
             }
         } finally {
             queue.forEach { node ->
@@ -848,13 +857,12 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             }
             service.clearPendingSensitiveEntry()
             val expiresAt = SystemClock.elapsedRealtime() + 120_000L
-            service.pendingSensitiveEntry = PendingSensitiveEntry(
+            val pending = PendingSensitiveEntry(
                 expectedPackage, wanted, secret.copyOf(), expiresAt
             )
+            service.pendingSensitiveEntry = pending
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (service.pendingSensitiveEntry?.expiresAt == expiresAt) {
-                    service.clearPendingSensitiveEntry()
-                }
+                service.clearPendingSensitiveEntry(pending)
             }, 120_000L)
             secret.fill(0.toChar())
             return true
