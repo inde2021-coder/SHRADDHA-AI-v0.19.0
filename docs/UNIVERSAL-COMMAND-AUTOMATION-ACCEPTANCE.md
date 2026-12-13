@@ -62,6 +62,14 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 - [ ] Verify sensitive windows, password/payment/OTP controls, ambiguous targets, and unverified postconditions are blocked.
 - [ ] Verify unsupported desktop actions (including any action not advertised by the adapter) return a clear capability error and do not dispatch.
 
+## In-app recovery UI
+- [ ] Open Settings → Universal Command Automation → Task Recovery & Verification.
+- [ ] Verify queued/ambiguous voice actions are shown as UNCERTAIN and never auto-replayed.
+- [ ] Inspect the target app, then mark the action complete; verify both command and voice journals reconcile.
+- [ ] Inspect a test action that did not occur, mark it not executed, and verify it becomes BLOCKED without dispatching a retry.
+- [ ] Verify interrupted Android and Windows workflows appear with the correct target package/device and offer resume/retry only after explicit user attestation.
+- [ ] Verify cancelling pending steps does not alter an already RUNNING/UNCERTAIN side effect.
+
 ## Security and audit checks
 
 - [ ] Payment, purchase, destructive deletion, public/mass publishing, and other high-impact actions require the applicable explicit approval.
