@@ -187,3 +187,17 @@ The complete Archive.org OCR was located and reviewed for structure. It confirms
 Both typed-chat and voice prompts now receive a short, explicitly unverified summary of the grammar chapter alongside the vocabulary candidates, plus one short example sentence from the grammar discussion. The Settings reference dialog also displays that summary and example. The example is a teaching reference, not a verified modern sentence for every locality. The author frames the grammar outline by comparison with Hindi and acknowledges that it needs expert refinement; therefore, do not treat it as a complete normative grammar or as proof that all forms are shared across Balaghat, Seoni, Gondia and Bhandara.
 
 Full OCR source: https://archive.org/stream/pawari-gyandeep-d-b-tembhare-5-7-22/pawari%20gyandeep-%20d%20b%20tembhare%205-7-22_djvu.txt
+
+
+## 24. Grammar chapter details now represented in the runtime prompt
+
+The full-text OCR's grammar section was checked around printed pages 68–73 and 90–92. It describes:
+- case relations and postpositions, including the author's discussion of forms such as **ला**, **लक**, **को/की**, **मा** and **पर**;
+- pronoun classes (personal, demonstrative, indefinite, relative, interrogative and reflexive) and their person/number/case forms;
+- singular/plural contrasts, with the author's observation that many noun forms remain unchanged while pronouns and verbs may vary;
+- verb changes by person, number and gender, plus active, passive and impersonal constructions;
+- simple, compound and complex sentence types.
+
+This is a concise analytical summary, not a reproduction of the chapter. OCR contains recognition errors and the author explicitly treats the work as an outline that may need grammatical refinement. The app therefore labels it book-sourced and unverified, keeps the four locality profiles separate, and instructs the assistant not to derive new fluent sentences from the summary alone. One short source example is retained for reference; it is not presented as community-validated speech. No tests or builds have been run, in accordance with the user's instruction to finish coding before testing.
+
+Full OCR: https://archive.org/stream/pawari-gyandeep-d-b-tembhare-5-7-22/pawari%20gyandeep-%20d%20b%20tembhare%205-7-22_djvu.txt
