@@ -22,6 +22,29 @@ object OperatorSafetyPolicy {
         "भेजें", "भेजो", "सबमिट", "भुगतान", "अभी भुगतान करें", "पुष्टि करें", "हटाएं", "मिटाएं", "प्रकाशित करें",
         "पाठवा", "भरा", "पुष्टी करा", "हटवा", "मिटवा", "प्रकाशित करा", "सामायिक करा"
     )
+    private fun hasBoundedSafeInputs(
+        action: String,
+        target: String,
+        value: String,
+        expectedVisibleText: String,
+        requiredContextText: String
+    ): Boolean {
+        val fields = listOf(
+            action to 48,
+            target to 200,
+            value to 2_000,
+            expectedVisibleText to 500,
+            requiredContextText to 1_000
+        )
+        return fields.all { (text, limit) ->
+            text.length <= limit && text.none {
+                val type = Character.getType(it.code)
+                (type == Character.CONTROL.toInt() && it !in charArrayOf('\n', '\r', '\t')) ||
+                    type == Character.FORMAT.toInt()
+            }
+        }
+    }
+
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             // Strip all Unicode control/format characters, not only common zero-width
@@ -49,6 +72,9 @@ object OperatorSafetyPolicy {
         explicitlyAuthorizedByUser: Boolean = false,
         requiredContextText: String = ""
     ): Decision {
+        if (!hasBoundedSafeInputs(action, target, value, expectedVisibleText, requiredContextText)) {
+            return Decision(Risk.BLOCK, "इनपुट बहुत लंबा है या उसमें छिपे नियंत्रण अक्षर हैं।")
+        }
         val all = normalize("$action $target $value $expectedVisibleText $requiredContextText")
         // Message/body text is data, not an instruction to perform another side effect.
         // Classify destructive intent from the action and its target control only.
