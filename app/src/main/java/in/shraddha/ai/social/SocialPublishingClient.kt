@@ -42,6 +42,13 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
 private const val PENDING_MANUAL_REVIEW_KEY = "pending_manual_review"
 
+internal fun validateSocialGatewayToken(value: String): String {
+    require(value.length in 16..512 && value.all { it.code in 0x21..0x7e }) {
+        "Secure social gateway session is invalid. Sign in again."
+    }
+    return value
+}
+
 internal fun validateXAuthorizationUrl(value: String): String {
     require(value.length in 80..4096 && value.none {
         it.isWhitespace() || it.isISOControl() ||
@@ -160,13 +167,11 @@ object SocialPublishingClient {
     private suspend fun ensurePasswordLinkedFirebaseUser(context: Context) = firebaseSessionMutex.withLock {
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Encrypted backend settings could not be read." }
-        require(config.gatewayToken.isNotBlank()) {
-            "Sign in to the Shraddha AI backend with the app username and password first."
-        }
+        val trustedToken = validateSocialGatewayToken(config.gatewayToken)
         val trustedBaseUrl = VoiceGatewaySettings.validateBaseUrl(config.baseUrl)
         val request = Request.Builder()
             .url(trustedBaseUrl + "/api/auth/firebase-custom-token")
-            .header("Authorization", "Bearer " + config.gatewayToken)
+            .header("Authorization", "Bearer " + trustedToken)
             .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
         val tokenResponse = withContext(Dispatchers.IO) {
@@ -696,12 +701,10 @@ object SocialPublishingClient {
         )) { "Social gateway endpoint is not allowed." }
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
-        require(config.gatewayToken.isNotBlank()) {
-            "Configure the secure HTTPS gateway and token in Settings."
-        }
+        val trustedToken = validateSocialGatewayToken(config.gatewayToken)
         val trustedBaseUrl = VoiceGatewaySettings.validateBaseUrl(config.baseUrl)
         val builder = Request.Builder().url(trustedBaseUrl + path)
-            .header("Authorization", "Bearer " + config.gatewayToken)
+            .header("Authorization", "Bearer " + trustedToken)
         if (methodGet) builder.get() else builder.post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         if (!firebaseIdToken.isNullOrBlank()) builder.header("X-Firebase-ID-Token", firebaseIdToken)
         http.newCall(builder.build()).execute().use { response ->
