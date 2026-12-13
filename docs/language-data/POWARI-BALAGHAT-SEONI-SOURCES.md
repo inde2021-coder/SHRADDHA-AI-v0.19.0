@@ -154,3 +154,10 @@ The product target is the distinct Powari/Pōwāri language of the 36-kul Parmar
    - Listing describes a 66-page ebook containing 24 Powari stories by an author from Balaghat and shows “Get for free”. This is a useful Balaghat-origin reading/review source.
    - Free reading access is not an explicit licence to copy, redistribute, extract text or train a commercial model. Keep it as a source link until written rights are obtained.
    - Status: source link surfaced in Settings; no story text imported.
+
+21. **डॉ. डी. बी. टेम्भरे — पवारी ज्ञानदीप (2021), Internet Archive.**
+    - Book record: https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22
+    - The Archive record identifies the title, author and 2021 publication date. The supplied bibliography excerpt (pp. 225–228) cites a 2011 article titled **“पवारी बोली”** in the *पोवार जागृति* memorial volume (pp. 32–39), and **“पवारी बोली” by Dr. S. B. Kulkarni**, Nagpur University publication (1974). These references are important leads for locating primary descriptions of the regional Pawari/Powari language.
+    - The book's item description discusses the Pawar community in Vidarbha and Mahakaushal, including the fertile Wainganga and Wardha river region. It is a Hindi-language social/historical reference; do not claim that the book itself supplies a verified contemporary Balaghat–Seoni–Gondia–Bhandara speech corpus.
+    - Rights: the Internet Archive listing does not show an explicit open licence. Do not copy, OCR-extract, redistribute or train on the book's text without written permission from the rights holder.
+    - Status: added to Shraddha AI as a bibliographic/reference link only. Next research leads are the cited 2011 *Powar Jagruti* article and Dr. Kulkarni's 1974 book; seek access and reuse permission separately.
