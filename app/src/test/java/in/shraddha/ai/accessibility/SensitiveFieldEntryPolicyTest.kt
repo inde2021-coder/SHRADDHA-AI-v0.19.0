@@ -36,4 +36,11 @@ class SensitiveFieldEntryPolicyTest {
             "com.example.bank", "com.example.bank", "com.example.bank", 2_000L, 2_000L
         ))
     }
+    @Test
+    fun targetLabelsRejectUnicodeFormatControls() {
+        assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel("Password\u202E"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel("Bank\u2066account"))
+        assertTrue(SensitiveFieldEntryPolicy.isValidTargetLabel("Password field"))
+    }
+
 }
