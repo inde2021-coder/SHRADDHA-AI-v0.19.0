@@ -50,6 +50,7 @@ import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.RemoteCameraService
 import org.json.JSONObject
 import org.json.JSONArray
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.biometric.BiometricConsentVault
 import `in`.shraddha.ai.biometric.BiometricCaptureActivity
@@ -3631,7 +3632,18 @@ class MainActivity : AppCompatActivity() {
             { error -> "Local AI memory save failed safely: ${error.localizedMessage ?: "secure vault unavailable"}" }
         )
 
-    private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
+    private fun validRelay(url: String): Boolean {
+        val candidate = url.trim()
+        if (candidate.length !in 10..500 || candidate.contains(Regex("\\s")) ||
+            candidate.contains("your-domain", ignoreCase = true)) return false
+        val parsed = candidate.toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "https" &&
+            parsed.host.isNotBlank() &&
+            parsed.encodedUsername.isEmpty() &&
+            parsed.encodedPassword.isEmpty() &&
+            parsed.encodedQuery == null &&
+            parsed.encodedFragment == null
+    }
     private fun edit(label: String, hint: String) = EditText(this).apply {
         this.hint = "$label  •  $hint"
         setHintTextColor(0xFF8291AA.toInt())
