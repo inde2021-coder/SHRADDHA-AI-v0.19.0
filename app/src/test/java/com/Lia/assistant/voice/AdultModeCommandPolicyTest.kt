@@ -24,6 +24,12 @@ class AdultModeCommandPolicyTest {
         assertEquals(AdultModeCommandPolicy.State.OFF, policy.state)
     }
 
+    @Test fun spokenHindiAgePromptIsAcceptedAfterExplicitOn() {
+        val policy = AdultModeCommandPolicy()
+        policy.accept("एडल्ट मोड चालू")
+        assertEquals(AdultModeCommandPolicy.Event.ENABLED, policy.accept("मेरी उम्र कम से कम 18 वर्ष है"))
+    }
+
     @Test fun ageConfirmationWithoutOnDoesNotEnable() {
         val policy = AdultModeCommandPolicy()
         assertEquals(AdultModeCommandPolicy.Event.NONE, policy.accept("I am 18 or older"))
@@ -39,7 +45,7 @@ class AdultModeCommandPolicyTest {
     @Test fun hindiVoiceCommandsAreRecognized() {
         val policy = AdultModeCommandPolicy()
         assertEquals(AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED, policy.accept("एडल्ट मोड चालू"))
-        assertEquals(AdultModeCommandPolicy.Event.ENABLED, policy.accept("मैं 18 वर्ष या उससे अधिक उम्र की हूं"))
+        assertEquals(AdultModeCommandPolicy.Event.ENABLED, policy.accept("मेरी उम्र कम से कम 18 वर्ष है"))
         assertEquals(AdultModeCommandPolicy.Event.DISABLED, policy.accept("एडल्ट मोड बंद"))
     }
 }
