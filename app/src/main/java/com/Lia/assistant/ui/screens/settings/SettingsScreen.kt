@@ -923,7 +923,7 @@ private fun SettingsScreenContent(
                             }
                             NovaButton(text = "Share settings", onClick = {
                                 val current = wellbeingStore.settings()
-                                val sent = DeviceLinkManager.sendWellbeingSettingsProposal(peer.id, current.primaryNumber, current.alternateNumber, current.thresholdHours, current.quietStartMinutes, current.quietEndMinutes)
+                                val sent = DeviceLinkManager.sendWellbeingSettingsProposal(peer.id)
                                 wellbeingSyncStatus = if (sent) "Encrypted proposal sent. The other phone must approve it." else "Could not send. Verify peer fingerprint and connection."
                             }, type = NovaButtonType.TEXT)
                         }
