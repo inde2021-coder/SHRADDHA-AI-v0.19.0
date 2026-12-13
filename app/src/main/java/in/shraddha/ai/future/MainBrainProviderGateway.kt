@@ -25,6 +25,14 @@ import org.json.JSONObject
  * Provider credentials remain in their existing encrypted stores; this class never logs them.
  */
 object MainBrainProviderGateway {
+    private fun safeProviderText(value: String, maxLength: Int): String =
+        value.filterNot { character ->
+            val type = Character.getType(character.code)
+            (type == Character.CONTROL.toInt() &&
+                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+        }.take(maxLength)
+
     private val providerOrder = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
     val supportedProviders: Set<String> = providerOrder.toSet()
 
@@ -79,17 +87,19 @@ object MainBrainProviderGateway {
         onChunk: (String) -> Unit
     ): StreamingTextResult {
         if (!OnlineAiConsent.isAllowed(context)) return StreamingTextResult(403, "Online AI is disabled by the user.", null)
+        if (systemPrompt.length > 32_000) return StreamingTextResult(413, "Prompt exceeded the safe size limit.", "INPUT_LIMIT")
+        val safeSystemPrompt = safeProviderText(systemPrompt, 32_000)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Streaming Gemini generation")
         // Prefer the already-authenticated server-side Gemini key for normal Forge briefs.
         // This keeps provider secrets on the backend and avoids requiring a second local key.
-        if (systemPrompt.length <= 10_000) {
+        if (safeSystemPrompt.length <= 10_000) {
             val cloud = runCatching {
                 VoiceGatewaySettings.executeAgent(
                     context.applicationContext,
                     "GEMINI",
                     "Website Forge",
                     "Create a complete, original, responsive standalone HTML website. Return only the full HTML document without markdown fences.",
-                    systemPrompt
+                    safeSystemPrompt
                 )
             }.getOrElse {
                 return StreamingTextResult(502, "", null)
@@ -105,12 +115,13 @@ object MainBrainProviderGateway {
         val apiKey = runCatching { ApiKeyStore.getKey(context.applicationContext) }
             .getOrElse { return StreamingTextResult(423, "Unlock the API-key vault in Settings before using the local GEMINI key.", null) }
         if (apiKey.isBlank()) return StreamingTextResult(400, "GEMINI API key is missing.", null)
+        if (!apiKey.all { it.code in 0x21..0x7e }) return StreamingTextResult(400, "GEMINI API key contains invalid characters.", null)
         val model = runCatching {
             kotlinx.coroutines.runBlocking { GeminiTextClient.resolveModel(context.applicationContext, apiKey) }
-        }.getOrElse { return StreamingTextResult(502, "Could not resolve the configured GEMINI model: " + (it.message ?: "provider error"), null) }
+        }.getOrElse { return StreamingTextResult(502, "Could not resolve the configured GEMINI model: " + safeBackgroundAgentError(it), null) }
         val modelEndpoint = if (model.startsWith("models/")) model else "models/$model"
         val url = "https://generativelanguage.googleapis.com/v1beta/$modelEndpoint:streamGenerateContent?alt=sse"
-        val parts = JSONArray().put(JSONObject().put("text", systemPrompt.take(32_000)))
+        val parts = JSONArray().put(JSONObject().put("text", safeSystemPrompt))
         val content = JSONObject().put("role", "user").put("parts", parts)
         val generationConfig = JSONObject()
         if (model.contains("2.5")) generationConfig.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
@@ -132,8 +143,16 @@ object MainBrainProviderGateway {
             val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
             val accumulated = StringBuilder()
             var finishReason: String? = null
+            var totalStreamChars = 0
+            var lineCount = 0
             var line: String? = readBoundedSseLine(reader)
             while (line != null) {
+                totalStreamChars += line.length
+                lineCount++
+                if (totalStreamChars > 1_000_000 || lineCount > 50_000) {
+                    call.cancel()
+                    return StreamingTextResult(413, accumulated.toString(), "STREAM_LIMIT")
+                }
                 if (!OnlineAiConsent.isAllowed(context)) {
                     call.cancel()
                     return StreamingTextResult(403, accumulated.toString(), "CONSENT_REVOKED")
@@ -170,6 +189,7 @@ object MainBrainProviderGateway {
         history: List<ChatTurn>
     ): ChatReplyResult {
         val requested = providerName.trim().uppercase(Locale.ROOT)
+        if (requested !in supportedProviders) return ChatReplyResult.Error("Unsupported AI provider: $requested")
         val eligible = freeFailoverProviders(context)
         val ordered = orderFreeProviderCandidates(requested, eligible)
         if (ordered.size > 1) {
@@ -189,9 +209,9 @@ object MainBrainProviderGateway {
         if (provider !in supportedProviders) return ChatReplyResult.Error("Unsupported AI provider: $provider")
         if (history.isEmpty()) return ChatReplyResult.Error("No conversation history provided.")
         runCatching { CouncilCostBudget.ensureBudgetAllowsCall(context, provider) }
-            .onFailure { return ChatReplyResult.Error(it.message ?: "Monthly API budget blocked this request.") }
-        val boundedHistory = history.takeLast(40).map { it.copy(text = it.text.take(8_000)) }
-        val boundedInstruction = systemInstruction.take(8_000)
+            .onFailure { return ChatReplyResult.Error(safeBackgroundAgentError(it)) }
+        val boundedHistory = history.takeLast(40).map { it.copy(text = safeProviderText(it.text, 8_000)) }
+        val boundedInstruction = safeProviderText(systemInstruction, 8_000)
         // Hybrid routing: use the authenticated HTTPS agent when this provider is configured there.
         // A failed configured cloud route is surfaced; it is not silently retried against a
         // different provider or billed to a second local API key.
@@ -200,7 +220,7 @@ object MainBrainProviderGateway {
         }.take(12_000)
         val cloud = runCatching {
             VoiceGatewaySettings.executeAgent(context, provider, "Main Brain", boundedInstruction, historyPrompt)
-        }.getOrElse { return ChatReplyResult.Error("Cloud " + provider + " agent failed: " + (it.message ?: "network error")) }
+        }.getOrElse { return ChatReplyResult.Error("Cloud " + provider + " agent failed: " + safeBackgroundAgentError(it)) }
         if (cloud != null) {
             if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
             val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
@@ -314,7 +334,7 @@ object MainBrainProviderGateway {
             return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
         }
         val configured = runCatching { configuredProviders(context).toSet() }.getOrElse {
-            return ChatReplyResult.Error("Could not read configured AI providers: ${it.message ?: "secure storage unavailable"}")
+            return ChatReplyResult.Error("Could not read configured AI providers: ${safeBackgroundAgentError(it)}")
         }
         val candidates = eligibleFreeProviders.map { it.trim().uppercase(Locale.ROOT) }
             .filter { it in supportedProviders && it in configured }
