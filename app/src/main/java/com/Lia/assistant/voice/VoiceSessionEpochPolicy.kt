@@ -8,6 +8,10 @@ internal object VoiceSessionEpochPolicy {
     fun isCurrentSession(expectedSessionId: Long, currentSessionId: Long, active: Boolean): Boolean =
         active && expectedSessionId == currentSessionId
 
+    /** A delayed offline-model verification may commit only while its original session is still active. */
+    fun canCommitOfflineStartup(expectedSessionId: Long, currentSessionId: Long, active: Boolean): Boolean =
+        isCurrentSession(expectedSessionId, currentSessionId, active)
+
     fun isCurrentConnection(
         expectedSessionId: Long,
         currentSessionId: Long,
