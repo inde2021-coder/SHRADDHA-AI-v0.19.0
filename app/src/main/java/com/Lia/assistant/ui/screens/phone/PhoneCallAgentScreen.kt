@@ -150,7 +150,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("01  •  PASSWORD-ONLY BACKEND SESSION", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                 Text(
-                    if (savedGateway.readError != null) savedGateway.readError
+                    if (savedGateway.readError != null) savedGateway.readError.orEmpty()
                     else if (savedGateway.gatewayToken.isNotBlank()) "Secure Voice Backend password session is available."
                     else "पहले Settings → Secure Voice Backend में username और password से login करें। Gmail login या अलग gateway token की जरूरत नहीं है।",
                     color = colors.textSecondary, fontSize = 12.sp
