@@ -309,7 +309,19 @@ class OperatorEngine(
             record("operator_action", if (cancelled) "cancelled_before_dispatch" else "paused_before_dispatch", step, before)
             return false
         }
-        emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", before))
+        // Resolve once, then compare a second live snapshot immediately before dispatch.
+        // This closes the pause/resume and UI-transition gap without retargeting stale bounds.
+        val dispatchSnapshot = observe()
+        if (dispatchSnapshot == null ||
+            dispatchSnapshot.packageName != before.packageName ||
+            screenFingerprint(dispatchSnapshot) != screenFingerprint(before)) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "कार्रवाई से पहले स्क्रीन बदल गई; target दोबारा resolve किए बिना कोई action नहीं किया गया।",
+                dispatchSnapshot))
+            record("operator_action", "screen_changed_before_dispatch", step, dispatchSnapshot)
+            return false
+        }
+        emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", dispatchSnapshot))
         val ok = when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
             OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
