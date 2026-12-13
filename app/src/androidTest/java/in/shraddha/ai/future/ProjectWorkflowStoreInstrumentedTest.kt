@@ -181,6 +181,23 @@ class ProjectWorkflowStoreInstrumentedTest {
     }
 
     @Test
+    fun rejectsHiddenControlsAndOversizedProjectWorkflowText() {
+        val plan = newPlan()
+        assertTrue(planStore.save(plan.copy(title = "Hidden\\u202Etitle")).isFailure)
+        assertTrue(planStore.save(plan.copy(milestones = plan.milestones.mapIndexed { index, milestone ->
+            if (index == 0) milestone.copy(note = "bad\\u0000note") else milestone
+        })).isFailure)
+        assertTrue(planStore.save(plan.copy(milestones = plan.milestones.mapIndexed { index, milestone ->
+            if (index == 0) milestone.copy(note = "x".repeat(501)) else milestone
+        })).isFailure)
+
+        planStore.save(plan).getOrThrow()
+        workflowStore.start(plan).getOrThrow()
+        assertTrue(workflowStore.prepareCheckpoint(plan, "m1", "bad\\u202Emessage").isFailure)
+        assertTrue(workflowStore.prepareCheckpoint(plan, "m1", "x".repeat(1001)).isFailure)
+    }
+
+    @Test
     fun deletingProjectAlsoDeletesItsWorkflowJournal() {
         val plan = newPlan()
         planStore.save(plan).getOrThrow()
