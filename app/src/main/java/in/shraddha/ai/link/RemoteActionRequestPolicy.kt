@@ -171,8 +171,18 @@ object RemoteActionRequestPolicy {
                 safeText(action["text"], 120, rejectSensitive = true) &&
                 safeText(action["expectedVisibleText"], 120, rejectSensitive = true) &&
                 safeText(action["requiredContextText"], 160, rejectSensitive = true, allowBlank = true) &&
-                safeText(action["expectedMessageText"], 2000, rejectSensitive = true, allowBlank = true) &&
-                action["explicitlyAuthorizedByUser"] is Boolean
+                safeText(action["expectedMessageText"], 2_000, rejectSensitive = true, allowBlank = true) &&
+                run {
+                    val authorized = action["explicitlyAuthorizedByUser"] as? Boolean ?: return@run false
+                    val text = action["text"] as? String ?: return@run false
+                    OperatorSafetyPolicy.assess(
+                        action = "click_text",
+                        target = text,
+                        expectedVisibleText = action["expectedVisibleText"] as String,
+                        explicitlyAuthorizedByUser = authorized,
+                        requiredContextText = action["requiredContextText"] as String
+                    ).risk == OperatorSafetyPolicy.Risk.LOW
+                }
             "swipe" -> exact("kind", "x1", "y1", "x2", "y2", "expectedVisibleText") &&
                 listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) } && visibleText()
             "scroll" -> {
