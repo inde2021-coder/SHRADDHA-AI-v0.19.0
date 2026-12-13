@@ -82,6 +82,17 @@ test('supports approved clipboard and public HTTPS actions but rejects unsafe UR
     assert.throws(() => validatePluginManifest(signed({ capabilities: ['open_https_url'], actions: [{ type: 'open_https_url', title: 'Unsafe', url }] })), /public HTTPS/);
   }
 });
+test('rejects actions whose capability was not declared', () => {
+  const manifest = signed({
+    capabilities: ['create_note'],
+    actions: [{ type: 'copy_text', title: 'Copy', body: 'Approved text' }]
+  });
+  assert.throws(
+    () => validatePluginManifest(manifest),
+    /capability not declared/
+  );
+});
+
 test('rejects unused capabilities and unknown action or manifest fields', () => {
   assert.throws(() => validatePluginManifest(signed({ capabilities: ['read_memory'] })), /unsupported capability/);
   assert.throws(() => validatePluginManifest(signed({ actions: [{ type: 'create_note', title: 'x', body: 'y', extra: true }] })), /unsupported field/);
