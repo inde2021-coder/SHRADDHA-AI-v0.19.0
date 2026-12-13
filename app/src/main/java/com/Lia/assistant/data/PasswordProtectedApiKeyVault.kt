@@ -360,8 +360,11 @@ object PasswordProtectedApiKeyVault {
         require(value.isNotEmpty() && value.length <= maxEncodedChars) {
             "Encrypted vault record exceeds its size limit."
         }
-        return Base64.decode(value, Base64.NO_WRAP).also {
-            require(it.size <= maxBytes) { "Encrypted vault record exceeds its size limit." }
+        val decoded = Base64.decode(value, Base64.NO_WRAP)
+        if (decoded.size > maxBytes) {
+            decoded.fill(0)
+            throw IllegalArgumentException("Encrypted vault record exceeds its size limit.")
         }
+        return decoded
     }
 }
