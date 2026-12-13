@@ -22,6 +22,14 @@ class WorkflowCheckpointPolicyTest {
         expectedText, beforeScreenFingerprint, expectedTextAbsentBefore, updatedAt
     )
 
+    @Test fun validatesCheckpointIdentityBeforeAnyStoreLookupOrRemoval() {
+        assertTrue(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "x".repeat(121)))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit\\u202Eform"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com..target", "Submit form"))
+    }
+
     @Test fun acceptsWellFormedCheckpoint() {
         assertTrue(WorkflowCheckpointPolicy.isValid(checkpoint()))
     }
