@@ -177,6 +177,11 @@ internal object InterruptedStepRecovery {
 
     fun assess(expectedText: String, visibleText: Collection<String>, beforeScreenFingerprint: String, currentScreenFingerprint: String, expectedTextAbsentBefore: Boolean): Decision {
         val expected = expectedText.trim()
+        val unsafeControl = { value: String -> value.any { ch ->
+            val type = Character.getType(ch.code)
+            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+        } }
+        if (unsafeControl(expected)) return Decision.AMBIGUOUS
         val validFingerprint = Regex("[a-fA-F0-9]{64}")
         if (expected.isBlank() ||
             !validFingerprint.matches(beforeScreenFingerprint) ||
@@ -191,7 +196,7 @@ internal object InterruptedStepRecovery {
             RegexOption.IGNORE_CASE
         )
         val matched = visibleText.asSequence()
-            .filter { it.isNotBlank() && it.length <= 2_000 }
+            .filter { it.isNotBlank() && it.length <= 2_000 && !unsafeControl(it) }
             .map { it.replace(Regex("\\s+"), " ").trim() }
             .any { visible -> phrasePattern.containsMatchIn(visible) }
         return if (matched) Decision.VERIFIED_COMPLETE else Decision.AMBIGUOUS
