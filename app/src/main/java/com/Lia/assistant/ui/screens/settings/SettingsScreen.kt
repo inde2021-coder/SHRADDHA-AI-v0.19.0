@@ -82,6 +82,7 @@ import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.PawariDialectProfile
 import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.PawariPhrasebook
+import com.Lia.assistant.data.PawariCorpusRegistry
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -365,6 +366,54 @@ private fun SettingsScreenContent(
                             val next = profiles[(profiles.indexOf(pawariProfile) + 1) % profiles.size]
                             pawariProfile = next
                             settingsScope.launch { PersonalityRepository.setPawariProfile(context, next) }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Official Powari text corpus (CIIL / LDC-IL)",
+                        subtitle = "Pawari/Powari is listed in the national parallel corpus • request/licence required",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("ldcil-mtpc-1501")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Seoni Pawari dictionary",
+                        subtitle = "Open creator's dictionary source • permission required before importing",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("seoni-pawari-dictionary")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Balaghat Powari books and stories",
+                        subtitle = "Open Powari literature source • copyright permission required",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("balaghat-powari-books")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Powari dictionary and folk literature research",
+                        subtitle = "Open research source • verify exact variety and licence",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("powari-shodh-patrika")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
                         }
                     )
                     NovaSettingsRow(
