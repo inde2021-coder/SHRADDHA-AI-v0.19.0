@@ -66,10 +66,14 @@ object PasswordProtectedApiKeyVault {
     fun create(context: Context, password: CharArray) {
         require(!isConfigured(context)) { "API-key vault is already configured." }
         validatePassword(password)
-        val salt = ByteArray(16).also(random::nextBytes)
-        val key = derive(password, salt)
-        val encryptedCheck = encrypt(key, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
+        val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        var key: ByteArray? = null
+        var encryptedCheck: Pair<ByteArray, ByteArray>? = null
         try {
+            key = derive(password, salt)
+            encryptedCheck = encrypt(
+                key, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check"
+            )
             check(prefs(context).edit()
                 .putString(SALT, encode(salt))
                 .putString(CHECK, encode(encryptedCheck.first))
@@ -77,9 +81,9 @@ object PasswordProtectedApiKeyVault {
                 .commit()) { "Could not create the API-key vault." }
             sessionKey = key.copyOf()
         } finally {
-            encryptedCheck.first.fill(0)
-            encryptedCheck.second.fill(0)
-            key.fill(0)
+            encryptedCheck?.first?.fill(0)
+            encryptedCheck?.second?.fill(0)
+            key?.fill(0)
             salt.fill(0)
         }
     }
