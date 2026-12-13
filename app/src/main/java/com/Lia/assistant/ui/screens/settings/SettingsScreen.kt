@@ -134,6 +134,7 @@ private fun SettingsScreenContent(
     var gatewayTestStatus by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
     var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
+    var showPawariLocalityDialog by remember { mutableStateOf(false) }
     var pawariCloudSharing by remember { mutableStateOf(false) }
     var pawariEntryCount by remember { mutableStateOf(0) }
     var showPawariPhraseDialog by remember { mutableStateOf(false) }
@@ -364,12 +365,7 @@ private fun SettingsScreenContent(
                         title = "Pawari Locality",
                         subtitle = pawariProfile.displayName + " • 36 कुल परमार/पंवार समाज की पोवारी",
                         icon = Icons.Default.Language,
-                        onClick = {
-                            val profiles = listOf(PawariDialectProfile.BALAGHAT_MP, PawariDialectProfile.SEONI_MP, PawariDialectProfile.GONDIA_MH, PawariDialectProfile.BHANDARA_MH)
-                            val next = profiles[(profiles.indexOf(pawariProfile) + 1) % profiles.size]
-                            pawariProfile = next
-                            settingsScope.launch { PersonalityRepository.setPawariProfile(context, next) }
-                        }
+                        onClick = { showPawariLocalityDialog = true }
                     )
                     NovaSettingsRow(
                         title = "Free Powari stories — 50 stories",
@@ -1889,13 +1885,54 @@ private fun SettingsScreenContent(
             confirmButton = { TextButton(onClick = { showPawariPhraseListDialog = false }) { Text("Close") } }
         )
     }
+    if (showPawariLocalityDialog) {
+        val profiles = listOf(
+            PawariDialectProfile.BALAGHAT_MP,
+            PawariDialectProfile.SEONI_MP,
+            PawariDialectProfile.GONDIA_MH,
+            PawariDialectProfile.BHANDARA_MH
+        )
+        AlertDialog(
+            onDismissRequest = { showPawariLocalityDialog = false },
+            title = { Text("Choose your Powari locality") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "36 कुल परमार/पंवार समाज की पोवारी। अलग-अलग क्षेत्रीय रूपों को आपस में मिलाए बिना रखें।",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    profiles.forEach { profile ->
+                        TextButton(
+                            onClick = {
+                                pawariProfile = profile
+                                showPawariLocalityDialog = false
+                                settingsScope.launch {
+                                    PersonalityRepository.setPawariProfile(context, profile)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                (if (profile == pawariProfile) "✓ " else "") + profile.displayName,
+                                color = if (profile == pawariProfile) colors.accent else colors.textPrimary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPawariLocalityDialog = false }) { Text("Close") }
+            }
+        )
+    }
     if (showPawariPhraseDialog) {
         AlertDialog(
             onDismissRequest = { showPawariPhraseDialog = false },
             title = { Text("Contribute local Pawari phrase") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Only enter wording supplied or verified by a Balaghat–Seoni area speaker. Entries are saved on this phone.")
+                    Text("Only enter wording supplied or verified by a speaker of this 36-kul Parmar/Panwar community in Balaghat, Seoni, Gondia or Bhandara. Keep the selected locality accurate. Entries are saved on this phone.")
                     OutlinedTextField(value = pawariSourcePhrase, onValueChange = { pawariSourcePhrase = it.take(240) }, label = { Text("Meaning / Hindi phrase") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = pawariLocalPhrase, onValueChange = { pawariLocalPhrase = it.take(240) }, label = { Text("Pawari phrase (speaker supplied/corrected)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = pawariPhraseNote, onValueChange = { pawariPhraseNote = it.take(240) }, label = { Text("Pronunciation / note (optional)") }, modifier = Modifier.fillMaxWidth())
