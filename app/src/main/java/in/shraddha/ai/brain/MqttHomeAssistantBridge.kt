@@ -98,42 +98,50 @@ class MqttHomeAssistantBridge(context: Context) {
     } }
 
     fun subscribeStateTopics(onStatus: (String) -> Unit): Result<Unit> = runCatching {
-        val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
-        val client = clientRef.get() ?: error("Connect to the MQTT broker first.")
-        require(client.isConnected) { "MQTT broker is not connected." }
-        client.subscribe("${config.baseTopic}/+/state", 1, null, object : IMqttActionListener {
-            private fun report(message: String) {
-                if (clientRef.get() === client) runCatching { onStatus(message) }
+        synchronized(connectionLock) {
+            val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
+            val client = clientRef.get() ?: error("Connect to the MQTT broker first.")
+            require(client.isConnected && clientRef.get() === client) {
+                "MQTT broker is not connected."
             }
-            override fun onSuccess(asyncActionToken: IMqttToken?) {
-                report("Subscribed to approved device state topics.")
-            }
-            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                report("MQTT subscription failed: ${exception?.message ?: "unknown error"}")
-            }
-        })
+            client.subscribe("${config.baseTopic}/+/state", 1, null, object : IMqttActionListener {
+                private fun report(message: String) {
+                    if (clientRef.get() === client) runCatching { onStatus(message) }
+                }
+                override fun onSuccess(asyncActionToken: IMqttToken?) {
+                    report("Subscribed to approved device state topics.")
+                }
+                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                    report("MQTT subscription failed: ${exception?.message ?: "unknown error"}")
+                }
+            })
+        }
     }
 
     fun publishCommand(deviceId: String, command: String, confirmed: Boolean, onStatus: (String) -> Unit): Result<Unit> = runCatching {
         require(confirmed) { "Explicit user confirmation is required before publishing a device command." }
         require(deviceId.matches(Regex("[A-Za-z0-9_-]{1,48}"))) { "Invalid MQTT device ID." }
         require(command in setOf("ON", "OFF", "TOGGLE")) { "MQTT command is not allowlisted." }
-        val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
-        val client = clientRef.get() ?: error("Connect to the MQTT broker first.")
-        require(client.isConnected) { "MQTT broker is not connected." }
-        val topic = "${config.baseTopic}/$deviceId/set"
-        client.publish(topic, MqttMessage(command.toByteArray(Charsets.UTF_8)).apply { qos = 1; isRetained = false },
-            null, object : IMqttActionListener {
-                private fun report(message: String) {
-                    if (clientRef.get() === client) runCatching { onStatus(message) }
-                }
-                override fun onSuccess(asyncActionToken: IMqttToken?) {
-                    report("MQTT broker acknowledged command publication to $topic; device execution is not yet confirmed.")
-                }
-                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                    report("MQTT publish failed: ${exception?.message ?: "unknown error"}")
-                }
-            })
+        synchronized(connectionLock) {
+            val config = loadConfig().getOrThrow() ?: error("Save MQTT broker settings first.")
+            val client = clientRef.get() ?: error("Connect to the MQTT broker first.")
+            require(client.isConnected && clientRef.get() === client) {
+                "MQTT broker is not connected."
+            }
+            val topic = "${config.baseTopic}/$deviceId/set"
+            client.publish(topic, MqttMessage(command.toByteArray(Charsets.UTF_8)).apply { qos = 1; isRetained = false },
+                null, object : IMqttActionListener {
+                    private fun report(message: String) {
+                        if (clientRef.get() === client) runCatching { onStatus(message) }
+                    }
+                    override fun onSuccess(asyncActionToken: IMqttToken?) {
+                        report("MQTT broker acknowledged command publication to $topic; device execution is not yet confirmed.")
+                    }
+                    override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                        report("MQTT publish failed: ${exception?.message ?: "unknown error"}")
+                    }
+                })
+        }
     }
 
     fun disconnect() = synchronized(connectionLock) {
