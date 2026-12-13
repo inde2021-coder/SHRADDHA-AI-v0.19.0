@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import `in`.shraddha.ai.operator.ScreenElement
 import `in`.shraddha.ai.operator.ScreenSnapshot
+import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 class ShraddhaAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -141,6 +142,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 it.isISOControl() ||
                     (Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D))
             }) return false
+        if (OperatorSafetyPolicy.assess(action = "type_text", value = value).risk != OperatorSafetyPolicy.Risk.LOW) return false
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         // Never enter secrets or interact with password/OTP/PIN fields.
@@ -152,22 +154,45 @@ class ShraddhaAccessibilityService : AccessibilityService() {
 
     private fun blocksSensitiveGesture(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
         val root = rootInActiveWindow ?: return true
-        val sensitive = mutableListOf<SensitiveBounds>()
+        val protectedBounds = mutableListOf<SensitiveBounds>()
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && visited < 500) {
-            val node = queue.removeFirst()
-            visited++
-            if (node.isVisibleToUser && isSensitiveNode(node)) {
-                val rect = Rect()
-                node.getBoundsInScreen(rect)
-                if (!rect.isEmpty) sensitive += SensitiveBounds(rect.left, rect.top, rect.right, rect.bottom)
+        try {
+            while (queue.isNotEmpty() && visited < 500) {
+                val node = queue.removeFirst()
+                visited++
+                try {
+                    if (node.isVisibleToUser) {
+                        val label = listOf(
+                            node.text?.toString().orEmpty(),
+                            node.contentDescription?.toString().orEmpty(),
+                            node.hintText?.toString().orEmpty(),
+                            node.viewIdResourceName.orEmpty()
+                        ).joinToString(" ").take(240)
+                        val sensitive = isSensitiveNode(node)
+                        val riskyControl = node.isClickable && label.isNotBlank() &&
+                            OperatorSafetyPolicy.assess("click_text", target = label).risk != OperatorSafetyPolicy.Risk.LOW
+                        if (sensitive || riskyControl) {
+                            val rect = Rect()
+                            node.getBoundsInScreen(rect)
+                            if (!rect.isEmpty) protectedBounds += SensitiveBounds(rect.left, rect.top, rect.right, rect.bottom)
+                        }
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+            if (queue.isNotEmpty()) return true
+            return SensitiveScreenGuard.blocksGesture(protectedBounds, x1, y1, x2, y2)
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
         }
-        if (queue.isNotEmpty()) return true // Node limit reached: do not risk an uninspected sensitive field.
-        return SensitiveScreenGuard.blocksGesture(sensitive, x1, y1, x2, y2)
     }
 
     private fun performRemoteTap(xNorm: Float, yNorm: Float): Boolean {
@@ -260,6 +285,11 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 it.isISOControl() ||
                     (Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D))
             }) return false
+        val safety = OperatorSafetyPolicy.assess(
+            action = if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) "long_click" else "click_text",
+            target = wanted
+        )
+        if (safety.risk != OperatorSafetyPolicy.Risk.LOW) return false
         val root = rootInActiveWindow ?: return false
         if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val matches = root.findAccessibilityNodeInfosByText(wanted)
