@@ -586,6 +586,31 @@ class InstagramWebAdapterTests(unittest.TestCase):
         self.assertTrue(adapter.verify(step, before, result))
         self.assertTrue(all(item.liked for item in page.items))
 
+    def test_follow_exact_profile_and_verify_following_state(self):
+        page = InstagramFakePage(1, "https://www.instagram.com/rahul/")
+        adapter = InstagramWebAdapter(page)
+        step = {"action": "follow", "target": "rahul", "arguments": {}}
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertTrue(page.following)
+
+    def test_follow_rejects_profile_url_that_does_not_match_target(self):
+        page = InstagramFakePage(1, "https://www.instagram.com/someone-else/")
+        adapter = InstagramWebAdapter(page)
+        with self.assertRaisesRegex(LookupError, "does_not_match_exact_target"):
+            adapter.observe({"action": "follow", "target": "rahul", "arguments": {}})
+
+    def test_comment_posts_exact_text_and_verifies_new_comment(self):
+        page = InstagramFakePage(1, "https://www.instagram.com/p/post123/")
+        adapter = InstagramWebAdapter(page)
+        step = {"action": "comment", "target": "currently_selected_post",
+                "arguments": {"text": "Great work"}}
+        before = adapter.observe(step)
+        result = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, result))
+        self.assertEqual(page.items[0].comments, ["Great work"])
+
     def test_exact_count_fails_when_not_enough_reels_are_visible(self):
         adapter = InstagramWebAdapter(InstagramFakePage(1))
         with self.assertRaisesRegex(LookupError, "not_enough_visible_reels"):
