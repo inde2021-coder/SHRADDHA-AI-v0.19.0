@@ -47,7 +47,14 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             return
         }
         val eventPackage = event?.packageName?.toString().orEmpty()
-        val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        val activePackage = rootInActiveWindow?.let { root ->
+            try {
+                root.packageName?.toString().orEmpty()
+            } finally {
+                @Suppress("DEPRECATION")
+                root.recycle()
+            }
+        }.orEmpty()
         if (!SensitiveFieldEntryPolicy.shouldAttempt(
                 eventPackage, activePackage, pending.packageName,
                 pending.expiresAt, SystemClock.elapsedRealtime()
