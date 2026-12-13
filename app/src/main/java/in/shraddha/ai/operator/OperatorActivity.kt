@@ -81,22 +81,63 @@ class OperatorActivity : Activity() {
         }
         val primary = input("प्राथमिक फोन नंबर (+91…)", current.primaryNumber)
         val alternate = input("वैकल्पिक नंबर (वैकल्पिक)", current.alternateNumber)
+        val primaryConfirmed = android.widget.CheckBox(this).apply {
+            text = "मैंने प्राथमिक नंबर पर test call करके पहुँच की पुष्टि की है"
+            isChecked = current.primaryNumberConfirmed
+            setTextColor(Color.WHITE)
+        }
+        val alternateConfirmed = android.widget.CheckBox(this).apply {
+            text = "मैंने वैकल्पिक नंबर पर test call करके पहुँच की पुष्टि की है"
+            isChecked = current.alternateNumberConfirmed
+            setTextColor(Color.WHITE)
+        }
+        // Editing a destination invalidates its previous user confirmation immediately.
+        primary.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                primaryConfirmed.isChecked = false
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        alternate.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                alternateConfirmed.isChecked = false
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        val callerSim = input("इस caller फोन की SIM का अपना नंबर (self-call रोकने हेतु, वैकल्पिक)", current.callerSimNumber)
         val threshold = input("निष्क्रियता घंटे (24–720)", current.thresholdHours.toString()).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
         }
+        val quietStart = input("शांत समय शुरू (HH:MM)", "%02d:%02d".format(
+            current.quietStartMinutes / 60, current.quietStartMinutes % 60
+        ))
+        val quietEnd = input("शांत समय समाप्त (HH:MM)", "%02d:%02d".format(
+            current.quietEndMinutes / 60, current.quietEndMinutes % 60
+        ))
         val device = input("इस फोन की caller device ID", current.callerDeviceId.ifBlank { deviceId }).apply {
             isFocusable = false
             isClickable = false
+        }
+        fun parseQuietTime(value: String): Int? {
+            val match = Regex("^([01]\\d|2[0-3]):([0-5]\\d)$").matchEntire(value.trim()) ?: return null
+            return match.groupValues[1].toInt() * 60 + match.groupValues[2].toInt()
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpWellbeing(20), dpWellbeing(8), dpWellbeing(20), dpWellbeing(8))
             addView(enabled)
             addView(primary)
+            addView(primaryConfirmed)
             addView(alternate)
+            addView(alternateConfirmed)
+            addView(callerSim)
             addView(threshold)
+            addView(quietStart)
+            addView(quietEnd)
             addView(TextView(this@OperatorActivity).apply {
-                text = "SIM कॉल केवल इस चुने हुए फोन पर notification से खुलेगी। कॉल अपने-आप नहीं लगेगी; notification दबाकर dialer में स्वयं पुष्टि करनी होगी। कोई call log, contact या microphone data नहीं पढ़ा जाता।"
+                text = "SIM कॉल केवल चुने हुए Android फोन के अपने carrier plan से खुलेगी। Shraddha अपने-आप कॉल नहीं करेगी—आप notification दबाकर dialer में SIM चुनेंगे और कॉल की पुष्टि करेंगे। नंबर की पुष्टि आपकी test-call पुष्टि है, SMS OTP verification नहीं। Carrier शुल्क लग सकते हैं। कोई call log, contact, microphone या location data नहीं पढ़ा जाता।"
                 setTextColor(0xFFB7D0DC.toInt())
                 textSize = 12f
                 setPadding(0, dpWellbeing(8), 0, dpWellbeing(8))
@@ -117,7 +158,21 @@ class OperatorActivity : Activity() {
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val hours = threshold.text.toString().toIntOrNull() ?: -1
+                        val quietStartMinutes = parseQuietTime(quietStart.text.toString())
+                        val quietEndMinutes = parseQuietTime(quietEnd.text.toString())
                         val callerId = if (enabled.isChecked) deviceId else ""
+                        if (enabled.isChecked && !primaryConfirmed.isChecked) {
+                            primaryConfirmed.error = "पहले test call करके नंबर की पहुँच की पुष्टि करें"
+                            return@setOnClickListener
+                        }
+                        if (enabled.isChecked && alternate.text.isNotBlank() && !alternateConfirmed.isChecked) {
+                            alternateConfirmed.error = "वैकल्पिक नंबर की पहुँच की पुष्टि करें"
+                            return@setOnClickListener
+                        }
+                        if (quietStartMinutes == null || quietEndMinutes == null) {
+                            quietStart.error = "HH:MM format, जैसे 22:00"
+                            return@setOnClickListener
+                        }
                         if (enabled.isChecked && android.os.Build.VERSION.SDK_INT >= 33 &&
                             androidx.core.content.ContextCompat.checkSelfPermission(
                                 this, android.Manifest.permission.POST_NOTIFICATIONS
@@ -137,8 +192,11 @@ class OperatorActivity : Activity() {
                             alternateNumber = alternate.text.toString(),
                             callerDeviceId = callerId,
                             thresholdHours = hours,
-                            quietStartMinutes = current.quietStartMinutes,
-                            quietEndMinutes = current.quietEndMinutes
+                            quietStartMinutes = quietStartMinutes,
+                            quietEndMinutes = quietEndMinutes,
+                            confirmPrimaryNumber = primaryConfirmed.isChecked,
+                            confirmAlternateNumber = alternateConfirmed.isChecked,
+                            callerSimNumber = callerSim.text.toString()
                         )
                         if (!ok) {
                             threshold.error = "24–720 घंटे और सही फोन नंबर दर्ज करें"
