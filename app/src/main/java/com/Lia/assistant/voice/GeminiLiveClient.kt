@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 internal object GeminiJsonPolicy {
+    fun isSafeEphemeralToken(value: String): Boolean =
+        value.length in 1..4_096 && value.all { it.code in 0x21..0x7e }
+
     fun isSafeToolIdentity(id: String, name: String): Boolean =
         id.length in 1..128 && id.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) &&
             name.length in 1..120 && name.matches(Regex("[A-Za-z0-9_]{1,120}"))
@@ -165,7 +168,7 @@ class GeminiLiveClient(
         val generation = connectionGeneration.get()
         deduplicator.clear()
 
-        if (ephemeralToken.isBlank() || ephemeralToken.length > 4_096 || systemInstruction.length > 20_000) {
+        if (!GeminiJsonPolicy.isSafeEphemeralToken(ephemeralToken) || systemInstruction.length > 20_000) {
             notifyListener("error") { listener.onError("Gemini Live session credentials or instructions are invalid.") }
             return
         }
