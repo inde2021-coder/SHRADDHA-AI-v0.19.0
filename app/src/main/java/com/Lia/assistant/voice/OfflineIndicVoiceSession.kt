@@ -41,6 +41,7 @@ class OfflineIndicVoiceSession(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val decoding = AtomicBoolean(false)
+    @Volatile private var muted = false
     private val sessionEpoch = AtomicLong(0)
     private val segmentLock = Any()
 
@@ -125,29 +126,41 @@ class OfflineIndicVoiceSession(
     }
 
     private fun acceptPcm16(bytes: ByteArray, epoch: Long) {
-        if (!running.get() || sessionEpoch.get() != epoch || bytes.size < 2) return
-        val completed = segmenter.accept(bytes, LiveAudioIO.calculateRms(bytes)) ?: return
+        var completed: FloatArray? = null
+        var startNow = false
         var dropped = false
-        val startNow = synchronized(segmentLock) {
+        synchronized(segmentLock) {
+            if (!running.get() || sessionEpoch.get() != epoch || muted || bytes.size < 2) return
+            completed = segmenter.accept(bytes, LiveAudioIO.calculateRms(bytes)) ?: return
+            val segment = completed ?: return
             when {
-                !running.get() || sessionEpoch.get() != epoch -> {
-                    completed.fill(0f)
-                    false
+                !running.get() || sessionEpoch.get() != epoch || muted -> {
+                    segment.fill(0f)
+                    completed = null
                 }
-                decoding.compareAndSet(false, true) -> true
-                pendingSegments.size < MAX_QUEUED_SEGMENTS -> {
-                    pendingSegments.addLast(completed)
-                    false
-                }
+                decoding.compareAndSet(false, true) -> startNow = true
+                pendingSegments.size < MAX_QUEUED_SEGMENTS -> pendingSegments.addLast(segment)
                 else -> {
-                    completed.fill(0f)
+                    segment.fill(0f)
+                    completed = null
                     dropped = true
-                    false
                 }
             }
         }
-        if (startNow) decodeSegment(completed, epoch, selectedLanguage)
+        val segment = completed ?: return
+        if (startNow) decodeSegment(segment, epoch, selectedLanguage)
         else if (dropped) emitStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.")
+    }
+
+    /** Prevent muted microphone frames and buffered speech from reaching offline recognition. */
+    fun setMuted(value: Boolean) {
+        synchronized(segmentLock) {
+            muted = value
+            if (value) {
+                segmenter.reset()
+                while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
+            }
+        }
     }
 
     private fun decodeSegment(pcm: FloatArray, epoch: Long, language: IndicConformerRuntime.Language) {
