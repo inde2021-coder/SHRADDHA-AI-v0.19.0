@@ -56,10 +56,19 @@ object VoiceGatewaySettings {
         return ProviderCatalog(providers, models)
     }
     @Volatile private var providerCache: ProviderCache? = null
-    private fun tokenFingerprint(token: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(token.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    private fun tokenFingerprint(token: String): String {
+        val tokenBytes = token.toByteArray(Charsets.UTF_8)
+        val digest = try {
+            MessageDigest.getInstance("SHA-256").digest(tokenBytes)
+        } finally {
+            tokenBytes.fill(0)
+        }
+        return try {
+            digest.joinToString("") { "%02x".format(it) }
+        } finally {
+            digest.fill(0)
+        }
+    }
 
     private val http = OkHttpClient.Builder()
         // Login passwords and bearer sessions must never be forwarded to redirect targets.
