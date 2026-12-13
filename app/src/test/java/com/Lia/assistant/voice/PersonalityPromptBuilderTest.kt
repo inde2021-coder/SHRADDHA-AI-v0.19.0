@@ -73,19 +73,19 @@ class PersonalityPromptBuilderTest {
             recap = null,
             assistantName = "Shraddha AI"
         )
-        assertTrue(prompt.contains("Balaghat–Seoni Pawari/Powari variety"))
-        assertTrue(prompt.contains("best-effort experimental prompt"))
-        assertTrue(prompt.contains("Keep Balaghat and Seoni variants distinct"))
-        assertTrue(prompt.contains("never claim those models are verified"))
+        assertTrue(prompt.contains("LANGUAGE MODE: Pawari/Powari is selected as the response language"))
+        assertTrue(prompt.contains("Do not silently replace Pawari with standard Hindi, Marathi, or Hinglish"))
+        assertTrue(prompt.contains("Balaghat and Seoni locality labels are separate data partitions"))
+        assertTrue(prompt.contains("Do not claim Pawari speech recognition, translation, or voice synthesis is certified"))
 
         val textPrompt = ChatPromptBuilder.build(
             personality = Personality.NORMAL,
             language = LanguagePreference.PAWARI,
             assistantName = "Shraddha AI"
         )
-        assertTrue(textPrompt.contains("best-effort experimental TEXT response"))
-        assertTrue(textPrompt.contains("Do not silently substitute standard Hindi or Marathi"))
-        assertTrue(textPrompt.contains("This text-generation route does not mean Pawari ASR, TTS, or translation models are verified"))
+        assertTrue(textPrompt.contains("LANGUAGE MODE: Pawari/Powari is selected as the response language"))
+        assertTrue(textPrompt.contains("Do not silently replace Pawari with standard Hindi, Marathi, or Hinglish"))
+        assertTrue(textPrompt.contains("Do not claim Pawari speech recognition, translation, or voice synthesis is certified"))
     }
 
     @Test
