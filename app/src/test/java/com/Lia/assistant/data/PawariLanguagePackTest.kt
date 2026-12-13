@@ -35,9 +35,14 @@ class PawariLanguagePackTest {
         )
         assertEquals(4, profiles.map { it.id }.distinct().size)
         profiles.forEach { profile ->
-            assertTrue(PawariLanguagePack.promptInstructions(profile).contains("36-kul Parmar"))
-            assertTrue(PawariLanguagePack.promptInstructions(profile).contains(profile.displayName))
+            val instructions = PawariLanguagePack.promptInstructions(profile)
+            assertTrue(instructions.contains("36-kul Parmar"))
+            assertTrue(instructions.contains(profile.displayName))
+            assertTrue(instructions.contains("Balaghat and Seoni"))
+            assertTrue(instructions.contains("Gondia and Bhandara"))
         }
+        assertEquals("pwr", PawariLanguagePack.ISO_639_3)
+        assertEquals("pav", PawariLanguagePack.LANGUAGE_ID)
     }
     @Test
     fun unsupportedAudioCapabilitiesAreNeverAdvertisedAsReady() {
