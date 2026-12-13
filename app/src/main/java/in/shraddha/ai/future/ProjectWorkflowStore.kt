@@ -154,7 +154,7 @@ class ProjectWorkflowStore(context: Context) {
                 .put("message", snapshot.message.take(1000))
                 .put("revision", snapshot.revision).toString()
         }
-        val oldKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
+        val oldKeys = store.getKeysWithPrefixes(setOf("project_workflow_")).getOrThrow()
         store.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
     }
 
