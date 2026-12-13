@@ -52,7 +52,9 @@ class RemoteActionRequestPolicyTest {
             "https://127.0.0.1",
             "https://[::1]",
             "https://localhost",
+            "https://localhost.",
             "https://printer.local",
+            "https://printer.local.",
             "https://example.com/?access_token=secret",
             "https://example.com/?code=secret",
             "https://example.com/?session=secret"
