@@ -51,6 +51,7 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
     errors: list[str] = []
     seen_records: set[str] = set()
     speaker_splits: dict[str, set[str]] = {}
+    row_count = 0
     try:
         stream = csv_path.open("r", encoding="utf-8-sig", newline="")
     except OSError as exc:
@@ -64,6 +65,7 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
             return ["Missing required columns: " + ", ".join(missing)]
 
         for line, row in enumerate(reader, start=2):
+            row_count += 1
             def value(name: str) -> str:
                 return (row.get(name) or "").strip()
 
@@ -127,10 +129,16 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
                 errors.append(f"Line {line}: audio file requires a 64-character SHA-256 digest.")
             if audio_root is not None and audio_name:
                 relative = Path(audio_name)
-                if relative.is_absolute() or ".." in relative.parts:
+                if relative.is_absolute() or ".." in relative.parts or "\\" in audio_name:
                     errors.append(f"Line {line}: audio_filename must be a safe relative path.")
                 else:
-                    audio_path = audio_root / relative
+                    root = audio_root.resolve()
+                    audio_path = (root / relative).resolve()
+                    try:
+                        audio_path.relative_to(root)
+                    except ValueError:
+                        errors.append(f"Line {line}: audio path escapes the configured audio root.")
+                        continue
                     if not audio_path.is_file():
                         errors.append(f"Line {line}: referenced audio file is missing.")
                     elif SHA256_RE.fullmatch(audio_hash):
@@ -139,6 +147,9 @@ def validate(csv_path: Path, audio_root: Path | None) -> list[str]:
                                 errors.append(f"Line {line}: audio SHA-256 does not match.")
                         except OSError:
                             errors.append(f"Line {line}: audio file could not be read for hash verification.")
+
+    if row_count == 0:
+        errors.append("Dataset CSV contains no collection records.")
 
     for speaker, splits in speaker_splits.items():
         if len(splits) > 1:
