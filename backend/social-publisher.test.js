@@ -92,6 +92,27 @@ test('X transport failure is explicitly uncertain and not reported as success', 
   } finally { globalThis.fetch = previous; }
 });
 
+test('provider error messages are bounded and stripped of hidden Unicode controls', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    error: { message: 'provider says unsafe\u202E' + 'x'.repeat(600) }
+  }), { status: 400 });
+  try {
+    await assert.rejects(
+      () => publishSocialPost({}, { platform: 'facebook', text: 'approved Page post' }, {
+        FACEBOOK_PAGE_ID: '123456789',
+        FACEBOOK_PAGE_ACCESS_TOKEN: 'facebook-page-token-abcdefghijklmnopqrstuvwxyz',
+        META_GRAPH_API_VERSION: 'v24.0'
+      }),
+      error => {
+        assert.ok(error.message.length <= 240);
+        assert.equal(/[\\p{Cc}\\p{Cf}]/u.test(error.message), false);
+        return true;
+      }
+    );
+  } finally { globalThis.fetch = previous; }
+});
+
 test('provider failures do not report a successful publish', async () => {
   const previous = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: false }), { status: 400 });
