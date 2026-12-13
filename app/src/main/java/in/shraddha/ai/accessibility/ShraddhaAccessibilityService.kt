@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.Bitmap
 import android.view.Display
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import `in`.shraddha.ai.operator.ScreenElement
 import `in`.shraddha.ai.operator.ScreenSnapshot
@@ -30,7 +31,8 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val packageName: String,
         val targetLabel: String,
         val secret: CharArray,
-        val expiresAt: Long
+        val expiresAt: Long,
+        val attemptStarted: AtomicBoolean = AtomicBoolean(false)
     )
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -47,8 +49,16 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 eventPackage, activePackage, pending.packageName,
                 pending.expiresAt, System.currentTimeMillis()
             )) return
-        if (fillSensitiveFieldOnce(pending.targetLabel, pending.secret.copyOf(), pending.packageName)) {
-            clearPendingSensitiveEntry()
+        // Accessibility events can arrive concurrently. Claim the one-time approval
+        // before touching the target so duplicate events cannot submit the secret twice.
+        if (!pending.attemptStarted.compareAndSet(false, true)) return
+        try {
+            fillSensitiveFieldOnce(
+                pending.targetLabel, pending.secret.copyOf(), pending.packageName
+            )
+        } finally {
+            // An approval authorizes one attempt only, including a failed/ambiguous attempt.
+            if (pendingSensitiveEntry === pending) clearPendingSensitiveEntry()
         }
     }
 
