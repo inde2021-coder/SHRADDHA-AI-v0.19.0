@@ -105,7 +105,11 @@ class GeminiLiveClient(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (!isCurrent(webSocket, generation)) return
                 isConnected.set(false)
-                notifyListener("error") { listener.onError(t.localizedMessage ?: "WebSocket failure") }
+                // OkHttp failures may include the full WebSocket URL, which contains
+                // the short-lived access token. Never surface or log that exception text.
+                notifyListener("error") {
+                    listener.onError("Gemini Live connection failed. Check the network and try again.")
+                }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
