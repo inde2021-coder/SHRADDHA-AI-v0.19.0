@@ -181,6 +181,43 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Collects a bounded clickable subtree label so icon/text buttons cannot hide their action behind a parent. */
+    private fun accessibilityNodeContext(node: AccessibilityNodeInfo): String? {
+        val labels = mutableListOf<String>()
+        labels += listOfNotNull(
+            node.text?.toString(), node.contentDescription?.toString(),
+            node.hintText?.toString(), node.viewIdResourceName
+        )
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+        var visited = 0
+        try {
+            while (queue.isNotEmpty() && visited < 32) {
+                val child = queue.removeFirst()
+                visited++
+                try {
+                    if (!child.isEditable && !child.isPassword) {
+                        labels += listOfNotNull(
+                            child.text?.toString(), child.contentDescription?.toString(),
+                            child.hintText?.toString(), child.viewIdResourceName
+                        )
+                    }
+                    for (index in 0 until child.childCount) child.getChild(index)?.let(queue::addLast)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    child.recycle()
+                }
+            }
+            if (queue.isNotEmpty()) return null
+            return labels.joinToString(" ").take(400)
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
+        }
+    }
+
     private fun blocksSensitiveGesture(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
         val root = rootInActiveWindow ?: return true
         val protectedBounds = mutableListOf<SensitiveBounds>()
@@ -193,15 +230,12 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 visited++
                 try {
                     if (node.isVisibleToUser) {
-                        val label = listOf(
-                            node.text?.toString().orEmpty(),
-                            node.contentDescription?.toString().orEmpty(),
-                            node.hintText?.toString().orEmpty(),
-                            node.viewIdResourceName.orEmpty()
-                        ).joinToString(" ").take(240)
                         val sensitive = isSensitiveNode(node)
-                        val riskyControl = node.isClickable && label.isNotBlank() &&
-                            OperatorSafetyPolicy.assess("click_text", target = label).risk != OperatorSafetyPolicy.Risk.LOW
+                        val label = if (node.isClickable) accessibilityNodeContext(node) else ""
+                        val riskyControl = node.isClickable && (
+                            label == null || label.isNotBlank() &&
+                                OperatorSafetyPolicy.assess("click_text", target = label).risk != OperatorSafetyPolicy.Risk.LOW
+                            )
                         if (sensitive || riskyControl) {
                             val rect = Rect()
                             node.getBoundsInScreen(rect)
