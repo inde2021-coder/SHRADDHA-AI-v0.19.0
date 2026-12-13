@@ -21,8 +21,7 @@ async function boundedProviderJson(response) {
   if (Number.isFinite(declared) && declared > MAX_PROVIDER_RESPONSE_BYTES) {
     fail(502, 'Social provider returned an oversized response');
   }
-  if (!response.body) return {};
-  if (typeof response.body.getReader !== 'function') {
+  if (!response.body || typeof response.body.getReader !== 'function') {
     fail(502, 'Social provider returned an unsupported response stream');
   }
   const reader = response.body.getReader();
@@ -39,13 +38,19 @@ async function boundedProviderJson(response) {
       }
       chunks.push(Buffer.from(value));
     }
+    const raw = Buffer.concat(chunks, total);
+    try {
+      const value = JSON.parse(raw.toString('utf8') || '{}');
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    } finally {
+      raw.fill(0);
+    }
   } finally {
     reader.releaseLock();
+    chunks.forEach(chunk => chunk.fill(0));
   }
-  try {
-    const value = JSON.parse(Buffer.concat(chunks, total).toString('utf8') || '{}');
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  } catch { return {}; }
 }
 
 /** Provider publisher shared by immediate and scheduled posts. */
@@ -69,7 +74,9 @@ export async function publishSocialPost(body, intent, env = process.env, depende
       const media = validateMediaAttachment(body, 'telegram');
       const form = new FormData();
       form.set('chat_id', chatId); form.set('caption', intent.text);
-      form.set(media.kind === 'video' ? 'video' : 'photo', new Blob([media.bytes], { type: media.mimeType }), media.fileName);
+      const mediaBlob = new Blob([media.bytes], { type: media.mimeType });
+      media.bytes.fill(0);
+      form.set(media.kind === 'video' ? 'video' : 'photo', mediaBlob, media.fileName);
       let upstream;
       try {
         upstream = await fetch(`https://api.telegram.org/bot${botToken}/${media.kind === 'video' ? 'sendVideo' : 'sendPhoto'}`, {
@@ -275,6 +282,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
     const prefix = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${media.fileName}"\r\nContent-Type: ${media.mimeType}\r\n\r\n`);
     const suffix = Buffer.from(`\r\n--${boundary}--\r\n`);
     const uploadBody = Buffer.concat([prefix, media.bytes, suffix]);
+    media.bytes.fill(0);
     let upload;
     try {
       upload = await mastodonRequest(origin + '/api/v2/media', {
@@ -284,7 +292,11 @@ export async function publishSocialPost(body, intent, env = process.env, depende
         body: uploadBody,
         timeoutMs: 45000
       });
-    } catch { fail(502, 'Mastodon media upload could not be reached; check account before retrying'); }
+    } catch {
+      fail(502, 'Mastodon media upload could not be reached; check account before retrying');
+    } finally {
+      uploadBody.fill(0);
+    }
     const uploaded = await boundedProviderJson(upload);
     if (!upload.ok || typeof uploaded.id !== 'string') fail(502, 'Mastodon did not accept the media upload');
     mediaId = uploaded.id; mediaKind = media.kind;
