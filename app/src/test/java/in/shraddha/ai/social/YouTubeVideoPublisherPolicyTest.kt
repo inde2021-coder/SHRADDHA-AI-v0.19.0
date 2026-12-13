@@ -30,7 +30,7 @@ class YouTubeVideoPublisherPolicyTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             started.countDown()
             check(release.await(5, TimeUnit.SECONDS))
-            if (chain.call().isCanceled) throw IOException("cancelled by privacy emergency stop")
+            if (chain.call().isCanceled()) throw IOException("cancelled by privacy emergency stop")
             Response.Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)
