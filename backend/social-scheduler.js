@@ -105,9 +105,19 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         ? row.status : 'needs_review';
       const platform = boundedStoredText(row.platform, 24);
       const mediaKind = boundedStoredText(row.mediaKind, 24);
-      const mediaUrl = boundedStoredText(row.mediaUrl, 2048);
-      const scheduledAt = row.scheduledAt instanceof Date || (row.scheduledAt && typeof row.scheduledAt.toDate === 'function')
-        ? row.scheduledAt : null;
+      const mediaUrl = trustedProviderResultUrl(row.mediaUrl, platform);
+      const scheduledAt = row.scheduledAt instanceof Date && Number.isFinite(row.scheduledAt.getTime())
+        ? row.scheduledAt
+        : row.scheduledAt && typeof row.scheduledAt.toDate === 'function'
+          ? (() => {
+              try {
+                const date = row.scheduledAt.toDate();
+                return date instanceof Date && Number.isFinite(date.getTime()) ? date : null;
+              } catch {
+                return null;
+              }
+            })()
+          : null;
       return {
         id: boundedStoredText(doc.id, 220),
         platform,
