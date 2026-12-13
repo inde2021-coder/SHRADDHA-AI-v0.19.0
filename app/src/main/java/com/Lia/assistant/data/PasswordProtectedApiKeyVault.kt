@@ -158,9 +158,15 @@ object PasswordProtectedApiKeyVault {
         val value = apiKey.trim()
         require(value.length <= 2048) { "API key is too long." }
         val store = prefs(context)
+        val previousKey = store.getString("key_$id", null)
+        val previousIv = store.getString("iv_$id", null)
         if (value.isEmpty()) {
-            check(store.edit().remove("key_$id").remove("iv_$id").commit()) {
-                "Could not remove the API key."
+            if (!store.edit().remove("key_$id").remove("iv_$id").commit()) {
+                val rollback = store.edit()
+                if (previousKey == null) rollback.remove("key_$id") else rollback.putString("key_$id", previousKey)
+                if (previousIv == null) rollback.remove("iv_$id") else rollback.putString("iv_$id", previousIv)
+                rollback.commit()
+                error("Could not remove the API key; the previous encrypted record was restored.")
             }
             return
         }
@@ -168,10 +174,17 @@ object PasswordProtectedApiKeyVault {
         try {
             val encrypted = encrypt(key, clear, id)
             try {
-                check(store.edit()
-                    .putString("key_$id", encode(encrypted.first))
-                    .putString("iv_$id", encode(encrypted.second))
-                    .commit()) { "Could not save the encrypted API key." }
+                if (!store.edit()
+                        .putString("key_$id", encode(encrypted.first))
+                        .putString("iv_$id", encode(encrypted.second))
+                        .commit()
+                ) {
+                    val rollback = store.edit()
+                    if (previousKey == null) rollback.remove("key_$id") else rollback.putString("key_$id", previousKey)
+                    if (previousIv == null) rollback.remove("iv_$id") else rollback.putString("iv_$id", previousIv)
+                    rollback.commit()
+                    error("Could not save the encrypted API key; the previous record was restored.")
+                }
             } finally {
                 encrypted.first.fill(0)
                 encrypted.second.fill(0)
