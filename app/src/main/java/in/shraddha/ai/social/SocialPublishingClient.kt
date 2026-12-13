@@ -52,7 +52,7 @@ internal fun validateSocialGatewayToken(value: String): String {
 internal fun validateXAuthorizationUrl(value: String): String {
     require(value.length in 80..4096 && value.none {
         it.isWhitespace() || it.isISOControl() ||
-            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
     }) { "The gateway returned an unexpected X authorization URL." }
     val uri = java.net.URI(value)
     require(uri.scheme == "https" && uri.host in setOf("twitter.com", "x.com") &&
