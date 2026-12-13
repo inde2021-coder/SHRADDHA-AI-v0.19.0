@@ -76,7 +76,9 @@ object PawariLanguagePack {
         locality: PawariDialectProfile?
     ): String = buildString {
         append(promptInstructions(locality))
-        if (locality != null) {
+        // Folk contributions are local-private by default. Never append them to a
+        // cloud prompt unless the separate Pawari cloud-sharing control is enabled.
+        if (locality != null && PawariPhrasebook.isCloudSharingEnabled(context)) {
             val approved = PawariFolkLiterature.approvedPromptContext(context, locality)
             if (approved.isNotBlank()) {
                 appendLine()
