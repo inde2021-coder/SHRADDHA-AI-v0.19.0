@@ -49,9 +49,11 @@ class YouTubeUploadRecovery(context: Context) {
     fun load(): Result<YouTubePendingUpload?> = runCatching {
         val raw = store.get(recordKey).getOrThrow()
         if (raw.isBlank()) return@runCatching null
+        require(raw.length <= 16_000) { "Pending upload recovery record exceeds the safe size limit." }
         val json = JSONObject(raw)
         require(json.optInt("version") == 1) { "Unsupported pending upload recovery record." }
         val tagsJson = json.getJSONArray("tags")
+        require(tagsJson.length() <= 30) { "Pending upload recovery contains too many tags." }
         val tags = (0 until tagsJson.length()).map { tagsJson.getString(it) }
         YouTubePendingUpload(
             uploadUrl = json.getString("uploadUrl"),
