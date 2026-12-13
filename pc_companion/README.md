@@ -75,7 +75,7 @@ The Python companion now exposes a training-free Hindi/English planner, an expli
 
 Supported visible-session actions currently wired into the runtime:
 - WhatsApp Web: one exact visible chat/contact, compose, Send, then verify the new message and sent indicator.
-- Gmail Web: one exact email address, compose, Send, then verify Gmail's own "Message sent" confirmation.
+- Gmail Web: compose/send to one exact address, reply to one uniquely visible exact sender, or forward the currently open email to one exact address; each path verifies a new Gmail "Message sent" confirmation and forwarding preserves the original body.
 - Instagram Web: like exactly the requested first 1–10 visible Reels (verify each Reel individually), comment on the uniquely open post, and follow the exact profile whose URL matches the requested username.
 - General HTTPS browser workspace: inspect the current page, open an HTTPS URL on the already-pinned origin, click one exact safe accessible button/link, or fill one exact non-sensitive text field. Browser mutations require local review.
 - Explicit multi-step instructions can be separated with semicolons or "then"/"फिर". Short-lived follow-up context supports explicit variables and "same person"/"उसी को" references after a verified recipient action. Context is in-memory only, peer-isolated, expires, and rejects sensitive values.
@@ -85,7 +85,7 @@ Safety and completion rules:
 - All capabilities are preflighted before the first side effect. Missing adapters are reported as unavailable.
 - A mutation is not reported VERIFIED unless the adapter independently observes its postcondition. Ambiguous dispatch becomes UNKNOWN; the engine never blindly retries.
 - Workflow idempotency, per-step SQLite journaling, rate limiting, cancellation, pause/resume at verified step boundaries, and crash recovery are implemented. Command text, recipient names, and message bodies are not written to the workflow journal.
-- Email reply/forward/attachments, Instagram share-to-contact and publishing, and additional third-party workflows are **not yet implemented**; the registry explicitly reports Instagram share unavailable rather than claiming partial success. Do not close issue #131 until those remaining requested workflows and their sanctioned adapter tests are complete.
+- Email attachments, Instagram share-to-contact and publishing, and additional third-party workflows are **not yet implemented**; the registry explicitly reports Instagram share unavailable rather than claiming partial success. Do not close issue #131 until those remaining requested workflows and their sanctioned adapter tests are complete.
 
 Run the companion suite with:
 
