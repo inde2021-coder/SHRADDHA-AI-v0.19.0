@@ -5,6 +5,7 @@ import java.util.Locale
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 /**
  * Strict Android-side allowlist for actions received from a paired Windows device.
@@ -46,8 +47,16 @@ object RemoteActionRequestPolicy {
         return when (kind) {
             "tap" -> normalized(action["x"]) && normalized(action["y"])
             "swipe" -> listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) }
-            "type" -> safeText(action["text"], 2000, rejectSensitive = true)
-            "click_text" -> safeText(action["text"], 120, rejectSensitive = false)
+            "type" -> {
+                val text = action["text"] as? String ?: return false
+                safeText(text, 2_000, rejectSensitive = true) &&
+                    OperatorSafetyPolicy.assess("type_text", value = text).risk == OperatorSafetyPolicy.Risk.LOW
+            }
+            "click_text" -> {
+                val text = action["text"] as? String ?: return false
+                safeText(text, 120, rejectSensitive = true) &&
+                    OperatorSafetyPolicy.assess("click_text", target = text).risk == OperatorSafetyPolicy.Risk.LOW
+            }
             "workspace_list", "workspace_read" -> {
                 val path = action["path"] as? String ?: return false
                 path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)(?:/[A-Za-z0-9 _.-]+)*")) &&
@@ -76,7 +85,8 @@ object RemoteActionRequestPolicy {
                 val label = action["label"] as? String ?: return false
                 val value = action["value"] as? String ?: return false
                 safeText(label, 100, rejectSensitive = true) &&
-                    safeText(value, 2000, rejectSensitive = true)
+                    safeText(value, 2_000, rejectSensitive = true) &&
+                    OperatorSafetyPolicy.assess("type_text", target = label, value = value).risk == OperatorSafetyPolicy.Risk.LOW
             }
             "browser_workspace" -> {
                 val raw = action["url"] as? String ?: return false
@@ -152,7 +162,8 @@ object RemoteActionRequestPolicy {
             "open_app" -> isValid(action)
             "type" -> exact("kind", "target", "text") &&
                 safeText(action["target"], 120, rejectSensitive = true) &&
-                safeText(action["text"], 2000, rejectSensitive = true)
+                safeText(action["text"], 2_000, rejectSensitive = true) &&
+                OperatorSafetyPolicy.assess("type_text", target = action["target"] as String, value = action["text"] as String).risk == OperatorSafetyPolicy.Risk.LOW
             "click_text" -> exact(
                 "kind", "text", "expectedVisibleText", "requiredContextText",
                 "expectedMessageText", "explicitlyAuthorizedByUser"
