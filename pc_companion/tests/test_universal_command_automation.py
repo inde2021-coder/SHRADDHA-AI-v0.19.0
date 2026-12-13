@@ -10,6 +10,7 @@ from pc_companion.whatsapp_web_adapter import WhatsAppWebAdapter
 from pc_companion.gmail_web_adapter import GmailWebAdapter
 from pc_companion.instagram_web_adapter import InstagramWebAdapter
 from pc_companion.workflow_context import WorkflowContext, WorkflowContextStore
+from pc_companion.universal_automation import build_default_registry
 
 
 class FakeAdapter:
@@ -167,6 +168,28 @@ class CapabilityRegistryTests(unittest.TestCase):
         ]), (adapter,))
         with self.assertRaisesRegex(LookupError, "unsupported_capability"):
             registry.preflight([type("Step", (), {"capability": "email.send"})()])
+
+
+class RuntimeCapabilityDiscoveryTests(unittest.TestCase):
+    def test_whatsapp_capability_is_available_only_on_official_origin(self):
+        page = type("Page", (), {"url": "https://web.whatsapp.com/"})()
+        registry = build_default_registry(page)
+        item = {cap.name: cap for cap in registry.inventory()}["whatsapp.messaging"]
+        self.assertTrue(item.available)
+
+    def test_gmail_send_capability_is_registered_on_gmail_origin(self):
+        page = type("Page", (), {"url": "https://mail.google.com/mail/u/0/"})()
+        registry = build_default_registry(page)
+        item = {cap.name: cap for cap in registry.inventory()}["email.send"]
+        self.assertTrue(item.available)
+
+    def test_instagram_share_gap_is_reported_before_dispatch(self):
+        page = type("Page", (), {"url": "https://www.instagram.com/"})()
+        registry = build_default_registry(page)
+        items = {cap.name: cap for cap in registry.inventory()}
+        self.assertTrue(items["instagram.feed"].available)
+        self.assertFalse(items["instagram.share"].available)
+        self.assertIn("not yet connected", items["instagram.share"].reason)
 
 
 class FakeLocator:
