@@ -507,7 +507,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
     return True
 
 
-def build_proactive_return_payload(now_ms: int, prompt: str = "Your paired Windows PC is active again. If the user's explicitly saved memory or last task summary contains a relevant unfinished task, suggest one brief continuation question using only that information; otherwise greet neutrally. Do not infer where the user was or what they were doing.") -> dict:
+def build_proactive_return_payload(now_ms: int, prompt: str = "Your paired Windows PC is active again. Use the user's selected language (Hindi or English). If explicitly saved memory or the last task summary contains a relevant unfinished task, suggest one brief continuation question using only that information; otherwise greet neutrally. Do not infer where the user was or what they were doing.") -> dict:
     """Build a bounded, content-free encrypted return suggestion payload."""
     import uuid
     if isinstance(now_ms, bool) or not isinstance(now_ms, int) or now_ms <= 0:
