@@ -18,6 +18,7 @@ object PersonalityRepository {
     private val KEY_LANGUAGE = stringPreferencesKey("assistant_language")
     private val KEY_NAME = stringPreferencesKey("assistant_name")
     private val KEY_VOICE = stringPreferencesKey("assistant_voice")
+    private val KEY_PAWARI_PROFILE = stringPreferencesKey("pawari_dialect_profile")
 
     fun getPersonalityFlow(context: Context): Flow<Personality> {
         val fallback = NovaPreferences.getString(
@@ -64,6 +65,20 @@ object PersonalityRepository {
         context.assistantDataStore.edit { prefs ->
             prefs[KEY_LANGUAGE] = language.name
         }
+        VoiceSessionManager.refreshInstructions(context)
+    }
+
+    fun getPawariProfileFlow(context: Context): Flow<PawariDialectProfile> =
+        context.assistantDataStore.data.map { prefs ->
+            PawariDialectProfile.fromId(prefs[KEY_PAWARI_PROFILE])
+                ?: PawariDialectProfile.SEONI_MP
+        }
+
+    suspend fun getPawariProfile(context: Context): PawariDialectProfile =
+        getPawariProfileFlow(context).first()
+
+    suspend fun setPawariProfile(context: Context, profile: PawariDialectProfile) {
+        context.assistantDataStore.edit { prefs -> prefs[KEY_PAWARI_PROFILE] = profile.id }
         VoiceSessionManager.refreshInstructions(context)
     }
 
