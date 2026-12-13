@@ -2846,7 +2846,7 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
             start=settings["quiet_start"],
             end=settings["quiet_end"],
         )
-        if settings["share_activity"] or args.share_presence_activity:
+        if settings["share_activity"]:
             # The PC sends only a coarse timestamp while recently active. It never
             # sends input events, window titles, content, screenshots or audio.
             if idle_seconds is not None and idle_seconds < settings["away_after_seconds"]:
