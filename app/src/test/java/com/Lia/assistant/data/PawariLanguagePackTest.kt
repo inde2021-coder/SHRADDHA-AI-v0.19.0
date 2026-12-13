@@ -1,0 +1,42 @@
+package com.Lia.assistant.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PawariLanguagePackTest {
+
+    @Test
+    fun languageIsASeparateSelectablePreference() {
+        assertEquals("पवारी / Pawari (बालाघाट–सिवनी)", LanguagePreference.PAWARI.displayName)
+        assertEquals(LanguagePreference.PAWARI, LanguagePreference.fromString("PAWARI"))
+    }
+
+    @Test
+    fun localityProfilesRemainDistinctInLanguageInstructions() {
+        val balaghat = PawariLanguagePack.promptInstructions(PawariDialectProfile.BALAGHAT_MP)
+        val seoni = PawariLanguagePack.promptInstructions(PawariDialectProfile.SEONI_MP)
+        assertTrue(balaghat.contains("Balaghat, Madhya Pradesh"))
+        assertTrue(seoni.contains("Seoni, Madhya Pradesh"))
+        assertFalse(balaghat == seoni)
+        assertTrue(balaghat.contains("Never copy a phrase from another locality"))
+    }
+
+    @Test
+    fun unsupportedAudioCapabilitiesAreNeverAdvertisedAsReady() {
+        assertEquals(
+            PawariLanguagePack.CapabilityState.NOT_AVAILABLE,
+            PawariLanguagePack.currentCapability.offlineAudioRecognition
+        )
+        assertEquals(
+            PawariLanguagePack.CapabilityState.NOT_AVAILABLE,
+            PawariLanguagePack.currentCapability.speechSynthesis
+        )
+        assertEquals(
+            PawariLanguagePack.CapabilityState.COMMUNITY_VALIDATION_REQUIRED,
+            PawariLanguagePack.currentCapability.liveAudioRecognition
+        )
+        assertTrue(PawariLanguagePack.audioCapabilityNotice().contains("not currently installed/verified"))
+    }
+}
