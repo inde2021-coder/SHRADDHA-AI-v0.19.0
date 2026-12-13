@@ -36,7 +36,7 @@ object PluginGatewayClient {
         val baseUri = runCatching { java.net.URI(config.baseUrl.trim()) }
             .getOrElse { error("Gateway URL is invalid.") }
         val gatewayHost = baseUri.host?.lowercase(java.util.Locale.ROOT)?.removeSuffix(".").orEmpty()
-        val numericAddressHost = Regex("(?i)^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\\\.(?:0x[0-9a-f]+|[0-9]+))*$").matches(gatewayHost)
+        val numericAddressHost = Regex("(?i)^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\.(?:0x[0-9a-f]+|[0-9]+))*$").matches(gatewayHost)
         require(baseUri.scheme.equals("https", true) && gatewayHost.contains('.') &&
             gatewayHost != "localhost" && !gatewayHost.endsWith(".localhost") &&
             !gatewayHost.endsWith(".local") && !gatewayHost.endsWith(".internal") &&
