@@ -106,7 +106,15 @@ def windows_meeting_app_active() -> bool:
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
         if not process_id.value:
             return False
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
         handle = kernel32.OpenProcess(0x1000, False, process_id.value)
         if not handle:
             return False
@@ -120,7 +128,7 @@ def windows_meeting_app_active() -> bool:
     finally:
         if handle:
             try:
-                ctypes.windll.kernel32.CloseHandle(handle)
+                ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(handle)
             except Exception:
                 pass
 
