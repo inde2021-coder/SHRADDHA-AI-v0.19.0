@@ -39,6 +39,12 @@ class WebsiteProfileStore:
         normalized = name.strip()
         if not 1 <= len(normalized) <= 48 or _NAME_CONTROL.search(normalized):
             return None
+        if any(
+            ord(char) in set(range(0x200B, 0x2010)) | set(range(0x202A, 0x202F)) |
+            set(range(0x2066, 0x206A)) | {0xFEFF}
+            for char in normalized
+        ):
+            return None
         if normalized in {".", ".."} or any(char in normalized for char in ("/", chr(92), ":")):
             return None
         return normalized
