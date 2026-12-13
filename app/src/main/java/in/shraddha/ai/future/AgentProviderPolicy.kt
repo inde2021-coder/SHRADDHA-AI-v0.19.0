@@ -20,6 +20,9 @@ object AgentProviderPolicy {
         // Role names are also checkpoint and assignment-map keys. Reject duplicates
         // rather than silently overwriting one agent's provider route in associate().
         val roleNames = roles.map { it.name.trim() }
+        require(roles.all { it.name == it.name.trim() }) {
+            "Agent role names cannot contain leading or trailing whitespace."
+        }
         require(roleNames.all { it.isNotEmpty() && it.length <= 40 }) {
             "Every agent role must have a non-empty name of at most 40 characters."
         }
