@@ -44,7 +44,7 @@ class YouTubeVideoPublisher(
     ): Result<UploadStatus> = runCatching {
         require(video.isFile && video.canRead() && video.length() > 0L) { "Select the original readable video file." }
         require(video.length() <= MAX_VIDEO_BYTES) { "Video exceeds the 20 GiB client safety limit." }
-        require(oauthAccessToken.length in 20..8_192 && oauthAccessToken.none { it.isWhitespace() }) {
+        require(isValidOAuthToken(oauthAccessToken)) {
             "A valid user-authorized OAuth access token is required."
         }
         require(isTrustedUploadUrl(uploadUrl)) { "Saved YouTube upload session URL is not trusted." }
@@ -126,7 +126,7 @@ class YouTubeVideoPublisher(
         require(metadata.tags.size <= 30 && metadata.tags.sumOf { it.length } <= 500 && metadata.tags.all { it.length in 1..100 && it.none { c -> c.isISOControl() } }) {
             "Video tags are invalid."
         }
-        require(token.length in 20..8_192 && token.none { it.isWhitespace() }) { "A valid user-authorized OAuth access token is required." }
+        require(isValidOAuthToken(token)) { "A valid user-authorized OAuth access token is required." }
     }
 
     private fun initiateUpload(file: File, mimeType: String, metadata: Metadata, token: String, total: Long): String {
@@ -207,6 +207,12 @@ class YouTubeVideoPublisher(
         private const val MAX_VIDEO_BYTES = 20L * 1024L * 1024L * 1024L
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val ALLOWED_MIME_TYPES = setOf("video/mp4", "video/webm", "video/quicktime")
+
+        private fun isValidOAuthToken(token: String): Boolean =
+            token.length in 20..8_192 && token.none {
+                it.isWhitespace() || it.isISOControl() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt()
+            }
 
         fun metadataJson(metadata: Metadata): JSONObject = JSONObject().apply {
             put("snippet", JSONObject().apply {
