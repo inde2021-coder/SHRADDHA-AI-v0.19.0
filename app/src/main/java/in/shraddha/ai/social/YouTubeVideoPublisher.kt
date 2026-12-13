@@ -227,7 +227,7 @@ class YouTubeVideoPublisher(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val ALLOWED_MIME_TYPES = setOf("video/mp4", "video/webm", "video/quicktime")
 
-        private fun hasExpectedVideoSignature(file: File, mimeType: String): Boolean {
+        internal fun hasExpectedVideoSignature(file: File, mimeType: String): Boolean {
             val header = ByteArray(12)
             try {
                 var count = 0
