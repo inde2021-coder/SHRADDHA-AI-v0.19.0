@@ -56,9 +56,16 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - Dataset page: https://data.ldcil.org/the-mother-tongue-parallel-text-corpus-of-india-vol-I
    - The official catalogue explicitly lists **Pawari/Powari** as language component no. 113 among 147 mother tongues. The product description says the collection covers 5,332 parallel sentences and 152 grammatical categories. Confirm the exact count and the Balaghat/Seoni provenance of the supplied Pawari component from its documentation before treating those counts as Powari-only facts.
    - The page presents separate commercial and non-commercial user download routes and refers to LDC-IL's general terms. Its data-acquisition instructions say requesters must follow a manual process; text data are delivered through a confidential download link after processing. Contact LDC-IL and obtain the relevant undertaking/licence before importing or training.
-   - Acquisition guide: https://data.ldcil.org/getting-data
+   - Acquisition guide: https://data.ldcil.org/getting-data. The portal describes a formal request, undertakings and approval workflow; it lists oic-ldcil@gov.in as the data-portal query contact and +91-821-2345050 / +91-821-234-5007 as phone contacts.
+   - Licence caution: the published non-commercial undertaking limits use to non-commercial purposes and named researchers associated with the same research institution. Commercial use requires the commercial request route and its documentation. Shraddha AI must not import or train on a non-commercial-only copy for commercial/product distribution.
    - Official resource catalogue: https://www.ldcil.org/resourcesParallelTextCorp.aspx
    - Status: identified, not acquired, not integrated as training data. Do not describe it as an open/free corpus or assume the licence permits commercial use.
+
+8. **Pawari Shodh Patrika — dictionary and oral-literature lead (licence/locality review pending).**
+   - Portal: https://pawari-shodh-patrika.vercel.app/
+   - The site advertises a 1,000+ word dictionary, riddles, wedding/Fag songs and a Wainganga region section that names Balaghat and Seoni. It also states CC BY-NC 4.0 for research articles, while the site footer reserves rights. Do not assume that the dictionary, songs or other site sections share the article licence.
+   - Confirm the exact variety (including whether entries represent Powari of Balaghat–Seoni rather than Bhoyari/Pawari from another locality), the licence for each asset, commercial-use restrictions and contributor consent before importing.
+   - Status: research lead only; no text or audio imported.
 
 ## Data-use and validation rules
 
