@@ -94,6 +94,25 @@ class ChatHistoryStoreInstrumentedTest {
     }
 
     @Test
+    fun oversizedEscapedTranscriptFailsWithoutTruncatingExistingHistory() {
+        val store = ChatHistoryStore(context)
+        val id = "conversation-1234"
+        try {
+            store.delete(id).getOrThrow()
+            store.save(conversation(8_000L, "previously saved complete reply")).getOrThrow()
+            val oversized = conversation(9_000L, "large transcript").copy(
+                messages = List(100) { index ->
+                    ChatHistoryMessage("message_$index", "\\n".repeat(800), true, timestamp = 9_000L + index)
+                }
+            )
+
+            assertTrue(store.save(oversized).isFailure)
+            assertEquals("previously saved complete reply", store.load(id).getOrThrow()?.messages?.last()?.text)
+        } finally {
+            store.delete(id)
+        }
+    }
+    @Test
     fun newerSnapshotStillUpdatesExistingConversation() {
         val store = ChatHistoryStore(context)
         val id = "conversation-1234"
