@@ -82,13 +82,22 @@ class YouTubeUploadRecovery(context: Context) {
         require(record.sha256.matches(Regex("[a-f0-9]{64}"))) {
             "Invalid pending video fingerprint."
         }
-        require(record.title.isNotBlank() && record.title.length <= 100) { "Invalid video title." }
-        require(record.description.length <= 5000) { "Pending video description exceeds limits." }
+        require(record.title.isNotBlank() && record.title.length <= 100 && record.title.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Invalid video title." }
+        require(record.description.length <= 5000 && record.description.none {
+            (it.isISOControl() && it.code !in setOf(10, 9)) ||
+                Character.getType(it.code) == Character.FORMAT.toInt()
+        }) { "Pending video description exceeds limits or contains hidden control characters." }
         require(record.privacyStatus in setOf("private", "unlisted", "public")) {
             "Invalid YouTube privacy setting."
         }
         require(record.tags.size <= 30 && record.tags.distinct().size == record.tags.size &&
-            record.tags.all { it.isNotBlank() && it.length <= 100 }) {
+            record.tags.sumOf { it.length } <= 500 &&
+            record.tags.all { tag ->
+                tag.isNotBlank() && tag.length <= 100 &&
+                    tag.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
+            }) {
             "Pending video tags are invalid or exceed limits."
         }
     }
@@ -105,10 +114,14 @@ class YouTubeUploadRecovery(context: Context) {
             val digest = MessageDigest.getInstance("SHA-256")
             FileInputStream(file).use { input ->
                 val buffer = ByteArray(256 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                } finally {
+                    buffer.fill(0)
                 }
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
