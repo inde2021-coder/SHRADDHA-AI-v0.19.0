@@ -346,7 +346,7 @@ class HomeAssistantGateway(context: Context) {
             activeMatterClients.clear()
         }
 
-        private fun hasSafeJsonNesting(json: String, maxDepth: Int = 32): Boolean {
+        internal fun hasSafeJsonNesting(json: String, maxDepth: Int = 32): Boolean {
             var depth = 0
             var inString = false
             var escaped = false
