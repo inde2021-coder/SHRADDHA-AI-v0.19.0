@@ -94,6 +94,8 @@ fun PermissionsScreen(
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        context.getSharedPreferences("permission_requests", Context.MODE_PRIVATE)
+            .edit().putBoolean("sms_requested_before", true).apply()
         Toast.makeText(
             context,
             if (granted) "SMS अनुमति मिल गई।" else "SMS अनुमति अस्वीकृत है। Android/Play policy इसे रोक सकती है; Settings में उपलब्ध हो तो अनुमति बदलें या SMS ऐप से भेजें।",
@@ -166,7 +168,6 @@ fun PermissionsScreen(
                                         Toast.makeText(context, "SMS permission पहले अस्वीकार हो चुकी है। App info > Permissions में जाकर उपलब्ध हो तो Allow करें।", Toast.LENGTH_LONG).show()
                                         openSettings("app")
                                     } else {
-                                        prefs.edit().putBoolean("sms_requested_before", true).apply()
                                         smsLauncher.launch(Manifest.permission.SEND_SMS)
                                     }
                                 }
@@ -261,8 +262,14 @@ private fun buildPermissionRows(context: Context): List<PermissionRow> {
     }.getOrDefault(false)
     val shraddhaAccessibility = serviceEnabled("in.shraddha.ai.accessibility.ShraddhaAccessibilityService")
     val listener = runCatching {
-        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
-        enabled.split(':').any { it.startsWith(context.packageName + "/") }
+        val expected = ComponentName(
+            context,
+            "in.shraddha.ai.future.ShraddhaNotificationListener"
+        )
+        Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+            .split(':')
+            .mapNotNull(ComponentName::unflattenFromString)
+            .any { it == expected }
     }.getOrDefault(false)
     val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
