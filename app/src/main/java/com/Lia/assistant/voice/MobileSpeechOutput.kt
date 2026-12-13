@@ -54,12 +54,20 @@ object MobileSpeechOutput {
         }
     }
 
+    /** Backward-compatible entry point for existing callers that do not pass a preferred language. */
     fun speak(
         context: Context,
         text: String,
         detectedLanguage: String = LanguageDetector.detect(text),
-        preferredLanguage: LanguagePreference? = null,
         done: (Result<Unit>) -> Unit = {}
+    ) = speak(context, text, detectedLanguage, null, done)
+
+    fun speak(
+        context: Context,
+        text: String,
+        detectedLanguage: String,
+        preferredLanguage: LanguagePreference?,
+        done: (Result<Unit>) -> Unit
     ) {
         val clean = text.trim().take(2000)
         val (request, previousEngine, previousRequest) = synchronized(speechLock) {
