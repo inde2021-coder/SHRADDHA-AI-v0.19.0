@@ -43,6 +43,10 @@ class VoiceGatewaySettingsTest {
             "https://router",
             "https://127.0.0.1",
             "https://2130706433",
+            "https://0x7f000001",
+            "https://0177.0.0.1",
+            "https://service.corp",
+            "https://service.intranet",
             "https://example.com:"
         ).forEach { value ->
             assertRejected(value)
