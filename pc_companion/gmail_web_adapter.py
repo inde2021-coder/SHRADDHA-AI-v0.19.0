@@ -62,6 +62,7 @@ class GmailWebAdapter:
             "origin": self.page.url,
             "compose_count": self.page.get_by_role("button", name="Compose", exact=True).count(),
             "recipient": recipient.strip().casefold(),
+            "toast_count_before": self.page.get_by_text("Message sent", exact=True).count(),
         }
 
     def execute(self, step, observation):
@@ -101,6 +102,7 @@ class GmailWebAdapter:
             isinstance(execution, dict)
             and execution.get("recipient") == step["target"].strip().casefold()
             and execution.get("subject") == step["arguments"].get("subject")
-            and execution.get("message_sent_toast_count") == 1
+            and type(execution.get("message_sent_toast_count")) is int
+            and execution["message_sent_toast_count"] > before.get("toast_count_before", 0)
             and execution.get("compose_count_after") == 0
         )
