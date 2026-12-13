@@ -51,7 +51,7 @@ object VoiceGatewaySettings {
             val name = item.optString("name").trim().lowercase(Locale.ROOT)
             val model = item.optString("model").trim()
             if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
-                model.isNotBlank() && model.length <= 160) models[name] = model
+                model.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) models[name] = model
         }
         return ProviderCatalog(providers, models)
     }
