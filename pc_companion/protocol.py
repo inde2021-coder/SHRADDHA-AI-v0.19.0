@@ -281,8 +281,10 @@ def validate_remote_action(action):
         parsed = urllib.parse.urlsplit(url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
             return None
-        host = parsed.hostname.casefold()
-        if host == "localhost" or host.endswith((".local", ".internal")):
+        # DNS treats a final root dot as equivalent to the undotted hostname.
+        # Normalize before local-host suffix checks to prevent localhost./printer.local. bypasses.
+        host = parsed.hostname.casefold().rstrip(".")
+        if not host or host == "localhost" or host.endswith((".local", ".internal")):
             return None
         try:
             address = ipaddress.ip_address(host)
