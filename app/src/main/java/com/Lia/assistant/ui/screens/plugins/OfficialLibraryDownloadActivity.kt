@@ -120,7 +120,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             allowUniversalAccessFromFileURLs = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
-            geolocationEnabled = false
+            setGeolocationEnabled(false)
             mediaPlaybackRequiresUserGesture = true
             cacheMode = WebSettings.LOAD_NO_CACHE
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
