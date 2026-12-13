@@ -65,7 +65,11 @@ export function validatePluginManifest(manifest) {
       let url;
       try { url = new URL(action.url); } catch { throw new Error('Plugin URL action is invalid'); }
       const host = url.hostname.toLowerCase().replace(/\.$/, '');
-      const ipv4 = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(host);
+      // WHATWG URL parsers and browsers accept non-canonical IPv4 forms
+      // (127.1, a single 32-bit integer, hexadecimal and octal components).
+      // Reject every all-numeric address form so signed plugin links cannot
+      // reach loopback/private hosts through an alternate spelling.
+      const numericAddressHost = /^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\.(?:0x[0-9a-f]+|[0-9]+))*$/i.test(host);
       const blockedLocalSuffix = ['.local', '.localhost', '.internal', '.lan', '.home', '.test', '.invalid', '.example']
         .some(suffix => host.endsWith(suffix));
       const sensitiveQueryKeys = new Set([
@@ -76,7 +80,7 @@ export function validatePluginManifest(manifest) {
       const queryKeys = [...url.searchParams.keys()].map(key => key.toLowerCase());
       if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
           (url.port && url.port !== '443') || host === 'localhost' || blockedLocalSuffix ||
-          !host.includes('.') || ipv4 || host.startsWith('[') ||
+          !host.includes('.') || numericAddressHost || host.startsWith('[') ||
           queryKeys.some(key => sensitiveQueryKeys.has(key))) {
         throw new Error('Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters');
       }
