@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit as WaitTimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** ByteArrayOutputStream whose backing buffer can be erased after parsing a response. */
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
@@ -118,6 +119,8 @@ class HomeAssistantGateway(context: Context) {
         val states = listEntities().getOrThrow().associateBy { it.entityId }
         val wsUrl = config.baseUrl.replaceFirst("https://", "wss://") + "/api/websocket"
         val done = CountDownLatch(1)
+        val discoveryGeneration = emergencyStopGeneration.get()
+        activeMatterStops.add(done)
         val failure = AtomicReference<Throwable?>(null)
         val found = AtomicReference<List<Entity>>(emptyList())
         val clientForSocket = OkHttpClient.Builder()
@@ -198,6 +201,10 @@ class HomeAssistantGateway(context: Context) {
         }
         socketRef.set(socket)
         activeMatterSockets.add(socket)
+        if (discoveryGeneration != emergencyStopGeneration.get()) {
+            socket.cancel()
+            done.countDown()
+        }
         try {
             if (!done.await(18, WaitTimeUnit.SECONDS)) {
                 error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
@@ -207,6 +214,7 @@ class HomeAssistantGateway(context: Context) {
         } finally {
             // Always release the WebSocket and its dedicated executor, including timeout/error paths.
             socketRef.get()?.let { activeMatterSockets.remove(it); it.cancel() }
+            activeMatterStops.remove(done)
             activeMatterClients.remove(clientForSocket)
             clientForSocket.dispatcher.cancelAll()
             clientForSocket.connectionPool.evictAll()
@@ -253,8 +261,12 @@ class HomeAssistantGateway(context: Context) {
     companion object {
         private val activeMatterSockets = ConcurrentHashMap.newKeySet<WebSocket>()
         private val activeMatterClients = ConcurrentHashMap.newKeySet<OkHttpClient>()
+        private val activeMatterStops = ConcurrentHashMap.newKeySet<CountDownLatch>()
+        private val emergencyStopGeneration = AtomicLong(0)
 
         fun emergencyStop() {
+            emergencyStopGeneration.incrementAndGet()
+            activeMatterStops.toList().forEach { it.countDown() }
             activeMatterSockets.toList().forEach { socket ->
                 runCatching { socket.cancel() }
             }
