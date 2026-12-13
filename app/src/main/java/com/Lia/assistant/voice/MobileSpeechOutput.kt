@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import com.Lia.assistant.data.LanguagePreference
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,11 +54,20 @@ object MobileSpeechOutput {
         }
     }
 
+    /** Backward-compatible entry point for existing callers that do not pass a preferred language. */
     fun speak(
         context: Context,
         text: String,
         detectedLanguage: String = LanguageDetector.detect(text),
         done: (Result<Unit>) -> Unit = {}
+    ) = speak(context, text, detectedLanguage, null, done)
+
+    fun speak(
+        context: Context,
+        text: String,
+        detectedLanguage: String,
+        preferredLanguage: LanguagePreference?,
+        done: (Result<Unit>) -> Unit
     ) {
         val clean = text.trim().take(2000)
         val (request, previousEngine, previousRequest) = synchronized(speechLock) {
@@ -76,6 +86,12 @@ object MobileSpeechOutput {
         }
         if (clean.isBlank()) {
             complete(request, Result.failure(IllegalArgumentException("Speech text is empty.")))
+            return
+        }
+        if (preferredLanguage == LanguagePreference.PAWARI) {
+            complete(request, Result.failure(IllegalStateException(
+                "Dedicated Balaghat–Seoni Pawari TTS is not installed or verified. Text reply is available; Hindi/Marathi voice substitution is disabled."
+            )))
             return
         }
 

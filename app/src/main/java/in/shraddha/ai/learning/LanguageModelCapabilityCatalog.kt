@@ -30,7 +30,7 @@ object LanguageModelCapabilityCatalog {
         LanguageCapability("pav", "Pawari/Powari", "No verified district-variety model", State.COMMUNITY_DATA_REQUIRED,
             "No consented community voice model", State.COMMUNITY_DATA_REQUIRED,
             "LDC-IL Mother Tongue Parallel Text Corpus of India Vol. I — Pawari/Powari component (catalogue 1501; terms and regional fit pending)", State.COMMUNITY_DATA_REQUIRED,
-            "A Pawari/Powari text-corpus component is listed by LDC-IL, but its exact licence, dialect provenance and commercial-training permissions are not yet verified. It is not a speech dataset. Balaghat, Seoni, Gondia and Bhandara remain separate profiles; ASR/TTS/translation stay blocked until licensed text, consented speech data and native-speaker review pass.")
+            "Experimental best-effort Pawari/Powari text replies may be attempted by the general language model, but this is not a trained or verified Pawari model. A Pawari/Powari text-corpus component is listed by LDC-IL, but its exact licence, dialect provenance and commercial-training permissions are not yet verified. It is not a speech dataset. Balaghat, Seoni, Gondia and Bhandara remain separate profiles; ASR/TTS/translation stay blocked until licensed text, consented speech data and native-speaker review pass.")
     )
     fun get(code: String): LanguageCapability? = languages.firstOrNull { it.code.equals(code, true) }
 }

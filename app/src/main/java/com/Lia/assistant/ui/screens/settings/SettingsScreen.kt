@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -75,8 +76,12 @@ import `in`.shraddha.ai.future.ProactiveReturnConsent
 import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.voice.ConversationMemory
+import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
+import com.Lia.assistant.data.PawariDialectProfile
+import com.Lia.assistant.data.PersonalityRepository
+import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
@@ -126,6 +131,34 @@ private fun SettingsScreenContent(
     var gatewayTesting by remember { mutableStateOf(false) }
     var gatewayTestStatus by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
+    var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
+    var pawariCloudSharing by remember { mutableStateOf(false) }
+    var pawariEntryCount by remember { mutableStateOf(0) }
+    var showPawariPhraseDialog by remember { mutableStateOf(false) }
+    var showPawariPhraseListDialog by remember { mutableStateOf(false) }
+    var pawariEntries by remember { mutableStateOf(emptyList<com.Lia.assistant.data.PawariPhrase>()) }
+    var pawariSourcePhrase by remember { mutableStateOf("") }
+    var pawariLocalPhrase by remember { mutableStateOf("") }
+    var pawariPhraseNote by remember { mutableStateOf("") }
+    var pawariPhraseSaveMessage by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        val loaded = withContext(Dispatchers.IO) {
+            Triple(
+                PersonalityRepository.getPawariProfile(context),
+                PawariPhrasebook.isCloudSharingEnabled(context),
+                PawariPhrasebook.entries(context, PawariDialectProfile.SEONI_MP).size
+            )
+        }
+        pawariProfile = loaded.first
+        pawariCloudSharing = loaded.second
+        pawariEntryCount = loaded.third
+    }
+    androidx.compose.runtime.LaunchedEffect(context, pawariProfile) {
+        pawariEntryCount = withContext(Dispatchers.IO) {
+            PawariPhrasebook.entries(context, pawariProfile).size
+        }
+    }
+
     var voiceMemoryEnabled by remember { mutableStateOf(PersistentChatMemory.isEnabled(context) || ConversationMemory.isPersistenceEnabled(context)) }
     var voiceMemoryError by remember { mutableStateOf<String?>(null) }
     var memoryCloudConsent by remember { mutableStateOf(false) }
@@ -305,7 +338,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "Spoken Language",
-                    subtitle = appState.language.displayName,
+                    subtitle = "${appState.language.displayName} • ${appState.language.description}",
                     icon = Icons.Default.Language,
                     onClick = {
                         val nextLang = when (appState.language) {
@@ -318,16 +351,73 @@ private fun SettingsScreenContent(
                             LanguagePreference.PAWARI -> LanguagePreference.AUTO
                         }
                         appState.applyLanguage(context, nextLang)
+                        // Apply language changes to an already-running live voice session.
+                        VoiceSessionManager.refreshInstructions(context)
                     }
                 )
+                if (appState.language == LanguagePreference.PAWARI) {
+                    NovaSettingsRow(
+                        title = "Pawari Locality",
+                        subtitle = pawariProfile.displayName + " • locality-specific experimental replies",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            val profiles = PawariDialectProfile.entries
+                            val next = profiles[(profiles.indexOf(pawariProfile) + 1) % profiles.size]
+                            pawariProfile = next
+                            settingsScope.launch { PersonalityRepository.setPawariProfile(context, next) }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Contribute a Pawari phrase correction",
+                        subtitle = "Add a phrase supplied or corrected by a local speaker",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            pawariSourcePhrase = ""
+                            pawariLocalPhrase = ""
+                            pawariPhraseNote = ""
+                            pawariPhraseSaveMessage = null
+                            showPawariPhraseDialog = true
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Manage Pawari phrase corrections",
+                        subtitle = "${pawariEntryCount} saved for ${pawariProfile.displayName} • remove incorrect entries",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            settingsScope.launch {
+                                pawariEntries = withContext(Dispatchers.IO) {
+                                    PawariPhrasebook.entries(context, pawariProfile)
+                                }
+                                showPawariPhraseListDialog = true
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Share Pawari phrase corrections with cloud AI",
+                        subtitle = if (pawariCloudSharing) "On • speaker-corrected phrases may be included in live voice and text-chat prompts" else "Off • phrase corrections stay on this phone",
+                        icon = Icons.Default.Security,
+                        onClick = {
+                            val next = !pawariCloudSharing
+                            settingsScope.launch {
+                                val saved = withContext(Dispatchers.IO) {
+                                    PawariPhrasebook.setCloudSharingEnabled(context, next)
+                                }
+                                if (saved) {
+                                    pawariCloudSharing = next
+                                    VoiceSessionManager.refreshInstructions(context)
+                                }
+                            }
+                        }
+                    )
+                }
                 NovaSettingsRow(
                     title = "${appState.assistantName} Voice Engine",
-                    subtitle = "Custom Hindi-English voice • backend setup required",
+                    subtitle = if (appState.language == LanguagePreference.PAWARI) "Pawari-specific TTS is not verified; voice output depends on the selected live backend" else "Custom Hindi-English voice • backend setup required",
                     icon = Icons.Default.RecordVoiceOver,
                     onClick = {
                         android.widget.Toast.makeText(
                             context,
-                            "Configure a licensed Hindi-English voice model at SHRADDHA_TTS_URL on your secure backend.",
+                            if (appState.language == LanguagePreference.PAWARI) "Dedicated Pawari TTS is not available yet. Do not treat Hindi/Marathi voices as verified Pawari." else "Configure a licensed Hindi-English voice model at SHRADDHA_TTS_URL on your secure backend.",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -1515,6 +1605,80 @@ private fun SettingsScreenContent(
                 )
             },
             containerColor = colors.surfaceRaised
+        )
+    }
+    if (showPawariPhraseListDialog) {
+        AlertDialog(
+            onDismissRequest = { showPawariPhraseListDialog = false },
+            title = { Text("Saved Pawari corrections") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (pawariEntries.isEmpty()) {
+                        Text("No speaker corrections are saved for ${pawariProfile.displayName}.")
+                    } else {
+                        pawariEntries.forEach { entry ->
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.sourceText, color = colors.textPrimary)
+                                    Text(entry.pawariText, color = colors.textSecondary)
+                                    if (entry.note.isNotBlank()) Text(entry.note, color = colors.textSecondary, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = {
+                                    settingsScope.launch {
+                                        val removed = withContext(Dispatchers.IO) {
+                                            PawariPhrasebook.removeSpeakerCorrection(context, pawariProfile, entry.sourceText)
+                                        }
+                                        if (removed) {
+                                            pawariEntries = withContext(Dispatchers.IO) {
+                                                PawariPhrasebook.entries(context, pawariProfile)
+                                            }
+                                            pawariEntryCount = pawariEntries.size
+                                            VoiceSessionManager.refreshInstructions(context)
+                                        }
+                                    }
+                                }) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPawariPhraseListDialog = false }) { Text("Close") } }
+        )
+    }
+    if (showPawariPhraseDialog) {
+        AlertDialog(
+            onDismissRequest = { showPawariPhraseDialog = false },
+            title = { Text("Contribute local Pawari phrase") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Only enter wording supplied or verified by a Balaghat–Seoni area speaker. Entries are saved on this phone.")
+                    OutlinedTextField(value = pawariSourcePhrase, onValueChange = { pawariSourcePhrase = it.take(240) }, label = { Text("Meaning / Hindi phrase") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = pawariLocalPhrase, onValueChange = { pawariLocalPhrase = it.take(240) }, label = { Text("Pawari phrase (speaker supplied/corrected)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = pawariPhraseNote, onValueChange = { pawariPhraseNote = it.take(240) }, label = { Text("Pronunciation / note (optional)") }, modifier = Modifier.fillMaxWidth())
+                    pawariPhraseSaveMessage?.let { Text(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    settingsScope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            PawariPhrasebook.addSpeakerCorrection(context, pawariProfile, pawariSourcePhrase, pawariLocalPhrase, pawariPhraseNote)
+                        }
+                        pawariPhraseSaveMessage = if (saved) "Speaker correction saved on this phone." else "Enter both phrases before saving."
+                        if (saved) {
+                            pawariEntryCount = withContext(Dispatchers.IO) {
+                                PawariPhrasebook.entries(context, pawariProfile).size
+                            }
+                            showPawariPhraseDialog = false
+                            VoiceSessionManager.refreshInstructions(context)
+                        }
+                    }
+                }) { Text("Save phrase") }
+            },
+            dismissButton = { TextButton(onClick = { showPawariPhraseDialog = false }) { Text("Cancel") } }
         )
     }
 }

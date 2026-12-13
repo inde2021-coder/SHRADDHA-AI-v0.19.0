@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavController
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
@@ -80,6 +81,7 @@ fun VoiceScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isPawariSelected = appState.language == LanguagePreference.PAWARI
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasKey by remember { mutableStateOf(VoiceGatewaySettings.isConfigured(context)) }
 
@@ -189,7 +191,9 @@ fun VoiceScreen(
         if (isGranted) {
             if (pendingOfflineStart) {
                 pendingOfflineStart = false
-                VoiceForegroundService.startOffline(context, offlineLanguage)
+                if (!isPawariSelected) {
+                    VoiceForegroundService.startOffline(context, offlineLanguage)
+                }
             } else {
                 VoiceForegroundService.start(context)
             }
@@ -274,7 +278,7 @@ fun VoiceScreen(
                                 text = language.label,
                                 color = if (offlineLanguage == language) colors.accent else colors.textPrimary,
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surfaceGlass).clickable(enabled = !isActive && !isDownloadingOfflineModel) {
+                                    .background(colors.surfaceGlass).clickable(enabled = !isActive && !isDownloadingOfflineModel && !isPawariSelected) {
                                         offlineLanguage = language
                                         selectedModelStatus = IndicConformerRuntime.Status(
                                             language, IndicConformerRuntime.Availability.MODEL_MISSING, "जाँचा जा रहा है…"
@@ -285,7 +289,12 @@ fun VoiceScreen(
                             )
                         }
                     }
-                    Text("Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.", color = colors.textSecondary, fontSize = 10.sp)
+                    Text(
+                        if (isPawariSelected) "Pawari/Powari offline ASR and TTS are not verified. Offline microphone start is disabled for this selection; use live voice as experimental best-effort only."
+                        else "Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.",
+                        color = colors.textSecondary,
+                        fontSize = 10.sp
+                    )
                     val selectedStatus = selectedModelStatus
                     NovaGlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -470,7 +479,7 @@ fun VoiceScreen(
                                 VoiceForegroundService.startOffline(context, offlineLanguage)
                             }
                         },
-                        enabled = isActive || (!isDownloadingOfflineModel && !isPreviewingShraddhaVoice &&
+                        enabled = isActive || (!isPawariSelected && !isDownloadingOfflineModel && !isPreviewingShraddhaVoice &&
                             !isCheckingOfflineModel && selectedModelStatus.availability == IndicConformerRuntime.Availability.READY),
                         type = NovaButtonType.PRIMARY
                     )
