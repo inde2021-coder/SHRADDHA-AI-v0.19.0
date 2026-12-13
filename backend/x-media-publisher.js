@@ -15,6 +15,7 @@ async function readBoundedResponse(response, maxBytes = MAX_X_PROVIDER_RESPONSE_
   }
   const chunks = [];
   let total = 0;
+  let reader = null;
   const append = chunk => {
     const bytes = Buffer.from(chunk);
     if (total + bytes.length > maxBytes) {
@@ -24,30 +25,26 @@ async function readBoundedResponse(response, maxBytes = MAX_X_PROVIDER_RESPONSE_
     total += bytes.length;
     chunks.push(bytes);
   };
-  if (response.body?.getReader) {
-    const reader = response.body.getReader();
-    try {
+  try {
+    if (response.body?.getReader) {
+      reader = response.body.getReader();
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         append(value);
       }
-    } catch (error) {
-      if (error?.statusCode === 502) await reader.cancel().catch(() => {});
-      throw error;
-    } finally {
-      reader.releaseLock?.();
+    } else if (response.body?.[Symbol.asyncIterator]) {
+      for await (const chunk of response.body) append(chunk);
+    } else if (typeof response.text === 'function') {
+      append(await response.text());
+    } else {
+      fail(502, 'X returned an unreadable provider response');
     }
-  } else if (response.body?.[Symbol.asyncIterator]) {
-    for await (const chunk of response.body) append(chunk);
-  } else if (typeof response.text === 'function') {
-    append(await response.text());
-  } else {
-    fail(502, 'X returned an unreadable provider response');
+    return Buffer.concat(chunks, total);
+  } finally {
+    reader?.releaseLock?.();
+    chunks.forEach(chunk => chunk.fill(0));
   }
-  const result = Buffer.concat(chunks, total);
-  chunks.forEach(chunk => chunk.fill(0));
-  return result;
 }
 
 async function boundedJson(response) {
