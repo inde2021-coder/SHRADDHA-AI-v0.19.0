@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.data.NovaAppState
+import com.Lia.assistant.data.LanguagePreference
+import com.Lia.assistant.data.PersonalityRepository
+import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.data.ConversationItem
 import `in`.shraddha.ai.brain.ChatHistoryStore
 import `in`.shraddha.ai.brain.ChatHistoryConversation
@@ -267,12 +270,24 @@ fun ChatScreen(
                 persistConversationSnapshot(conversationId, userHistorySnapshot)
                 // Persistent memory is opt-in and encrypted locally. If disabled, no recap is read or saved.
                 PersistentChatMemory.record(context, "User", trimmed)
+                val pawariProfile = if (appState.language == LanguagePreference.PAWARI) {
+                    PersonalityRepository.getPawariProfile(context.applicationContext)
+                } else null
                 val systemInstruction = ChatPromptBuilder.build(
                     personality = appState.personality,
                     language = appState.language,
                     assistantName = appState.assistantName,
-                    adultModeEnabled = VoiceSessionManager.isAdultModeEnabled()
+                    adultModeEnabled = VoiceSessionManager.isAdultModeEnabled(),
+                    pawariProfile = pawariProfile
                 )
+                val pawariPhraseContext = if (
+                    appState.language == LanguagePreference.PAWARI &&
+                    PawariPhrasebook.isCloudSharingEnabled(context.applicationContext)
+                ) {
+                    pawariProfile?.let { PawariPhrasebook.promptContext(context.applicationContext, it) }.orEmpty()
+                } else ""
+                val pawariPhraseInstruction = pawariPhraseContext.takeIf { it.isNotBlank() }
+                    ?.let { "\n\n" + it }.orEmpty()
                 val memoryRecap = PersistentChatMemory.recap(context)
                 val relevantMemory = memoryRecap?.let { recap ->
                     LocalKnowledgeBase.search(recap, trimmed, limit = 4).map { it.text }
