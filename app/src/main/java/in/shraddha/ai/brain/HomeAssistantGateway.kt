@@ -64,17 +64,15 @@ class HomeAssistantGateway(context: Context) {
 
     fun saveConfig(baseUrl: String, token: String): Result<Unit> = runCatching {
         val normalized = normalizeBaseUrl(baseUrl)
-        require(token.length in 16..4_096 && token.none { it.isISOControl() }) { "A valid long-lived access token is required." }
-        store.put(CONFIG_KEY, JSONObject().put("baseUrl", normalized).put("token", token).toString()).getOrThrow()
+        val safeToken = validateAccessToken(token)
+        store.put(CONFIG_KEY, JSONObject().put("baseUrl", normalized).put("token", safeToken).toString()).getOrThrow()
     }
 
     fun loadConfig(): Result<Config?> = runCatching {
         val raw = store.get(CONFIG_KEY).getOrThrow()
         if (raw.isBlank()) return@runCatching null
         val json = JSONObject(raw)
-        Config(normalizeBaseUrl(json.getString("baseUrl")), json.getString("token").also {
-            require(it.length in 16..4_096) { "Saved Home Assistant token is malformed." }
-        })
+        Config(normalizeBaseUrl(json.getString("baseUrl")), validateAccessToken(json.getString("token")))
     }
 
     fun clearConfig(): Result<Unit> = runCatching {
@@ -250,18 +248,37 @@ class HomeAssistantGateway(context: Context) {
 
         fun isSupportedEntityDomain(domain: String): Boolean = domain in ALLOWED_DOMAINS
 
+        internal fun validateAccessToken(value: String): String {
+            require(value.length in 16..4_096 && value == value.trim() &&
+                value.none {
+                    it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+                        Character.getType(it.code) == Character.FORMAT.toInt()
+                }) { "A valid long-lived access token is required." }
+            return value
+        }
+
         fun normalizeBaseUrl(value: String): String {
-            val uri = URI(value.trim())
-            require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()) {
+            val input = value.trim()
+            require(input.length in 9..500 && input.none {
+                it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
+            }) { "Home Assistant server URL is invalid." }
+            val uri = URI(input)
+            val host = uri.host
+            require(uri.scheme.equals("https", true) && !host.isNullOrBlank()) {
                 "Home Assistant must use HTTPS; insecure HTTP is blocked."
             }
-            require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
-                "Credentials, query strings and fragments are not allowed in the server URL."
+            require(uri.userInfo == null && uri.query == null && uri.fragment == null &&
+                (uri.path.isNullOrBlank() || uri.path == "/") &&
+                (uri.port == -1 || uri.port in 1..65535) &&
+                (uri.rawAuthority.equals(host, true) ||
+                    (uri.port > 0 && uri.rawAuthority.equals("$host:${uri.port}", true)))
+            ) {
+                "Use a valid Home Assistant HTTPS origin without credentials, custom paths, query or fragment."
             }
-            require(uri.path.isNullOrBlank() || uri.path == "/") {
-                "Use the Home Assistant server root URL, not a custom API path."
-            }
-            return "https://" + uri.host + (if (uri.port != -1) ":${uri.port}" else "")
+            val normalizedHost = if (host.startsWith("[") && host.endsWith("]")) host.lowercase()
+                else java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase()
+            return "https://$normalizedHost" + (if (uri.port != -1) ":${uri.port}" else "")
         }
     }
 }
