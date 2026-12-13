@@ -34,6 +34,37 @@ object OfficialLibraryDownloadPolicy {
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
 
+    /** Public HTTPS-only subresources; main-frame navigation remains restricted to allowedHosts. */
+    fun isAllowedWebViewResourceUrl(raw: String): Boolean = runCatching {
+        if (raw.length !in 1..4_096 || raw.any {
+                it.isWhitespace() || it.isISOControl() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
+            }) return@runCatching false
+        if (raw.startsWith("data:", true)) return@runCatching raw.length <= 512 * 1024
+        if (raw.startsWith("blob:https://", true)) return@runCatching true
+        val uri = URI(raw)
+        val rawHost = uri.host?.lowercase() ?: return@runCatching false
+        val host = rawHost.removeSuffix(".")
+        val authority = uri.rawAuthority.orEmpty()
+        val labels = host.split('.')
+        val validDnsName = host.length in 1..253 && labels.size >= 2 &&
+            labels.all { label ->
+                label.length in 1..63 && label.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"))
+            }
+        val numericAddress = host.matches(
+            Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
+        )
+        val blockedSuffixes = listOf(
+            ".localhost", ".local", ".internal", ".lan", ".home",
+            ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
+        )
+        uri.scheme.equals("https", true) && validDnsName &&
+            (authority.equals(rawHost, true) || authority.equals("$rawHost:443", true)) &&
+            uri.rawUserInfo == null && uri.port in listOf(-1, 443) &&
+            host != "localhost" && blockedSuffixes.none { host.endsWith(it) } &&
+            !numericAddress && !host.contains(":")
+    }.getOrDefault(false)
+
     const val MAX_DOWNLOAD_BYTES = 2L * 1024L * 1024L * 1024L
     const val MAX_REDIRECTS = 5
 
