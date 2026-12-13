@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -148,6 +149,15 @@ private fun SettingsScreenContent(
     var pawariLocalPhrase by remember { mutableStateOf("") }
     var pawariPhraseNote by remember { mutableStateOf("") }
     var pawariPhraseSaveMessage by remember { mutableStateOf<String?>(null) }
+    var showPawariFolkIntakeDialog by remember { mutableStateOf(false) }
+    var showPawariFolkManageDialog by remember { mutableStateOf(false) }
+    var pawariFolkGenre by remember { mutableStateOf(PawariFolkLiterature.Genre.FOLK_SONG) }
+    var pawariFolkText by remember { mutableStateOf("") }
+    var pawariFolkMeaning by remember { mutableStateOf("") }
+    var pawariFolkNote by remember { mutableStateOf("") }
+    var pawariFolkConsent by remember { mutableStateOf(false) }
+    var pawariFolkRecords by remember { mutableStateOf(emptyList<PawariFolkLiterature.IntakeRecord>()) }
+    var pawariFolkStatus by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(context) {
         val loaded = withContext(Dispatchers.IO) {
             Triple(
@@ -581,6 +591,32 @@ private fun SettingsScreenContent(
                             pawariPhraseNote = ""
                             pawariPhraseSaveMessage = null
                             showPawariPhraseDialog = true
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Contribute Powari folk literature",
+                        subtitle = "गीत, कथा, मुहावरा, कहावत या पहेली • केवल स्थानीय वक्ता की सामग्री",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            pawariFolkText = ""
+                            pawariFolkMeaning = ""
+                            pawariFolkNote = ""
+                            pawariFolkConsent = false
+                            pawariFolkStatus = null
+                            showPawariFolkIntakeDialog = true
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Manage local Powari contributions",
+                        subtitle = "Review status देखें या इस क्षेत्र की निजी सामग्री हटाएँ",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            settingsScope.launch {
+                                pawariFolkRecords = withContext(Dispatchers.IO) {
+                                    PawariFolkLiterature.contributions(context, pawariProfile)
+                                }
+                                showPawariFolkManageDialog = true
+                            }
                         }
                     )
                     NovaSettingsRow(
@@ -1887,6 +1923,117 @@ private fun SettingsScreenContent(
             confirmButton = {
                 TextButton(onClick = { showPawariReferenceLexiconDialog = false }) { Text("Close") }
             }
+        )
+    }
+    if (showPawariFolkIntakeDialog) {
+        AlertDialog(
+            onDismissRequest = { showPawariFolkIntakeDialog = false },
+            title = { Text("स्थानीय पोवारी लोकसाहित्य योगदान") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("क्षेत्र: ${pawariProfile.displayName}. सामग्री केवल इसी क्षेत्र के लिए निजी रूप से इस फोन में सेव होगी।")
+                    Text("विधा: ${pawariFolkGenre.displayName}")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            val genres = PawariFolkLiterature.catalogue
+                            val index = genres.indexOf(pawariFolkGenre)
+                            pawariFolkGenre = genres[(index + 1) % genres.size]
+                        }) { Text("विधा बदलें") }
+                    }
+                    OutlinedTextField(
+                        value = pawariFolkText,
+                        onValueChange = { pawariFolkText = it.take(2_000) },
+                        label = { Text("मूल पोवारी सामग्री") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                    OutlinedTextField(
+                        value = pawariFolkMeaning,
+                        onValueChange = { pawariFolkMeaning = it.take(2_000) },
+                        label = { Text("हिंदी अर्थ / उत्तर (वैकल्पिक)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pawariFolkNote,
+                        onValueChange = { pawariFolkNote = it.take(500) },
+                        label = { Text("वक्ता / गाँव / प्रसंग का नोट (वैकल्पिक)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = pawariFolkConsent, onCheckedChange = { pawariFolkConsent = it })
+                        Text("मेरे पास इस सामग्री को इस डिवाइस पर निजी रूप से दर्ज करने की अनुमति है।")
+                    }
+                    Text("AI में उपयोग के लिए अलग स्थानीय वक्ता-पुष्टि और लिखित अधिकार समीक्षा जरूरी है। यह फॉर्म सामग्री को सार्वजनिक या AI-approved नहीं बनाता।", color = colors.textSecondary, fontSize = 12.sp)
+                    pawariFolkStatus?.let { Text(it, color = colors.textSecondary) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    settingsScope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            PawariFolkLiterature.addContribution(
+                                context,
+                                PawariFolkLiterature.IntakeRecord(
+                                    genre = pawariFolkGenre,
+                                    localityId = pawariProfile.id,
+                                    originalText = pawariFolkText,
+                                    HindiMeaningOrAnswer = pawariFolkMeaning,
+                                    contributorNote = pawariFolkNote,
+                                    consentRecorded = pawariFolkConsent
+                                )
+                            )
+                        }
+                        pawariFolkStatus = if (saved) "योगदान इस फोन में निजी रूप से सेव हुआ।" else "सेव नहीं हुआ। मूल सामग्री और अनुमति की जाँच करें।"
+                        if (saved) {
+                            pawariFolkRecords = withContext(Dispatchers.IO) {
+                                PawariFolkLiterature.contributions(context, pawariProfile)
+                            }
+                        }
+                    }
+                }) { Text("Save privately") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPawariFolkIntakeDialog = false }) { Text("Close") }
+            }
+        )
+    }
+    if (showPawariFolkManageDialog) {
+        AlertDialog(
+            onDismissRequest = { showPawariFolkManageDialog = false },
+            title = { Text("स्थानीय योगदान — ${pawariProfile.displayName}") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (pawariFolkRecords.isEmpty()) {
+                        Text("इस क्षेत्र के लिए अभी कोई निजी योगदान सेव नहीं है।")
+                    } else {
+                        pawariFolkRecords.forEachIndexed { index, record ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(record.genre.displayName, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(record.originalText, color = colors.textPrimary)
+                                if (record.HindiMeaningOrAnswer.isNotBlank()) Text(record.HindiMeaningOrAnswer, color = colors.textSecondary)
+                                Text(record.reviewState.label, color = colors.textSecondary, fontSize = 11.sp)
+                                Text("सहमति: ${if (record.consentRecorded) "हाँ" else "नहीं"} • अधिकार: ${if (record.rightsCleared) "पुष्ट" else "लंबित"}", color = colors.textSecondary, fontSize = 11.sp)
+                            }
+                            if (index != pawariFolkRecords.lastIndex) androidx.compose.material3.HorizontalDivider()
+                        }
+                    }
+                    TextButton(onClick = {
+                        settingsScope.launch {
+                            val cleared = withContext(Dispatchers.IO) {
+                                PawariFolkLiterature.clearContributions(context, pawariProfile)
+                            }
+                            if (cleared) pawariFolkRecords = emptyList()
+                        }
+                    }) { Text("इस क्षेत्र का पूरा निजी संग्रह हटाएँ") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPawariFolkManageDialog = false }) { Text("Close") } }
         )
     }
     if (showPawariPhraseListDialog) {
