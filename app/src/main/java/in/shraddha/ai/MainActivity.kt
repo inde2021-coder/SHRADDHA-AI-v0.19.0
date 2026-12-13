@@ -32,7 +32,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.vision.LiveVisualTranslationSession as LiveVisualTranslationSession
 import com.google.android.material.card.MaterialCardView
-import com.google.firebase.auth.FirebaseAuth
+import `in`.shraddha.ai.social.SocialPublishingClient
 import kotlinx.coroutines.tasks.await
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -1478,11 +1478,7 @@ class MainActivity : AppCompatActivity() {
                 `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("workflow_preview","created",name)
             })
         }
-        section(root, "AUTHORIZED SOCIAL PUBLISHING", "Telegram, Mastodon, Bluesky या LinkedIn पर user-confirmed post भेजें। Credentials केवल backend environment में रहेंगी; publish से पहले exact preview की पुष्टि जरूरी है।") {
-            val endpoint = edit("Secure backend URL (HTTPS)", "https://your-domain.example")
-            val tokenField = edit("Gateway token", "Server gateway token").apply {
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            }
+        section(root, "AUTHORIZED SOCIAL PUBLISHING", "Telegram, Mastodon, Bluesky या LinkedIn पर user-confirmed post भेजें। पहले Settings में Shraddha AI username/password से secure backend login करें; अलग Google/Gmail login या manual gateway-token copy की जरूरत नहीं है।") {
             val platform = Spinner(this@MainActivity).apply {
                 adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("telegram", "mastodon", "bluesky", "linkedin"))
             }
@@ -1493,40 +1489,33 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(0xFFE4E9F5.toInt()); textSize = 12f
                 setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(0xFF0C1525.toInt(), 14)
             }
-            addView(endpoint); addView(tokenField); addView(platform); addView(post); addView(result)
+            addView(platform); addView(post); addView(result)
             addView(actionButton("REVIEW EXACT POST & PUBLISH", "External publication • final confirmation required") {
-                val base = endpoint.text.toString().trim().trimEnd('/')
-                val secret = tokenField.text.toString().trim()
                 val exact = post.text.toString()
                 val selected = platform.selectedItem?.toString().orEmpty()
-                if (!base.startsWith("https://") || secret.isBlank() || exact.isBlank() || exact.length > 5000) {
-                    result.text = "HTTPS backend URL, gateway token और 1-5000 character post जरूरी हैं।"
+                if (exact.isBlank() || exact.length > 5000) {
+                    result.text = "Post में 1-5000 characters जरूरी हैं।"
                 } else {
                     android.app.AlertDialog.Builder(this@MainActivity)
                         .setTitle("Confirm $selected publication")
                         .setMessage("यह exact text बाहरी platform पर भेजा जाएगा:\n\n$exact\n\nPublish करने के बाद इसे platform से हटाना अलग action होगा।")
                         .setPositiveButton("PUBLISH NOW") { _, _ ->
-                            result.text = "Publishing request भेजी जा रही है…"
+                            result.text = "Password-session से publishing request भेजी जा रही है…"
                             lifecycleScope.launch {
-                                val firebaseIdToken = runCatching {
-                                    FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
-                                }.getOrNull()
-                                if (firebaseIdToken.isNullOrBlank()) {
-                                    result.text = "Social publishing requires an authenticated Firebase owner session."
-                                    return@launch
-                                }
-                                DeviceLinkManager.publishSocialPost(
-                                    base, secret, selected, exact,
-                                    userConfirmed = true, confirmedPlatform = selected, confirmedText = exact,
-                                    firebaseIdToken = firebaseIdToken
-                                ) { response ->
-                                    runOnUiThread {
-                                        response.onSuccess { raw ->
-                                            val body = runCatching { JSONObject(raw) }.getOrNull()
-                                            result.text = if (body?.optBoolean("ok") == true) "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted")) else "Platform response: $raw"
-                                            if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
-                                        }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
+                                runCatching {
+                                    SocialPublishingClient.publish(this@MainActivity, selected, exact)
+                                }.onSuccess { body ->
+                                    result.text = if (body.optBoolean("ok")) {
+                                        "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted"))
+                                    } else {
+                                        "Platform response: " + body.toString().take(500)
                                     }
+                                    if (body.optBoolean("ok")) {
+                                        `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
+                                            .append("social_publish", selected, "User-confirmed external post")
+                                    }
+                                }.onFailure { error ->
+                                    result.text = "Publish failed: " + (error.message ?: "Unknown error")
                                 }
                             }
                         }
