@@ -175,10 +175,11 @@ class SharedTaskScheduler(
         require(reason.isNotBlank()) { "Failure reason is required" }
         val current = requireTask(taskId)
         require(current.state == State.PENDING) { "Only pending tasks can be failed before claim" }
-        return current.copy(state = State.FAILED, error = reason.take(500)).also {
-            entries[taskId] = it
-            notifyChanged()
-        }
+        val failed = current.copy(state = State.FAILED, error = reason.take(500))
+        entries[taskId] = failed
+        propagateFailedDependencies()
+        notifyChanged()
+        return failed
     }
 
     /** Cancellation is explicit; running work must also be stopped by its execution adapter. */
@@ -186,7 +187,11 @@ class SharedTaskScheduler(
     fun cancel(taskId: String): Snapshot {
         val current = requireTask(taskId)
         require(current.state == State.PENDING || current.state == State.RUNNING) { "Only pending or running tasks can be cancelled" }
-        return current.copy(state = State.CANCELLED).also { entries[taskId] = it; notifyChanged() }
+        val cancelled = current.copy(state = State.CANCELLED)
+        entries[taskId] = cancelled
+        propagateFailedDependencies()
+        notifyChanged()
+        return cancelled
     }
 
     /**
@@ -242,21 +247,7 @@ class SharedTaskScheduler(
             entries[safe.task.id] = safe
             sequence = maxOf(sequence, safe.submittedOrder)
         }
-        var propagatedFailure: Boolean
-        do {
-            propagatedFailure = false
-            entries.values.toList().forEach { item ->
-                if (item.state == State.PENDING && item.task.dependsOn.any { dependency ->
-                        entries[dependency]?.state == State.FAILED || entries[dependency]?.state == State.CANCELLED
-                    }) {
-                    entries[item.task.id] = item.copy(
-                        state = State.FAILED,
-                        error = "A dependency did not complete; this task was not resumed."
-                    )
-                    propagatedFailure = true
-                }
-            }
-        } while (propagatedFailure)
+        propagateFailedDependencies()
         notifyChanged()
     }
 
@@ -297,7 +288,31 @@ class SharedTaskScheduler(
     private fun transition(taskId: String, next: State, error: String?): Snapshot {
         val current = requireTask(taskId)
         require(current.state == State.RUNNING) { "Only a running task can finish" }
-        return current.copy(state = next, error = error).also { entries[taskId] = it; notifyChanged() }
+        val updated = current.copy(state = next, error = error)
+        entries[taskId] = updated
+        if (next == State.FAILED) propagateFailedDependencies()
+        notifyChanged()
+        return updated
+    }
+
+    /** Fail every queued descendant immediately when a dependency fails or is cancelled. */
+    private fun propagateFailedDependencies() {
+        var changed: Boolean
+        do {
+            changed = false
+            entries.values.toList().forEach { item ->
+                if (item.state == State.PENDING && item.task.dependsOn.any { dependency ->
+                        entries[dependency]?.state == State.FAILED ||
+                            entries[dependency]?.state == State.CANCELLED
+                    }) {
+                    entries[item.task.id] = item.copy(
+                        state = State.FAILED,
+                        error = "A dependency did not complete; this task was not executed."
+                    )
+                    changed = true
+                }
+            }
+        } while (changed)
     }
 
     private fun requireTask(taskId: String): Snapshot =
