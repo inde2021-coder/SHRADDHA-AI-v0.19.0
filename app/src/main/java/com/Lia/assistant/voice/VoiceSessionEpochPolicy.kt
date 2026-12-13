@@ -5,6 +5,10 @@ internal object VoiceSessionEpochPolicy {
     fun matchesSessionEpoch(expectedSessionId: Long, currentSessionId: Long): Boolean =
         expectedSessionId == currentSessionId
 
+    /** A queued UI callback is valid only for the session that produced it. */
+    fun isCurrentCallback(expectedSessionId: Long, currentSessionId: Long): Boolean =
+        expectedSessionId == currentSessionId
+
     fun isCurrentSession(expectedSessionId: Long, currentSessionId: Long, active: Boolean): Boolean =
         active && expectedSessionId == currentSessionId
 
