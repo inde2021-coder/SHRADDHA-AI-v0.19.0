@@ -66,6 +66,23 @@ class WorkflowContext:
             raise ValueError("invalid_context_template")
         self._purge()
 
+        # Resolve conversational references only in the instruction prefix, never
+        # inside quoted message/comment/form text.
+        quote_positions = [position for position in (
+            template.find('"'), template.find("'"), template.find("“")
+        ) if position >= 0]
+        prefix_end = min(quote_positions) if quote_positions else len(template)
+        prefix, quoted_tail = template[:prefix_end], template[prefix_end:]
+        if "recipient" in self.inventory():
+            recipient = self.get("recipient")
+            prefix = re.sub(
+                r"(?i)\b(?:same\s+(?:person|contact)|that\s+person|same\s+recipient)\b|"
+                r"उसी\s+(?:व्यक्ति|इंसान|contact|कॉन्टैक्ट)\s+को|उसी\s+को",
+                recipient,
+                prefix,
+            )
+        template = prefix + quoted_tail
+
         def replace(match):
             return self.get(match.group(1))
 
