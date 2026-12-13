@@ -124,76 +124,6 @@ class InstagramWebAdapter:
             if following.count() == 1 and follow.count() == 0:
                 return {"url": self.page.url, "following_before": True}
             raise LookupError("instagram_follow_state_not_unique")
-        if action == "publish_media":
-            caption = step.get("arguments", {}).get("caption")
-            media_path = step.get("arguments", {}).get("media_path")
-            if not isinstance(caption, str) or not caption.strip() or len(caption) > 2000:
-                raise ValueError("invalid_instagram_caption")
-            media = self._media_path(media_path)
-            self._create_button()
-            return {
-                "origin": self.page.url,
-                "caption": caption,
-                "media_name": media.name,
-                "caption_count_before": self.page.get_by_text(caption, exact=True).count(),
-                "publish_toast_count_before": self._publish_toast_count(),
-            }
-        if action == "publish_media":
-            media = self._media_path(step["arguments"]["media_path"])
-            self._create_button().click(timeout=10000)
-            file_input = self.page.locator('input[type="file"]')
-            if file_input.count() != 1:
-                raise LookupError("instagram_media_file_input_not_unique")
-            file_input.set_input_files(str(media), timeout=20000)
-            dialog = self.page.get_by_role("dialog")
-            if dialog.count() != 1 or not dialog.is_visible():
-                raise LookupError("instagram_create_post_dialog_not_unique")
-            for _ in range(2):
-                next_button = dialog.get_by_role("button", name="Next", exact=True)
-                if next_button.count() == 1 and next_button.is_visible() and next_button.is_enabled():
-                    next_button.click(timeout=10000)
-            caption = step["arguments"]["caption"]
-            caption_box = self._caption_box()
-            caption_box.fill(caption, timeout=10000)
-            if self._read_text(caption_box) != caption:
-                raise RuntimeError("instagram_caption_did_not_match_exact_request")
-            share_button = dialog.get_by_role("button", name="Share", exact=True)
-            if share_button.count() != 1 or not share_button.is_visible() or not share_button.is_enabled():
-                raise LookupError("instagram_publish_button_not_unique")
-            share_button.click(timeout=15000)
-            return {
-                "url": self.page.url,
-                "caption": caption,
-                "caption_count_after": self.page.get_by_text(caption, exact=True).count(),
-                "publish_toast_count_after": self._publish_toast_count(),
-                "dialog_count_after": self.page.get_by_role("dialog").count(),
-            }
-        if action == "publish_media":
-            return (
-                execution.get("url") == self.page.url == before.get("origin")
-                and execution.get("caption") == before.get("caption")
-                and type(execution.get("caption_count_after")) is int
-                and execution["caption_count_after"] > before.get("caption_count_before", 0)
-                and type(execution.get("publish_toast_count_after")) is int
-                and execution["publish_toast_count_after"] > before.get("publish_toast_count_before", 0)
-                and execution.get("dialog_count_after") == 0
-            )
-        if action == "share":
-            parsed = urlsplit(self.page.url)
-            if not any(segment in parsed.path for segment in ("/p/", "/reel/")):
-                raise LookupError("open_the_exact_instagram_post_first")
-            recipient = step.get("arguments", {}).get("recipient")
-            if not isinstance(recipient, str) or not recipient.strip() or len(recipient) > 120:
-                raise ValueError("invalid_instagram_share_recipient")
-            article = self._selected_post()
-            share = article.get_by_role("button", name="Share", exact=True)
-            if share.count() != 1 or not share.is_visible() or not share.is_enabled():
-                raise LookupError("instagram_share_button_not_unique")
-            return {
-                "url": self.page.url,
-                "recipient": recipient.strip(),
-                "sent_count_before": self.page.get_by_text("Sent", exact=True).count(),
-            }
         if action == "comment":
             parsed = urlsplit(self.page.url)
             if not any(segment in parsed.path for segment in ("/p/", "/reel/")):
@@ -211,6 +141,35 @@ class InstagramWebAdapter:
                 "comment_count": article.get_by_text(comment, exact=True).count(),
                 "textbox_visible": textbox.is_visible(),
             }
+        if action == "share":
+            parsed = urlsplit(self.page.url)
+            if not any(segment in parsed.path for segment in ("/p/", "/reel/")):
+                raise LookupError("open_the_exact_instagram_post_first")
+            recipient = step.get("arguments", {}).get("recipient")
+            if not isinstance(recipient, str) or not recipient.strip() or len(recipient) > 120:
+                raise ValueError("invalid_instagram_share_recipient")
+            article = self._selected_post()
+            share = article.get_by_role("button", name="Share", exact=True)
+            if share.count() != 1 or not share.is_visible() or not share.is_enabled():
+                raise LookupError("instagram_share_button_not_unique")
+            return {
+                "url": self.page.url,
+                "recipient": recipient.strip(),
+                "sent_count_before": self.page.get_by_text("Sent", exact=True).count(),
+            }
+        if action == "publish_media":
+            caption = step.get("arguments", {}).get("caption")
+            media = self._media_path(step.get("arguments", {}).get("media_path"))
+            if not isinstance(caption, str) or not caption.strip() or len(caption) > 2000:
+                raise ValueError("invalid_instagram_caption")
+            self._create_button()
+            return {
+                "origin": self.page.url,
+                "caption": caption,
+                "media_name": media.name,
+                "caption_count_before": self.page.get_by_text(caption, exact=True).count(),
+                "publish_toast_count_before": self._publish_toast_count(),
+            }
         raise ValueError("unsupported_instagram_action")
 
     def _selected_post(self):
@@ -218,6 +177,13 @@ class InstagramWebAdapter:
         if articles.count() != 1:
             raise LookupError("instagram_selected_post_article_not_unique")
         return articles.nth(0)
+
+    def _comment_box(self):
+        for name in ("Add a comment...", "Write a comment..."):
+            locator = self.page.get_by_role("textbox", name=name, exact=True)
+            if locator.count() == 1 and locator.is_visible() and locator.is_enabled():
+                return locator
+        raise LookupError("instagram_comment_box_not_unique_visible_and_enabled")
 
     def _share_dialog(self):
         dialog = self.page.get_by_role("dialog")
@@ -231,13 +197,6 @@ class InstagramWebAdapter:
             if locator.count() == 1 and locator.is_visible() and locator.is_enabled():
                 return locator
         raise LookupError("instagram_share_search_not_unique_visible")
-
-    def _comment_box(self):
-        for name in ("Add a comment...", "Write a comment..."):
-            locator = self.page.get_by_role("textbox", name=name, exact=True)
-            if locator.count() == 1 and locator.is_visible() and locator.is_enabled():
-                return locator
-        raise LookupError("instagram_comment_box_not_unique_visible_and_enabled")
 
     def execute(self, step, observation):
         self._require_origin()
@@ -272,6 +231,21 @@ class InstagramWebAdapter:
                 button.click(timeout=10000)
             following = self.page.get_by_role("button", name="Following", exact=True)
             return {"url": self.page.url, "following_after": following.count() == 1}
+        if action == "comment":
+            article = self._selected_post()
+            comment = step["arguments"]["text"]
+            textbox = self._comment_box()
+            textbox.fill(comment, timeout=10000)
+            if textbox.input_value(timeout=5000) != comment:
+                raise RuntimeError("instagram_comment_text_did_not_match")
+            post_button = self.page.get_by_role("button", name="Post", exact=True)
+            if post_button.count() != 1 or not post_button.is_visible() or not post_button.is_enabled():
+                raise LookupError("instagram_post_comment_button_not_unique")
+            post_button.click(timeout=10000)
+            return {
+                "url": self.page.url,
+                "comment_count_after": article.get_by_text(comment, exact=True).count(),
+            }
         if action == "share":
             article = self._selected_post()
             share = article.get_by_role("button", name="Share", exact=True)
@@ -296,20 +270,35 @@ class InstagramWebAdapter:
                 "sent_count_after": self.page.get_by_text("Sent", exact=True).count(),
                 "dialog_count_after": self.page.get_by_role("dialog").count(),
             }
-        if action == "comment":
-            article = self._selected_post()
-            comment = step["arguments"]["text"]
-            textbox = self._comment_box()
-            textbox.fill(comment, timeout=10000)
-            if textbox.input_value(timeout=5000) != comment:
-                raise RuntimeError("instagram_comment_text_did_not_match")
-            post_button = self.page.get_by_role("button", name="Post", exact=True)
-            if post_button.count() != 1 or not post_button.is_visible() or not post_button.is_enabled():
-                raise LookupError("instagram_post_comment_button_not_unique")
-            post_button.click(timeout=10000)
+        if action == "publish_media":
+            media = self._media_path(step["arguments"]["media_path"])
+            self._create_button().click(timeout=10000)
+            file_input = self.page.locator('input[type="file"]')
+            if file_input.count() != 1:
+                raise LookupError("instagram_media_file_input_not_unique")
+            file_input.set_input_files(str(media), timeout=20000)
+            dialog = self.page.get_by_role("dialog")
+            if dialog.count() != 1 or not dialog.is_visible():
+                raise LookupError("instagram_create_post_dialog_not_unique")
+            for _ in range(2):
+                next_button = dialog.get_by_role("button", name="Next", exact=True)
+                if next_button.count() == 1 and next_button.is_visible() and next_button.is_enabled():
+                    next_button.click(timeout=10000)
+            caption = step["arguments"]["caption"]
+            caption_box = self._caption_box()
+            caption_box.fill(caption, timeout=10000)
+            if self._read_text(caption_box) != caption:
+                raise RuntimeError("instagram_caption_did_not_match_exact_request")
+            share_button = dialog.get_by_role("button", name="Share", exact=True)
+            if share_button.count() != 1 or not share_button.is_visible() or not share_button.is_enabled():
+                raise LookupError("instagram_publish_button_not_unique")
+            share_button.click(timeout=15000)
             return {
                 "url": self.page.url,
-                "comment_count_after": article.get_by_text(comment, exact=True).count(),
+                "caption": caption,
+                "caption_count_after": self.page.get_by_text(caption, exact=True).count(),
+                "publish_toast_count_after": self._publish_toast_count(),
+                "dialog_count_after": self.page.get_by_role("dialog").count(),
             }
         raise ValueError("unsupported_instagram_action")
 
@@ -341,14 +330,6 @@ class InstagramWebAdapter:
                 and execution.get("following_after") is True
                 and self.page.get_by_role("button", name="Following", exact=True).count() == 1
             )
-        if action == "share":
-            return (
-                execution.get("url") == self.page.url == before.get("url")
-                and execution.get("recipient") == before.get("recipient")
-                and type(execution.get("sent_count_after")) is int
-                and execution["sent_count_after"] > before.get("sent_count_before", 0)
-                and execution.get("dialog_count_after") == 0
-            )
         if action == "comment":
             if execution.get("url") != before.get("url") or self.page.url != before.get("url"):
                 return False
@@ -358,5 +339,23 @@ class InstagramWebAdapter:
                 and execution["comment_count_after"] > before.get("comment_count", 0)
                 and article.get_by_text(step["arguments"]["text"], exact=True).count()
                     >= execution["comment_count_after"]
+            )
+        if action == "share":
+            return (
+                execution.get("url") == self.page.url == before.get("url")
+                and execution.get("recipient") == before.get("recipient")
+                and type(execution.get("sent_count_after")) is int
+                and execution["sent_count_after"] > before.get("sent_count_before", 0)
+                and execution.get("dialog_count_after") == 0
+            )
+        if action == "publish_media":
+            return (
+                execution.get("url") == self.page.url == before.get("origin")
+                and execution.get("caption") == before.get("caption")
+                and type(execution.get("caption_count_after")) is int
+                and execution["caption_count_after"] > before.get("caption_count_before", 0)
+                and type(execution.get("publish_toast_count_after")) is int
+                and execution["publish_toast_count_after"] > before.get("publish_toast_count_before", 0)
+                and execution.get("dialog_count_after") == 0
             )
         return False
