@@ -51,6 +51,17 @@ class PawariCorpusRegistryTest {
     }
 
     @Test
+    fun pawariGyandeepIsAReferenceLeadNotApprovedTrainingCorpus() {
+        val source = PawariCorpusRegistry.get("pawari-gyandeep-d-b-tembhare")
+        assertNotNull(source)
+        assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, source?.accessState)
+        assertTrue(source?.description?.contains("2011 article") == true)
+        assertTrue(source?.description?.contains("1974 book") == true)
+        assertTrue(source?.description?.contains("not an extracted vocabulary or grammar corpus") == true)
+        assertTrue(source?.url?.contains("archive.org/details/pawari-gyandeep") == true)
+    }
+
+    @Test
     fun powariDharoharIsRegisteredAs36KulCommunityIdentitySource() {
         val source = PawariCorpusRegistry.get("powari-dharohar-rishi-bisen")
         assertNotNull(source)
