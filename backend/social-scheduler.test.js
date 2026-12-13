@@ -64,7 +64,7 @@ test('only pending jobs can be cancelled and due jobs publish once', async () =>
   let now = Date.parse('2026-11-23T06:00:00.000Z');
   const db = new FakeDb();
   let calls = 0;
-  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => { calls++; return { platform: 'telegram', messageId: 123 }; }, now: () => now });
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => { calls++; return { ok: true, confirmedPreview: true, platform: 'telegram', messageId: 123 }; }, now: () => now });
   const scheduled = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
   await scheduler.cancel('firebaseUser123', scheduled.id);
   await assert.rejects(() => scheduler.cancel('firebaseUser123', scheduled.id), /Only pending/);
