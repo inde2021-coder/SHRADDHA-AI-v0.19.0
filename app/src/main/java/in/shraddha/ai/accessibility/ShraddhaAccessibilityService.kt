@@ -5,6 +5,7 @@ import `in`.shraddha.ai.operator.FilePickerPackagePolicy
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.graphics.Path
 import android.os.Build
 import android.accessibilityservice.GestureDescription
@@ -39,7 +40,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         // Only an explicitly armed, short-lived, one-time secret can be entered.
         // Never read, log, copy, or transmit the event's text.
         val pending = pendingSensitiveEntry ?: return
-        if (System.currentTimeMillis() > pending.expiresAt) {
+        if (SystemClock.elapsedRealtime() >= pending.expiresAt) {
             clearPendingSensitiveEntry()
             return
         }
@@ -47,7 +48,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
         if (!SensitiveFieldEntryPolicy.shouldAttempt(
                 eventPackage, activePackage, pending.packageName,
-                pending.expiresAt, System.currentTimeMillis()
+                pending.expiresAt, SystemClock.elapsedRealtime()
             )) return
         // Accessibility events can arrive concurrently. Claim the one-time approval
         // before touching the target so duplicate events cannot submit the secret twice.
@@ -597,7 +598,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 return false
             }
             service.clearPendingSensitiveEntry()
-            val expiresAt = System.currentTimeMillis() + 120_000L
+            val expiresAt = SystemClock.elapsedRealtime() + 120_000L
             service.pendingSensitiveEntry = PendingSensitiveEntry(
                 expectedPackage, wanted, secret.copyOf(), expiresAt
             )
