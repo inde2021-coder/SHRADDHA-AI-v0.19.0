@@ -115,6 +115,7 @@ class VoiceToolActionJournalInstrumentedTest {
             "newer voice task",
             listOf(CommandTaskStep("voice-action", capability, "external_action"))
         ))
+        assertTrue("Journal creation order must remain deterministic.", latest.createdAt > older.createdAt)
         assertNotNull(commandJournal.markRunning(latest.id, "voice-action"))
         assertEquals(
             CommandStepState.BLOCKED,
