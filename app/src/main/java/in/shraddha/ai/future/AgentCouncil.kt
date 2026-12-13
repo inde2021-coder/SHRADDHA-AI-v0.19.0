@@ -383,9 +383,17 @@ object AgentCouncil {
 
     private fun stageInputFingerprint(role: String, provider: String, system: String, prompt: String): String {
         val canonical = listOf(role, provider.uppercase(Locale.ROOT), system, prompt).joinToString("\u0000")
-        return MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val input = canonical.toByteArray(Charsets.UTF_8)
+        val digest = try {
+            MessageDigest.getInstance("SHA-256").digest(input)
+        } finally {
+            input.fill(0)
+        }
+        return try {
+            digest.joinToString("") { "%02x".format(it) }
+        } finally {
+            digest.fill(0)
+        }
     }
 
     /** Configured-provider adapter; synchronous network calls are kept off the UI dispatcher. */
