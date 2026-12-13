@@ -74,16 +74,17 @@ class CapabilityRegistryTests(unittest.TestCase):
 
 
 class FakeLocator:
-    def __init__(self, page, role=None, value="", metadata=None):
+    def __init__(self, page, role=None, value="", metadata=None, available=True):
         self.page = page
         self.role = role
         self.value = value
         self.metadata = metadata or {"tag": "input", "type": "text", "readOnly": False,
                                      "disabled": False, "editable": False, "role": ""}
         self.pressed = None
+        self.available = available
 
     def count(self):
-        return 1 if self.page.locator_available else 0
+        return 1 if self.available else 0
 
     def is_visible(self):
         return True
@@ -116,10 +117,10 @@ class FakePage:
         self.field = FakeLocator(self)
 
     def get_by_role(self, role, name, exact):
-        return self.button if role == "button" and name == "Continue" else FakeLocator(self, role=role)
+        return self.button if role == "button" and name == "Continue" else FakeLocator(self, role=role, available=False)
 
     def get_by_label(self, label, exact):
-        return self.field if label == "Title" else FakeLocator(self)
+        return self.field if label == "Title" else FakeLocator(self, available=False)
 
 
 class PlaywrightBrowserAdapterTests(unittest.TestCase):
