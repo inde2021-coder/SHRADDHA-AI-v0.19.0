@@ -28,8 +28,7 @@ class ChatHistoryStore(context: android.content.Context) {
 
     fun loadAll(): Result<List<ChatHistoryConversation>> = synchronized(storageLock) {
         runCatching {
-            val raw = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
-            decodeValidRecords(raw)
+            decodeValidRecords(readDecryptableRecords())
                 .sortedByDescending { it.updatedAt }
                 .take(MAX_CONVERSATIONS)
         }
@@ -50,10 +49,18 @@ class ChatHistoryStore(context: android.content.Context) {
             validate(conversation)
             // Read the archive once. Invalid old records are excluded rather than allowing
             // one damaged transcript to block every future save.
-            val existing = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow()
+            val existingKeys = store.getKeysWithPrefixes(setOf(PREFIX)).getOrThrow()
+            // Decrypt records independently: one damaged ciphertext must not hide every
+            // other conversation or prevent unrelated conversations from being saved.
+            val existing = existingKeys.mapNotNull { recordKey ->
+                store.get(recordKey).getOrNull()?.let { recordKey to it }
+            }.toMap()
             // Never replace a damaged record merely because its ID matches a new save.
             // The user must explicitly delete that conversation after reviewing the issue.
             val sameIdRaw = existing[key(conversation.id)]
+            require(sameIdRaw != null || key(conversation.id) !in existingKeys) {
+                "The existing encrypted conversation is damaged; refusing to overwrite it."
+            }
             if (sameIdRaw != null) {
                 val sameIdRecord = sameIdRaw.takeIf { it.isNotBlank() }
                     ?.let { raw -> runCatching { decode(raw) }.getOrNull() }
@@ -107,6 +114,11 @@ class ChatHistoryStore(context: android.content.Context) {
             check(store.removeAllWithPrefix(PREFIX)) { "Could not clear encrypted conversation history." }
         }
     }
+
+    private fun readDecryptableRecords(): Map<String, String> =
+        store.getKeysWithPrefixes(setOf(PREFIX)).getOrThrow().mapNotNull { recordKey ->
+            store.get(recordKey).getOrNull()?.let { recordKey to it }
+        }.toMap()
 
     private fun decodeValidRecords(records: Map<String, String>): List<ChatHistoryConversation> =
         records.mapNotNull { (recordKey, raw) ->
