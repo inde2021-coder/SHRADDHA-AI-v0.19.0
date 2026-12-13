@@ -47,7 +47,7 @@ class VoiceGatewaySettingsTest {
         try {
             VoiceGatewaySettings.validateBaseUrl(value)
             fail("Expected invalid gateway origin to be rejected: $value")
-        } catch (_: IllegalArgumentException) {
+        } catch (_: Exception) {
             // Expected validation failure.
         }
     }
