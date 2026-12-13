@@ -275,7 +275,7 @@ object VoiceSessionManager {
                 onAdultModeControl = { transcript ->
                     when (adultModePolicy.accept(transcript)) {
                         AdultModeCommandPolicy.Event.AGE_CONFIRMATION_REQUIRED ->
-                            "Adult Mode चालू करने से पहले उम्र की पुष्टि ज़रूरी है। कृपया स्पष्ट बोलें: मैं 18 वर्ष या उससे अधिक उम्र का या की हूँ।"
+                            "Adult Mode चालू करने से पहले उम्र की पुष्टि ज़रूरी है। कृपया स्पष्ट बोलें: मेरी उम्र कम से कम 18 वर्ष है।"
                         AdultModeCommandPolicy.Event.ENABLED ->
                             "Adult Mode इस सक्रिय voice session के लिए चालू है। परिपक्व विषयों पर सीधे और बिना अनावश्यक झिझक के बात होगी; सभी बातचीत सहमति-आधारित और सुरक्षित रहेगी।"
                         AdultModeCommandPolicy.Event.DISABLED ->
