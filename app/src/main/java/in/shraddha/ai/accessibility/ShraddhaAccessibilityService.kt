@@ -587,6 +587,12 @@ class ShraddhaAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile private var active: ShraddhaAccessibilityService? = null
+
+        /** Wipe any armed one-time secret when the user invokes Privacy Emergency Stop. */
+        fun cancelPendingSensitiveFieldEntry() {
+            active?.clearPendingSensitiveEntry()
+        }
+
         fun armSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
             val service = active
             val wanted = target.trim()
