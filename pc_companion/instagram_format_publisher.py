@@ -115,7 +115,8 @@ class InstagramFormatPublisher:
         file_input.set_input_files(str(media), timeout=30000)
         dialog = self._unique(self.page.get_by_role("dialog"), "instagram_format_dialog_not_unique")
         preview = dialog.locator('img[src^="blob:"],video')
-        if preview.count() < 1:
+        preview_count = preview.count()
+        if preview_count < 1:
             raise RuntimeError("instagram_format_media_preview_not_observed")
 
         caption = step.get("arguments", {}).get("caption", "")
@@ -149,7 +150,7 @@ class InstagramFormatPublisher:
         publish.click(timeout=20000)
         return {
             "url": self.page.url, "kind": kind, "media_name": media.name,
-            "caption": caption, "preview_count": preview.count(),
+            "caption": caption, "preview_count": preview_count,
             "toast_after": self._toast_count(kind),
             "dialog_after": self.page.get_by_role("dialog").count(),
         }
