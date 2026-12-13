@@ -178,7 +178,10 @@ object VoiceGatewaySettings {
         }
         return runCatching {
             val json = JSONObject(decrypt(encrypted, iv))
-            Config(json.optString("baseUrl").ifBlank { DEFAULT_BASE_URL }, json.optString("gatewayToken"))
+            val baseUrl = validateBaseUrl(json.optString("baseUrl").ifBlank { DEFAULT_BASE_URL })
+            val token = json.optString("gatewayToken")
+            if (token.isNotBlank()) validateGatewaySessionToken(token)
+            Config(baseUrl, token)
         }.getOrElse { failure ->
             Config("", "", "Could not decrypt saved Voice Gateway settings: ${failure.localizedMessage ?: failure.javaClass.simpleName}. Re-enter the settings; existing encrypted data was preserved.")
         }
