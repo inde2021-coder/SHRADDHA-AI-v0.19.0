@@ -736,7 +736,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        try {
+        return try {
             if (root.packageName?.toString() != expectedPackage) return false
             while (queue.isNotEmpty() && visited < 500) {
                 val node = queue.removeFirst()
