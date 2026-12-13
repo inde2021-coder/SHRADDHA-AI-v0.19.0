@@ -46,6 +46,7 @@ import com.Lia.assistant.phone.PeerCallForegroundService
 import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.RemoteCameraService
+import `in`.shraddha.ai.phone.ShraddhaInCallService
 
 @Composable
 fun PrivacyScreen(
@@ -75,6 +76,7 @@ fun PrivacyScreen(
         stop("screen sharing") { context.stopService(Intent(context, ScreenShareService::class.java)) }
         // Tear down WebRTC media before disconnecting its encrypted signaling channel.
         stop("paired-device call") { ShraddhaWebRtcVoiceCallEngine.emergencyStop() }
+        stop("carrier phone calls") { ShraddhaInCallService.emergencyStop() }
         stop("call foreground service") { PeerCallForegroundService.stop(context) }
         stop("MQTT home control") { MqttHomeAssistantBridge(context).disconnect() }
         stop("device relay") { DeviceLinkManager.disconnect() }
@@ -82,7 +84,7 @@ fun PrivacyScreen(
             LocalAuditTrail(context).append(
                 "emergency_stop",
                 if (failures.isEmpty()) "completed" else "partial",
-                "Emergency stop attempted for voice, AI requests, background agents, Website Forge, camera, call, screen-share, MQTT and device relay sessions."
+                "Emergency stop attempted for voice, AI requests, background agents, Website Forge, camera, carrier/paired-device calls, screen-share, MQTT and device relay sessions."
             )
         }
         actionStatus = if (failures.isEmpty()) {
@@ -167,7 +169,7 @@ fun PrivacyScreen(
         AlertDialog(
             onDismissRequest = { showStopConfirmation = false },
             title = { Text("Stop all live sessions?") },
-            text = { Text("Voice, active AI requests, background agents, Website Forge, live camera, remote camera, screen sharing, calls, MQTT and this phone's device relay will be stopped. This does not delete paired-device records or revoke the other device.") },
+            text = { Text("Voice, active AI requests, background agents, Website Forge, live camera, remote camera, screen sharing, carrier/paired-device calls, MQTT and this phone's device relay will be stopped. This does not delete paired-device records or revoke the other device.") },
             confirmButton = {
                 TextButton(onClick = {
                     stopAllLocalSessions()
