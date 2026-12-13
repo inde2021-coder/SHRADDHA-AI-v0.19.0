@@ -125,3 +125,15 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - Portal: https://adivaani.tribal.gov.in/
    - AdiVaani describes community-reviewed dictionary and verified-speaker audio contribution workflows. No live Powari dataset has been confirmed. Ask whether Balaghat–Seoni Powari can be nominated for documentation.
    - Status: partnership lead only; no data imported.
+
+16. **unfoldingWord / Door43 — Open Bible Stories in Powari (language code `pwr`).**
+   - Public reading page: https://openbibleStories.org/l/pwr/
+   - The page lists 50 stories and states CC BY-SA 4.0, including commercial reuse with attribution and ShareAlike. License: https://openbibleStories.org/license/
+   - The language page lists alternate names including Bhoyari, Vyneganga Powari and others. This is not sufficient evidence that every text form represents contemporary Balaghat–Seoni Powari. Keep it as a separately labelled optional reading source; do not merge it into the verified local phrasebook or train a local dialect model from it until fluent Balaghat and Seoni speakers review the variety and forms.
+   - Attribution for adapted text must follow the licence: “The original work by unfoldingWord is available from https://openbibleStories.org”; adaptations must be released under CC BY-SA 4.0. If modifying/ translating, remove the unfoldingWord trademark and describe changes. Artwork has a separate Sweet Publishing CC BY-SA 3.0 attribution.
+   - Status: source link added to Shraddha AI settings; no story text/audio copied into the app or model corpus.
+
+17. **सौ. छायाबाई सुरेंद्र पारधी — पोवारी हाना (2023).**
+   - Publicly discoverable ebook listing: https://www.slideshare.net/slideshow/powari-hanaebookpdf/260354306
+   - Identified as a collection of Powari sayings/proverbs. Public listing/free viewing does not establish a licence for copying, redistribution or model training.
+   - Status: source link added to Shraddha AI settings as a reference only; seek rights-holder permission and locality metadata before importing any proverb text.
