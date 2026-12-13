@@ -78,6 +78,23 @@ test('only pending jobs can be cancelled and due jobs publish once', async () =>
   assert.equal(db.records.get(second.id).status, 'published');
 });
 
+test('scheduled history bounds and normalizes legacy persisted records', async () => {
+  const db = new FakeDb();
+  db.records.set('firebaseUser123_legacy_key_123456', {
+    uid: 'firebaseUser123', platform: 'telegram', text: 'x'.repeat(6000),
+    mediaKind: 'image', mediaUrl: 'https://cdn.example.com/' + 'x'.repeat(3000),
+    status: 'unexpected-corrupt-status', lastError: 'y'.repeat(1000),
+    result: { ok: true, accessToken: 'never-return-this' }
+  });
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => ({ ok: true }) });
+  const [row] = await scheduler.list('firebaseUser123');
+  assert.equal(row.text, '');
+  assert.equal(row.mediaUrl, null);
+  assert.equal(row.status, 'needs_review');
+  assert.equal(row.result, null);
+  assert.equal(row.lastError, 'y'.repeat(240));
+});
+
 test('scheduled publish receipts persist only bounded provider identifiers', async () => {
   let now = Date.parse('2026-11-23T06:00:00.000Z');
   const db = new FakeDb();
