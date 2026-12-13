@@ -252,8 +252,8 @@ class HomeAssistantGateway(context: Context) {
         val request = request(config, "/api/services/$domain/$service")
             .post(data.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
         executeTracked(request, requestGeneration) { response ->
-            val body = readBoundedBody(response, 16 * 1024)
-            check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}: ${body.take(300)}" }
+            readBoundedBody(response, 16 * 1024)
+            check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}." }
             "Home Assistant accepted $domain.$service for $entityId."
         }
     }
