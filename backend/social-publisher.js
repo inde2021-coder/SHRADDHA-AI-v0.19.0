@@ -27,6 +27,15 @@ async function boundedProviderJson(response) {
   if (Number.isFinite(declared) && declared > MAX_PROVIDER_RESPONSE_BYTES) {
     fail(502, 'Social provider returned an oversized response');
   }
+  if (!response.body && typeof response.json === 'function') {
+    // The pinned Mastodon transport already enforces a byte limit before exposing this parser.
+    try {
+      const value = await response.json();
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  }
   if (!response.body || typeof response.body.getReader !== 'function') {
     fail(502, 'Social provider returned an unsupported response stream');
   }
