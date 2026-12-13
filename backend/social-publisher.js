@@ -8,10 +8,13 @@ import {
 } from './social-publishing.js';
 
 function fail(status, message, extra = {}) {
-  const error = new Error(message);
+  const safeMessage = (typeof message === 'string' ? message : 'Social provider request failed')
+    .replace(/[\\p{Cc}\\p{Cf}]/gu, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240) ||
+    'Social provider request failed';
+  const error = new Error(safeMessage);
   error.statusCode = status;
   error.details = extra;
-  error.ambiguousOutcome = /outcome is unknown|outcome is uncertain|could not be reached/i.test(message);
+  error.ambiguousOutcome = /outcome is unknown|outcome is uncertain|could not be reached/i.test(safeMessage);
   throw error;
 }
 
