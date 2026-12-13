@@ -1,4 +1,5 @@
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -1376,7 +1377,7 @@ class UniversalWorkflowEngineTests(unittest.TestCase):
 
     def test_sensitive_message_text_is_not_written_to_sqlite_journal(self):
         self.engine.execute(self.plan, "idempotency_123456")
-        with self.engine._connect() as db:
+        with closing(self.engine._connect()) as db:
             saved = db.execute(
                 "SELECT plan_json FROM workflows WHERE request_id=?",
                 (self.plan.request_id,),
@@ -1419,14 +1420,14 @@ class UniversalWorkflowEngineTests(unittest.TestCase):
         self.assertFalse(self.engine._allow_action("whatsapp.messaging"))
 
     def test_restart_marks_running_workflow_uncertain_without_replay(self):
-        with self.engine._connect() as db:
+        with closing(self.engine._connect()) as db:
             db.execute(
                 "INSERT INTO workflows VALUES(?,?,?,?,?,?,?)",
                 (self.plan.request_id, "idempotency_123456",
                  "{}", "running", 0, 1.0, ""),
             )
         self.assertEqual(self.engine.recover(), (self.plan.request_id,))
-        with self.engine._connect() as db:
+        with closing(self.engine._connect()) as db:
             state = db.execute(
                 "SELECT state FROM workflows WHERE request_id=?",
                 (self.plan.request_id,),
