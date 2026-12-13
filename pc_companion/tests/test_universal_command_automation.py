@@ -191,6 +191,89 @@ class PlaywrightBrowserAdapterTests(unittest.TestCase):
 
 
 
+class WhatsAppFakeElement:
+    def __init__(self, page, kind, count=1):
+        self.page, self.kind, self._count = page, kind, count
+        self.last = self
+
+    def count(self):
+        return self._count
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        if self.kind == "chat":
+            self.page.active = True
+        elif self.kind == "send":
+            self.page.message_count += 1
+            self.page.composer_value = ""
+
+    def fill(self, value, timeout=0):
+        self.page.composer_value = value
+
+    def inner_text(self, timeout=0):
+        return self.page.composer_value
+
+    def locator(self, selector):
+        if "ancestor" in selector:
+            return WhatsAppFakeElement(self.page, "container", 1)
+        if "msg-check" in selector:
+            return WhatsAppFakeElement(self.page, "sent", self.page.sent_indicator_count)
+        return WhatsAppFakeElement(self.page, "missing", 0)
+
+
+class WhatsAppFakePage:
+    url = "https://web.whatsapp.com/"
+
+    def __init__(self):
+        self.active = True
+        self.message_count = 0
+        self.sent_indicator_count = 1
+        self.composer_value = ""
+
+    def get_by_role(self, role, name, exact):
+        if role == "gridcell" and name == "Rahul":
+            return WhatsAppFakeElement(self, "chat", 1)
+        if role == "heading" and name == "Rahul":
+            return WhatsAppFakeElement(self, "heading", 1 if self.active else 0)
+        if role == "textbox" and name == "Type a message":
+            return WhatsAppFakeElement(self, "composer", 1)
+        if role == "button" and name == "Send":
+            return WhatsAppFakeElement(self, "send", 1)
+        return WhatsAppFakeElement(self, "missing", 0)
+
+    def get_by_text(self, text, exact):
+        return WhatsAppFakeElement(self, "message", self.message_count)
+
+
+class WhatsAppWebAdapterTests(unittest.TestCase):
+    def test_explicit_recipient_message_requires_new_sent_state(self):
+        page = WhatsAppFakePage()
+        adapter = WhatsAppWebAdapter(page)
+        step = {
+            "action": "send_message", "target": "Rahul",
+            "arguments": {"message": "I am on my way"},
+        }
+        before = adapter.observe(step)
+        execution = adapter.execute(step, before)
+        self.assertTrue(adapter.verify(step, before, execution))
+
+    def test_missing_sent_indicator_never_reports_success(self):
+        page = WhatsAppFakePage()
+        page.sent_indicator_count = 0
+        adapter = WhatsAppWebAdapter(page)
+        step = {
+            "action": "send_message", "target": "Rahul",
+            "arguments": {"message": "I am on my way"},
+        }
+        before = adapter.observe(step)
+        execution = adapter.execute(step, before)
+        self.assertFalse(adapter.verify(step, before, execution))
+
 class UniversalWorkflowEngineTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
