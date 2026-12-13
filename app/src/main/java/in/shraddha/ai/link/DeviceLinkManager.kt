@@ -31,7 +31,7 @@ internal fun normalizeRelayBaseUrl(raw: String): String {
     val input = raw.trim()
     require(input.length in 10..500 && input.none {
         it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
-            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
     }) { "Relay URL is invalid." }
     val uri = java.net.URI(input)
     val host = uri.host ?: throw IllegalArgumentException("Relay URL hostname is invalid.")
@@ -51,7 +51,7 @@ internal fun normalizeRelayBaseUrl(raw: String): String {
 private fun sanitizeVisionText(value: String, maxLength: Int): String =
     value.filterNot { character ->
         val type = Character.getType(character.code)
-        (type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t')) ||
+        (type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t')) ||
             (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
     }.take(maxLength).trim()
 
