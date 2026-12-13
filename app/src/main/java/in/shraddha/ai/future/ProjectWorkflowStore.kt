@@ -123,7 +123,9 @@ class ProjectWorkflowStore(context: Context) {
             validateId(snapshot.projectId)
             require(snapshot.updatedAt > 0L && snapshot.revision in 1 until Long.MAX_VALUE &&
                 (snapshot.state != ProjectWorkflowState.RUNNING || snapshot.revision < Long.MAX_VALUE - 1L) &&
-                snapshot.message.length <= 1000)
+                snapshot.message.length <= 1000 && snapshot.message.none {
+                    it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+                })
             require(snapshot.completedMilestoneIds.size <= 30 &&
                 snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
                 snapshot.completedMilestoneIds.all { it.matches(MILESTONE_ID) })
@@ -311,7 +313,10 @@ class ProjectWorkflowStore(context: Context) {
             json.getLong("updatedAt"), json.optString("message").take(1000), revision)
             .also {
                 validateId(it.projectId)
-                require(it.updatedAt > 0 && it.revision in 1 until Long.MAX_VALUE)
+                require(it.updatedAt > 0 && it.revision in 1 until Long.MAX_VALUE &&
+                    it.message.none { ch ->
+                        ch.isISOControl() || Character.getType(ch.code) == Character.FORMAT.toInt()
+                    }) { "Workflow checkpoint message contains invalid control characters." }
             }
     }
 
