@@ -10,6 +10,12 @@ export function validatePublishIntent(body) {
   if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 5000) {
     throw new Error('Post text must be 1-5000 characters');
   }
+  const hasUnsafeTextControl = [...body.text].some(character => {
+    const code = character.codePointAt(0);
+    if ([9, 10, 13, 0x200C, 0x200D].includes(code)) return false;
+    return /[\\p{Cc}\\p{Cf}]/u.test(character);
+  });
+  if (hasUnsafeTextControl) throw new Error('Post text cannot contain hidden control or direction-formatting characters');
   const platform = String(body.platform || '').toLowerCase();
   if (!['telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram', 'x', 'youtube'].includes(platform)) throw new Error('Unsupported social platform');
   const text = body.text;
