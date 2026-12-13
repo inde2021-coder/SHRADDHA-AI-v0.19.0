@@ -28,6 +28,50 @@ data class AuthorizedPluginAction(
     val url: String? = null
 )
 
+internal fun isSafePluginText(value: String, maxLength: Int, allowMultiline: Boolean = false): Boolean =
+    value.length <= maxLength && value.none { character ->
+        val type = Character.getType(character.code)
+        type == Character.FORMAT.toInt() ||
+            (type == Character.CONTROL.toInt() &&
+                !(allowMultiline && character in charArrayOf('\n', '\r', '\t')))
+    }
+
+internal fun isSafePluginHttpsUrl(value: String): Boolean = runCatching {
+    require(value.length in 1..2048 && value.none {
+        it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+            Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+    })
+    val uri = java.net.URI(value)
+    val rawHost = uri.host?.lowercase(java.util.Locale.ROOT) ?: return@runCatching false
+    val trailingDots = rawHost.length - rawHost.trimEnd('.').length
+    if (trailingDots > 1) return@runCatching false
+    val host = rawHost.removeSuffix(".")
+    val labels = host.split('.')
+    val validDns = host.length in 4..253 && labels.size >= 2 && labels.all { label ->
+        label.length in 1..63 && label.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"))
+    }
+    val numericHost = Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\\\.(?:0x[0-9a-f]+|[0-9]+))*").matches(host)
+    val blockedSuffixes = setOf(
+        ".local", ".localhost", ".internal", ".lan", ".home", ".home.arpa",
+        ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
+    )
+    val sensitiveQueryKeys = setOf(
+        "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+        "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+        "authorization", "session", "sessionid", "session_token", "auth_token",
+        "state", "nonce", "ticket", "jwt", "signature", "sig"
+    )
+    val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
+        java.net.URLDecoder.decode(part.substringBefore("="), Charsets.UTF_8.name())
+            .lowercase(java.util.Locale.ROOT)
+    }
+    uri.scheme.equals("https", true) && uri.rawUserInfo == null &&
+        uri.port in setOf(-1, 443) && uri.rawFragment == null &&
+        (uri.rawAuthority.equals(rawHost, true) || uri.rawAuthority.equals("$rawHost:443", true)) &&
+        validDns && !numericHost && blockedSuffixes.none { host.endsWith(it) } &&
+        host != "localhost" && queryKeys.none { it in sensitiveQueryKeys }
+}.getOrDefault(false)
+
 object PluginActionPolicy {
     /** Verifies that the gateway's displayable manifest is exactly the signed manifest supplied by the user. */
     fun verifyManifest(response: JSONObject, signedManifest: JSONObject): JSONObject {
@@ -89,7 +133,7 @@ object PluginActionPolicy {
         val version = response.optString("version")
         require(pluginId.matches(Regex("[a-z][a-z0-9._-]{2,63}")) &&
             (expectedPluginId == null || pluginId == expectedPluginId)) { "Plugin identity does not match the signed manifest." }
-        require(pluginName.isNotBlank() && pluginName.length <= 120) { "Plugin name is invalid." }
+        require(pluginName.isNotBlank() && isSafePluginText(pluginName, 120)) { "Plugin name is invalid." }
         require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) &&
             (expectedVersion == null || version == expectedVersion)) { "Plugin version does not match the signed manifest." }
         val capabilitiesJson = response.optJSONArray("capabilities") ?: error("Plugin capabilities are missing.")
@@ -121,45 +165,23 @@ object PluginActionPolicy {
         when (type) {
             "create_note" -> {
                 require("create_note" in capabilities) { "Plugin did not declare create_note capability." }
-                require(title.isNotBlank() && title.length <= 120 && body.length <= 4000) { "Plugin note content is invalid." }
+                require(title.isNotBlank() && isSafePluginText(title, 120) && isSafePluginText(body, 4000, allowMultiline = true)) { "Plugin note content is invalid." }
                 require(fields == setOf("type", "title", "body")) { "Plugin note has unsupported fields." }
             }
             "show_notification" -> {
                 require("show_notification" in capabilities) { "Plugin did not declare show_notification capability." }
-                require(title.isNotBlank() && title.length <= 80 && body.length <= 240) { "Plugin notification content is invalid." }
+                require(title.isNotBlank() && isSafePluginText(title, 80) && isSafePluginText(body, 240, allowMultiline = true)) { "Plugin notification content is invalid." }
                 require(fields == setOf("type", "title", "body")) { "Plugin notification has unsupported fields." }
             }
             "copy_text" -> {
                 require("copy_text" in capabilities) { "Plugin did not declare copy_text capability." }
-                require(title.isNotBlank() && title.length <= 80 && body.isNotEmpty() && body.length <= 4000) { "Plugin clipboard content is invalid." }
+                require(title.isNotBlank() && isSafePluginText(title, 80) && body.isNotEmpty() && isSafePluginText(body, 4000, allowMultiline = true)) { "Plugin clipboard content is invalid." }
                 require(fields == setOf("type", "title", "body")) { "Plugin clipboard action has unsupported fields." }
             }
             "open_https_url" -> {
                 require("open_https_url" in capabilities) { "Plugin did not declare open_https_url capability." }
                 require(title.isNotBlank() && title.length <= 80 && url != null && url.length <= 2048) { "Plugin URL action is invalid." }
-                val uri = java.net.URI(url)
-                val host = uri.host?.lowercase().orEmpty().removeSuffix(".")
-                // Browsers accept non-canonical IPv4 forms such as 127.1, 2130706433,
-                // and 0x7f000001 as loopback addresses. Reject every numeric address form,
-                // not only dotted-quad IPv4, before handing a URL to an external browser.
-                val numericAddressHost = Regex("(?i)^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\.(?:0x[0-9a-f]+|[0-9]+))*$").matches(host)
-                val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
-                    .any(host::endsWith)
-                val sensitiveQueryKeys = setOf(
-                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
-                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
-                    "authorization", "session", "sessionid", "session_token", "auth_token", "state", "nonce", "ticket", "jwt", "signature", "sig"
-                )
-                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
-                    runCatching {
-                        java.net.URLDecoder.decode(part.substringBefore("="), Charsets.UTF_8.name())
-                            .lowercase(java.util.Locale.ROOT)
-                    }.getOrDefault("")
-                }
-                require(uri.scheme.equals("https", true) && host.contains('.') &&
-                    host != "localhost" && !blockedLocalSuffix && !numericAddressHost && !host.contains(':') &&
-                    uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawFragment == null &&
-                    queryKeys.none { it in sensitiveQueryKeys }) {
+                require(isSafePluginHttpsUrl(url)) {
                     "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
                 }
                 require(fields == setOf("type", "title", "url")) { "Plugin URL action has unsupported fields." }
@@ -189,41 +211,25 @@ object DeclarativePluginRuntime {
             action.type in action.capabilities) {
             "Plugin action identity or declared capability is invalid."
         }
-        require(action.title.isNotBlank() && action.title.length <= 120 && action.body.length <= 4000) {
+        require(action.pluginName.isNotBlank() && isSafePluginText(action.pluginName, 120) &&
+            action.title.isNotBlank() && isSafePluginText(action.title, 120) &&
+            isSafePluginText(action.body, 4000, allowMultiline = true)) {
             "Plugin action content is invalid."
         }
         when (action.type) {
-            "show_notification" -> require(action.title.length <= 80 && action.body.length <= 240) {
+            "show_notification" -> require(action.title.length <= 80 && isSafePluginText(action.title, 80) &&
+                isSafePluginText(action.body, 240, allowMultiline = true)) {
                 "Plugin notification content is invalid."
             }
-            "copy_text" -> require(action.title.length <= 80 && action.body.isNotEmpty()) {
+            "copy_text" -> require(action.title.length <= 80 && isSafePluginText(action.title, 80) &&
+                action.body.isNotEmpty() && isSafePluginText(action.body, 4000, allowMultiline = true)) {
                 "Plugin clipboard content is invalid."
             }
             "open_https_url" -> {
                 require(action.title.length <= 80 && !action.url.isNullOrBlank() && action.url.length <= 2048) {
                     "Plugin URL action is invalid."
                 }
-                val uri = java.net.URI(action.url)
-                val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty().removeSuffix(".")
-                val numericAddressHost = Regex("^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\.(?:0x[0-9a-f]+|[0-9]+))*$", RegexOption.IGNORE_CASE)
-                    .matches(host)
-                val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
-                    .any(host::endsWith)
-                val sensitiveQueryKeys = setOf(
-                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
-                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
-                    "authorization", "session", "sessionid", "session_token", "auth_token", "state", "nonce", "ticket", "jwt", "signature", "sig"
-                )
-                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }.map { part ->
-                    runCatching {
-                        java.net.URLDecoder.decode(part.substringBefore("="), Charsets.UTF_8.name())
-                            .lowercase(java.util.Locale.ROOT)
-                    }.getOrDefault("")
-                }
-                require(uri.scheme.equals("https", true) && host.contains('.') &&
-                    host != "localhost" && !blockedLocalSuffix && !numericAddressHost && !host.contains(':') &&
-                    uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawFragment == null &&
-                    queryKeys.none { it in sensitiveQueryKeys }) {
+                require(isSafePluginHttpsUrl(requireNotNull(action.url))) {
                     "Plugin URL must be a public HTTPS address without local hosts, credentials or secret query parameters."
                 }
             }
