@@ -371,17 +371,18 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
     ]
     tk.Label(root, text="Presence detection uses Windows idle-time only.").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(12, 4))
     tk.Label(root, text="No keylogging, screen capture, camera, microphone or browsing history.").grid(row=1, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 10))
-    tk.Checkbutton(root, text="Enable Proactive Companion (opt-in)", variable=enabled).grid(row=2, column=0, columnspan=2, sticky="w", padx=12)
-    tk.Checkbutton(root, text="Pause all proactive notifications", variable=paused).grid(row=3, column=0, columnspan=2, sticky="w", padx=12)
-    tk.Checkbutton(root, text="Share timestamp-only activity with verified paired Android devices", variable=share_activity).grid(row=4, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 8))
-    for row, (label, key) in enumerate(rows, start=5):
+    tk.Label(root, text="For local return notifications, launch the companion with --proactive-presence.").grid(row=2, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 4))
+    tk.Checkbutton(root, text="Enable Proactive Companion (opt-in)", variable=enabled).grid(row=3, column=0, columnspan=2, sticky="w", padx=12)
+    tk.Checkbutton(root, text="Pause all proactive notifications", variable=paused).grid(row=4, column=0, columnspan=2, sticky="w", padx=12)
+    tk.Checkbutton(root, text="Share timestamp-only activity with verified paired Android devices", variable=share_activity).grid(row=5, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 8))
+    for row, (label, key) in enumerate(rows, start=6):
         tk.Label(root, text=label).grid(row=row, column=0, sticky="w", padx=12, pady=3)
         value = tk.StringVar(value=str(settings[key]))
         tk.Entry(root, textvariable=value, width=18).grid(row=row, column=1, sticky="e", padx=12, pady=3)
         fields[key] = value
 
     status = tk.StringVar(value="Settings are stored locally on this PC.")
-    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=11, column=0, columnspan=2, sticky="w", padx=12, pady=8)
+    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=12, column=0, columnspan=2, sticky="w", padx=12, pady=8)
 
     def save():
         try:
@@ -418,7 +419,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
             status.set("Local presence history cleared; opt-in and activity sharing are OFF.")
 
     buttons = tk.Frame(root)
-    buttons.grid(row=12, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
+    buttons.grid(row=13, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
     tk.Button(buttons, text="Snooze 1 hour", command=snooze).pack(side="left", padx=4)
     tk.Button(buttons, text="Clear history", command=clear_history).pack(side="left", padx=4)
     tk.Button(buttons, text="Save", command=save).pack(side="left", padx=4)
