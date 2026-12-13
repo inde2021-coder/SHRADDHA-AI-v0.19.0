@@ -127,7 +127,7 @@ class FakePage:
         self.field = FakeLocator(self)
 
     def get_by_role(self, role, name, exact):
-        return self.button if role == "button" and name == "Continue" else FakeLocator(self, role=role, available=False)
+        return self.button if role == "button" and name == "Open report" else FakeLocator(self, role=role, available=False)
 
     def get_by_label(self, label, exact):
         return self.field if label == "Title" else FakeLocator(self, available=False)
@@ -139,7 +139,7 @@ class PlaywrightBrowserAdapterTests(unittest.TestCase):
         self.adapter = PlaywrightBrowserAdapter(self.page)
 
     def test_exact_click_requires_unique_safe_target_and_verifies_transition(self):
-        step = {"action": "click_exact", "target": "Continue", "arguments": {}}
+        step = {"action": "click_exact", "target": "Open report", "arguments": {}}
         before = self.adapter.observe(step)
         result = self.adapter.execute(step, before)
         self.assertTrue(self.adapter.verify(step, before, result))
