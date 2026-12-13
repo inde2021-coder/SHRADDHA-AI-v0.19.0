@@ -95,6 +95,16 @@ function validOwnerUid(uid) {
     !/[\p{Cc}\p{Cf}/\\]/u.test(uid);
 }
 
+function validOAuthToken(value) {
+  return typeof value === 'string' && value.length >= 20 && value.length <= 4096 &&
+    /^[!-~]+$/.test(value);
+}
+
+function validOAuthScope(value) {
+  return typeof value === 'string' && value.length <= 1024 &&
+    /^[A-Za-z0-9:._ -]*$/.test(value);
+}
+
 function unseal(record, key) {
   if (!record || typeof record !== 'object' ||
       typeof record.iv !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(record.iv) ||
@@ -218,9 +228,9 @@ export function createXOAuthManager({
         });
       } catch { fail(502, 'X OAuth token exchange could not be reached'); }
       const tokens = await readBoundedTokenResponse(response);
-      const grantedScopes = new Set(String(tokens.scope || '').split(/\s+/).filter(Boolean));
-      if (!response.ok || typeof tokens.access_token !== 'string' || tokens.access_token.length < 20 || tokens.access_token.length > 4096 ||
-          typeof tokens.refresh_token !== 'string' || tokens.refresh_token.length < 20 || tokens.refresh_token.length > 4096 ||
+      const grantedScopes = new Set((validOAuthScope(tokens.scope) ? tokens.scope : '').split(/\s+/).filter(Boolean));
+      if (!response.ok || !validOAuthToken(tokens.access_token) || !validOAuthToken(tokens.refresh_token) ||
+          !validOAuthScope(tokens.scope) ||
           !['tweet.write', 'media.write'].every(scope => grantedScopes.has(scope))) {
         fail(502, tokens.error_description || 'X did not return valid offline-access credentials with tweet.write and media.write scopes. Check OAuth app permissions and callback URL.');
       }
@@ -245,7 +255,10 @@ export function createXOAuthManager({
       if (!stored || stored.version !== 1) fail(500, 'Saved X OAuth record has an unsupported version');
       let tokens;
       try { tokens = unseal(stored, key); } catch { fail(500, 'Saved X OAuth credentials could not be decrypted'); }
-      if (typeof tokens.accessToken !== 'string' || typeof tokens.refreshToken !== 'string') fail(500, 'Saved X OAuth credentials are incomplete');
+      if (!validOAuthToken(tokens.accessToken) || !validOAuthToken(tokens.refreshToken) ||
+          !Number.isSafeInteger(tokens.expiresAt) || !validOAuthScope(tokens.scope)) {
+        fail(500, 'Saved X OAuth credentials are incomplete or malformed');
+      }
       if (tokens.expiresAt > now() + 60_000) return tokens.accessToken;
       let response;
       try {
@@ -257,11 +270,11 @@ export function createXOAuthManager({
         });
       } catch { fail(502, 'X OAuth refresh could not be reached'); }
       const refreshed = await readBoundedTokenResponse(response);
-      const refreshedScopes = new Set(String(refreshed.scope || tokens.scope || '').split(/\s+/).filter(Boolean));
-      if (!response.ok || typeof refreshed.access_token !== 'string' ||
-          refreshed.access_token.length < 20 || refreshed.access_token.length > 4096 ||
-          (refreshed.refresh_token !== undefined &&
-            (typeof refreshed.refresh_token !== 'string' || refreshed.refresh_token.length < 20 || refreshed.refresh_token.length > 4096)) ||
+      const nextScope = refreshed.scope === undefined ? tokens.scope : refreshed.scope;
+      const refreshedScopes = new Set((validOAuthScope(nextScope) ? nextScope : '').split(/\s+/).filter(Boolean));
+      if (!response.ok || !validOAuthToken(refreshed.access_token) ||
+          (refreshed.refresh_token !== undefined && !validOAuthToken(refreshed.refresh_token)) ||
+          !validOAuthScope(nextScope) ||
           !['tweet.write', 'media.write'].every(scope => refreshedScopes.has(scope))) {
         fail(401, 'X OAuth session expired or required tweet.write/media.write permissions are missing. Reconnect your X account.');
       }
@@ -273,7 +286,7 @@ export function createXOAuthManager({
         accessToken: refreshed.access_token,
         refreshToken: typeof refreshed.refresh_token === 'string' ? refreshed.refresh_token : tokens.refreshToken,
         expiresAt: now() + expiresIn * 1000,
-        scope: String(refreshed.scope || tokens.scope || '')
+        scope: nextScope
       };
       await collection.doc(uid).set({ version: 1, ...seal(next, key), updatedAt: now() }, { merge: true });
       return next.accessToken;
