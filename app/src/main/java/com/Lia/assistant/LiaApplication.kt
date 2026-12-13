@@ -1,6 +1,8 @@
 package com.Lia.assistant
 
 import android.app.Application
+import android.app.Activity
+import android.os.Bundle
 import `in`.shraddha.ai.link.DeviceLinkManager
 import java.io.File
 import java.text.SimpleDateFormat
@@ -14,6 +16,22 @@ import java.util.Locale
 class LiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                runCatching {
+                    val now = System.currentTimeMillis()
+                    val store = `in`.shraddha.ai.future.WellbeingCheckInStore(applicationContext)
+                    store.recordActivity(now)
+                    if (store.isActivitySyncEnabled()) DeviceLinkManager.broadcastPresenceActivity(now)
+                }
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
         installCrashHandler()
         // Repair only the app-owned private files directory before attempting journal recovery.
         // No Android permissions, OS settings, user files or third-party app data are changed.
