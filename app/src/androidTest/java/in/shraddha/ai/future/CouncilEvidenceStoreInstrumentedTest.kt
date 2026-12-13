@@ -67,6 +67,34 @@ class CouncilEvidenceStoreInstrumentedTest {
         }
     }
 
+    @Test fun rejectsHiddenControlEvidenceWithoutOverwritingPriorStatus() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
+        val evidence = CouncilEvidenceStore(context)
+        try {
+            assertTrue(evidence.saveStatus(
+                taskId, "RUNNING", "Safe stage progress", attempt = 1
+            ).isSuccess)
+            assertFalse(evidence.saveStatus(
+                taskId, "RUNNING", "unsafe\u202Estatus", attempt = 1
+            ).isSuccess)
+            assertFalse(evidence.saveStage(
+                taskId, "unsafe\u200Bgoal", "Planner", "GEMINI", "safe output", attempt = 1
+            ).isSuccess)
+            assertFalse(evidence.saveStage(
+                taskId, "Safe goal", "Planner", "GEMINI", "unsafe\u0000output", attempt = 1
+            ).isSuccess)
+
+            val statusKey = "council_${taskId}_status"
+            val status = evidence.readTask(taskId).getOrThrow().single { it.has("status") }
+            assertEquals("Safe stage progress", status.getString("message"))
+            val badBackupStatus = JSONObject(status.toString()).put("message", "unsafe\u202Ebackup")
+            assertFalse(evidence.validateBackupRecords(mapOf(statusKey to badBackupStatus.toString())).isSuccess)
+        } finally {
+            evidence.removeTask(taskId)
+        }
+    }
+
     @Test fun stageOutputsAndProviderUsageArePersistedEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
