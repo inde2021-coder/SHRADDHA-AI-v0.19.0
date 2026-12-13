@@ -786,14 +786,23 @@ const server = http.createServer(async (req, res) => {
       try { return json(res, 200, await xOAuthManager().disconnect(uid)); }
       catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth disconnect failed').slice(0, 240) }); }
     }
-    if (req.method === 'GET' && req.url.startsWith('/api/social/x/oauth/callback')) {
+    if (req.method === 'GET' &&
+        (req.url === '/api/social/x/oauth/callback' || req.url.startsWith('/api/social/x/oauth/callback?'))) {
       const callbackUrl = new URL(req.url, 'https://shraddha.invalid');
+      const callbackHeaders = {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+        'permissions-policy': 'camera=(), microphone=(), geolocation=()'
+      };
       try {
         await xOAuthManager().complete(callbackUrl.searchParams.get('code'), callbackUrl.searchParams.get('state'));
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        res.writeHead(200, callbackHeaders);
         return res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shraddha AI • X connected</title></head><body style="font-family:system-ui;padding:32px;background:#100d20;color:#fff"><h2>X account connected</h2><p>You can return to Shraddha AI and tap CHECK CONNECTION.</p></body></html>');
       } catch (error) {
-        res.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        res.writeHead(400, callbackHeaders);
         return res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>X connection failed</title></head><body style="font-family:system-ui;padding:32px;background:#100d20;color:#fff"><h2>X connection failed</h2><p>' + String(error.message || 'Please return to Shraddha AI and try again.').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) + '</p></body></html>');
       }
     }
