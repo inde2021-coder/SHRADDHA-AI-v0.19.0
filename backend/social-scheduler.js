@@ -86,7 +86,11 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         scheduledAt,
         status,
         result: status === 'published' ? boundedPublishResult(row.result, platform) : null,
-        lastError: ['failed', 'needs_review'].includes(status) ? boundedStoredText(row.lastError, 240) : null
+        lastError: status === 'needs_review'
+          ? 'The provider outcome is unknown. Verify the provider account before any manual retry.'
+          : status === 'failed'
+            ? 'The provider rejected the request. Review provider configuration and response details.'
+            : null
       };
     });
   }
@@ -151,6 +155,9 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         const body = { platform: claimed.platform, text: claimed.text, preview: claimed.preview, confirmed: true };
         if (claimed.mediaKind && claimed.mediaUrl) { body.mediaKind = claimed.mediaKind; body.mediaUrl = claimed.mediaUrl; }
         const result = await publish(body, claimed.uid);
+        if (!result || result.ok !== true || result.confirmedPreview !== true) {
+          throw new Error('The provider did not confirm successful publication of the approved preview.');
+        }
         await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
           if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return;
@@ -158,12 +165,21 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
         });
         summary.published++;
       } catch (error) {
+        const needsManualReview = error?.ambiguousOutcome === true;
         await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
           if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return;
-          tx.update(ref, { status: 'failed', lastError: String(error?.message || 'Provider rejected post').slice(0, 240), failedAtMs: now(), claimToken: null });
+          tx.update(ref, {
+            status: needsManualReview ? 'needs_review' : 'failed',
+            lastError: needsManualReview
+              ? 'The provider outcome is unknown. Verify the provider account before any manual retry.'
+              : 'The provider rejected the request. Review provider configuration and response details.',
+            failedAtMs: now(),
+            claimToken: null
+          });
         });
-        summary.failed++;
+        if (needsManualReview) summary.needsReview++;
+        else summary.failed++;
       }
     }
     return summary;
