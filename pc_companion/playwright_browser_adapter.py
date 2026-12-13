@@ -9,10 +9,10 @@ import re
 from urllib.parse import urlsplit
 
 try:
-    from .web_page_reader import validate_page_url
+    from .web_page_reader import validate_page_url, inspect_page
     from .general_browser_ui import is_safe_click_label
 except ImportError:
-    from web_page_reader import validate_page_url
+    from web_page_reader import validate_page_url, inspect_page
     from general_browser_ui import is_safe_click_label
 
 
@@ -91,9 +91,9 @@ class PlaywrightBrowserAdapter:
             self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
             return {"url": self.page.url}
         if action == "read_current":
-            title = self.page.title()
-            body = self.page.locator("body").inner_text(timeout=10000)
-            return {"url": self.page.url, "title": title, "text": body[:12000]}
+            # Reuse the workspace's visibility and secret-redaction policy.
+            snapshot = inspect_page(self.page)
+            return {"url": self.page.url, "snapshot": snapshot}
         if action == "click_exact":
             role, locator = self._exact_locator(self.page, step.get("target", ""))
             locator.click(timeout=10000)
@@ -123,10 +123,11 @@ class PlaywrightBrowserAdapter:
                 and actual.path == (target.path or "/")
             )
         if action == "read_current":
+            snapshot = execution.get("snapshot")
             return (
                 execution.get("url") == self.page.url
-                and isinstance(execution.get("text"), str)
-                and bool(execution.get("text").strip())
+                and isinstance(snapshot, dict)
+                and bool(snapshot.get("title") or snapshot.get("text") or snapshot.get("headings"))
             )
         if action == "click_exact":
             return (
