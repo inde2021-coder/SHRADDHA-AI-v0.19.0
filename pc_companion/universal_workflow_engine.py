@@ -5,6 +5,7 @@ import json
 import sqlite3
 from collections import deque
 import threading
+from contextlib import contextmanager
 import time
 from pathlib import Path
 
@@ -49,8 +50,23 @@ class UniversalWorkflowEngine:
         connection.execute("PRAGMA synchronous=FULL")
         return connection
 
+    @contextmanager
+    def _db(self):
+        """Commit/rollback each transaction and always release SQLite handles.
+
+        sqlite3.Connection's context manager does not close the connection. On
+        Windows that leaves journal/WAL files locked when TemporaryDirectory
+        cleanup runs, so explicitly close after the transaction.
+        """
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _init_db(self):
-        with self._connect() as db:
+        with self._db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS workflows (
                 request_id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
                 plan_json TEXT NOT NULL, state TEXT NOT NULL,
@@ -93,7 +109,7 @@ class UniversalWorkflowEngine:
             return True
 
     def _record(self, request_id, key, plan, state, index, reason=""):
-        with self._connect() as db:
+        with self._db() as db:
             db.execute(
                 """INSERT INTO workflows(request_id,idempotency_key,plan_json,state,next_step,updated_at,reason)
                 VALUES(?,?,?,?,?,?,?)
@@ -124,7 +140,7 @@ class UniversalWorkflowEngine:
         }
         start_index = 0
         if resume:
-            with self._connect() as db:
+            with self._db() as db:
                 existing = db.execute(
                     "SELECT request_id,state,next_step FROM workflows WHERE idempotency_key=?",
                     (idempotency_key,),
@@ -138,7 +154,7 @@ class UniversalWorkflowEngine:
                     (time.time(), plan.request_id),
                 )
         else:
-            with self._connect() as db:
+            with self._db() as db:
                 existing = db.execute(
                     "SELECT request_id,state,next_step FROM workflows WHERE idempotency_key=?",
                     (idempotency_key,),
@@ -179,7 +195,7 @@ class UniversalWorkflowEngine:
                     self._record(plan.request_id, idempotency_key, payload, "uncertain", index,
                                  "adapter_returned_no_observation")
                     return WorkflowResult(plan.request_id, "UNKNOWN", completed, "fresh_observation_unavailable")
-                with self._connect() as db:
+                with self._db() as db:
                     db.execute(
                         "INSERT OR REPLACE INTO workflow_steps VALUES(?,?,?,?,?)",
                         (plan.request_id, index, "in_flight", "{}", time.time()),
@@ -187,7 +203,7 @@ class UniversalWorkflowEngine:
                 execution = adapter.execute(step_data, before)
                 verified = adapter.verify(step_data, before, execution)
                 if verified is not True:
-                    with self._connect() as db:
+                    with self._db() as db:
                         db.execute(
                             "UPDATE workflow_steps SET state=?,result_json=?,updated_at=? WHERE request_id=? AND step_index=?",
                             ("uncertain", json.dumps({"dispatch": "returned"}, default=str)[:2000],
@@ -197,7 +213,7 @@ class UniversalWorkflowEngine:
                                  "independent_postcondition_not_verified")
                     return WorkflowResult(plan.request_id, "UNKNOWN", completed,
                                           "independent_postcondition_not_verified")
-                with self._connect() as db:
+                with self._db() as db:
                     db.execute(
                         "UPDATE workflow_steps SET state=?,result_json=?,updated_at=? WHERE request_id=? AND step_index=?",
                         ("verified", json.dumps({"verified": True}, separators=(",", ":")),
@@ -215,7 +231,7 @@ class UniversalWorkflowEngine:
 
     def recover(self):
         """Mark crash-interrupted workflows uncertain; never replay a mutation."""
-        with self._connect() as db:
+        with self._db() as db:
             rows = db.execute(
                 "SELECT request_id FROM workflows WHERE state='running'"
             ).fetchall()
