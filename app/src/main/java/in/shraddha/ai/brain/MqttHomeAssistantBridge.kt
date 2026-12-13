@@ -20,35 +20,29 @@ class MqttHomeAssistantBridge(context: Context) {
     data class Config(val brokerUrl: String, val username: String, val password: String, val baseTopic: String)
     private val store = EncryptedFeatureStore(context.applicationContext)
 
-    fun saveConfig(brokerUrl: String, username: String, password: String, baseTopic: String): Result<Unit> = runCatching {
-        val brokerInput = brokerUrl.trim()
-        require(brokerInput.length in 10..500 && brokerInput.none {
-            it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
-                Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
-        }) { "MQTT broker URL is invalid." }
-        val uri = URI(brokerInput)
-        require(uri.scheme.equals("ssl", true) && !uri.host.isNullOrBlank() && uri.port in 1..65535 &&
-            uri.rawAuthority.equals("${uri.host}:${uri.port}", true)
-        ) {
-            "MQTT broker must use TLS with an explicit valid port: ssl://hostname:8883"
+    fun saveConfig(brokerUrl: String, username: String, password: String, baseTopic: String): Result<Unit> =
+        synchronized(connectionLock) {
+            runCatching {
+                val brokerInput = normalizeBrokerUrl(brokerUrl)
+                val safeUsername = validateUsername(username)
+                val safePassword = validatePassword(password)
+                val topic = normalizeBaseTopic(baseTopic)
+                // Never keep a live session authenticated with credentials that were just replaced.
+                disconnect()
+                store.put(CONFIG_KEY, JSONObject().put("brokerUrl", brokerInput).put("username", safeUsername)
+                    .put("password", safePassword).put("baseTopic", topic).toString()).getOrThrow()
+            }
         }
-        require(uri.userInfo == null && uri.query == null && uri.fragment == null && uri.path.isNullOrBlank()) {
-            "MQTT broker URL cannot contain credentials, paths, query or fragments."
-        }
-        require(username.isNotBlank() && username.length <= 128 &&
-            username.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
-            password.length in 8..512 &&
-            password.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
-        ) { "MQTT credentials are invalid." }
-        val topic = normalizeBaseTopic(baseTopic)
-        store.put(CONFIG_KEY, JSONObject().put("brokerUrl", brokerInput).put("username", username)
-            .put("password", password).put("baseTopic", topic).toString()).getOrThrow()
-    }
 
     fun loadConfig(): Result<Config?> = runCatching {
         val raw = store.get(CONFIG_KEY).getOrThrow()
         if (raw.isBlank()) null else JSONObject(raw).let {
-            Config(it.getString("brokerUrl"), it.getString("username"), it.getString("password"), normalizeBaseTopic(it.getString("baseTopic")))
+            Config(
+                normalizeBrokerUrl(it.getString("brokerUrl")),
+                validateUsername(it.getString("username")),
+                validatePassword(it.getString("password")),
+                normalizeBaseTopic(it.getString("baseTopic"))
+            )
         }
     }
 
@@ -165,7 +159,44 @@ class MqttHomeAssistantBridge(context: Context) {
             runCatching { client.close() }
         }
     }
-    fun clearConfig(): Result<Unit> = runCatching { disconnect(); check(store.remove(CONFIG_KEY)) { "Could not clear MQTT settings." } }
+    fun clearConfig(): Result<Unit> = synchronized(connectionLock) {
+        runCatching {
+            disconnect()
+            check(store.remove(CONFIG_KEY)) { "Could not clear MQTT settings." }
+        }
+    }
+
+    private fun normalizeBrokerUrl(value: String): String {
+        val input = value.trim()
+        require(input.length in 10..500 && input.none {
+            it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
+        }) { "MQTT broker URL is invalid." }
+        val uri = URI(input)
+        require(uri.scheme.equals("ssl", true) && !uri.host.isNullOrBlank() &&
+            uri.port in 1..65535 && uri.rawAuthority.equals("\${uri.host}:\${uri.port}", true) &&
+            uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            uri.path.isNullOrBlank()
+        ) { "MQTT broker must use a TLS origin with an explicit valid port and no path or credentials." }
+        return "ssl://\${uri.host}:\${uri.port}"
+    }
+
+    private fun validateUsername(value: String): String {
+        val username = value.trim()
+        require(username.isNotBlank() && username.length <= 128 &&
+            username.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }) {
+            "MQTT username is invalid."
+        }
+        return username
+    }
+
+    private fun validatePassword(value: String): String {
+        require(value.length in 8..512 &&
+            value.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }) {
+            "MQTT password is invalid."
+        }
+        return value
+    }
 
     private fun normalizeBaseTopic(value: String): String {
         val topic = value.trim().trim('/')
