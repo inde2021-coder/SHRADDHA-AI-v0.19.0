@@ -75,7 +75,9 @@ object PluginActionPolicy {
         response: JSONObject,
         expectedActionIndex: Int? = null,
         expectedPluginId: String? = null,
-        expectedVersion: String? = null
+        expectedVersion: String? = null,
+        expectedAction: JSONObject? = null,
+        expectedCapabilities: Set<String>? = null
     ): AuthorizedPluginAction {
         require(response.optBoolean("ok") && response.optBoolean("verified")) { "Plugin action was not verified by the trusted gateway." }
         require(response.optString("execution") == "client-local-allowlisted" && !response.optBoolean("codeExecution", true)) {
@@ -97,7 +99,19 @@ object PluginActionPolicy {
             capabilityList.distinct().size == capabilityList.size &&
             capabilityList.all { it in allowedCapabilities }) { "Plugin capabilities are invalid or unsupported." }
         val capabilities = capabilityList.toSet()
+        require(expectedCapabilities == null || capabilities == expectedCapabilities) {
+            "Gateway authorization capabilities differ from the signed manifest."
+        }
         val action = response.optJSONObject("action") ?: error("Authorized action is missing.")
+        if (expectedAction != null) {
+            val expectedKeys = expectedAction.keys().asSequence().toSet()
+            val actualKeys = action.keys().asSequence().toSet()
+            require(expectedKeys == actualKeys && expectedKeys.all { key ->
+                expectedAction.opt(key)?.toString() == action.opt(key)?.toString()
+            }) {
+                "Gateway authorized action content differs from the signed manifest."
+            }
+        }
         val type = action.optString("type")
         require(type in setOf("create_note", "show_notification", "copy_text", "open_https_url")) { "Plugin action is not allowlisted." }
         val title = action.optString("title")
