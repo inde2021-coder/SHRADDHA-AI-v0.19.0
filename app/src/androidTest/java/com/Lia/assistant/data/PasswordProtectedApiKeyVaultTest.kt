@@ -168,4 +168,29 @@ class PasswordProtectedApiKeyVaultTest {
         maximum.fill('\u0000')
     }
 
+    @Test
+    fun rejectsHiddenUnicodeControlsInVaultPasswords() {
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.create(context, "Password123\u202E".toCharArray())
+        }.isFailure)
+        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.create(context, "Password123\u0000".toCharArray())
+        }.isFailure)
+    }
+
+    @Test
+    fun rejectsNonCanonicalBase64EncryptedProviderRecords() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        PasswordProtectedApiKeyVault.lock()
+        val prefs = context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+        val encoded = prefs.getString("key_GEMINI", null) ?: error("Missing encrypted key")
+        prefs.edit().putString("key_GEMINI", "$encoded\n").commit()
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray())
+            PasswordProtectedApiKeyVault.get(context, "GEMINI")
+        }.isFailure)
+    }
+
 }
