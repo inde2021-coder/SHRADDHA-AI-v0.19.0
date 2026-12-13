@@ -9,7 +9,7 @@ class PawariLanguagePackTest {
 
     @Test
     fun languageIsASeparateSelectablePreference() {
-        assertEquals("पोवारी / Powari (36 कुल पंवार समाज)", LanguagePreference.PAWARI.displayName)
+        assertEquals("पोवारी / Powari (36 कुल परमार/पंवार समाज)", LanguagePreference.PAWARI.displayName)
         assertEquals(LanguagePreference.PAWARI, LanguagePreference.fromString("PAWARI"))
     }
 
@@ -25,7 +25,7 @@ class PawariLanguagePackTest {
 
     @Test
     fun powariTargetsThe36KulCommunityAcrossFourSeparateDistrictProfiles() {
-        assertEquals("पोवारी / Powari (36 कुल पंवार समाज)", PawariLanguagePack.DISPLAY_NAME)
+        assertEquals("पोवारी / Powari (36 कुल परमार/पंवार समाज)", PawariLanguagePack.DISPLAY_NAME)
         assertEquals("powari-36-kul-panwar-balaghat-seoni-gondia-bhandara", PawariLanguagePack.DATASET_ID)
         val profiles = listOf(
             PawariDialectProfile.BALAGHAT_MP,
