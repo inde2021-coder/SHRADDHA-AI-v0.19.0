@@ -70,7 +70,7 @@ internal object AgentCouncilInputPolicy {
         value.isNotBlank() && value.length <= maxLength && value.none { character ->
             val type = Character.getType(character.code)
             (type == Character.CONTROL.toInt() &&
-                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                character !in charArrayOf('\n', '\r', '\t')) ||
                 (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
         }
 }
