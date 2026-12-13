@@ -17,6 +17,11 @@ function fail(status, message, extra = {}) {
 
 const MAX_PROVIDER_RESPONSE_BYTES = 64 * 1024;
 
+function isValidProviderToken(value, minLength = 20, maxLength = 8192) {
+  return typeof value === 'string' && value.length >= minLength && value.length <= maxLength &&
+    /^[!-~]+$/.test(value);
+}
+
 async function boundedProviderJson(response) {
   const declared = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(declared) && declared > MAX_PROVIDER_RESPONSE_BYTES) {
@@ -251,7 +256,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
     let author, version;
     try { author = validateLinkedInAuthor(env.LINKEDIN_AUTHOR_URN || ''); version = validateLinkedInVersion(env.LINKEDIN_VERSION || ''); }
     catch (error) { fail(503, error.message); }
-    if (!accessToken || accessToken.length > 8192) fail(503, 'LINKEDIN_ACCESS_TOKEN is not configured on the server');
+    if (!isValidProviderToken(accessToken)) fail(503, 'LINKEDIN_ACCESS_TOKEN is not configured on the server');
     let upstream;
     try {
       upstream = await fetch('https://api.linkedin.com/rest/posts', {
@@ -270,7 +275,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
 
   const base = env.MASTODON_BASE_URL || '';
   const accessToken = env.MASTODON_ACCESS_TOKEN || '';
-  if (!base || !accessToken) fail(503, 'Mastodon server URL and access token are not configured on the server');
+  if (!base || !isValidProviderToken(accessToken)) fail(503, 'Mastodon server URL and access token are not configured on the server');
   let origin, visibility;
   try { origin = validateMastodonOrigin(base); visibility = mastodonVisibility(env.MASTODON_VISIBILITY); }
   catch (error) { fail(503, error.message); }
