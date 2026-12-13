@@ -21,16 +21,27 @@ class MqttHomeAssistantBridge(context: Context) {
     private val store = EncryptedFeatureStore(context.applicationContext)
 
     fun saveConfig(brokerUrl: String, username: String, password: String, baseTopic: String): Result<Unit> = runCatching {
-        val uri = URI(brokerUrl.trim())
-        require(uri.scheme.equals("ssl", true) && !uri.host.isNullOrBlank() && uri.port in 1..65535) {
-            "MQTT broker must use TLS: ssl://hostname:8883"
+        val brokerInput = brokerUrl.trim()
+        require(brokerInput.length in 10..500 && brokerInput.none {
+            it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
+                Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\\\'
+        }) { "MQTT broker URL is invalid." }
+        val uri = URI(brokerInput)
+        require(uri.scheme.equals("ssl", true) && !uri.host.isNullOrBlank() && uri.port in 1..65535 &&
+            uri.rawAuthority.equals("${uri.host}:${uri.port}", true)
+        ) {
+            "MQTT broker must use TLS with an explicit valid port: ssl://hostname:8883"
         }
         require(uri.userInfo == null && uri.query == null && uri.fragment == null && uri.path.isNullOrBlank()) {
             "MQTT broker URL cannot contain credentials, paths, query or fragments."
         }
-        require(username.length <= 128 && password.length in 8..512) { "MQTT credentials are invalid." }
+        require(username.isNotBlank() && username.length <= 128 &&
+            username.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
+            password.length in 8..512 &&
+            password.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
+        ) { "MQTT credentials are invalid." }
         val topic = normalizeBaseTopic(baseTopic)
-        store.put(CONFIG_KEY, JSONObject().put("brokerUrl", brokerUrl.trim()).put("username", username)
+        store.put(CONFIG_KEY, JSONObject().put("brokerUrl", brokerInput).put("username", username)
             .put("password", password).put("baseTopic", topic).toString()).getOrThrow()
     }
 
@@ -63,17 +74,19 @@ class MqttHomeAssistantBridge(context: Context) {
             }
         })
         clientRef.set(client)
+        val passwordChars = config.password.toCharArray()
         val options = MqttConnectOptions().apply {
             isCleanSession = true
             isAutomaticReconnect = true
             connectionTimeout = 10
             keepAliveInterval = 30
             userName = config.username
-            password = config.password.toCharArray()
+            password = passwordChars
         }
         try {
             client.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken?) {
+                    passwordChars.fill('\\u0000')
                     if (clientRef.get() === client) {
                         reportIfCurrent("MQTT TLS connection established.")
                     } else {
@@ -82,6 +95,7 @@ class MqttHomeAssistantBridge(context: Context) {
                     }
                 }
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                    passwordChars.fill('\\u0000')
                     if (clientRef.compareAndSet(client, null)) {
                         runCatching { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
                     }
@@ -90,6 +104,7 @@ class MqttHomeAssistantBridge(context: Context) {
                 }
             })
         } catch (error: Throwable) {
+            passwordChars.fill('\\u0000')
             clientRef.compareAndSet(client, null)
             runCatching { client.disconnectForcibly(1_000L, 1_000L) }
             runCatching { client.close() }
