@@ -579,7 +579,7 @@ fun ChatScreen(
                 NovaMessageBubble(
                     message = msg,
                     onSpeakClick = {
-                        MobileSpeechOutput.speak(context, msg.text, LanguageDetector.detect(msg.text)) { result ->
+                        MobileSpeechOutput.speak(context, msg.text, LanguageDetector.detect(msg.text), preferredLanguage = appState.language) { result ->
                             result.exceptionOrNull()?.let { error ->
                                 android.widget.Toast.makeText(context, error.localizedMessage ?: "Offline voice is not ready.", android.widget.Toast.LENGTH_LONG).show()
                             }
