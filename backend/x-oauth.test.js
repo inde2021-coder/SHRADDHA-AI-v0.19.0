@@ -168,4 +168,42 @@ test('X OAuth validates owner document IDs and callback code controls', async ()
   const start = await manager.start('owner-uid-123');
   const state = new URL(start.authorizationUrl).searchParams.get('state');
   await assert.rejects(() => manager.complete('bad\u202Ecode', state), /callback parameters/);
+
+test('concurrent X API calls share one refresh-token rotation', async () => {
+  const collection = fakeCollection();
+  let now = 1_900_000_000_000;
+  let calls = 0;
+  const manager = createXOAuthManager({
+    collection, clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example.com/api/social/x/oauth/callback',
+    encryptionKey: KEY, now: () => now,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return new Response(JSON.stringify({
+        access_token: 'x-access-token-initial-abcdefghijklmnopqrstuvwxyz',
+        refresh_token: 'x-refresh-token-initial-abcdefghijklmnopqrstuvwxyz',
+        expires_in: 60,
+        scope: 'tweet.read tweet.write users.read media.write offline.access'
+      }), { status: 200 });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      return new Response(JSON.stringify({
+        access_token: 'x-access-token-refreshed-abcdefghijklmnopqrstuvwxyz',
+        refresh_token: 'x-refresh-token-rotated-abcdefghijklmnopqrstuvwxyz',
+        expires_in: 7200
+      }), { status: 200 });
+    }
+  });
+  const start = await manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  await manager.complete('authorization-code-12345', state);
+  now += 60_000;
+  const results = await Promise.all([
+    manager.accessToken('owner-uid-123'),
+    manager.accessToken('owner-uid-123'),
+    manager.accessToken('owner-uid-123')
+  ]);
+  assert.deepEqual(results, Array(3).fill('x-access-token-refreshed-abcdefghijklmnopqrstuvwxyz'));
+  assert.equal(calls, 2);
+});
+
 });
