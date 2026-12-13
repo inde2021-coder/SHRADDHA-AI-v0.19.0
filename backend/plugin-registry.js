@@ -6,24 +6,24 @@ const FORBIDDEN_FIELDS = new Set(['script', 'javascript', 'html', 'entrypoint', 
 const ID = /^[a-z][a-z0-9._-]{2,63}$/;
 
 function isSafePluginText(value, maxLength, allowMultiline = false) {
-  if (typeof value !== 'string' || value.length > maxLength || /\\p{Cf}/u.test(value)) return false;
-  const controls = allowMultiline ? value.replace(/[\\n\\r\\t]/g, '') : value;
-  return !/\\p{Cc}/u.test(controls);
+  if (typeof value !== 'string' || value.length > maxLength || /[\p{Cf}]/u.test(value)) return false;
+  const controls = allowMultiline ? value.replace(/[\n\r\t]/g, '') : value;
+  return !/[\p{Cc}]/u.test(controls);
 }
 
 function isSafePluginHttpsUrl(value) {
   if (typeof value !== 'string' || value.length < 1 || value.length > 2048 ||
-      /[\\s\\p{Cc}\\p{Cf}\\\\]/u.test(value) || value.includes('#')) return false;
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value) || value.includes('#')) return false;
   let url;
   try { url = new URL(value); } catch { return false; }
-  const rawAuthority = /^https:\\/\\/([^/?#]*)/i.exec(value)?.[1] || '';
+  const rawAuthority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1] || '';
   const rawHost = url.hostname.toLowerCase();
-  const host = rawHost.replace(/\\.$/, '');
+  const host = rawHost.replace(/\.$/, '');
   const labels = host.split('.');
   const validDns = host.length >= 4 && host.length <= 253 && labels.length >= 2 &&
     labels.every(label => label.length >= 1 && label.length <= 63 &&
       /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label));
-  const numericAddressHost = /^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\.(?:0x[0-9a-f]+|[0-9]+))*$/i.test(host);
+  const numericAddressHost = /^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\.(?:0x[0-9a-f]+|[0-9]+))*$/i.test(host);
   const blockedLocalSuffix = [
     '.local', '.localhost', '.internal', '.lan', '.home', '.home.arpa',
     '.test', '.invalid', '.example', '.onion', '.corp', '.intranet'
@@ -35,7 +35,7 @@ function isSafePluginHttpsUrl(value) {
     'state', 'nonce', 'ticket', 'jwt', 'signature', 'sig'
   ]);
   const authorityMatches = rawAuthority.toLowerCase() === rawHost ||
-    rawAuthority.toLowerCase() === `${rawHost}:443`;
+    rawAuthority.toLowerCase() === rawHost + ':443';
   return url.protocol === 'https:' && !url.username && !url.password &&
     (url.port === '' || url.port === '443') && !url.hash &&
     authorityMatches && validDns && !host.startsWith('[') &&
