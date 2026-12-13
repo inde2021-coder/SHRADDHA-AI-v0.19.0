@@ -90,6 +90,13 @@ class MainBrain(
          * never blindly replayed, and corrupted journal state blocks new tool execution.
          */
         suspend fun executeVoiceTool(context: Context, toolName: String, args: JSONObject): JSONObject {
+            if (!toolName.matches(Regex("[A-Za-z0-9_]{1,120}")) ||
+                !GeminiJsonPolicy.isBoundedJson(args, 32 * 1024)
+            ) {
+                return JSONObject().put("status", "blocked")
+                    .put("action", "invalid_voice_tool_payload")
+                    .put("message", "Voice tool request exceeded the safe identity, structure or size limit.")
+            }
             if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) {
                 return JSONObject().put("status", "blocked")
                     .put("action", "command_journal_recovery_required")
@@ -138,7 +145,9 @@ class MainBrain(
                         `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
                     else -> `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
                 }
-                val saved = safeFinish(state, result.optString("action", status))
+                val actionCode = result.optString("action", status)
+                    .takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) } ?: "tool_result"
+                val saved = safeFinish(state, actionCode)
                 return if (saved != null) result else JSONObject()
                     .put("status", "verification_pending")
                     .put("action", "command_result_not_journaled")
@@ -162,7 +171,7 @@ class MainBrain(
                 }.getOrElse { error ->
                     JSONObject().put("status", "error")
                         .put("action", "website_forge_launch_failed")
-                        .put("message", error.localizedMessage ?: "Website Forge launch failed.")
+                        .put("message", safeBackgroundAgentError(error))
                 }
                 if (!journal.finish(taskId, result)) {
                     safeFinish(`in`.shraddha.ai.operator.CommandStepState.UNCERTAIN, "voice_result_unrecorded")
@@ -179,7 +188,7 @@ class MainBrain(
                     safeFinish(`in`.shraddha.ai.operator.CommandStepState.BLOCKED, "scheduler_unavailable")
                     return JSONObject().put("status", "error")
                         .put("action", "scheduler_storage_unavailable")
-                        .put("message", "Main Brain encrypted task history could not be opened; no voice action was started. ${error.localizedMessage ?: "Secure storage unavailable"}")
+                        .put("message", "Main Brain encrypted task history could not be opened; no voice action was started. ${safeBackgroundAgentError(error)}")
                 }
             val taskId = "voice_" + UUID.randomUUID().toString().replace("-", "")
             val payload = JSONObject().put("kind", "voice_tool").put("tool", toolName).put("args", args).toString()
