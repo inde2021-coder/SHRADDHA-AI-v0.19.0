@@ -763,6 +763,16 @@ object VoiceSessionManager {
     }
 
     private fun speakWithShraddha(context: Context, epoch: Long, assistantName: String, text: String) {
+        if (_currentLanguage.value == LanguagePreference.PAWARI) {
+            if (isTurnActive) {
+                isTurnActive = false
+                EchoGuard.notifyPlaybackStopped()
+            }
+            _state.value = NovaOrbState.LISTENING
+            _statusText.value = "Pawari response is experimental; dedicated verified Pawari TTS is not installed. Hindi/Marathi voice substitution is disabled."
+            _amplitude.value = 0f
+            return
+        }
         _state.value = NovaOrbState.THINKING
         _statusText.value = "Preparing $assistantName's voice..."
         ShraddhaSpeechClient.synthesize(context, text, _detectedLanguage.value) { result ->
