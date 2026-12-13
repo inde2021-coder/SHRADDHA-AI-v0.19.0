@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publishSocialPost } from './social-publisher.js';
 import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
-import { validateInstagramMediaUrl, validateMastodonOrigin } from './social-publishing.js';
+import { validateInstagramMediaUrl, validateMastodonOrigin, validateMediaAttachment } from './social-publishing.js';
 
 test('Telegram text publishing uses only configured server credentials', async () => {
   const previous = globalThis.fetch;
@@ -159,7 +159,7 @@ const xMediaToken = 'x-user-access-token-abcdefghijklmnopqrstuvwxyz';
 const xImageBody = {
   mediaKind: 'image',
   mimeType: 'image/png',
-  mediaBase64: Buffer.from('png-image-bytes').toString('base64'),
+  mediaBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString('base64'),
   fileName: 'photo.png'
 };
 
@@ -211,7 +211,7 @@ test('X GIF publishing rejects oversized upload receipts', async () => {
       () => publishXVideoOrGifPost({
         mediaKind: 'gif',
         mimeType: 'image/gif',
-        mediaBase64: Buffer.from('gif-image-bytes').toString('base64'),
+        mediaBase64: Buffer.from('GIF89a000').toString('base64'),
         fileName: 'animation.gif'
       }, { text: 'approved GIF post' }, { X_USER_ACCESS_TOKEN: xMediaToken }),
       /oversized provider response/
@@ -258,4 +258,19 @@ test('Mastodon origin rejects noncanonical and private host forms', () => {
   ]) {
     assert.throws(() => validateMastodonOrigin(value));
   }
+
+test('binary social media must match the declared container signature', () => {
+  const valid = validateMediaAttachment({
+    mediaKind: 'image',
+    mimeType: 'image/png',
+    mediaBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString('base64')
+  }, 'x');
+  valid.bytes.fill(0);
+  assert.throws(() => validateMediaAttachment({
+    mediaKind: 'image',
+    mimeType: 'image/png',
+    mediaBase64: Buffer.from('plain-text-not-png').toString('base64')
+  }, 'x'), /do not match the declared MIME type/);
+});
+
 });
