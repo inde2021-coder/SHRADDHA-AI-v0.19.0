@@ -259,7 +259,7 @@ class OperatorActionJournal(context: Context) {
                 RegexOption.IGNORE_CASE
             )
             val matched = visibleText.asSequence()
-                .filter { it.isNotBlank() && it.length <= 2_000 && it.none(Char::isISOControl) }
+                .filter { it.isNotBlank() && it.length <= 2_000 && it.none { ch -> ch.isISOControl() } }
                 .map { it.replace(Regex("\\s+"), " ").trim() }
                 .any { phrasePattern.containsMatchIn(it) }
             return if (matched) Recovery.VERIFIED_COMPLETE else Recovery.REVIEW_REQUIRED
