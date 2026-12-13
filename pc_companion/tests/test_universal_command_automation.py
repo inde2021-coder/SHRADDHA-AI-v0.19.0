@@ -750,6 +750,14 @@ class InstagramFakeSend:
         self.page.dialog_open = False
 
 
+class InstagramFakeMediaPreview:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(bool(self.page.media_name))
+
+
 class InstagramFakeDialog:
     def __init__(self, page):
         self.page = page
@@ -759,6 +767,9 @@ class InstagramFakeDialog:
 
     def is_visible(self):
         return self.page.dialog_open
+
+    def locator(self, selector):
+        return InstagramFakeMediaPreview(self.page)
 
     def get_by_role(self, role, name, exact):
         if role == "textbox" and name in {"Search", "Search people", "Search..."}:
