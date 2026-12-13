@@ -78,6 +78,52 @@ def windows_fullscreen_focus() -> bool:
     except (AttributeError, OSError, TypeError, ValueError):
         return False
 
+_MEETING_PROCESS_NAMES = frozenset({
+    "teams.exe", "ms-teams.exe", "zoom.exe", "webex.exe",
+    "webexmta.exe", "gotomeeting.exe", "g2mstart.exe", "lync.exe", "skype.exe",
+})
+
+
+def is_meeting_process_name(value: str) -> bool:
+    """Match known meeting-client executable names without reading window titles/content."""
+    return isinstance(value, str) and Path(value).name.casefold() in _MEETING_PROCESS_NAMES
+
+
+def windows_meeting_app_active() -> bool:
+    """Return true only when a known conferencing app owns the foreground window."""
+    if os.name != "nt":
+        return False
+    handle = None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        process_id = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
+        if not process_id.value:
+            return False
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, process_id.value)
+        if not handle:
+            return False
+        image_path = ctypes.create_unicode_buffer(32768)
+        length = wintypes.DWORD(len(image_path))
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, image_path, ctypes.byref(length)):
+            return False
+        return is_meeting_process_name(image_path.value)
+    except (AttributeError, OSError, TypeError, ValueError):
+        return False
+    finally:
+        if handle:
+            try:
+                ctypes.windll.kernel32.CloseHandle(handle)
+            except Exception:
+                pass
+
 
 def is_quiet_hours(
     *, start: str = "22:00", end: str = "08:00", now: Optional[time.struct_time] = None
@@ -150,8 +196,12 @@ class PresenceStore:
                 last_notification REAL NOT NULL DEFAULT 0,
                 last_local_date TEXT NOT NULL DEFAULT '',
                 notifications_today INTEGER NOT NULL DEFAULT 0,
-                away_since REAL NOT NULL DEFAULT 0
+                away_since REAL NOT NULL DEFAULT 0,
+                last_notification_reason TEXT NOT NULL DEFAULT ''
             )""")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(presence)")}
+            if "last_notification_reason" not in columns:
+                db.execute("ALTER TABLE presence ADD COLUMN last_notification_reason TEXT NOT NULL DEFAULT ''")
             db.execute(
                 "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
                 (self.clock(),),
@@ -217,6 +267,9 @@ class PresenceStore:
         }
         with self._connect() as db:
             rows = dict(db.execute("SELECT key,value FROM presence_settings").fetchall())
+            trigger = db.execute("SELECT last_notification,last_notification_reason FROM presence WHERE id=1").fetchone()
+        defaults["last_notification_at"] = float(trigger[0] or 0) if trigger else 0.0
+        defaults["last_notification_reason"] = str(trigger[1] or "") if trigger else ""
         for key in ("away_after_seconds", "long_absence_hours", "cooldown_seconds", "daily_limit"):
             if key in rows:
                 try:
@@ -381,8 +434,13 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
         tk.Entry(root, textvariable=value, width=18).grid(row=row, column=1, sticky="e", padx=12, pady=3)
         fields[key] = value
 
-    status = tk.StringVar(value="Settings are stored locally on this PC.")
-    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=12, column=0, columnspan=2, sticky="w", padx=12, pady=8)
+    last_reason = settings.get("last_notification_reason") or "No proactive notification has been triggered yet."
+    last_at = float(settings.get("last_notification_at") or 0)
+    if last_at > 0:
+        last_reason = f"Last trigger: {last_reason} (timestamp {last_at:.0f})"
+    tk.Label(root, text=last_reason, wraplength=360, justify="left").grid(row=12, column=0, columnspan=2, sticky="w", padx=12, pady=4)
+    status = tk.StringVar(value="Settings and trigger reason are stored locally on this PC.")
+    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=13, column=0, columnspan=2, sticky="w", padx=12, pady=8)
 
     def save():
         try:
@@ -419,7 +477,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
             status.set("Local presence history cleared; opt-in and activity sharing are OFF.")
 
     buttons = tk.Frame(root)
-    buttons.grid(row=13, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
+    buttons.grid(row=14, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
     tk.Button(buttons, text="Snooze 1 hour", command=snooze).pack(side="left", padx=4)
     tk.Button(buttons, text="Clear history", command=clear_history).pack(side="left", padx=4)
     tk.Button(buttons, text="Save", command=save).pack(side="left", padx=4)
