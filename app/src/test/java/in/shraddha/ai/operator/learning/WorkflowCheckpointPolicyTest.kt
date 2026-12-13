@@ -26,7 +26,7 @@ class WorkflowCheckpointPolicyTest {
         assertTrue(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit form"))
         assertFalse(WorkflowCheckpointPolicy.isValidIdentity("", "Submit form"))
         assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "x".repeat(121)))
-        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit\\u202Eform"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit\u202Eform"))
         assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com..target", "Submit form"))
     }
 
@@ -65,6 +65,23 @@ class WorkflowCheckpointPolicyTest {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(
             expectedText = "Saved", beforeScreenFingerprint = "", expectedTextAbsentBefore = true
         )))
+    }
+
+    @Test fun interruptedRecoveryRejectsBidiAndFormatControls() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Payment\u202E complete", listOf("Payment complete"),
+                "a".repeat(64), "b".repeat(64), true
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Payment complete", listOf("Payment\u2066 complete"),
+                "a".repeat(64), "b".repeat(64), true
+            )
+        )
     }
 
     @Test fun acceptsManualAuthenticationWaitCheckpoint() {
