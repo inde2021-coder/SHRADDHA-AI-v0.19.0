@@ -138,8 +138,11 @@ test('X OAuth rejects local, IP-literal, ambiguous-port and hidden-control callb
     'https://localhost/callback',
     'https://127.0.0.1/callback',
     'https://2130706433/callback',
-    'https://shraddha.example.com:8443/callback',
-    'https://shraddha.example.com:/callback',
+    'https://shraddha.example.com:8443/api/social/x/oauth/callback',
+    'https://shraddha.example.com:/api/social/x/oauth/callback',
+    'https://shraddha.example.com/callback',
+    'https://shraddha.example.com/api/social/x/oauth/callback/extra',
+    'https://shraddha.example.com/api/social/x/oauth/%63allback',
     'https://user:pass@shraddha.example.com/callback',
     'https://shraddha.example.com/callback?token=secret',
     'https://shraddha.example.com/callback\u202E'
