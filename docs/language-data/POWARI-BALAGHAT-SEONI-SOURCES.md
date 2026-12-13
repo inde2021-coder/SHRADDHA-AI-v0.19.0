@@ -1,0 +1,65 @@
+# Powari (Balaghat–Seoni) source register
+
+Last reviewed: 2026-12-13
+
+## Identity and naming
+
+The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Wainganga region by Powar (Powar/Panwar) speakers. A Seoni dictionary author uses the spelling Pawari for the colloquial variety; a 2024 research book by O. C. Patle explicitly argues for the community spelling **पोवारी / Powari**. Keep both spellings as search aliases, but use **पोवारी / Powari** as the current product display name. Do not conflate this target with the unrelated Bundeli Pawari described for Datia, or with Pawri/Bhili varieties.
+
+## Publicly located source leads
+
+1. **Sarita R. F. Temre — Pawari Dictionary (Seoni, Madhya Pradesh).**
+   - About page: https://pawaridictionary.rfhindi.com/public/page/about-us
+   - The creator identifies herself as living in Seoni. She describes an alphabetically arranged Pawari word dictionary with Hindi/English meanings, word analysis, example-sentence usage, audio playback, and a suggestion feature.
+   - The public site links to its app and has topical items including greetings, welcome/farewell, daily vocabulary, full-sentence examples and a Pawari wedding invitation.
+   - Rights: site footer says all rights reserved. Treat entries, example sentences and audio as copyrighted. Do not bulk-copy, scrape, redistribute, train on, or bundle this material until the creator gives written permission and a clear licence. Contact through the app/site's own suggestion/social links; no verified direct email was found in the public About page.
+   - Priority: request a data-use licence, downloadable export, audio licensing, locality tags (Seoni village/area), orthography, and permission to adapt examples.
+
+2. **O. C. Patle — पोवारी भाषा का परिचय एवं इतिहास (2024), Nachiket Prakashan, 142 pages.**
+   - Google Play Books: https://play.google.com/store/books/details/O_C_Patle_%E0%A4%AA_%E0%A4%B5_%E0%A4%B0_%E0%A4%AD_%E0%A4%B7_%E0%A4%95_%E0%A4%AA%E0%A4%B0_%E0%A4%9A%E0%A4%AF_%E0%A4%8F%E0%A4%B5_%E0%A4%87%E0%A4%A4_%E0%A4%B9_%E0%A4%B8?id=O-L4EAAAQBAJ
+   - The book description says it is a research work, discusses traditional and modern Powari, songs and wedding songs, and identifies Balaghat and Seoni as major Powar population districts. It also explicitly prefers the historical name Powari over Pawari.
+   - Author biography: Omkarlal Chaitram Patle; former professor/principal; associated with Bhavbhuti Research Academy, Amgaon.
+   - Rights: purchase/download availability is not a reuse licence. Obtain permission before extracting/bundling text, songs, or audio.
+
+3. **Rishi Bisen — पोवारी धरोहर / Powari Dharohar (2023), 138 pages.**
+   - Google Play Books: https://play.google.com/store/books/details/Rishi_Bisen_%E0%A4%AA_%E0%A4%B5_%E0%A4%B0_%E0%A4%A7%E0%A4%B0_%E0%A4%B9%E0%A4%B0_Powari_Dharohar?id=x57eEAAAQBAJ
+   - Google Books record: https://books.google.com/books/about/%E0%A4%AA%E0%A5%8B%E0%A4%B5%E0%A4%BE%E0%A4%B0%E0%A5%80_%E0%A4%A7%E0%A4%B0%E0%A5%8B%E0%A4%B9%E0%A4%B0_Powar.html?id=x57eEAAAQBAJ
+   - The publisher description identifies it as articles written in Powari and says the community/language is found in Balaghat, Seoni, Gondia, Bhandara and Nagpur districts. Google Books indexes Powari terms and identifies the author as a Powari writer.
+   - Rights: copyrighted book; do not copy its text into the app without permission. Seek author permission for a licensed corpus and native-speaker audio.
+
+4. **G. A. Grierson — Linguistic Survey of India, Vol. VI (1904), specimen “Pōwāri of Balaghat”, pp. 178–179.**
+   - Digitised archival volume: https://ignca.gov.in/Asi_data/23429.pdf
+   - Contents list explicitly names a Balaghat Powari specimen. The historical notes discuss Powari in Balaghat and Bhandara and describe contact influences. This is useful as a historical comparative reference only; the period's terminology and analysis are dated and must not be treated as a current grammar or as proof of today's Seoni speech.
+   - Public archive source; verify reuse terms for transcription/redistribution. Cite the archive and page numbers in any research-derived material.
+
+5. **AdiVaani, Ministry of Tribal Affairs / NIC / IIT Delhi collaboration.**
+   - Portal: https://adivaani.tribal.gov.in/
+   - Contact: https://adivaani.tribal.gov.in/about/contact
+   - Public portal explains its community-reviewed dictionary and verified-speaker audio contribution workflow (AdiKosh), but Powari is not currently among the languages listed as live. Contact the team to ask whether Powari can be nominated for inclusion or a community documentation partnership.
+   - Public contact email: aadi.vaani@tribal.gov.in
+   - Do not claim that AdiVaani currently provides a Powari dataset or model.
+
+6. **Bible Society of India — Pawri New Testament translation project.**
+   - Project page: https://www.bsind.org/pawri-new-testament-translation/
+   - This is a possible lead for local language workers and recorded reading contributors in the wider region. It may represent a different orthography/translation tradition; confirm that the contributors speak the exact Balaghat–Seoni Powari variety before using any material. Scripture translation is copyrighted; no copying or model training without explicit licence.
+
+## Data-use and validation rules
+
+- Public availability, free ebook access, search snippets, and audio playback do not grant permission to copy or train on content.
+- First obtain written permission and a specific licence covering text, audio, derivative lexicons, redistribution inside Shraddha AI, and model training (if any).
+- Keep source, author/contributor credit, licence, acquisition date, locality, village (optional/coarsened), speaker consent, reviewer identities, orthography and revision history per record.
+- Keep Balaghat and Seoni records separate. Record village/tehsil only with contributor consent. Do not infer locality from surname or community membership.
+- For every lexical item collect: speaker audio, exact speaker-approved written form, meaning in Hindi and English, part of speech, inflected forms, one natural sentence, literal gloss, locality, speaker age band (optional), gender (optional), recording conditions and consent.
+- For grammar collect elicited minimal pairs and paradigms from multiple speakers, not rules inferred from one text or one author.
+- For voice work, obtain consent for speech synthesis separately from consent to publish a recording. Recruit multiple speakers; do not clone a person's voice without explicit, revocable permission.
+- Require two independent fluent local reviewers for core entries. Preserve disagreements as variants rather than silently standardising.
+- Never convert historical forms, Bagheli/Marathi neighbouring forms, or book-poetry vocabulary into contemporary Balaghat/Seoni conversational vocabulary without speaker confirmation.
+
+## Acquisition status
+
+- Source discovery: complete for the leads above.
+- Publicly verified word/audio assets: dictionary site describes them, but no bulk export or reuse licence was verified.
+- Copyright permission: not obtained.
+- Native-speaker validation: not yet obtained.
+- Approved production vocabulary/audio corpus: **not yet available**.
+- Therefore the application must continue to mark native Powari ASR/TTS and broad fluent generation as unverified until the permissions and community review gates are met.
