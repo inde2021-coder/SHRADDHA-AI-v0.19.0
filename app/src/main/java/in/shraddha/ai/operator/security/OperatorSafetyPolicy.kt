@@ -46,7 +46,7 @@ object OperatorSafetyPolicy {
         explicitlyAuthorizedByUser: Boolean = false,
         requiredContextText: String = ""
     ): Decision {
-        val all = normalize("$action $target $value $expectedVisibleText")
+        val all = normalize("$action $target $value $expectedVisibleText $requiredContextText")
         // Message/body text is data, not an instruction to perform another side effect.
         // Classify destructive intent from the action and its target control only.
         val intent = normalize("$action $target")
