@@ -14,6 +14,27 @@ class VoiceGatewaySettingsTest {
     }
 
     @Test
+    fun gatewaySessionsMustBeBoundedPrintableAscii() {
+        val valid = "a".repeat(64)
+        assertEquals(valid, VoiceGatewaySettings.validateGatewaySessionToken(valid))
+        listOf(
+            "",
+            "short",
+            "token with spaces",
+            "token\nwith-line-break",
+            "token\u202Ehidden",
+            "x".repeat(513)
+        ).forEach { value ->
+            try {
+                VoiceGatewaySettings.validateGatewaySessionToken(value)
+                fail("Expected invalid gateway token to be rejected.")
+            } catch (_: IllegalArgumentException) {
+                // Expected validation failure.
+            }
+        }
+    }
+
+    @Test
     fun rejectsLocalAndAmbiguousHosts() {
         listOf(
             "https://localhost",
