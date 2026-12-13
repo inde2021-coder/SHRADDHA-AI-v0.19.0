@@ -104,8 +104,14 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
       const status = ['pending', 'dispatching', 'published', 'failed', 'cancelled', 'needs_review'].includes(row.status)
         ? row.status : 'needs_review';
       const platform = boundedStoredText(row.platform, 24);
-      const mediaKind = boundedStoredText(row.mediaKind, 24);
-      const mediaUrl = trustedProviderResultUrl(row.mediaUrl, platform);
+      const allowedMediaKinds = platform === 'instagram'
+        ? ['image', 'reel', 'story_image', 'story_video']
+        : platform === 'facebook' ? ['image', 'video'] : [];
+      const storedMediaKind = boundedStoredText(row.mediaKind, 24);
+      const mediaKind = allowedMediaKinds.includes(storedMediaKind) ? storedMediaKind : '';
+      const mediaUrl = mediaKind
+        ? trustedProviderResultUrl(row.mediaUrl, platform)
+        : '';
       const scheduledAt = row.scheduledAt instanceof Date && Number.isFinite(row.scheduledAt.getTime())
         ? row.scheduledAt
         : row.scheduledAt && typeof row.scheduledAt.toDate === 'function'
