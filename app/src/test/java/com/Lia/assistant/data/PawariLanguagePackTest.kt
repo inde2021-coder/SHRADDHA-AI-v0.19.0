@@ -68,6 +68,10 @@ class PawariLanguagePackTest {
         assertTrue(instructions.contains("not locality-verified or speaker-verified"))
         assertTrue(instructions.contains("do not generate fluent sentences from isolated glossary entries"))
         assertTrue(instructions.contains("book_listed_form"))
+        assertTrue(instructions.contains("BOOK-SOURCED GRAMMAR SUMMARY"))
+        assertTrue(instructions.contains(PawariGyandeepLexicon.GRAMMAR_SUMMARY))
+        assertTrue(instructions.contains("pronoun"))
         assertTrue(instructions.contains(PawariGyandeepLexicon.GRAMMAR_SAMPLE))
+        assertTrue(instructions.contains(PawariGyandeepLexicon.GRAMMAR_SAMPLE_HINDI))
     }
 }
