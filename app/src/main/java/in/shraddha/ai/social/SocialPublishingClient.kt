@@ -588,6 +588,9 @@ object SocialPublishingClient {
     }
 
     suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String? = null): JSONObject {
+        require(requestId == null || requestId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
+            "The supplied social request ID is invalid."
+        }
         return withContext(Dispatchers.IO) {
             val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
             val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
@@ -599,9 +602,8 @@ object SocialPublishingClient {
                         requiresManualReview = true
                     )
                 }
-                val id = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
+                val id = requestId
                     ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
-                require(requestId == null || requestId == id) { "The supplied social request ID is invalid." }
                 val marker = JSONObject()
                     .put("platform", platform)
                     .put("fingerprint", fingerprint)
