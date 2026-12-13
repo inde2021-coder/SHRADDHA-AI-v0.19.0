@@ -90,15 +90,15 @@ object AgentCouncil {
         require(localAnalysis.decision != IndependentDecision.REFUSE) {
             "Local safety analysis refused this request: sensitive credential or secret handling is not permitted."
         }
-        require(localAnalysis.decision != IndependentDecision.CLARIFY) {
-            localAnalysis.clarification ?: "The request needs clarification before planning."
-        }
         return CouncilPlan(boundedGoal, roles, listOf(
             "Each role runs through the configured provider; no fictitious external agents are contacted.",
             "A failed provider call stops the pipeline; partial output is labelled incomplete.",
             "Research claims must carry sources supplied by the research tool/provider; do not invent citations.",
             "No message, payment, deletion, publishing or device action without explicit user approval.",
             "Verifier must distinguish code/output review from actual runtime or physical-device testing.",
+            if (localAnalysis.decision == IndependentDecision.CLARIFY)
+                "The request may need clarification: ${localAnalysis.clarification ?: "state assumptions and ask a focused question before irreversible work."}"
+            else "No clarification gate was raised by local analysis.",
             localAnalysis.promptContext()
         ))
     }
@@ -226,11 +226,6 @@ object AgentCouncil {
         if (localAnalysis.decision == IndependentDecision.REFUSE) {
             return Result.failure(IllegalArgumentException(
                 "Local safety analysis refused this request: sensitive credential or secret handling is not permitted."
-            ))
-        }
-        if (localAnalysis.decision == IndependentDecision.CLARIFY) {
-            return Result.failure(IllegalArgumentException(
-                localAnalysis.clarification ?: "The request needs clarification before planning."
             ))
         }
         val plan = try {
