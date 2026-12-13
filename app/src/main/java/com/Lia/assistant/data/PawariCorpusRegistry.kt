@@ -33,6 +33,14 @@ object PawariCorpusRegistry {
             accessState = AccessState.REVIEW_LOCALITY_AND_LICENCE
         ),
         Resource(
+            id = "pawari-gyandeep-d-b-tembhare",
+            title = "पवारी ज्ञानदीप — Dr. D. B. Tembhare (2021)",
+            locality = "Vidarbha and Mahakaushal; book description highlights the Pawar community around the Wainganga and Wardha river region; exact village-level Powari variety is not specified",
+            description = "Internet Archive catalogues this Hindi-language 2021 book. The supplied bibliography pages cite a 2011 article titled 'पवारी बोली' in the Powar Jagruti memorial volume and Dr. S. B. Kulkarni's 1974 book 'पवारी बोली' (Nagpur University publication). These are valuable bibliographic leads for locating primary Powari language research, but the cited references are not themselves an extracted vocabulary or grammar corpus. Archive availability does not grant permission to reproduce, redistribute, extract or train on the book; obtain written rights-holder permission first.",
+            url = "https://archive.org/details/pawari-gyandeep-d-b-tembhare-5-7-22",
+            accessState = AccessState.CREATOR_PERMISSION_REQUIRED
+        ),
+        Resource(
             id = "powari-dharohar-rishi-bisen",
             title = "पोवारी धरोहर — Rishi Bisen (36 कुल पंवार समाज)",
             locality = "Author describes Powari of the 36-clan Powar/Panwar community in Balaghat, Seoni, Gondia, Bhandara and Nagpur / Wainganga region",
