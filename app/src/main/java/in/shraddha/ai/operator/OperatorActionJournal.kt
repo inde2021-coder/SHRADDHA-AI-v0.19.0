@@ -69,9 +69,13 @@ class OperatorActionJournal(context: Context) {
     }
 
     fun begin(workflowId: String, action: PlannedOperatorAction): Boolean {
-        if (workflowId.isBlank() || workflowId.length > 200 || action.id.isBlank() || action.id.length > 128) return false
+        if (workflowId.isBlank() || workflowId.length > 200 || hasUnsafeControl(workflowId) ||
+            action.id.isBlank() || action.id.length > 128 || hasUnsafeControl(action.id) ||
+            !OperatorStepInputPolicy.isValid(action.step) ||
+            action.step.expectedVisibleText.length > 160
+        ) return false
         val before = ShraddhaAccessibilityService.captureVisibleScreen() ?: return false
-        val expected = action.step.expectedVisibleText.trim().take(160)
+        val expected = action.step.expectedVisibleText.trim()
         val absentBefore = expected.isNotBlank() && before.elements.none { element ->
             element.text.contains(expected, true) || element.description.contains(expected, true)
         }
