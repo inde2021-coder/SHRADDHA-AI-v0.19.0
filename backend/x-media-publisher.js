@@ -6,6 +6,72 @@ function fail(status, message) {
   throw error;
 }
 
+const MAX_X_PROVIDER_RESPONSE_BYTES = 64 * 1024;
+
+async function readBoundedResponse(response, maxBytes = MAX_X_PROVIDER_RESPONSE_BYTES) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    fail(502, 'X returned an oversized provider response');
+  }
+  const chunks = [];
+  let total = 0;
+  const append = chunk => {
+    const bytes = Buffer.from(chunk);
+    if (total + bytes.length > maxBytes) {
+      bytes.fill(0);
+      fail(502, 'X returned an oversized provider response');
+    }
+    total += bytes.length;
+    chunks.push(bytes);
+  };
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        append(value);
+      }
+    } catch (error) {
+      if (error?.statusCode === 502) await reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      reader.releaseLock?.();
+    }
+  } else if (response.body?.[Symbol.asyncIterator]) {
+    for await (const chunk of response.body) append(chunk);
+  } else if (typeof response.text === 'function') {
+    append(await response.text());
+  } else {
+    fail(502, 'X returned an unreadable provider response');
+  }
+  const result = Buffer.concat(chunks, total);
+  chunks.forEach(chunk => chunk.fill(0));
+  return result;
+}
+
+async function boundedJson(response) {
+  const bytes = await readBoundedResponse(response);
+  try {
+    const value = JSON.parse(bytes.toString('utf8') || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      fail(502, 'X returned an invalid provider response');
+    }
+    return value;
+  } catch (error) {
+    if (error?.statusCode) throw error;
+    fail(502, 'X returned an invalid provider response');
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+async function boundedText(response, maxBytes = 8 * 1024) {
+  const bytes = await readBoundedResponse(response, maxBytes);
+  try { return bytes.toString('utf8').slice(0, maxBytes); }
+  finally { bytes.fill(0); }
+}
+
 /**
  * Publish an approved X image post using the official v2 media upload and
  * tweet endpoints. OAuth credentials remain server-side. Image uploads are
@@ -17,8 +83,11 @@ export async function publishXImagePost(body, intent, env = process.env) {
     fail(503, 'X_USER_ACCESS_TOKEN must be configured with media.write and tweet.write permissions');
   }
   const media = validateMediaAttachment(body, 'x');
+  try {
   const form = new FormData();
-  form.set('media', new Blob([media.bytes], { type: media.mimeType }), media.fileName);
+  const uploadBlob = new Blob([media.bytes], { type: media.mimeType });
+  media.bytes.fill(0);
+  form.set('media', uploadBlob, media.fileName);
   form.set('media_category', 'tweet_image');
   let upload;
   try {
@@ -32,7 +101,7 @@ export async function publishXImagePost(body, intent, env = process.env) {
   } catch {
     fail(502, 'X media upload outcome is unknown; inspect the account before retrying');
   }
-  const uploaded = await upload.json().catch(() => ({}));
+  const uploaded = await boundedJson(upload);
   const mediaId = uploaded.data?.id;
   if (!upload.ok || typeof mediaId !== 'string' || !/^[0-9]{1,40}$/.test(mediaId)) {
     fail(502, uploaded.errors?.[0]?.message || 'X did not accept the image upload');
@@ -53,7 +122,7 @@ export async function publishXImagePost(body, intent, env = process.env) {
   } catch {
     fail(502, 'X image post outcome is unknown; inspect the account before retrying');
   }
-  const result = await publish.json().catch(() => ({}));
+  const result = await boundedJson(publish);
   const postId = result.data?.id;
   if (!publish.ok || typeof postId !== 'string') {
     fail(502, result.errors?.[0]?.message || 'X did not accept the image post');
@@ -84,7 +153,7 @@ async function waitForXMediaProcessing(endpoint, mediaId, processing, accessToke
         signal: AbortSignal.timeout(15000)
       });
     } catch { fail(502, 'X ' + label + ' processing status is unknown; inspect the account before retrying'); }
-    const statusData = await status.json().catch(() => ({}));
+    const statusData = await boundedJson(status);
     if (!status.ok) fail(502, statusData.errors?.[0]?.message || 'X ' + label + ' status check failed');
     if (!statusData.data?.processing_info || typeof statusData.data.processing_info.state !== 'string') {
       fail(502, 'X ' + label + ' status response omitted processing state; inspect the account before retrying');
@@ -103,6 +172,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
     fail(503, 'X_USER_ACCESS_TOKEN must be an OAuth 2.0 user token with media.write and tweet.write scopes');
   }
   const media = validateMediaAttachment(body, 'x');
+  try {
   if (!['video', 'gif'].includes(media.kind)) fail(400, 'Choose an MP4 video or GIF for this X upload.');
   const endpoint = 'https://api.x.com/2/media/upload';
   let mediaId;
@@ -140,7 +210,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
         }),
         signal: AbortSignal.timeout(20000)
       });
-      initialized = await init.json().catch(() => ({}));
+      initialized = await boundedJson(init);
       if (!init.ok) fail(502, initialized.errors?.[0]?.message || 'X did not initialize the video upload');
     } catch (error) {
       if (error.statusCode) throw error;
@@ -163,7 +233,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
           body: form, signal: AbortSignal.timeout(30000)
         });
       } catch { fail(502, 'X video chunk outcome is unknown; inspect the account before retrying'); }
-      if (!appended.ok) fail(502, (await appended.text().catch(() => '')).slice(0, 300) || 'X rejected a video upload chunk');
+      if (!appended.ok) fail(502, (await boundedText(appended).catch(() => '')).slice(0, 300) || 'X rejected a video upload chunk');
     }
 
     let finalized;
@@ -174,7 +244,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
         signal: AbortSignal.timeout(20000)
       });
     } catch { fail(502, 'X video finalization outcome is unknown; inspect the account before retrying'); }
-    const finalData = await finalized.json().catch(() => ({}));
+    const finalData = await boundedJson(finalized);
     if (!finalized.ok) fail(502, finalData.errors?.[0]?.message || 'X could not finalize the video upload');
 
     await waitForXMediaProcessing(endpoint, mediaId, finalData.data?.processing_info, accessToken, 'video');
@@ -193,4 +263,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
   const postId = result.data?.id;
   if (!publish.ok || typeof postId !== 'string') fail(502, result.errors?.[0]?.message || 'X did not accept the media post');
   return { ok: true, platform: 'x', mediaKind: media.kind, postId, url: 'https://x.com/i/web/status/' + postId, confirmedPreview: true };
+  } finally {
+    media.bytes.fill(0);
+  }
 }
