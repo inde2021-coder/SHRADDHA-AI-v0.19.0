@@ -47,7 +47,12 @@ class OperatorActionJournal(context: Context) {
             entry.updatedAt > 0L
     }
 
-    private fun journalTargetClass(label: String): String {
+    private fun journalTargetClass(action: OperatorActionType, label: String): String {
+        // A generic click/long-press can trigger an external side effect even when
+        // the visible control has an innocuous or localized label. Never auto-recover it.
+        if (action == OperatorActionType.CLICK_TEXT || action == OperatorActionType.LONG_CLICK) {
+            return "__manual_review__"
+        }
         val normalized = label.lowercase(java.util.Locale.ROOT)
         val externalActionWords = listOf(
             "send", "भेज", "सेंड", "पाठवा", "like", "लाइक", "follow", "फॉलो",
@@ -72,7 +77,7 @@ class OperatorActionJournal(context: Context) {
             workflowId = workflowId,
             stepId = action.id,
             action = action.step.action.name,
-            targetLabel = journalTargetClass(action.step.target),
+            targetLabel = journalTargetClass(action.step.action, action.step.target),
             packageName = before.packageName,
             beforeFingerprint = fingerprint(before),
             expectedVisibleText = expected,
