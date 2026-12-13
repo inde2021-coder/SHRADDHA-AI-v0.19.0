@@ -217,6 +217,22 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                caption=caption, media_path=media,
                                requires_confirmation=True, public_post=True))
     if not steps:
+        match = re.match(r"(?is)^publish\s+instagram\s+story\s+media\s*:\s*(.+)$", text)
+        if match:
+            media = _safe_text(match.group(1), "media_path", 260)
+            steps.append(_step("instagram.publish_story", "publish_media", "instagram_story",
+                               media_path=media, caption="", requires_confirmation=True,
+                               ephemeral_story=True))
+        else:
+            match = re.match(r"(?is)^publish\s+instagram\s+reel\s+media\s*:\s*(.+?)\s+caption\s*:\s*(.+)$", text)
+            if match:
+                media = _safe_text(match.group(1), "media_path", 260)
+                caption = _safe_text(match.group(2), "caption", 2000)
+                steps.append(_step("instagram.publish_reel", "publish_media", "instagram_reel",
+                                   media_path=media, caption=caption,
+                                   requires_confirmation=True, public_reel=True))
+
+    if not steps:
         match = re.match(r"(?is)^upload\s+youtube\s+video\s+(.+?)\s+title\s*:\s*(.+?)\s+description\s*:\s*(.+?)\s+audience\s*:\s*(made\s+for\s+kids|not\s+made\s+for\s+kids)\s+visibility\s*:\s*(public|unlisted|private)$", text)
         if match:
             media = _safe_text(match.group(1), "media_path", 260)
