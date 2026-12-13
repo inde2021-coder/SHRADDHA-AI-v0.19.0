@@ -115,15 +115,26 @@ class YouTubeVideoPublisher(
         require(video.isFile && video.canRead() && video.length() > 0L) { "Select a readable video file." }
         require(video.length() <= MAX_VIDEO_BYTES) { "Video exceeds the 20 GiB client safety limit." }
         require(mimeType in ALLOWED_MIME_TYPES) { "Unsupported video format. Use MP4, WebM or QuickTime video." }
-        require(metadata.title.isNotBlank() && metadata.title.length <= 100 && metadata.title.none { it.isISOControl() }) {
+        require(metadata.title.isNotBlank() && metadata.title.length <= 100 && metadata.title.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }) {
             "Video title must contain 1–100 safe characters."
         }
-        require(metadata.description.length <= 5_000 && metadata.description.none { it.isISOControl() && it.code !in setOf(10, 9) }) {
-            "Video description is too long or contains control characters."
+        require(metadata.description.length <= 5_000 && metadata.description.none {
+            (it.isISOControl() && it.code !in setOf(10, 9)) ||
+                Character.getType(it.code) == Character.FORMAT.toInt()
+        }) {
+            "Video description is too long or contains hidden control characters."
         }
         require(metadata.privacyStatus in setOf("private", "unlisted", "public")) { "Invalid YouTube privacy setting." }
         require(metadata.categoryId.matches(Regex("[0-9]{1,3}"))) { "Invalid YouTube category ID." }
-        require(metadata.tags.size <= 30 && metadata.tags.sumOf { it.length } <= 500 && metadata.tags.all { it.length in 1..100 && it.none { c -> c.isISOControl() } }) {
+        require(metadata.tags.size <= 30 && metadata.tags.distinct().size == metadata.tags.size &&
+            metadata.tags.sumOf { it.length } <= 500 &&
+            metadata.tags.all { tag ->
+                tag.length in 1..100 && tag.none {
+                    it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+                }
+            }) {
             "Video tags are invalid."
         }
         require(isValidOAuthToken(token)) { "A valid user-authorized OAuth access token is required." }
@@ -162,19 +173,19 @@ class YouTubeVideoPublisher(
             while (offset < total && completedVideoId == null) {
                 val length = minOf(CHUNK_BYTES.toLong(), total - offset).toInt()
                 val bytes = ByteArray(length)
-                input.seek(offset)
-                input.readFully(bytes)
-                val end = offset + length - 1
-                val body = bytes.toRequestBody(mimeType.toMediaType())
-                val request = Request.Builder()
-                    .url(uploadUrl)
-                    .header("Authorization", "Bearer $token")
-                    .header("Content-Length", length.toString())
-                    .header("Content-Range", "bytes $offset-$end/$total")
-                    .put(body)
-                    .build()
                 var nextOffset = offset + length
                 try {
+                    input.seek(offset)
+                    input.readFully(bytes)
+                    val end = offset + length - 1
+                    val body = bytes.toRequestBody(mimeType.toMediaType())
+                    val request = Request.Builder()
+                        .url(uploadUrl)
+                        .header("Authorization", "Bearer $token")
+                        .header("Content-Length", length.toString())
+                        .header("Content-Range", "bytes $offset-$end/$total")
+                        .put(body)
+                        .build()
                     client.newCall(request).execute().use { response ->
                         if (response.code == 308) {
                             val acceptedRange = response.header("Range")
@@ -209,10 +220,7 @@ class YouTubeVideoPublisher(
         private val ALLOWED_MIME_TYPES = setOf("video/mp4", "video/webm", "video/quicktime")
 
         private fun isValidOAuthToken(token: String): Boolean =
-            token.length in 20..8_192 && token.none {
-                it.isWhitespace() || it.isISOControl() ||
-                    Character.getType(it.code) == Character.FORMAT.toInt()
-            }
+            token.length in 20..8_192 && token.all { it.code in 0x21..0x7e }
 
         fun metadataJson(metadata: Metadata): JSONObject = JSONObject().apply {
             put("snippet", JSONObject().apply {
@@ -248,13 +256,17 @@ class YouTubeVideoPublisher(
         }
 
         fun isTrustedUploadUrl(value: String): Boolean = runCatching {
+            if (value.length !in 40..4096 || value.any { it.isWhitespace() || it.isISOControl() ||
+                    Character.getType(it.code) == Character.FORMAT.toInt() }) return@runCatching false
             val uri = java.net.URI(value)
+            val authority = uri.rawAuthority.orEmpty()
             val query = uri.rawQuery?.split('&')?.mapNotNull { part ->
                 val separator = part.indexOf('=')
                 if (separator <= 0) null else part.substring(0, separator) to part.substring(separator + 1)
             }.orEmpty()
             val uploadIds = query.filter { it.first == "upload_id" }.map { it.second }
             uri.scheme == "https" && uri.host == "www.googleapis.com" &&
+                (authority.equals("www.googleapis.com", true) || authority.equals("www.googleapis.com:443", true)) &&
                 uri.rawUserInfo == null && uri.port in listOf(-1, 443) && uri.fragment == null &&
                 uri.path == "/upload/youtube/v3/videos" &&
                 query.size == 2 && query.count { it.first == "uploadType" && it.second == "resumable" } == 1 &&
