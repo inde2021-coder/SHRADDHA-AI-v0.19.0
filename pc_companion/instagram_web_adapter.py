@@ -286,6 +286,9 @@ class InstagramWebAdapter:
             dialog = self.page.get_by_role("dialog")
             if dialog.count() != 1 or not dialog.is_visible():
                 raise LookupError("instagram_create_post_dialog_not_unique")
+            media_preview = dialog.locator('img[src^="blob:"],video')
+            if media_preview.count() < 1:
+                raise RuntimeError("instagram_selected_media_preview_not_observed")
             for _ in range(2):
                 next_button = dialog.get_by_role("button", name="Next", exact=True)
                 if next_button.count() == 1 and next_button.is_visible() and next_button.is_enabled():
@@ -303,6 +306,7 @@ class InstagramWebAdapter:
                 "url": self.page.url,
                 "caption": caption,
                 "media_name": media.name,
+                "media_preview_count": media_preview.count(),
                 "caption_count_after": self.page.get_by_text(caption, exact=True).count(),
                 "publish_toast_count_after": self._publish_toast_count(),
                 "dialog_count_after": self.page.get_by_role("dialog").count(),
@@ -360,6 +364,8 @@ class InstagramWebAdapter:
                 execution.get("url") == self.page.url == before.get("origin")
                 and execution.get("caption") == before.get("caption")
                 and execution.get("media_name") == before.get("media_name")
+                and type(execution.get("media_preview_count")) is int
+                and execution["media_preview_count"] > 0
                 and type(execution.get("caption_count_after")) is int
                 and execution["caption_count_after"] > before.get("caption_count_before", 0)
                 and type(execution.get("publish_toast_count_after")) is int
