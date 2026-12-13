@@ -70,6 +70,7 @@ class RemoteActionRequestPolicyTest {
             "https://example.com..",
             "https://printer.lan",
             "https://machine.home",
+            "https://printer.home.arpa",
             "https://host.example",
             "https://example.com/?safe=access%5Ftoken%3Dsecret",
             "https://example.com/?safe=one%26otp%3D123456"
