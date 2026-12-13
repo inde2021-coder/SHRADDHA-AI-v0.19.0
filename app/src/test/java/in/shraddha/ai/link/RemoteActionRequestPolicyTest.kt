@@ -116,12 +116,12 @@ class RemoteActionRequestPolicyTest {
     }
 
     @Test fun rejectsControlAndBidiCharactersInRemoteTextPayloads() {
-        listOf("pass\\u0000word", "pass\\u202Eword", "safe\\u2066text").forEach { value ->
+        listOf("pass\u0000word", "pass\u202Eword", "safe\u2066text").forEach { value ->
             assertFalse("Invisible control characters must be rejected",
                 RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
         }
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
-            "kind" to "browser_fill", "label" to "Title\\u202E", "value" to "Release notes"
+            "kind" to "browser_fill", "label" to "Title\u202E", "value" to "Release notes"
         )))
     }
 
