@@ -23,6 +23,9 @@ class ShraddhaInCallService : InCallService() {
         service = this
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
+                // A callback may already be queued when onCallRemoved unregisters it.
+                // Ignore it unless this exact callback is still registered.
+                if (callbacks[call] !== this) return
                 activeCall = call
                 saveEvent(call, state)
                 sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
@@ -53,7 +56,12 @@ class ShraddhaInCallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         saveEvent(call, Call.STATE_DISCONNECTED)
-        if (activeCall === call) { activeCall = null; isMuted = false }
+        if (activeCall === call) {
+            // Telecom can keep another call alive (for example, a held call).
+            // Promote a remaining registered call instead of losing the call UI.
+            activeCall = callbacks.keys.lastOrNull()
+            isMuted = false
+        }
         sendBroadcast(Intent(ACTION_CALL_STATE).setPackage(packageName))
         super.onCallRemoved(call)
     }
