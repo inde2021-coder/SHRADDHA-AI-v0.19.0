@@ -32,7 +32,7 @@ internal fun safeBackgroundAgentError(error: Throwable): String {
         .replace(Regex("(?i)\\\\bbearer\\\\s+[^\\\\s,;]+"), "Bearer [redacted]")
     val safe = withoutSecrets.filterNot { character ->
         val type = Character.getType(character.code)
-        type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t') ||
+        type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t') ||
             type == Character.FORMAT.toInt()
     }.trim().take(1_000)
     return safe.ifBlank { error.javaClass.simpleName.take(100).ifBlank { "Provider request failed." } }
