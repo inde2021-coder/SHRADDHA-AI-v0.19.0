@@ -21,11 +21,20 @@ object WellbeingCheckInPolicy {
         return Decision.READY
     }
 
+    fun isAuthorizedCaller(enabled: Boolean, configuredCallerDeviceId: String, localDeviceId: String): Boolean =
+        enabled && configuredCallerDeviceId.isNotBlank() && localDeviceId.isNotBlank() && configuredCallerDeviceId == localDeviceId
+
     fun validPhoneNumber(value: String): Boolean {
         val candidate = value.trim()
         if (!candidate.matches(Regex("""\+?[0-9\s().-]+"""))) return false
         val digits = candidate.count(Char::isDigit)
         return digits in 7..15
+    }
+
+    fun parseQuietTime(value: String): Int? {
+        if (!value.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))) return null
+        val parts = value.split(":")
+        return parts[0].toInt() * 60 + parts[1].toInt()
     }
 
     fun quietHoursContains(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
