@@ -71,14 +71,31 @@ def windows_fullscreen_focus() -> bool:
         rect = RECT()
         if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
             return False
-        screen_width = int(user32.GetSystemMetrics(0))
-        screen_height = int(user32.GetSystemMetrics(1))
-        if screen_width <= 0 or screen_height <= 0:
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", RECT),
+                ("rcWork", RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+        monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        if not monitor:
             return False
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            return False
+        bounds = info.rcMonitor
         return (
-            int(rect.left) <= 8 and int(rect.top) <= 8
-            and int(rect.right) >= screen_width - 8
-            and int(rect.bottom) >= screen_height - 8
+            int(rect.left) <= int(bounds.left) + 8
+            and int(rect.top) <= int(bounds.top) + 8
+            and int(rect.right) >= int(bounds.right) - 8
+            and int(rect.bottom) >= int(bounds.bottom) - 8
         )
     except (AttributeError, OSError, TypeError, ValueError):
         return False
