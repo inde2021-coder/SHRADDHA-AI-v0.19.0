@@ -58,6 +58,7 @@ object PawariLanguagePack {
         appendLine("When the user corrects a phrase, use that correction for the current conversation. Do not claim it has been permanently learned unless it was explicitly saved.")
         appendLine("Understand that Pawari may be mixed with neighbouring languages in everyday speech; do not erase a speaker's natural code-switching.")
         appendLine("Do not claim Pawari speech recognition, translation, or voice synthesis is certified. The selected text mode alone does not certify the audio models.")
+        appendLine(PawariGyandeepLexicon.promptContext())
         if (locality != null) {
             appendLine("Selected locality: ${locality.displayName} (${locality.id}).")
             appendLine(locality.promptGuidance)
