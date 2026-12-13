@@ -43,6 +43,13 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - Project page: https://www.bsind.org/pawri-new-testament-translation/
    - This is a possible lead for local language workers and recorded reading contributors in the wider region. It may represent a different orthography/translation tradition; confirm that the contributors speak the exact Balaghat–Seoni Powari variety before using any material. Scripture translation is copyrighted; no copying or model training without explicit licence.
 
+
+7. **Bible Society of India / Friends Missionary Prayer Bands — Pawri New Testament translation.**
+   - Project page: https://www.bsind.org/pawri-new-testament-translation/
+   - BSI describes a Pawri translation project in Madhya Pradesh and eastern Maharashtra and identifies Balaghat, Seoni, Bhandara, Nagpur and Gondia in its regional coverage. This is a useful lead to language workers/readers and potentially recorded readings.
+   - Contact: bsigs@biblesociety.in / info@biblesociety.in; +91-080-41124714/15.
+   - Confirm the exact Powari (Balaghat/Seoni) speech variety, contributor consent and written licensing before using any scripture text or audio. The BSI page states all rights reserved.
+
 ## Data-use and validation rules
 
 - Public availability, free ebook access, search snippets, and audio playback do not grant permission to copy or train on content.
