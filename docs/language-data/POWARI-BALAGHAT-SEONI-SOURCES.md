@@ -201,3 +201,12 @@ The full-text OCR's grammar section was checked around printed pages 68–73 and
 This is a concise analytical summary, not a reproduction of the chapter. OCR contains recognition errors and the author explicitly treats the work as an outline that may need grammatical refinement. The app therefore labels it book-sourced and unverified, keeps the four locality profiles separate, and instructs the assistant not to derive new fluent sentences from the summary alone. One short source example is retained for reference; it is not presented as community-validated speech. No tests or builds have been run, in accordance with the user's instruction to finish coding before testing.
 
 Full OCR: https://archive.org/stream/pawari-gyandeep-d-b-tembhare-5-7-22/pawari%20gyandeep-%20d%20b%20tembhare%205-7-22_djvu.txt
+
+
+## 25. Folk-literature genre catalogue and safe contribution intake
+
+A metadata-only catalogue now represents the folk-literature genres listed for *पवारी ज्ञानदीप*: wedding songs, folk songs, prose/story, idioms, proverbs and riddles. The catalogue is surfaced in Settings and included in the Powari chat/voice language prompt so the assistant can recognize these requested genres without inventing missing source texts.
+
+No song, story, idiom, proverb or riddle text has been copied from the book in this change. A structured intake record captures genre, one of the four locality IDs, exact contributor-supplied wording, a Hindi meaning/answer, contributor note, consent, rights-clearance and review state. App approval is deliberately gated on all three: explicit consent, written rights clearance and APPROVED_FOR_APP speaker-review state. A record with only consent or only a source citation is not eligible. Keep source wording intact and preserve locality provenance.
+
+No tests or builds were executed; tests were added/updated only, following the user's instruction to finish implementation before running validation.
