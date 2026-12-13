@@ -91,6 +91,7 @@ class UniversalTaskPlannerTests(unittest.TestCase):
     def test_instagram_share_is_understood_without_training(self):
         plan = plan_command("share this instagram post to Rahul", "request_123456789")
         self.assertEqual(plan.steps[0].action, "share")
+        self.assertEqual(plan.steps[0].capability, "instagram.share")
         self.assertEqual(plan.steps[0].arguments["recipient"], "Rahul")
 
     def test_unsupported_or_ambiguous_command_fails_closed(self):
