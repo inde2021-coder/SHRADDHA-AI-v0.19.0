@@ -95,7 +95,7 @@ class MqttHomeAssistantBridge(context: Context) {
                     passwordRef.compareAndSet(passwordChars, null)
                     passwordChars.fill('\u0000')
                     if (clientRef.compareAndSet(client, null)) {
-                        runCatching { onStatus("MQTT connection failed: \${exception?.message ?: "unknown error"}") }
+                        runCatching { onStatus("MQTT connection failed: ${exception?.message ?: "unknown error"}") }
                     }
                     runCatching { client.disconnectForcibly(1_000L, 1_000L) }
                     runCatching { client.close() }
