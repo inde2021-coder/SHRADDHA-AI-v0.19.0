@@ -212,6 +212,7 @@ class PresenceStore:
             "quiet_start": "22:00",
             "quiet_end": "08:00",
             "paused": False,
+            "share_activity": False,
             "snooze_until": 0.0,
         }
         with self._connect() as db:
@@ -226,6 +227,7 @@ class PresenceStore:
             if key in rows:
                 defaults[key] = rows[key]
         defaults["paused"] = rows.get("paused", "0") == "1"
+        defaults["share_activity"] = rows.get("share_activity", "0") == "1"
         try:
             defaults["snooze_until"] = float(rows.get("snooze_until", "0"))
         except (TypeError, ValueError):
@@ -241,6 +243,7 @@ class PresenceStore:
             "quiet_start": str(settings.get("quiet_start", "22:00")),
             "quiet_end": str(settings.get("quiet_end", "08:00")),
             "paused": "1" if bool(settings.get("paused", False)) else "0",
+            "share_activity": "1" if bool(settings.get("share_activity", False)) else "0",
         }
         if not 60 <= values["away_after_seconds"] <= 3600:
             raise ValueError("Away threshold must be between 60 and 3600 seconds.")
@@ -356,6 +359,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
     root.resizable(False, False)
     enabled = tk.BooleanVar(value=store.is_enabled() if hasattr(store, "is_enabled") else False)
     paused = tk.BooleanVar(value=settings["paused"])
+    share_activity = tk.BooleanVar(value=settings["share_activity"])
     fields = {}
     rows = [
         ("Away after (seconds)", "away_after_seconds"),
@@ -368,15 +372,16 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
     tk.Label(root, text="Presence detection uses Windows idle-time only.").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(12, 4))
     tk.Label(root, text="No keylogging, screen capture, camera, microphone or browsing history.").grid(row=1, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 10))
     tk.Checkbutton(root, text="Enable Proactive Companion (opt-in)", variable=enabled).grid(row=2, column=0, columnspan=2, sticky="w", padx=12)
-    tk.Checkbutton(root, text="Pause all proactive notifications", variable=paused).grid(row=3, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 8))
-    for row, (label, key) in enumerate(rows, start=4):
+    tk.Checkbutton(root, text="Pause all proactive notifications", variable=paused).grid(row=3, column=0, columnspan=2, sticky="w", padx=12)
+    tk.Checkbutton(root, text="Share timestamp-only activity with verified paired Android devices", variable=share_activity).grid(row=4, column=0, columnspan=2, sticky="w", padx=12, pady=(0, 8))
+    for row, (label, key) in enumerate(rows, start=5):
         tk.Label(root, text=label).grid(row=row, column=0, sticky="w", padx=12, pady=3)
         value = tk.StringVar(value=str(settings[key]))
         tk.Entry(root, textvariable=value, width=18).grid(row=row, column=1, sticky="e", padx=12, pady=3)
         fields[key] = value
 
     status = tk.StringVar(value="Settings are stored locally on this PC.")
-    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=10, column=0, columnspan=2, sticky="w", padx=12, pady=8)
+    tk.Label(root, textvariable=status, wraplength=360, justify="left").grid(row=11, column=0, columnspan=2, sticky="w", padx=12, pady=8)
 
     def save():
         try:
@@ -388,6 +393,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
                 "quiet_start": fields["quiet_start"].get().strip(),
                 "quiet_end": fields["quiet_end"].get().strip(),
                 "paused": paused.get(),
+                "share_activity": share_activity.get(),
             }
             store.save_settings(new_settings)
             store.configure(enabled.get())
@@ -410,7 +416,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
             status.set("Local presence history cleared; opt-in is OFF.")
 
     buttons = tk.Frame(root)
-    buttons.grid(row=11, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
+    buttons.grid(row=12, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
     tk.Button(buttons, text="Snooze 1 hour", command=snooze).pack(side="left", padx=4)
     tk.Button(buttons, text="Clear history", command=clear_history).pack(side="left", padx=4)
     tk.Button(buttons, text="Save", command=save).pack(side="left", padx=4)
