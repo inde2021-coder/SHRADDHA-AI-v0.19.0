@@ -68,7 +68,7 @@ class _VisibleMediaPublisher:
             raise ValueError("unsupported_social_media_action")
         args = step.get("arguments", {})
         caption = args.get("caption", "")
-        if (not isinstance(caption, str) or len(caption) > self.max_caption_chars
+        if (not isinstance(caption, str) or not caption.strip() or len(caption) > self.max_caption_chars
                 or _SENSITIVE.search(caption)):
             raise ValueError("invalid_or_sensitive_media_caption")
         media = self._media(args.get("media_path"))
@@ -116,8 +116,9 @@ class FacebookMediaWebAdapter(_VisibleMediaPublisher):
                 break
         if media_button is not None:
             media_button.click(timeout=10000)
-        file_input = self._one(self.page.locator('input[type="file"]'),
-                               "facebook_media_file_input_not_unique", enabled=False)
+        file_input = self.page.locator('input[type="file"]')
+        if file_input.count() != 1:
+            raise LookupError("facebook_media_file_input_not_unique")
         file_input.set_input_files(str(media), timeout=30000)
         if self._preview_count(dialog) < 1:
             raise RuntimeError("facebook_media_preview_not_observed")
@@ -192,8 +193,9 @@ class XMediaWebAdapter(_VisibleMediaPublisher):
                 break
         if attach is not None:
             attach.click(timeout=10000)
-        file_input = self._one(self.page.locator('input[type="file"]'),
-                               "x_media_file_input_not_unique", enabled=False)
+        file_input = self.page.locator('input[type="file"]')
+        if file_input.count() != 1:
+            raise LookupError("x_media_file_input_not_unique")
         file_input.set_input_files(str(media), timeout=30000)
         if self._preview_count(self.page) < 1:
             raise RuntimeError("x_media_preview_not_observed")
