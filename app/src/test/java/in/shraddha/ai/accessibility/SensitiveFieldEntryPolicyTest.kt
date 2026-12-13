@@ -22,6 +22,13 @@ class SensitiveFieldEntryPolicyTest {
         assertFalse(SensitiveFieldEntryPolicy.isValidSecretLength(513))
     }
 
+    @Test fun oneTimeSecretsRejectControlAndBidiCharacters() {
+        assertTrue(SensitiveFieldEntryPolicy.isValidSecret("P@ssw0rd!23".toCharArray()))
+        assertFalse(SensitiveFieldEntryPolicy.isValidSecret("secret\nvalue".toCharArray()))
+        assertFalse(SensitiveFieldEntryPolicy.isValidSecret("secret\u202Evalue".toCharArray()))
+        assertFalse(SensitiveFieldEntryPolicy.isValidSecret(CharArray(513) { 'x' }))
+    }
+
     @Test fun handoffOnlyRunsForExactForegroundPackageBeforeExpiry() {
         assertTrue(SensitiveFieldEntryPolicy.shouldAttempt(
             "com.example.bank", "com.example.bank", "com.example.bank", 2_000L, 1_999L
