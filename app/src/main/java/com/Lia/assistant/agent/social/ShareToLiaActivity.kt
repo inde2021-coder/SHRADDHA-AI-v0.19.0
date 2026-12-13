@@ -221,7 +221,7 @@ class ShareToLiaActivity : Activity() {
                 setPadding(18, 16, 18, 16)
                 setBackgroundColor(0xFF176174.toInt())
                 setOnClickListener {
-                    SocialShareHandoff.requestPublisher(imported)
+                    SocialShareHandoff.requestPublisher(imported, inbox)
                     startActivity(Intent(this@ShareToLiaActivity, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     })
