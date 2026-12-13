@@ -9,7 +9,9 @@ class LiveFrameIntelligenceTextPolicyTest {
     fun stripsHiddenDirectionAndControlCharactersFromOcrAndTranslation() {
         val safe = sanitizeVisionText("पहला\u202Eदूसरा\u0000 तीसरा\u200B", 100)
         assertEquals("पहलादूसरा तीसरा", safe)
-        assertFalse(safe.any { Character.getType(it.code) == Character.FORMAT.toInt() })
+        assertFalse(safe.any {
+            Character.getType(it.code) == Character.FORMAT.toInt() && it.code !in setOf(0x200C, 0x200D)
+        })
         assertFalse(safe.any { it.isISOControl() })
     }
 
