@@ -199,6 +199,21 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                        recipient=recipient, require_unique_target=True))
 
     if not steps:
+        match = re.match(r"(?is)^reply\s+to\s+([^\s<>]+@[^\s<>]+\.[A-Z]{2,})\s+(?:with|:)\s*(.+)$", text)
+        if match:
+            sender = _safe_text(match.group(1), "sender", 160)
+            body = _safe_text(match.group(2), "message", 5000)
+            steps.append(_step("email.send", "reply_email", sender,
+                               body=body, require_unique_sender=True, send_after_compose=True))
+        else:
+            match = re.match(r"(?is)^forward\s+(?:this|the)\s+email\s+to\s+([^\s<>]+@[^\s<>]+\.[A-Z]{2,})$", text)
+            if match:
+                recipient = _safe_text(match.group(1), "recipient", 160)
+                steps.append(_step("email.send", "forward_email", recipient,
+                                   require_unique_recipient=True, preserve_original_message=True,
+                                   send_after_compose=True))
+
+    if not steps:
         raise ValueError("unsupported_or_ambiguous_command: specify a supported action and exact target")
 
     if len(steps) > MAX_STEPS:
