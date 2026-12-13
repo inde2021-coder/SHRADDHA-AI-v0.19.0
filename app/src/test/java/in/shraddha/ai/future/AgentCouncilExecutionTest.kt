@@ -147,6 +147,24 @@ class AgentCouncilExecutionTest {
         }
     }
 
+    @Test fun synchronousCouncilDiscardsProviderOutputIfCancellationArrivesDuringCall() {
+        var keepRunning = true
+        val calls = mutableListOf<String>()
+        assertThrows(CancellationException::class.java) {
+            AgentCouncil.execute(
+                goal = "Long running work",
+                provider = "OPENAI",
+                executor = { role, _, _ ->
+                    calls += role.name
+                    keepRunning = false
+                    "Provider response completed after stop"
+                },
+                shouldContinue = { keepRunning }
+            )
+        }
+        assertEquals(listOf("Planner"), calls)
+    }
+
     @Test fun cancellationStopsBeforeTheNextRole() {
         var keepRunning = true
         val calls = mutableListOf<String>()
