@@ -94,16 +94,17 @@ class ChatHistoryStore(context: android.content.Context) {
     fun delete(id: String): Result<Unit> = synchronized(storageLock) {
         runCatching {
             validateId(id)
-            val recordKey = key(id)
-            val exists = store.get(recordKey).getOrThrow().isNotBlank()
-            if (exists) check(store.remove(recordKey)) { "Could not delete the selected conversation." }
+            // Deletion is a recovery operation: do not decrypt first. A damaged ciphertext
+            // must remain removable even when its contents can no longer be opened.
+            check(store.remove(key(id))) { "Could not delete the selected conversation." }
         }
     }
 
     fun deleteAll(): Result<Unit> = synchronized(storageLock) {
         runCatching {
-            val keys = store.getAllWithPrefixes(setOf(PREFIX)).getOrThrow().keys
-            if (keys.isNotEmpty()) store.putAllAndRemove(emptyMap(), keys).getOrThrow()
+            // Clear by namespace directly instead of reading/decrypting every transcript.
+            // One corrupt record must never prevent the user from clearing local history.
+            check(store.removeAllWithPrefix(PREFIX)) { "Could not clear encrypted conversation history." }
         }
     }
 
