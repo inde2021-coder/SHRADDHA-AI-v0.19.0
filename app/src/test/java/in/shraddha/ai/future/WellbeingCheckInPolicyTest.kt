@@ -60,6 +60,13 @@ class WellbeingCheckInPolicyTest {
         assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("bad", "bad"))
     }
 
+    @Test fun quietTimeInputMustBeValidTwentyFourHourTime() {
+        assertEquals(1350, WellbeingCheckInPolicy.parseQuietTime("22:30"))
+        assertEquals(420, WellbeingCheckInPolicy.parseQuietTime("07:00"))
+        assertEquals(null, WellbeingCheckInPolicy.parseQuietTime("25:00"))
+        assertEquals(null, WellbeingCheckInPolicy.parseQuietTime("7:00"))
+    }
+
     @Test fun validatesPrimaryAndAlternateNumbersWithoutGuessing() {
         assertTrue(WellbeingCheckInPolicy.validPhoneNumber("+919876543210"))
         assertFalse(WellbeingCheckInPolicy.validPhoneNumber("123"))
