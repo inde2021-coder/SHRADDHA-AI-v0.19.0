@@ -146,7 +146,15 @@ class VoiceToolActionJournal(context: Context) {
         val json = JSONObject(raw)
         val taskId = json.getString("task_id")
         val tool = json.getString("tool")
-        val state = json.getString("state")
+        val storedState = json.getString("state")
+        val action = json.optString("action")
+        val resultStatus = json.optString("result_status")
+        // Migrate older builds where queued/ambiguous results were stored as a completed
+        // record even though the command journal correctly kept the external action uncertain.
+        val state = if (
+            storedState == "RESULT_RECORDED" &&
+            resultStatus.lowercase(java.util.Locale.ROOT) in setOf("queued", "error", "failed", "verification_pending")
+        ) "UNCERTAIN" else storedState
         require(taskId.matches(Regex("voice_[A-Fa-f0-9]{32}"))) { "Stored voice action journal task ID is invalid." }
         require(tool.matches(Regex("[a-zA-Z0-9_]{1,80}"))) { "Stored voice action journal tool is invalid." }
         require(state in setOf("EXECUTING", "RESULT_RECORDED", "FAILED", "UNCERTAIN", "MANUALLY_VERIFIED", "MANUALLY_NOT_EXECUTED")) {
@@ -156,8 +164,8 @@ class VoiceToolActionJournal(context: Context) {
             taskId = taskId,
             tool = tool,
             state = state,
-            action = json.optString("action"),
-            resultStatus = json.optString("result_status"),
+            action = action,
+            resultStatus = resultStatus,
             updatedAt = json.optLong("updated_at")
         )
     }
