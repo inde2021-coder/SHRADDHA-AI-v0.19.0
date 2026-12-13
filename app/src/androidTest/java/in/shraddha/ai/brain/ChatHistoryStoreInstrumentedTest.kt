@@ -38,6 +38,45 @@ class ChatHistoryStoreInstrumentedTest {
     }
 
     @Test
+    fun conflictingSnapshotsWithSameMillisecondCannotEraseSavedMessages() {
+        val store = ChatHistoryStore(context)
+        val id = "conversation-1234"
+        try {
+            store.delete(id).getOrThrow()
+            store.save(conversation(4_000L, "saved reply")).getOrThrow()
+            val result = store.save(conversation(4_000L, "stale competing reply"))
+
+            assertTrue(result.isFailure)
+            assertEquals("saved reply", store.load(id).getOrThrow()?.messages?.last()?.text)
+        } finally {
+            store.delete(id)
+        }
+    }
+
+    @Test
+    fun sameTimestampAppendOnlySnapshotCanStillAddMessage() {
+        val store = ChatHistoryStore(context)
+        val id = "conversation-1234"
+        try {
+            store.delete(id).getOrThrow()
+            val first = conversation(5_000L, "first reply")
+            store.save(first).getOrThrow()
+            val appended = first.copy(
+                preview = "follow-up reply",
+                messages = first.messages + ChatHistoryMessage(
+                    "follow-up-message", "follow-up reply", false, timestamp = 5_000L
+                )
+            )
+            store.save(appended).getOrThrow()
+
+            assertEquals(3, store.load(id).getOrThrow()?.messages?.size)
+            assertEquals("follow-up reply", store.load(id).getOrThrow()?.messages?.last()?.text)
+        } finally {
+            store.delete(id)
+        }
+    }
+
+    @Test
     fun newerSnapshotStillUpdatesExistingConversation() {
         val store = ChatHistoryStore(context)
         val id = "conversation-1234"
