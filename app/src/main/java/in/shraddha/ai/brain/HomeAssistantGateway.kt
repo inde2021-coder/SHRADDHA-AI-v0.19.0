@@ -90,8 +90,8 @@ class HomeAssistantGateway(context: Context) {
         val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
         val request = request(config, "/api/states").get().build()
         executeTracked(request, requestGeneration) { response ->
-            val body = readBoundedBody(response)
             check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}." }
+            val body = readBoundedBody(response)
             val array = JSONArray(body)
             require(array.length() <= 5_000) { "Home Assistant returned too many entities." }
             (0 until array.length()).mapNotNull { i ->
@@ -252,7 +252,6 @@ class HomeAssistantGateway(context: Context) {
         val request = request(config, "/api/services/$domain/$service")
             .post(data.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
         executeTracked(request, requestGeneration) { response ->
-            readBoundedBody(response, 16 * 1024)
             check(response.isSuccessful) { "Home Assistant returned HTTP ${response.code}." }
             "Home Assistant accepted $domain.$service for $entityId."
         }
