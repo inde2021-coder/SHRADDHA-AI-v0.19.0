@@ -73,6 +73,26 @@ class PasswordProtectedApiKeyVaultTest {
     }
 
     @Test
+    fun rejectsNonPrintableApiKeysWithoutReplacingExistingCiphertext() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "valid-provider-key-123")
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.save(context, "GEMINI", "bad\nprovider-key")
+        }.isFailure)
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.save(context, "GEMINI", "bad\u202Eprovider-key")
+        }.isFailure)
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.saveAll(context, mapOf(
+                "OPENAI" to "valid-openai-key",
+                "GROQ" to "bad\u0000key"
+            ))
+        }.isFailure)
+        assertEquals("valid-provider-key-123", PasswordProtectedApiKeyVault.get(context, "GEMINI"))
+        assertFalse(PasswordProtectedApiKeyVault.has(context, "OPENAI"))
+    }
+
+    @Test
     fun lockedVaultRejectsKeyReadsAndWrites() {
         PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
         PasswordProtectedApiKeyVault.lock()
