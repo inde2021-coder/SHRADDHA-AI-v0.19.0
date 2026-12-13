@@ -93,7 +93,7 @@ internal fun validateXAuthorizationUrl(value: String, expectedGatewayBaseUrl: St
         callback.scheme == "https" && callback.rawUserInfo == null &&
         callbackHost == expectedGateway.host.orEmpty().lowercase() &&
         callback.port in listOf(-1, 443) && callback.query == null && callback.fragment == null &&
-        callback.path.startsWith("/") && callback.path.length <= 256 &&
+        callback.rawPath == "/api/social/x/oauth/callback" &&
         callbackHost.contains('.') && !callbackHost.endsWith('.') &&
         !callbackHost.startsWith("[") && !callbackHost.matches(Regex("[0-9.]+")) &&
         blockedSuffixes.none { callbackHost.endsWith(it) } &&
@@ -740,15 +740,13 @@ object SocialPublishingClient {
     }
 
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
-        require(path in setOf(
-            "/api/social/publish",
-            "/api/social/schedule",
-            "/api/social/schedule/list",
-            "/api/social/schedule/cancel",
-            "/api/social/x/oauth/start",
-            "/api/social/x/oauth/status",
-            "/api/social/x/oauth/disconnect"
-        )) { "Social gateway endpoint is not allowed." }
+        val allowedMethod = when (path) {
+            "/api/social/schedule/list", "/api/social/x/oauth/status" -> methodGet
+            "/api/social/publish", "/api/social/schedule", "/api/social/schedule/cancel",
+            "/api/social/x/oauth/start", "/api/social/x/oauth/disconnect" -> !methodGet
+            else -> false
+        }
+        require(allowedMethod) { "Social gateway endpoint or HTTP method is not allowed." }
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         val trustedToken = validateSocialGatewayToken(config.gatewayToken)
