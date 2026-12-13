@@ -16,7 +16,7 @@ internal object ExternalActionRateLimitPolicy {
         "publish", "post", "submit", "delete", "remove", "pay", "purchase", "buy",
         "भेजें", "भेजो", "सेंड", "लाइक", "शेयर", "फॉरवर्ड", "फॉलो", "कमेंट",
         "प्रकाशित", "पोस्ट", "सबमिट", "हटाएं", "हटाओ", "मिटाओ", "भुगतान",
-        "खरीदें", "पाठवा", "सामायिक", "करा"
+        "खरीदें", "पाठवा", "सामायिक"
     )
 
     private val externalTargets = setOf(
