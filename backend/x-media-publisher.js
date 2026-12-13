@@ -2,8 +2,12 @@ import { validateMediaAttachment } from './social-publishing.js';
 
 function fail(status, message) {
   const safeMessage = (typeof message === 'string' ? message : 'X media request failed')
-    .replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) ||
-    'X media request failed';
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/https?:\/\/[^\s]+/gi, '[URL redacted]')
+    .replace(/\b(access[_-]?token|refresh[_-]?token|api[_-]?key|password|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .trim().slice(0, 240) || 'X media request failed';
   const error = new Error(safeMessage);
   error.statusCode = status;
   throw error;
