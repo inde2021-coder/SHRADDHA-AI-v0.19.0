@@ -71,6 +71,14 @@ class ShraddhaInCallService : InCallService() {
         super.onCallRemoved(call)
     }
 
+    /** Disconnect every Telecom-managed call for the privacy emergency stop. */
+    private fun disconnectAllCalls() {
+        callbacks.keys.toList().forEach { call ->
+            runCatching { call.disconnect() }
+        }
+        isMuted = false
+    }
+
     private fun saveEvent(call: Call, state: Int) {
         val handle = call.details?.handle?.schemeSpecificPart?.takeLast(4)?.let { "••••$it" } ?: "Unknown caller"
         val stateText = when (state) {
@@ -94,6 +102,11 @@ class ShraddhaInCallService : InCallService() {
     companion object {
         const val ACTION_CALL_STATE = "in.shraddha.ai.phone.CALL_STATE"
         const val KEY_CALL_HISTORY = "call_history"
+
+        /** Emergency stop for ordinary carrier calls managed by Android Telecom. */
+        fun emergencyStop() {
+            service?.disconnectAllCalls()
+        }
         @Volatile var activeCall: Call? = null
             private set
         @Volatile var service: ShraddhaInCallService? = null
