@@ -15,6 +15,7 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com.evil.example/file.zip"))
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://user:pass@github.com/file.zip"))
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com:8443/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com:/file.zip"))
     }
 
     @Test fun redirectsMustRemainOnAllowlistedHttpsHostsAndWithinLimit() {
@@ -39,6 +40,7 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content:///missing-authority"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://user@provider/document/1"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider:8080/document/1"))
+        assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider:/document/1"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider/document/1?token=secret"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider/document/1#fragment"))
         assertFalse(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri("content://provider"))
@@ -53,7 +55,7 @@ class OfficialLibraryDownloadPolicyTest {
 
     @Test fun downloadSizePolicyAllowsUnknownAndCapsKnownSize() {
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(-1L))
-        assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(0L))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(0L))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(100L * 1024L * 1024L))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(1536L * 1024L * 1024L))
         assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES))
@@ -80,4 +82,23 @@ class OfficialLibraryDownloadPolicyTest {
         assertEquals("tool.exe", OfficialLibraryDownloadPolicy.safeDownloadFileName("tool.exe"))
         assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName(".."))
     }
+    @Test fun webViewResourcesMustUsePublicHttpsOrigins() {
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("https://cdn.jsdelivr.net/npm/example.js"))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("https://fonts.googleapis.com/css?family=Roboto"))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("data:image/png;base64,AAAA"))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("blob:https://developers.google.com/abc"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("http://cdn.jsdelivr.net/example.js"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("https://127.0.0.1/resource"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("https://printer.local/resource"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("https://cdn.jsdelivr.net:8443/resource"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("https://cdn.jsdelivr.net:/resource"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedWebViewResourceUrl("file:///sdcard/secret"))
+    }
+
+    @Test fun officialPublisherUrlsRejectAmbiguousAuthoritiesAndHiddenControls() {
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com:/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com\u202E.evil/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com/file.zip\u0000"))
+    }
+
 }
