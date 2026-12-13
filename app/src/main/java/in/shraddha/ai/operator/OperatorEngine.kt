@@ -10,9 +10,19 @@ class OperatorEngine(
     private val emit: (OperatorEvent) -> Unit,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> }
 ) {
+    private fun auditSafePackage(value: String?): String =
+        value.orEmpty()
+            .replace(Regex("[\\\\p{Cc}\\\\p{Cf}]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(120)
+
     private fun record(event: String, outcome: String, step: OperatorStep, snapshot: ScreenSnapshot? = null) {
-        // Never audit typed text, screen contents or secrets.
-        runCatching { audit(event, outcome, "action=${step.action}; target=${step.target.take(80)}; package=${snapshot?.packageName.orEmpty().take(120)}") }
+        // Do not persist target labels: they may contain personal or secret-field text.
+        // Package metadata is also normalized to prevent log-line/control-character injection.
+        runCatching {
+            audit(event, outcome, "action=${step.action}; package=${auditSafePackage(snapshot?.packageName)}")
+        }
     }
     @Volatile private var cancelled = false
     @Volatile private var paused = false
