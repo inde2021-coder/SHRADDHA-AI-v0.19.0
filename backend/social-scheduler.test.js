@@ -239,6 +239,38 @@ test('scheduled history rejects hidden Unicode controls in persisted content and
 });
 
 
+test('scheduled history hides unsupported media types and unsafe persisted media URLs', async () => {
+  const db = new FakeDb();
+  db.records.set('firebaseUser123_legacy_media_123456', {
+    uid: 'firebaseUser123',
+    platform: 'telegram',
+    text: 'legacy row',
+    mediaKind: 'image',
+    mediaUrl: 'https://cdn.example.com/attacker.jpg',
+    status: 'pending',
+    scheduledAt: { toDate: () => new Date('invalid') }
+  });
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async () => ({ ok: true }) });
+  const [row] = await scheduler.list('firebaseUser123');
+  assert.equal(row.mediaKind, null);
+  assert.equal(row.mediaUrl, null);
+  assert.equal(row.scheduledAt, null);
+});
+
+test('scheduler rejects invalid clock values before creating queue records', async () => {
+  const db = new FakeDb();
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => ({ ok: true }),
+    now: () => Number.NaN
+  });
+  await assert.rejects(
+    () => scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z')),
+    /timestamp|date|time/i
+  );
+  assert.equal(db.records.size, 0);
+});
+
 test('ambiguous provider outcomes require manual review and are not replayed', async () => {
   let now = Date.parse('2026-11-23T06:00:00.000Z');
   const db = new FakeDb();
