@@ -336,6 +336,8 @@ private fun SettingsScreenContent(
                             LanguagePreference.PAWARI -> LanguagePreference.AUTO
                         }
                         appState.applyLanguage(context, nextLang)
+                        // Apply language changes to an already-running live voice session.
+                        VoiceSessionManager.refreshInstructions(context)
                     }
                 )
                 if (appState.language == LanguagePreference.PAWARI) {
