@@ -503,6 +503,21 @@ class GmailWebAdapterTests(unittest.TestCase):
         self.assertTrue(adapter.verify(step, before, execution))
         self.assertEqual(page.values["body"], "Original forwarded message")
 
+    def test_gmail_sends_only_an_approved_file_attachment(self):
+        page = GmailFakePage()
+        adapter = GmailWebAdapter(page)
+        step = {
+            "action": "send_email", "target": "rahul@example.com",
+            "arguments": {"subject": "Report", "body": "Attached",
+                          "attachment": "Documents/report.pdf"},
+        }
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as attachment:
+            path = Path(attachment.name)
+            with patch("pc_companion.gmail_web_adapter.resolve_user_path", return_value=path):
+                before = adapter.observe(step)
+                execution = adapter.execute(step, before)
+                self.assertTrue(adapter.verify(step, before, execution))
+            self.assertEqual(page.attachment_name, path.name)
     def test_gmail_adapter_rejects_non_gmail_origin(self):
         page = GmailFakePage()
         page.url = "https://evil.example/"
