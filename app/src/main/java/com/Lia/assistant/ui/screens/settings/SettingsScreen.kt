@@ -358,10 +358,10 @@ private fun SettingsScreenContent(
                 if (appState.language == LanguagePreference.PAWARI) {
                     NovaSettingsRow(
                         title = "Pawari Locality",
-                        subtitle = pawariProfile.displayName + " • locality-specific experimental replies",
+                        subtitle = pawariProfile.displayName + " • separate Pawari language • Balaghat / Seoni variety",
                         icon = Icons.Default.Language,
                         onClick = {
-                            val profiles = PawariDialectProfile.entries
+                            val profiles = listOf(PawariDialectProfile.BALAGHAT_MP, PawariDialectProfile.SEONI_MP)
                             val next = profiles[(profiles.indexOf(pawariProfile) + 1) % profiles.size]
                             pawariProfile = next
                             settingsScope.launch { PersonalityRepository.setPawariProfile(context, next) }
