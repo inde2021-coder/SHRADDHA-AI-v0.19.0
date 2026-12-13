@@ -28,6 +28,8 @@ class WorkflowCheckpointPolicyTest {
         assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "x".repeat(121)))
         assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.example.target", "Submit\u202Eform"))
         assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com..target", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.1target.app", "Submit form"))
+        assertFalse(WorkflowCheckpointPolicy.isValidIdentity("com.${"a".repeat(64)}.app", "Submit form"))
     }
 
     @Test fun acceptsWellFormedCheckpoint() {
