@@ -37,19 +37,19 @@ test('social publisher rejects oversized provider responses before JSON parsing'
 test('Mastodon text publishing validates origin and returns accepted post id', async () => {
   const previous = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
-    assert.equal(String(url), 'https://mastodon.example/api/v1/statuses');
+    assert.equal(String(url), 'https://mastodon.example.com/api/v1/statuses');
     assert.equal(options.headers.authorization, 'Bearer server-token');
-    return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example/@user/123' }), { status: 200 });
+    return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example.com/@user/123' }), { status: 200 });
   };
   try {
     const result = await publishSocialPost({}, { platform: 'mastodon', text: 'approved status' }, {
-      MASTODON_BASE_URL: 'https://mastodon.example', MASTODON_ACCESS_TOKEN: 'server-token', MASTODON_VISIBILITY: 'unlisted'
+      MASTODON_BASE_URL: 'https://mastodon.example.com', MASTODON_ACCESS_TOKEN: 'server-token', MASTODON_VISIBILITY: 'unlisted'
     }, {
       mastodonRequest: async (url, options) => {
-        assert.equal(url, 'https://mastodon.example/api/v1/statuses');
+        assert.equal(url, 'https://mastodon.example.com/api/v1/statuses');
         assert.equal(options.headers.authorization, 'Bearer server-token');
         assert.equal(options.redirect, undefined);
-        return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example/@user/123' }), { status: 200 });
+        return new Response(JSON.stringify({ id: '123', url: 'https://mastodon.example.com/@user/123' }), { status: 200 });
       }
     });
     assert.equal(result.postId, '123');
@@ -237,7 +237,7 @@ test('public social media URLs reject IP literals, local suffixes, hidden contro
 });
 
 test('Mastodon origin rejects noncanonical and private host forms', () => {
-  assert.equal(validateMastodonOrigin('https://mastodon.example'), 'https://mastodon.example');
+  assert.equal(validateMastodonOrigin('https://mastodon.example.com'), 'https://mastodon.example.com');
   for (const value of [
     'http://mastodon.example',
     'https://127.0.0.1',
@@ -245,11 +245,11 @@ test('Mastodon origin rejects noncanonical and private host forms', () => {
     'https://127.1',
     'https://printer.local',
     'https://service.internal',
-    'https://mastodon.example:8443',
-    'https://mastodon.example:',
+    'https://mastodon.example.com:8443',
+    'https://mastodon.example.com:',
     'https://user:pass@mastodon.example',
-    'https://mastodon.example/path',
-    'https://mastodon.example?token=secret'
+    'https://mastodon.example.com/path',
+    'https://mastodon.example.com?token=secret'
   ]) {
     assert.throws(() => validateMastodonOrigin(value));
   }
