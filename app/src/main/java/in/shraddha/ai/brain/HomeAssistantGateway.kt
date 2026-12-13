@@ -354,9 +354,9 @@ class HomeAssistantGateway(context: Context) {
                 if (inString) {
                     when {
                         escaped -> escaped = false
-                        character == '\\\\' -> escaped = true
+                        character == '\\' -> escaped = true
                         character == '"' -> inString = false
-                        character.code < 0x20 && character !in charArrayOf('\\n', '\\r', '\\t') -> return false
+                        character.code < 0x20 && character !in charArrayOf('\n', '\r', '\t') -> return false
                     }
                 } else {
                     when (character) {
@@ -364,7 +364,7 @@ class HomeAssistantGateway(context: Context) {
                         '{', '[' -> if (++depth > maxDepth) return false
                         '}', ']' -> if (--depth < 0) return false
                         else -> if (character.code < 0x20 &&
-                            character !in charArrayOf(' ', '\\n', '\\r', '\\t')) return false
+                            character !in charArrayOf(' ', '\n', '\r', '\t')) return false
                     }
                 }
             }
