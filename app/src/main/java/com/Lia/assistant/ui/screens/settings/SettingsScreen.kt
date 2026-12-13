@@ -441,6 +441,42 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
+                        title = "Balaghat district language reference",
+                        subtitle = "Government report lists Pawari in Balaghat • geographic evidence only",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("balaghat-district-language-reference")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Submit Powari material to CIIL / SPPEL",
+                        subtitle = "Community archive contribution route • ask CIIL about review and rights",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("ciil-sppel-community-archive")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "AdiVaani community documentation",
+                        subtitle = "Ask about adding Balaghat–Seoni Powari • no live Powari dataset confirmed",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("adivaani-community-partnership")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
                         title = "Contribute a Pawari phrase correction",
                         subtitle = "Add a phrase supplied or corrected by a local speaker",
                         icon = Icons.Default.Language,
