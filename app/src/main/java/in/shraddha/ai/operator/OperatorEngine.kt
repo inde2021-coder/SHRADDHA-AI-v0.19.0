@@ -109,10 +109,10 @@ class OperatorEngine(
     }
 
     /** Serialize the final pause/cancel check with dispatch of one already-resolved UI action. */
-    private fun dispatchWhileRunning(action: () -> Boolean): Boolean {
+    private fun dispatchWhileRunning(action: () -> Boolean): Boolean? {
         pauseLock.lock()
         try {
-            if (cancelled || paused) return false
+            if (cancelled || paused) return null
             return action()
         } finally {
             pauseLock.unlock()
@@ -403,6 +403,16 @@ class OperatorEngine(
             OperatorActionType.SWIPE_LEFT -> ShraddhaAccessibilityService.remoteSwipe(.78f, .5f, .22f, .5f)
             OperatorActionType.SWIPE_RIGHT -> ShraddhaAccessibilityService.remoteSwipe(.22f, .5f, .78f, .5f)
             }
+        }
+        if (ok == null) {
+            record("operator_action", if (cancelled) "cancelled_before_dispatch" else "paused_before_dispatch", step, finalSnapshot)
+            emit(OperatorEvent(
+                if (cancelled) OperatorTaskState.CANCELLED else OperatorTaskState.OBSERVING,
+                if (cancelled) "कार्रवाई dispatch होने से पहले रद्द कर दी गई।"
+                else "Dispatch से पहले pause आया; stale screen target का उपयोग नहीं किया गया। Resume के बाद नई स्क्रीन देखकर फिर निर्णय लें।",
+                finalSnapshot
+            ))
+            return false
         }
         if (!ok) {
             emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हुई या बीच का UI target बदल गया। अनुमान से आगे नहीं बढ़ा।", before))
