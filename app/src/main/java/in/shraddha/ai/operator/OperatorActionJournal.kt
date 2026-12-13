@@ -237,6 +237,11 @@ class OperatorActionJournal(context: Context) {
     enum class Recovery { VERIFIED_COMPLETE, MANUALLY_VERIFIED, REVIEW_REQUIRED, NO_JOURNAL, NOT_INTERRUPTED }
 
     companion object {
+        private fun hasUnsafeControl(value: String): Boolean = value.any {
+            val type = Character.getType(it.code)
+            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+        }
+
         internal fun assess(
             expectedPackage: String,
             beforeFingerprint: String,
