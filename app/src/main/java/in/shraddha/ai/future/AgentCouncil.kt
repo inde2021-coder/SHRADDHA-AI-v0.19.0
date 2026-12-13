@@ -314,7 +314,6 @@ object AgentCouncil {
             if (providerCalls > budget.maxCallsPerProvider) {
                 throw IllegalStateException(provider + " provider-call budget exceeded before " + role.name)
             }
-            onProviderCall(provider, providerCalls, currentCall, elapsedMs())
             onProgress(role.name, progressIndex.incrementAndGet(), total)
             val remainingMs = budget.maxDurationMs - elapsedMs()
             if (remainingMs <= 0L) throw IllegalStateException("Council time budget exceeded before " + role.name)
@@ -326,6 +325,7 @@ object AgentCouncil {
                     if (!shouldContinue()) {
                         throw CancellationException("Council cancelled before provider call for " + role.name)
                     }
+                    onProviderCall(provider, providerCalls, currentCall, elapsedMs())
                     executor(role, provider, system, stagePrompt)
                 }
             } ?: throw IllegalStateException("Council time budget exceeded during " + role.name)
