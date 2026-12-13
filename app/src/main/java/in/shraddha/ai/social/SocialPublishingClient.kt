@@ -36,6 +36,7 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 }
 
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
+private const val PENDING_MANUAL_REVIEW_KEY = "pending_manual_review"
 
 /** Shared-file entry points accept only files created by the hardened Android share receiver. */
 private fun requireTrustedSharedInboxFile(context: Context, file: File, maxBytes: Long) {
@@ -351,7 +352,69 @@ object SocialPublishingClient {
         val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
         val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
         synchronized(SocialPublishingClient) {
-            return preferences.edit().remove("request_$fingerprint").commit()
+            val editor = preferences.edit().remove("request_$fingerprint")
+            val pending = runCatching {
+                preferences.getString(PENDING_MANUAL_REVIEW_KEY, null)?.let(::JSONObject)
+            }.getOrNull()
+            if (pending?.optString("fingerprint") == fingerprint) {
+                editor.remove(PENDING_MANUAL_REVIEW_KEY)
+            }
+            return editor.commit()
+        }
+    }
+
+    fun pendingManualReviewPlatform(context: Context): String? {
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        val raw = preferences.getString(PENDING_MANUAL_REVIEW_KEY, null) ?: return null
+        val record = runCatching { JSONObject(raw) }.getOrNull() ?: return "unknown platform"
+        return record.optString("platform").takeIf { it.matches(Regex("[a-z]{2,16}")) } ?: "unknown platform"
+    }
+
+    /** Clears the one persisted in-flight publish only after the user confirms account inspection. */
+    fun clearPersistedUncertainPublishRequest(context: Context): Boolean {
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            val raw = preferences.getString(PENDING_MANUAL_REVIEW_KEY, null) ?: return false
+            val record = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+            val fingerprint = record.optString("fingerprint")
+            val requestId = record.optString("requestId")
+            if (!fingerprint.matches(Regex("[a-f0-9]{64}")) ||
+                !requestId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) return false
+            return preferences.edit()
+                .remove("request_$fingerprint")
+                .remove(PENDING_MANUAL_REVIEW_KEY)
+                .commit()
+        }
+    }
+
+    private fun markPendingManualReview(
+        context: Context, platform: String, fingerprint: String, requestId: String
+    ) {
+        val record = JSONObject()
+            .put("platform", platform)
+            .put("fingerprint", fingerprint)
+            .put("requestId", requestId)
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            check(preferences.edit().putString(PENDING_MANUAL_REVIEW_KEY, record.toString()).commit()) {
+                "Could not persist the manual-review guard safely. No new publish request was sent."
+            }
+        }
+    }
+
+    private fun clearPendingManualReview(context: Context, requestId: String) {
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            val raw = preferences.getString(PENDING_MANUAL_REVIEW_KEY, null) ?: return
+            val record = runCatching { JSONObject(raw) }.getOrNull() ?: return
+            if (record.optString("requestId") == requestId) {
+                if (!preferences.edit().remove(PENDING_MANUAL_REVIEW_KEY).commit()) {
+                    throw SocialPublishRequestException(
+                        "The provider response was received, but the local manual-review guard could not be cleared. Inspect the platform before retrying.",
+                        requiresManualReview = true
+                    )
+                }
+            }
         }
     }
 
@@ -373,16 +436,50 @@ object SocialPublishingClient {
 
     suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String? = null): JSONObject {
         return withContext(Dispatchers.IO) {
+            val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+            val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+            synchronized(SocialPublishingClient) {
+                if (!preferences.getString(PENDING_MANUAL_REVIEW_KEY, null).isNullOrBlank()) {
+                    val blockedPlatform = pendingManualReviewPlatform(context) ?: "another"
+                    throw SocialPublishRequestException(
+                        "A previous $blockedPlatform publish outcome requires manual account inspection before any new post can be sent.",
+                        requiresManualReview = true
+                    )
+                }
+            }
             val stableRequestId = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
                 ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
             require(requestId == null || requestId == stableRequestId) { "The supplied social request ID is invalid." }
+            markPendingManualReview(context, platform, fingerprint, stableRequestId)
             val body = JSONObject().put("platform", platform).put("text", text).put("preview", text)
                 .put("confirmed", true).put("requestId", stableRequestId)
             if (platform == "instagram" || platform == "facebook") body.put("mediaKind", mediaKind).put("mediaUrl", mediaUrl)
             if (!mediaBase64.isNullOrBlank()) body.put("mediaKind", mediaKind).put("mediaBase64", mediaBase64).put("mimeType", mimeType).put("fileName", fileName)
-            val result = request(context, "/api/social/publish", body)
-            if (result.optString("replayState").isBlank()) clearStablePublishRequestId(context, stableRequestId)
-            result
+            try {
+                val result = request(context, "/api/social/publish", body)
+                if (result.optString("replayState").isNotBlank()) {
+                    throw SocialPublishRequestException(
+                        "The provider request is still being reconciled. Inspect the platform account before another attempt.",
+                        requiresManualReview = true
+                    )
+                }
+                clearStablePublishRequestId(context, stableRequestId)
+                clearPendingManualReview(context, stableRequestId)
+                result
+            } catch (error: SocialPublishRequestException) {
+                if (!error.requiresManualReview) clearPendingManualReview(context, stableRequestId)
+                throw error
+            } catch (error: IllegalArgumentException) {
+                clearPendingManualReview(context, stableRequestId)
+                throw error
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                throw SocialPublishRequestException(
+                    "Publish outcome is unknown. Inspect the selected platform account before any retry.",
+                    requiresManualReview = true
+                ).also { it.initCause(error) }
+            }
         }
     }
 
