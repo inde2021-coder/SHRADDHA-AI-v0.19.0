@@ -51,6 +51,7 @@ import `in`.shraddha.ai.phone.ShraddhaInCallService
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.social.SocialPublishingClient
 import `in`.shraddha.ai.social.YouTubeVideoPublisher
+import `in`.shraddha.ai.operator.OperatorEngine
 
 @Composable
 fun PrivacyScreen(
@@ -71,6 +72,7 @@ fun PrivacyScreen(
         // actions from running.
         stop("voice session") { VoiceSessionManager.stop() }
         stop("one-time sensitive field entry") { ShraddhaAccessibilityService.cancelPendingSensitiveFieldEntry() }
+        stop("local Operator actions") { OperatorEngine.emergencyStopAll() }
         stop("speech output") { MobileSpeechOutput.stop() }
         stop("online AI requests") { OnlineAiRequestRegistry.cancelAll() }
         stop("background agents") { BackgroundTaskQueue.cancelAll(context) }
