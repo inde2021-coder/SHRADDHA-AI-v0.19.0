@@ -74,7 +74,7 @@ class PersonalityPromptBuilderTest {
             assistantName = "Shraddha AI"
         )
         assertTrue(prompt.contains("Balaghat–Seoni Pawari/Powari variety"))
-        assertTrue(prompt.contains("best-effort experimental spoken output"))
+        assertTrue(prompt.contains("best-effort experimental prompt"))
         assertTrue(prompt.contains("Keep Balaghat and Seoni variants distinct"))
         assertTrue(prompt.contains("never claim those models are verified"))
 
@@ -85,7 +85,7 @@ class PersonalityPromptBuilderTest {
         )
         assertTrue(textPrompt.contains("best-effort experimental TEXT response"))
         assertTrue(textPrompt.contains("Do not silently substitute standard Hindi or Marathi"))
-        assertTrue(textPrompt.contains("dedicated voice support is not yet verified"))
+        assertTrue(textPrompt.contains("This text-generation route does not mean Pawari ASR, TTS, or translation models are verified"))
     }
 
     @Test
