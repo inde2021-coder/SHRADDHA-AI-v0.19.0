@@ -397,7 +397,7 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
             }
             store.save_settings(new_settings)
             store.configure(enabled.get())
-            status.set("Saved locally. " + ("Enabled." if enabled.get() else "Disabled."))
+            status.set("Saved locally. " + ("Disabled." if not enabled.get() else ("Paused." if paused.get() else "Enabled.")))
             messagebox.showinfo("Shraddha AI", "Proactive Companion settings saved locally.")
         except (ValueError, TypeError) as exc:
             messagebox.showerror("Invalid settings", str(exc))
@@ -413,7 +413,9 @@ def show_presence_settings_dialog(store: PresenceStore) -> bool:
         if messagebox.askyesno("Clear history", "Erase local presence history and turn Proactive Companion OFF?"):
             store.clear()
             enabled.set(False)
-            status.set("Local presence history cleared; opt-in is OFF.")
+            paused.set(False)
+            share_activity.set(False)
+            status.set("Local presence history cleared; opt-in and activity sharing are OFF.")
 
     buttons = tk.Frame(root)
     buttons.grid(row=12, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
