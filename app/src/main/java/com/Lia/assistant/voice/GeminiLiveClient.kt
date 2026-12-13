@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class GeminiLiveClient(
     private val listener: Listener,
@@ -52,11 +53,16 @@ class GeminiLiveClient(
     private var webSocket: WebSocket? = null
     private val deduplicator = ToolCallDeduplicator(maxSize = 100)
     private val isConnected = AtomicBoolean(false)
+    private val connectionGeneration = AtomicLong(0)
+
+    private fun isCurrent(ws: WebSocket, generation: Long): Boolean =
+        connectionGeneration.get() == generation && webSocket === ws
 
     fun isLive(): Boolean = isConnected.get()
 
     fun connect(ephemeralToken: String, systemInstruction: String) {
         disconnect()
+        val generation = connectionGeneration.get()
         deduplicator.clear()
 
         if (ephemeralToken.isBlank() || ephemeralToken.length > 4_096 || systemInstruction.length > 20_000) {
@@ -73,29 +79,34 @@ class GeminiLiveClient(
 
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (!isCurrent(webSocket, generation)) {
+                    webSocket.cancel()
+                    return
+                }
                 isConnected.set(true)
                 sendSetupMessage(webSocket, systemInstruction)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                handleServerMessage(text)
+                if (isCurrent(webSocket, generation)) handleServerMessage(text, webSocket, generation)
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                handleServerMessage(bytes.utf8())
+                if (isCurrent(webSocket, generation)) handleServerMessage(bytes.utf8(), webSocket, generation)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (!isCurrent(webSocket, generation)) return
                 isConnected.set(false)
-                val msg = t.localizedMessage ?: "WebSocket failure"
-                listener.onError(msg)
+                listener.onError(t.localizedMessage ?: "WebSocket failure")
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                isConnected.set(false)
+                if (isCurrent(webSocket, generation)) isConnected.set(false)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (!isCurrent(webSocket, generation)) return
                 isConnected.set(false)
                 listener.onClosed()
             }
@@ -211,9 +222,10 @@ class GeminiLiveClient(
         }
     }
 
-    private fun handleServerMessage(message: String) {
+    private fun handleServerMessage(message: String, source: WebSocket, generation: Long) {
+        if (!isCurrent(source, generation)) return
         if (message.length > MAX_SERVER_MESSAGE_CHARS) {
-            webSocket?.let { failConnection(it, "Gemini Live returned an oversized message; reconnecting safely.") }
+            failConnection(source, "Gemini Live returned an oversized message; reconnecting safely.")
             return
         }
         try {
@@ -277,13 +289,13 @@ class GeminiLiveClient(
                                 val data = inlineData.optString("data", "")
                                 if (data.isNotEmpty()) {
                                     if (data.length > MAX_AUDIO_RESPONSE_BASE64_CHARS) {
-                                        webSocket?.let { failConnection(it, "Gemini Live audio chunk exceeded its safety limit.") }
+                                        failConnection(source, "Gemini Live audio chunk exceeded its safety limit.")
                                         return
                                     }
                                     val audioBytes = Base64.decode(data, Base64.NO_WRAP)
                                     if (audioBytes.size !in 2..MAX_AUDIO_RESPONSE_BYTES || audioBytes.size % 2 != 0) {
                                         audioBytes.fill(0)
-                                        webSocket?.let { failConnection(it, "Gemini Live returned an invalid PCM audio chunk.") }
+                                        failConnection(source, "Gemini Live returned an invalid PCM audio chunk.")
                                         return
                                     }
                                     try {
@@ -325,6 +337,7 @@ class GeminiLiveClient(
     }
 
     fun disconnect() {
+        connectionGeneration.incrementAndGet()
         isConnected.set(false)
         try {
             webSocket?.close(1000, "Normal Closure")
