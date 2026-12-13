@@ -17,7 +17,11 @@ object ProviderKeyStore {
         else getLegacy(context, provider)
 
     internal fun getLegacy(context: Context, provider: String): String =
-        EncryptedFeatureStore(context.applicationContext).get(key(provider)).getOrThrow().trim()
+        EncryptedFeatureStore(context.applicationContext).get(key(provider)).getOrThrow().trim().also {
+            require(it.length <= 512 && it.all { character -> character.code in 0x21..0x7e }) {
+                "Saved $provider API key contains invalid characters; encrypted data was preserved."
+            }
+        }
 
     fun save(context: Context, provider: String, value: String) {
         if (PasswordProtectedApiKeyVault.isConfigured(context)) {
@@ -29,7 +33,9 @@ object ProviderKeyStore {
 
     internal fun saveLegacy(context: Context, provider: String, value: String) {
         val clean = value.trim()
-        require(clean.length <= 512) { "API key is too long." }
+        require(clean.length <= 512 && clean.all { it.code in 0x21..0x7e }) {
+            "API keys must contain at most 512 printable ASCII characters without whitespace or hidden controls."
+        }
         val store = EncryptedFeatureStore(context.applicationContext)
         if (clean.isEmpty()) {
             check(store.remove(key(provider))) { "Could not remove the encrypted $provider API key." }
