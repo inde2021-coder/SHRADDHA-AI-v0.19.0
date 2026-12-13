@@ -59,3 +59,24 @@ test('X GIF publisher selects tweet_gif media category', async () => {
     assert.equal(result.postId, '19000000000000012');
   } finally { globalThis.fetch = previous; }
 });
+
+test('X media publisher rejects malformed final post identifiers', async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async url => {
+    calls++;
+    if (String(url) === 'https://api.x.com/2/media/upload') {
+      return new Response(JSON.stringify({ data: { id: '19000000000000021' } }), { status: 202 });
+    }
+    return new Response(JSON.stringify({ data: { id: 'javascript:alert(1)' } }), { status: 201 });
+  };
+  try {
+    await assert.rejects(() => publishXVideoOrGifPost({
+      mediaKind: 'gif', mimeType: 'image/gif', fileName: 'reaction.gif',
+      mediaBase64: Buffer.from('GIF89a-small-fixture').toString('base64')
+    }, { platform: 'x', text: 'Approved GIF' }, { X_USER_ACCESS_TOKEN: TOKEN }), /valid media post identifier/);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
