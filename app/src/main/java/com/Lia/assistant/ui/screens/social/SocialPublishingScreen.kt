@@ -48,6 +48,16 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import org.json.JSONArray
 
+private data class UncertainSocialDraft(
+    val platform: String,
+    val text: String,
+    val mediaKind: String?,
+    val mediaUrl: String?,
+    val mediaBase64: String?,
+    val mimeType: String?,
+    val fileName: String?
+)
+
 @Composable
 fun SocialPublishingScreen(navController: NavController) {
     val context = LocalContext.current
@@ -72,6 +82,7 @@ fun SocialPublishingScreen(navController: NavController) {
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
     var needsManualReview by remember { mutableStateOf(false) }
+    var uncertainDraft by remember { mutableStateOf<UncertainSocialDraft?>(null) }
     var showManualRetryConfirm by remember { mutableStateOf(false) }
     var xConnected by remember { mutableStateOf(false) }
 
@@ -182,26 +193,37 @@ fun SocialPublishingScreen(navController: NavController) {
 
     fun run(action: String) {
         if (busy) return
+        val requestPlatform = platform
+        val requestText = text.trim()
+        val requestKind = mediaKind.takeIf {
+            requestPlatform in setOf("instagram", "facebook") ||
+                (requestPlatform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank())
+        }
+        val requestUrl = mediaUrl.trim().takeIf { requestPlatform == "instagram" || requestPlatform == "facebook" }
+        val requestBase64 = mediaBase64.takeIf { it.isNotBlank() }
+        val requestMime = mediaMimeType.takeIf { it.isNotBlank() }
+        val requestName = mediaFileName.takeIf { it.isNotBlank() }
+        val requestSchedule = scheduledAt.trim()
+        val requestDraft = UncertainSocialDraft(
+            requestPlatform, requestText, requestKind, requestUrl,
+            requestBase64, requestMime, requestName
+        )
         busy = true
         scope.launch {
             val result = runCatching {
                 when (action) {
                     "publish" -> SocialPublishingClient.publish(
-                        context, platform, text.trim(),
-                        mediaKind.takeIf { platform in setOf("instagram", "facebook") || (platform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank()) },
-                        mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" },
-                        mediaBase64.takeIf { it.isNotBlank() },
-                        mediaMimeType.takeIf { it.isNotBlank() },
-                        mediaFileName.takeIf { it.isNotBlank() }
+                        context, requestPlatform, requestText,
+                        requestKind, requestUrl, requestBase64, requestMime, requestName
                     ).toString()
                     else -> {
-                        require(mediaBase64.isBlank()) {
+                        require(requestBase64.isNullOrBlank()) {
                             "Scheduled binary media is not supported for this platform yet. Publish the attached media now, or remove it before scheduling."
                         }
                         SocialPublishingClient.schedule(
-                            context, platform, text.trim(), scheduledAt.trim(),
-                            mediaKind = mediaKind.takeIf { platform == "instagram" || platform == "facebook" },
-                            mediaUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }
+                            context, requestPlatform, requestText, requestSchedule,
+                            mediaKind = requestKind.takeIf { requestPlatform == "instagram" || requestPlatform == "facebook" },
+                            mediaUrl = requestUrl
                         ).toString()
                     }
                 }
@@ -210,6 +232,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 {
                     if (action == "publish") {
                         needsManualReview = false
+                        uncertainDraft = null
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
@@ -224,9 +247,10 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                     if (action == "publish" && uncertain) {
                         needsManualReview = true
-                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open the selected platform account and check whether this exact post already exists. Do not retry until you have inspected it."
+                        uncertainDraft = requestDraft
+                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open \${requestPlatform.uppercase()} and check whether this exact post already exists. Do not retry until you have inspected it."
                     } else {
-                        "Not submitted: ${error.message ?: "unknown error"}"
+                        "Not submitted: \${error.message ?: "unknown error"}"
                     }
                 }
             )
@@ -421,8 +445,8 @@ fun SocialPublishingScreen(navController: NavController) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f))
-                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
+                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && !needsManualReview && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f))
+                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && !needsManualReview && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
             }
         }
     }
