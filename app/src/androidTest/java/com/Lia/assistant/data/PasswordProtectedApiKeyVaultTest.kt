@@ -133,4 +133,26 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(runCatching { ApiKeyStore.getKey(context) }.isFailure)
     }
 
+    @Test
+    fun oversizedVaultMetadataIsRejectedBeforeBase64Decoding() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        PasswordProtectedApiKeyVault.lock()
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("vault_salt", "A".repeat(100_000)).commit()
+
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray()))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+    }
+
+    @Test
+    fun oversizedEncryptedProviderRecordIsRejected() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("key_GEMINI", "A".repeat(100_000))
+            .putString("iv_GEMINI", "AAAAAAAAAAAAAAAA").commit()
+
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
+    }
+
 }
