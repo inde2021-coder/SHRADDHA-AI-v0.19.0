@@ -2,7 +2,6 @@ package `in`.shraddha.ai.social
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import java.io.File
 import org.junit.Test
 import java.io.File
 import java.io.IOException
