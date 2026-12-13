@@ -918,12 +918,26 @@ class OperatorActivity : Activity() {
             }
             return
         }
-        val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
-        if (snapshot == null) {
-            log.text = "Accessibility सेवा चालू करें और target app खोलें।"
-            return
+        val preferredPlatform = UniversalVisibleTaskPlanner.preferredPlatformForCommand(command)
+        val isWindowsCommand = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION
+        // A PC task must not depend on the phone's Accessibility service or accidentally
+        // bind a PC command to whichever Android app happens to be in the foreground.
+        // The paired Windows adapter resolves every named control against its own fresh UIA tree.
+        val snapshot = if (isWindowsCommand) {
+            ScreenSnapshot(
+                packageName = "windows.desktop",
+                activityName = "WindowsCompanion",
+                capturedAt = System.currentTimeMillis(),
+                elements = emptyList()
+            )
+        } else {
+            `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
+                ?: run {
+                    log.text = "Accessibility सेवा चालू करें और target Android app खोलें।"
+                    return
+                }
         }
-        if (intent.domain == UnifiedCommandDomain.EMAIL &&
+        if (!isWindowsCommand && intent.domain == UnifiedCommandDomain.EMAIL &&
             !command.contains("gmail", ignoreCase = true) &&
             !command.contains("outlook", ignoreCase = true) &&
             snapshot.packageName !in setOf(
@@ -935,10 +949,9 @@ class OperatorActivity : Activity() {
             log.text = "Email भेजने के लिए कौन सा app इस्तेमाल करना है—Gmail या Outlook? कृपया वही app खोलें या command में उसका नाम बताएं। कोई email नहीं भेजा गया।"
             return
         }
-        // Reuse a matching, user-taught workflow locally before asking an online planner.
-        // The current foreground package is an exact scope boundary; profiles for other apps
-        // are never considered for this command.
-        if (tryRunLearnedWorkflow(command, snapshot.packageName)) return
+        // Learned Android workflows are scoped to the exact foreground Android package.
+        // Windows commands go through the PC adapter and its independent UIA checks.
+        if (!isWindowsCommand && tryRunLearnedWorkflow(command, snapshot.packageName)) return
 
         val preferences = getSharedPreferences("universal_command_planner", MODE_PRIVATE)
         if (!preferences.getBoolean("cloud_screen_planning_consent", false)) {
@@ -1067,7 +1080,7 @@ class OperatorActivity : Activity() {
 Return JSON only: {"steps":[{"action":"OPEN_APP|CLICK_TEXT|LONG_CLICK|TYPE_TEXT|SELECT_FILE|BACK|HOME|SCROLL_FORWARD|SCROLL_BACKWARD|SWIPE_UP|SWIPE_DOWN|SWIPE_LEFT|SWIPE_RIGHT","target":"exact visible label, app name, or editable field label","value":"literal user-provided text only","expectedVisibleText":"observable postcondition text"}]}.
 Rules:
 - Use only the listed actions. Never invent an API, hidden endpoint, coordinate, shell command, password, OTP, PIN, or field value.
-- For an explicitly named Windows PC/Desktop target, use only OPEN_APP, CLICK_TEXT, TYPE_TEXT, SCROLL_FORWARD, and SCROLL_BACKWARD. Windows CLICK_TEXT must target one exact visible UI Automation control and include a postcondition that is absent before the click and appears in a fresh same-window accessibility snapshot. Windows TYPE_TEXT must target the exact focused, non-sensitive editable control and use only literal text from the user's command; the companion must read back the exact value from that same control. Windows scroll must be bounded and include exact text absent before and visible after in a fresh same-window UIA snapshot. The Windows companion resolves the live scrollable target; do not use the phone's accessibility tree. Never plan BACK/HOME/swipe/file selection or Android Accessibility actions for a PC target.
+- For an explicitly named Windows PC/Desktop target, use only OPEN_APP, CLICK_TEXT, TYPE_TEXT, SCROLL_FORWARD, and SCROLL_BACKWARD. The Android phone has no PC UIA snapshot in this prompt: only name a PC control when its exact label is explicitly present in the user's command; never guess an unseen label. Windows CLICK_TEXT must resolve one exact visible UI Automation control on the PC and include a postcondition absent before the click and present in a fresh same-window UIA snapshot. Windows TYPE_TEXT must target the exact focused, non-sensitive editable control and use only literal text from the user's command; the companion must read back the exact value from that same control. Windows scroll must be bounded and include exact text absent before and visible after in a fresh same-window UIA snapshot. The Windows companion resolves the live scrollable target; do not use the phone's accessibility tree. Never plan BACK/HOME/swipe/file selection or Android Accessibility actions for a PC target.
 - OPEN_APP target must be the app explicitly named by the user.
 - CLICK_TEXT targets must be exact visible labels now, or a label that will be re-observed after a prior app/navigation transition. Never use coordinates.
 - TYPE_TEXT target must be a visible editable field now, or one expected after a prior transition. Its value must be copied exactly from the user's command; do not infer personal data.
