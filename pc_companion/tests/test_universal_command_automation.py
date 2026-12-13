@@ -222,6 +222,7 @@ class RuntimeCapabilityDiscoveryTests(unittest.TestCase):
         items = {cap.name: cap for cap in registry.inventory()}
         self.assertTrue(items["instagram.feed"].available)
         self.assertTrue(items["instagram.share"].available)
+        self.assertTrue(items["instagram.publish"].available)
         self.assertEqual(items["instagram.share"].adapter_name, "instagram_web")
 
 
