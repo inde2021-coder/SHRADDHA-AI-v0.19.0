@@ -96,6 +96,29 @@ class ExternalActionRateLimitPolicyTest {
     }
 
     @Test
+    fun longPressOnDestructiveControlUsesTheSameRateLimit() {
+        ExternalActionRateLimitPolicy.clearForTests()
+        repeat(5) { index ->
+            assertTrue(
+                ExternalActionRateLimitPolicy.tryAcquire(
+                    "com.android.documentsui",
+                    OperatorActionType.LONG_CLICK,
+                    "Delete",
+                    6_000L + index
+                ).allowed
+            )
+        }
+        assertFalse(
+            ExternalActionRateLimitPolicy.tryAcquire(
+                "com.android.documentsui",
+                OperatorActionType.LONG_CLICK,
+                "Delete",
+                6_010L
+            ).allowed
+        )
+    }
+
+    @Test
     fun backwardsClockInputCannotExtendOrBypassTheWindow() {
         ExternalActionRateLimitPolicy.clearForTests()
         repeat(5) { index ->
