@@ -1,6 +1,6 @@
 # Shraddha AI — Pawari/Powari field collection kit
 
-**Scope confirmed by the user:** Balaghat and Seoni (Madhya Pradesh), Gondia and Bhandara (Maharashtra).
+**Scope confirmed by the user:** Powari of the 36-kul Parmar (परमार) / Powar (पोवार) / Panwar (पंवार) community in Balaghat and Seoni (Madhya Pradesh), Gondia and Bhandara (Maharashtra).
 
 ## District profiles
 
