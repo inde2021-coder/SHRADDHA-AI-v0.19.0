@@ -71,6 +71,12 @@ class WellbeingCheckInStore(context: Context) {
         }
     }
 
+    /** Cross-device activity sharing is a separate, explicit opt-in and defaults OFF. */
+    fun isActivitySyncEnabled(): Boolean = prefs.getBoolean("activity_sync_enabled", false)
+
+    fun setActivitySyncEnabled(enabled: Boolean): Boolean =
+        prefs.edit().putBoolean("activity_sync_enabled", enabled).commit()
+
     fun localActivityAt(): Long = prefs.getLong("last_activity_at", 0L)
 
     /** Store only a bounded, coarse timestamp from a mutually verified paired device. */
