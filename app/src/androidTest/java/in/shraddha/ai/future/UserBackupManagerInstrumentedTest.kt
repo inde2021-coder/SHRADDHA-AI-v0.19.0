@@ -69,7 +69,7 @@ class UserBackupManagerInstrumentedTest {
             val restored = UserBackupManager(context).restore(envelope, restorePassphrase)
 
             assertTrue("A valid encrypted backup should restore", restored.isSuccess)
-            assertTrue("Restore passphrase must be zeroed after success", restorePassphrase.all { it == '\\u0000' })
+            assertTrue("Restore passphrase must be zeroed after success", restorePassphrase.all { it == '\u0000' })
             assertEquals(oldPlanner["tasks"] ?: "[]", planner.all["tasks"])
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true))
@@ -101,7 +101,7 @@ class UserBackupManagerInstrumentedTest {
         val passphrase = "incorrect-or-invalid".toCharArray()
         val result = UserBackupManager(context).restore("not-an-encrypted-backup", passphrase)
         assertTrue("Malformed backup must fail", result.isFailure)
-        assertTrue("Restore passphrase must be zeroed after failure", passphrase.all { it == '\\u0000' })
+        assertTrue("Restore passphrase must be zeroed after failure", passphrase.all { it == '\u0000' })
     }
 
     @Test
