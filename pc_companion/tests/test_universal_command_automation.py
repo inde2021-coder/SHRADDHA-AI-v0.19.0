@@ -1090,6 +1090,9 @@ class FacebookFakeDialog:
     def is_visible(self):
         return self.page.dialog_open
 
+    def is_enabled(self):
+        return self.page.dialog_open
+
     def get_by_role(self, role, name, exact):
         if role == "textbox":
             return SocialPublisherLocator(self.page, "textbox")
