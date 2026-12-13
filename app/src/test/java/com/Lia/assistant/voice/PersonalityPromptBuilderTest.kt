@@ -83,9 +83,9 @@ class PersonalityPromptBuilderTest {
             language = LanguagePreference.PAWARI,
             assistantName = "Shraddha AI"
         )
-        assertTrue(textPrompt.contains("LANGUAGE MODE: Pawari/Powari is selected as the response language"))
-        assertTrue(textPrompt.contains("Do not silently replace Pawari with standard Hindi, Marathi, or Hinglish"))
-        assertTrue(textPrompt.contains("Do not claim Pawari speech recognition, translation, or voice synthesis is certified"))
+        assertTrue(textPrompt.contains("LANGUAGE MODE: Powari/Pawari is selected as the response language"))
+        assertTrue(textPrompt.contains("Do not silently replace Powari with standard Hindi, Marathi, or Hinglish"))
+        assertTrue(textPrompt.contains("Do not claim Powari speech recognition, translation, or voice synthesis is certified"))
     }
 
     @Test
