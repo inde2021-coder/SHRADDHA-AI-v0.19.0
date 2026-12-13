@@ -86,7 +86,7 @@ internal object GeminiJsonPolicy {
                             val type = Character.getType(character.code)
                             (type == Character.CONTROL.toInt() &&
                                 character !in charArrayOf('\n', '\r', '\t')) ||
-                                character in charArrayOf('\\u061C', '\\u200E', '\\u200F') ||
+                                character in charArrayOf('\u061C', '\u200E', '\u200F') ||
                                 character.code in 0x202A..0x202E || character.code in 0x2066..0x206F
                         }) return@runCatching false
                     chars += value.length
