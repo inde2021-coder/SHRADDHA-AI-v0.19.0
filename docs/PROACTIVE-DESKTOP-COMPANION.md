@@ -4,15 +4,15 @@
 
 Implementation is in progress on the current mainline. The Windows companion has local idle/return detection, persistent policy state, a local settings window, optional toast notifications, and an authenticated encrypted handoff to the paired Android chat. Android has a consent-gated 48-hour wellbeing check-in, paired-device activity aggregation, and approval-only settings proposals.
 
-The code is not ready to be marked complete until the consolidated CI matrix and physical Windows/Android validation pass. Android prompt reservation is atomic per app process to prevent duplicate WorkManager notifications. Automatic cross-device SIM-caller election and failover remain intentionally disabled.
+The code is not ready to be marked complete until the consolidated CI matrix and physical Windows/Android validation pass. Android activity sharing is now an explicit opt-in on each phone; local activity continues to be recorded even when sharing is off. Android prompt reservation is atomic per app process to prevent duplicate WorkManager notifications. Automatic cross-device SIM-caller election and failover remain intentionally disabled.
 
 ## Windows Proactive Companion (#384)
 
 ### Implemented
 
-- Windows idle/away/return detection uses `GetLastInputInfo`; full-screen suppression uses foreground window bounds only.
+- Windows idle/away/return detection uses `GetLastInputInfo`; full-screen suppression uses foreground window bounds only, and known meeting clients are detected by foreground process executable name.
 - No keylogging, typed text, window titles, screen content, OCR, camera, microphone, location, or browsing-history collection is used for presence detection.
-- Local SQLite state stores opt-in, coarse timestamps, cooldowns, daily caps, quiet hours, pause and snooze state.
+- Local SQLite state stores opt-in, coarse timestamps, cooldowns, daily caps, quiet hours, pause/snooze state, and the last notification trigger reason for local inspection.
 - Launch `shraddha_pc_companion.py --presence-settings` to open the local settings window. It supports:
   - explicit Proactive Companion opt-in;
   - away and long-absence thresholds;
@@ -42,15 +42,15 @@ The code is not ready to be marked complete until the consolidated CI matrix and
 - Settings are available in **Settings → Proactive Companion & SIM Check-in**. The user configures primary and optional alternate destination numbers, inactivity threshold (24–720 hours), and the local caller phone.
 - Only the explicitly selected caller phone may show the check-in. The Android notification opens the system dialer; the user chooses the SIM and confirms the call. Normal carrier-plan charges may apply.
 - No Twilio, Exotel, Plivo, Vonage, SIP gateway, cloud telephony or external calling provider is used.
-- Android app resume/user interaction records a coarse local activity timestamp and sends an encrypted timestamp to mutually verified paired peers.
+- Android app resume/user interaction records a coarse local activity timestamp. Cross-device send/receive is OFF by default and requires the separate **Share activity timestamps with paired devices** opt-in on each Android phone; timestamps are encrypted and accepted only from mutually verified peers.
 - Windows can participate in the same activity aggregation only when the separate timestamp-sharing opt-in is enabled in the Windows settings window.
-- The latest known timestamp across the local phone and paired peers is used by the inactivity policy. The Android settings UI displays paired Android peers as online/offline and shows last-known activity for offline peers; a last-known timestamp is not presented as live presence.
+- The latest known timestamp across the local phone and consent-enabled paired peers is used by the inactivity policy. The Android settings UI shows online/offline paired peers and last-known activity for offline devices; a last-known timestamp is not presented as live presence or proof of current inactivity.
 - Destination/timing settings can be proposed to another mutually verified Android phone. The receiving user must approve locally; the proposal never copies the receiving phone's enable/disable consent or caller identity.
-- The check-in policy enforces quiet hours and a daily prompt cap. It does not record calls or continuously monitor the microphone.
+- The check-in policy enforces configurable quiet hours and a daily prompt cap. A per-process atomic prompt reservation prevents duplicate WorkManager runs on the same phone. It does not record calls or continuously monitor the microphone.
 
 ### Remaining safety and validation gates
 
-- Automatic primary/backup SIM-caller election, cross-device duplicate-call prevention, and unattended caller-device failover are not implemented. Do not enable these until a server-backed atomic claim/lease protocol and background liveness semantics are designed and tested.
+- Automatic primary/backup SIM-caller election, group-wide attempt/cooldown accounting, cross-device duplicate-call prevention, and unattended caller-device failover are not implemented. Per-phone atomic prompt reservation is not a substitute for a server-backed atomic claim/lease protocol and background liveness semantics.
 - Each caller phone currently acts only under its own local opt-in and opens the system dialer for user confirmation. Do not describe this as unattended automatic calling.
 - Normal third-party Android apps cannot inject arbitrary AI-generated speech into a carrier SIM call uplink through public Android APIs. AI voice inside a normal SIM call is not implemented; no workaround or external provider is assumed.
 - Validate notification permission, WorkManager timing, background-start restrictions, SIM selection, call handoff and two-phone settings/activity convergence on the target OPPO/Android version and a second Android phone.
