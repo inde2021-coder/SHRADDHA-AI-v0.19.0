@@ -428,7 +428,8 @@ object VoiceSessionManager {
             recap = combinedRecap,
             assistantName = assistantName,
             adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON,
-            pawariProfile = pawariProfile
+            pawariProfile = pawariProfile,
+            context = currentContext.applicationContext
         )
 
         val liveListener = object : GeminiLiveClient.Listener {
