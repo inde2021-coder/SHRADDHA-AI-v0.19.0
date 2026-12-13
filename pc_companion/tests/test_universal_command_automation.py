@@ -740,6 +740,10 @@ class InstagramFakeDialog:
             return InstagramFakeSearch(self.page)
         if role == "button" and name == "Send":
             return InstagramFakeSend(self.page)
+        if role == "button" and name == "Next":
+            return InstagramFakeNext()
+        if role == "button" and name == "Share":
+            return InstagramFakePublishButton(self.page)
         return InstagramFakeAction(self.page.items[0], name, False)
 
     def get_by_text(self, text, exact):
@@ -752,6 +756,103 @@ class InstagramFakeSentToast:
 
     def count(self):
         return int(self.page.sent_toast)
+
+
+class InstagramFakeCreateButton:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        self.page.dialog_open = True
+
+
+class InstagramFakeFileInput:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def set_input_files(self, path, timeout=0):
+        self.page.media_name = Path(path).name
+
+
+class InstagramFakeCaptionBox:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def fill(self, value, timeout=0):
+        self.page.caption_text = value
+
+    def input_value(self, timeout=0):
+        return self.page.caption_text
+
+
+class InstagramFakeNext:
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        pass
+
+
+class InstagramFakePublishButton:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.dialog_open and bool(self.page.media_name))
+
+    def is_visible(self):
+        return self.page.dialog_open
+
+    def is_enabled(self):
+        return self.count() == 1
+
+    def click(self, timeout=0):
+        self.page.published_captions.append(self.page.caption_text)
+        self.page.publish_toast = True
+        self.page.dialog_open = False
+
+
+class InstagramFakeCaptionText:
+    def __init__(self, page, text):
+        self.page, self.text = page, text
+
+    def count(self):
+        return self.page.published_captions.count(self.text)
+
+
+class InstagramFakePublishToast:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.publish_toast)
 
 
 class InstagramFakePage:
@@ -767,20 +868,34 @@ class InstagramFakePage:
         self.sent_toast = False
         self.search_value = ""
         self.selected_recipient = ""
+        self.caption_text = ""
+        self.published_captions = []
+        self.publish_toast = False
+        self.media_name = None
 
     def locator(self, selector):
         if selector == "article":
             return InstagramFakeArticles(self.items)
+        if selector == 'input[type="file"]':
+            return InstagramFakeFileInput(self)
         return InstagramFakeLinks(self.items[0])
 
     def get_by_text(self, text, exact):
         if text == "Sent":
             return InstagramFakeSentToast(self)
-        return InstagramFakeAction(self.items[0], text, False)
+        if text == "Your post has been shared":
+            return InstagramFakePublishToast(self)
+        if text == "Post shared":
+            return InstagramFakeAction(self.items[0], text, False)
+        return InstagramFakeCaptionText(self, text)
 
     def get_by_role(self, role, name=None, exact=None):
         if role == "dialog":
             return InstagramFakeDialog(self)
+        if role == "button" and name in {"Create", "New post"}:
+            return InstagramFakeCreateButton(self)
+        if role == "textbox" and name in {"Write a caption...", "Write a caption"}:
+            return InstagramFakeCaptionBox(self)
         if role == "button" and name == "Follow":
             return InstagramFakeFollowButton(self, False)
         if role == "button" and name == "Following":
