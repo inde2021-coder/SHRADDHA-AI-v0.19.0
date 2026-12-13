@@ -56,6 +56,12 @@ def build_default_registry(browser_page=None):
 _CONTEXT_STORE = WorkflowContextStore()
 
 
+def preview_universal_command(command, request_id, peer_id="local-desktop"):
+    """Preview with the same short-lived context used by the local runner."""
+    context = _CONTEXT_STORE.for_peer(peer_id) if peer_id is not None else None
+    return plan_command(command, request_id, context=context)
+
+
 def set_peer_context(peer_id, key, value):
     """Remember a non-sensitive follow-up variable in this process only."""
     _CONTEXT_STORE.for_peer(peer_id).set(key, value)
