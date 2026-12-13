@@ -273,34 +273,42 @@ class LiveEyesCameraService : Service() {
                         previousObservation.get().takeLast(900)
                     )
                     DeviceLinkManager.analyzeScreen(baseUrl, token, visionProvider(), prompt, jpeg, "general") { result ->
-                        jpeg.fill(0)
-                        if (!stopped && sessionEpoch.get() == epoch) result.onSuccess { raw ->
-                            val observation = AmbientIntelligencePolicy.cleanObservation(raw)
-                            val previous = previousObservation.get()
-                            val changed = observation.isNotBlank() && observation != previous
-                            if (changed) {
-                                previousObservation.set(observation)
-                                VoiceSessionManager.updateLiveVisualContext(observation)
+                        // The callback owns this frame after dispatch. Release both the
+                        // sensitive bytes and this generation's in-flight slot even if
+                        // notification, persistence, or voice announcement code throws.
+                        try {
+                            jpeg.fill(0)
+                            if (!stopped && sessionEpoch.get() == epoch) result.onSuccess { raw ->
+                                val observation = AmbientIntelligencePolicy.cleanObservation(raw)
+                                val previous = previousObservation.get()
+                                val changed = observation.isNotBlank() && observation != previous
+                                if (changed) {
+                                    previousObservation.set(observation)
+                                    VoiceSessionManager.updateLiveVisualContext(observation)
+                                }
+                                updateNotification("Ambient scene understanding active • latest context refreshed")
+                                val completedAt = android.os.SystemClock.elapsedRealtime()
+                                val companionEnabled = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
+                                    .getBoolean(PREF_PROACTIVE_COMPANION, true)
+                                if (companionEnabled && AmbientIntelligencePolicy.shouldAnnounce(
+                                        observation, previous, completedAt, lastAnnouncedAt
+                                    )) {
+                                    lastAnnouncedAt = completedAt
+                                    // Speech is only emitted into an already user-started voice session.
+                                    // This camera service never starts or activates the microphone.
+                                    VoiceSessionManager.announceVisualObservation(
+                                        this@LiveEyesCameraService,
+                                        observation
+                                    )
+                                }
+                            }.onFailure { error ->
+                                updateNotification("दृश्य विश्लेषण उपलब्ध नहीं: " + (error.message ?: "नेटवर्क त्रुटि").take(90))
                             }
-                            updateNotification("Ambient scene understanding active • latest context refreshed")
-                            val completedAt = android.os.SystemClock.elapsedRealtime()
-                            val companionEnabled = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
-                                .getBoolean(PREF_PROACTIVE_COMPANION, true)
-                            if (companionEnabled && AmbientIntelligencePolicy.shouldAnnounce(
-                                    observation, previous, completedAt, lastAnnouncedAt
-                                )) {
-                                lastAnnouncedAt = completedAt
-                                // Speech is only emitted into an already user-started voice session.
-                                // This camera service never starts or activates the microphone.
-                                VoiceSessionManager.announceVisualObservation(
-                                    this@LiveEyesCameraService,
-                                    observation
-                                )
-                            }
-                        }.onFailure { error ->
-                            updateNotification("दृश्य विश्लेषण उपलब्ध नहीं: " + (error.message ?: "नेटवर्क त्रुटि").take(90))
+                        } catch (error: Exception) {
+                            android.util.Log.w("ShraddhaLiveEyes", "Could not finish cloud frame callback", error)
+                        } finally {
+                            if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                         }
-                        if (sessionEpoch.get() == epoch) requestInFlight.set(false)
                     }
                     // Ownership has transferred to the cloud callback, which zeroes the frame.
                     frameForCleanup = null
