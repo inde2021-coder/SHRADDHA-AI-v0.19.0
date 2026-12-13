@@ -172,7 +172,7 @@ internal object InterruptedStepRecovery {
 
     fun assess(expectedText: String, visibleText: Collection<String>, beforeScreenFingerprint: String, currentScreenFingerprint: String, expectedTextAbsentBefore: Boolean): Decision {
         val expected = expectedText.trim()
-        if (expected.isBlank() || beforeScreenFingerprint.isBlank() ||
+        if (expected.isBlank() || beforeScreenFingerprint.isBlank() || currentScreenFingerprint.isBlank() ||
             beforeScreenFingerprint == currentScreenFingerprint || !expectedTextAbsentBefore) return Decision.AMBIGUOUS
         // Normalize whitespace and require phrase boundaries. A short expected label such
         // as "OK" must not be accepted merely because it appears inside "TOKEN".
