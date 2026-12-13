@@ -364,9 +364,11 @@ class GmailFakeLocator:
 
     def count(self):
         if self.kind == "send":
-            return 0 if self.page.sent else 1
+            return int(self.page.compose_open and not self.page.sent)
         if self.kind == "toast":
-            return 1 if self.page.sent else 0
+            return int(self.page.sent)
+        if self.kind in {"reply", "forward"}:
+            return int(not self.page.compose_open and not self.page.sent)
         return 1 if self.available else 0
 
     def is_visible(self):
@@ -376,10 +378,13 @@ class GmailFakeLocator:
         return True
 
     def click(self, timeout=0):
-        if self.kind == "compose":
+        if self.kind in {"compose", "reply", "forward"}:
             self.page.compose_open = True
+            if self.kind == "forward":
+                self.page.values["body"] = "Original forwarded message"
         elif self.kind == "send":
             self.page.sent = True
+            self.page.compose_open = False
 
     def fill(self, value, timeout=0):
         self.page.values[self.kind] = value
@@ -392,9 +397,8 @@ class GmailFakeLocator:
 
 
 class GmailFakePage:
-    url = "https://mail.google.com/mail/u/0/#inbox"
-
-    def __init__(self):
+    def __init__(self, url="https://mail.google.com/mail/u/0/#inbox"):
+        self.url = url
         self.sent = False
         self.compose_open = False
         self.values = {}
@@ -402,6 +406,8 @@ class GmailFakePage:
     def get_by_role(self, role, name, exact):
         mapping = {
             ("button", "Compose"): "compose",
+            ("button", "Reply"): "reply",
+            ("button", "Forward"): "forward",
             ("textbox", "To recipients"): "to",
             ("textbox", "Subject"): "subject",
             ("textbox", "Message Body"): "body",
@@ -413,7 +419,7 @@ class GmailFakePage:
     def get_by_text(self, text, exact):
         if text == "Message sent":
             return GmailFakeLocator(self, "toast")
-        if text == "rahul@example.com":
+        if text in {"rahul@example.com", "sender@example.com"}:
             return GmailFakeLocator(self, "recipient")
         return GmailFakeLocator(self, "missing", available=False)
 
