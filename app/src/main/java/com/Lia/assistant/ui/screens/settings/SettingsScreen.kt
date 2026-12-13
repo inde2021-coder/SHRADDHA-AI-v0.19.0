@@ -377,12 +377,12 @@ private fun SettingsScreenContent(
                 }
                 NovaSettingsRow(
                     title = "${appState.assistantName} Voice Engine",
-                    subtitle = "Custom Hindi-English voice • backend setup required",
+                    subtitle = if (appState.language == LanguagePreference.PAWARI) "Pawari-specific TTS is not verified; voice output depends on the selected live backend" else "Custom Hindi-English voice • backend setup required",
                     icon = Icons.Default.RecordVoiceOver,
                     onClick = {
                         android.widget.Toast.makeText(
                             context,
-                            "Configure a licensed Hindi-English voice model at SHRADDHA_TTS_URL on your secure backend.",
+                            if (appState.language == LanguagePreference.PAWARI) "Dedicated Pawari TTS is not available yet. Do not treat Hindi/Marathi voices as verified Pawari." else "Configure a licensed Hindi-English voice model at SHRADDHA_TTS_URL on your secure backend.",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
