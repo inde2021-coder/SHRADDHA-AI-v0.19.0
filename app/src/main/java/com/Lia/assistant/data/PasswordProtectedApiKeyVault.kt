@@ -292,8 +292,11 @@ object PasswordProtectedApiKeyVault {
 
     private fun validatePassword(password: CharArray) {
         require(password.size in 10..256) { "Use a vault password between 10 and 256 characters." }
-        require(password.any { it.isLetter() } && password.any { it.isDigit() }) {
-            "Vault password must include at least one letter and one number."
+        require(password.any { it.isLetter() } && password.any { it.isDigit() } &&
+            password.none {
+                it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+            }) {
+            "Vault password must include a letter and a number, without hidden control characters."
         }
     }
 
@@ -361,9 +364,9 @@ object PasswordProtectedApiKeyVault {
             "Encrypted vault record exceeds its size limit."
         }
         val decoded = Base64.decode(value, Base64.NO_WRAP)
-        if (decoded.size > maxBytes) {
+        if (decoded.size > maxBytes || Base64.encodeToString(decoded, Base64.NO_WRAP) != value) {
             decoded.fill(0)
-            throw IllegalArgumentException("Encrypted vault record exceeds its size limit.")
+            throw IllegalArgumentException("Encrypted vault record is oversized or not canonical Base64.")
         }
         return decoded
     }
