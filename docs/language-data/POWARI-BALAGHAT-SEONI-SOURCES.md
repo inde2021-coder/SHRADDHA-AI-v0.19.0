@@ -210,3 +210,12 @@ A metadata-only catalogue now represents the folk-literature genres listed for *
 No song, story, idiom, proverb or riddle text has been copied from the book in this change. A structured intake record captures genre, one of the four locality IDs, exact contributor-supplied wording, a Hindi meaning/answer, contributor note, consent, rights-clearance and review state. App approval is deliberately gated on all three: explicit consent, written rights clearance and APPROVED_FOR_APP speaker-review state. A record with only consent or only a source citation is not eligible. Keep source wording intact and preserve locality provenance.
 
 No tests or builds were executed; tests were added/updated only, following the user's instruction to finish implementation before running validation.
+
+
+## 26. Local folk contribution storage and runtime approval gate
+
+A local-only contribution store is now implemented for folk songs, wedding songs, prose/stories, idioms, proverbs and riddles. It stores exact contributor-supplied text and its Hindi meaning/answer, contributor note, genre, locality ID, consent flag, rights-clearance flag and review state in app-private SharedPreferences. It does not upload or sync these records. It supports listing by locality and clearing all contributions for one locality.
+
+The context-aware Powari prompt overload appends only records that pass all approval gates: consent recorded, rights cleared and review state APPROVED_FOR_APP. Unapproved records stay out of the model prompt. The original prompt API remains available for callers that do not have an Android Context; callers must use the context-aware overload to enable approved community examples. This implementation provides storage and prompt gating, not yet a dedicated contributor UI or remote sync.
+
+Tests were added for genre coverage, the approval gate and the four distinct locality IDs. Per the user's instruction, no tests or builds have been executed.
