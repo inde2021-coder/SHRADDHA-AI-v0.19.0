@@ -230,6 +230,23 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                                requires_confirmation=True, public_or_unlisted_publish=True))
 
     if not steps:
+        match = re.match(r"(?is)^upload\s+facebook\s+media\s+(.+?)\s+caption\s*:\s*(.+)$", text)
+        if match:
+            media = _safe_text(match.group(1), "media_path", 260)
+            caption = _safe_text(match.group(2), "caption", 5000)
+            steps.append(_step("facebook.publish_media", "publish_media", "facebook_feed",
+                               media_path=media, caption=caption,
+                               requires_confirmation=True, public_media_post=True))
+        else:
+            match = re.match(r"(?is)^upload\s+(?:media\s+)?(?:to\s+)?x\s+(.+?)\s+caption\s*:\s*(.+)$", text)
+            if match:
+                media = _safe_text(match.group(1), "media_path", 260)
+                caption = _safe_text(match.group(2), "caption", 5000)
+                steps.append(_step("x.publish_media", "publish_media", "x_feed",
+                                   media_path=media, caption=caption,
+                                   requires_confirmation=True, public_media_post=True))
+
+    if not steps:
         match = re.match(r"(?is)^(?:publish|post)\s+(?:a\s+)?facebook\s+post\s*:\s*(.+)$", text)
         if match:
             content = _safe_text(match.group(1), "post", 5000)
