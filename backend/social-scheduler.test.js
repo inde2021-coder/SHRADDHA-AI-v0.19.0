@@ -101,7 +101,7 @@ test('scheduled publish receipts persist only bounded provider identifiers', asy
   const scheduler = createSocialScheduler({
     collection: db.collection(),
     publish: async () => ({
-      ok: true, platform: 'telegram', messageId: 123,
+      ok: true, confirmedPreview: true, platform: 'telegram', messageId: 123,
       postId: 'provider-post-123', accessToken: 'must-not-persist',
       debug: 'x'.repeat(5000), url: 'https://provider.example/post/123'
     }),
@@ -124,7 +124,7 @@ test('Instagram media schedule persists and dispatches its approved media metada
   let now = Date.parse('2026-11-23T06:00:00.000Z');
   const db = new FakeDb();
   let sent;
-  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async body => { sent = body; return { ok: true, postId: 'ig-post-1' }; }, now: () => now });
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async body => { sent = body; return { ok: true, confirmedPreview: true, postId: 'ig-post-1' }; }, now: () => now });
   const item = await scheduler.schedule('firebaseUser123', validInstagram('2026-11-23T07:00:00.000Z'));
   const saved = db.records.get(item.id);
   assert.equal(saved.mediaKind, 'reel');
@@ -139,7 +139,7 @@ test('Facebook media schedule persists and dispatches its approved media metadat
   let now = Date.parse('2026-11-23T06:00:00.000Z');
   const db = new FakeDb();
   let sent;
-  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async body => { sent = body; return { ok: true, postId: 'fb-post-1' }; }, now: () => now });
+  const scheduler = createSocialScheduler({ collection: db.collection(), publish: async body => { sent = body; return { ok: true, confirmedPreview: true, postId: 'fb-post-1' }; }, now: () => now });
   const item = await scheduler.schedule('firebaseUser123', { platform: 'facebook', text: 'Page photo', preview: 'Page photo', confirmed: true, idempotencyKey: 'facebook_key_123456', scheduledAt: '2026-11-23T07:00:00.000Z', mediaKind: 'image', mediaUrl: 'https://cdn.example.com/photo.jpg' });
   now = Date.parse('2026-11-23T07:01:00.000Z');
   assert.equal((await scheduler.dispatchDue()).published, 1);
@@ -167,7 +167,7 @@ test('stale dispatch claims move to manual review and are never blindly replayed
   let calls = 0;
   const scheduler = createSocialScheduler({
     collection: db.collection(),
-    publish: async () => { calls++; return { ok: true }; },
+    publish: async () => { calls++; return { ok: true, confirmedPreview: true }; },
     now: () => now
   });
   const scheduled = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
@@ -210,4 +210,42 @@ test('scheduled history rejects hidden Unicode controls in persisted content and
   assert.equal(row.result.url, undefined);
   assert.equal(row.result.accessToken, undefined);
   assert.equal(row.lastError, '');
+});
+
+
+test('ambiguous provider outcomes require manual review and are not replayed', async () => {
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const db = new FakeDb();
+  let calls = 0;
+  const ambiguous = Object.assign(new Error('provider publish outcome is unknown'), { ambiguousOutcome: true });
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => { calls++; throw ambiguous; },
+    now: () => now
+  });
+  const item = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
+  now = Date.parse('2026-11-23T07:01:00.000Z');
+  const result = await scheduler.dispatchDue();
+  assert.equal(result.needsReview, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(calls, 1);
+  assert.equal(db.records.get(item.id).status, 'needs_review');
+  assert.equal((await scheduler.dispatchDue()).scanned, 0);
+  const [row] = await scheduler.list('firebaseUser123');
+  assert.match(row.lastError, /outcome is unknown/);
+});
+
+test('scheduler does not mark unconfirmed provider results as published', async () => {
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const db = new FakeDb();
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => ({ ok: true, postId: 'provider-id-without-confirmation' }),
+    now: () => now
+  });
+  const item = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
+  now = Date.parse('2026-11-23T07:01:00.000Z');
+  const result = await scheduler.dispatchDue();
+  assert.equal(result.failed, 1);
+  assert.equal(db.records.get(item.id).status, 'failed');
 });
