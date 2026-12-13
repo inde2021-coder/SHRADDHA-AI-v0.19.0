@@ -80,10 +80,15 @@ object RemoteActionRequestPolicy {
                 val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
                 // A fully-qualified trailing dot is DNS-equivalent to the undotted host;
                 // normalize it before blocking localhost and private-network suffixes.
+                // Browsers accept non-canonical IPv4 forms (integer, shortened,
+                // hexadecimal and octal components); reject every numeric host form.
+                val numericAddressHost = host.matches(
+                    Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
+                )
                 if (!uri.scheme.equals("https", true) || uri.userInfo != null ||
                     uri.port !in listOf(-1, 443) || host == "localhost" ||
-                    host.endsWith(".local") || host.endsWith(".internal") ||
-                    host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}") ) || host.contains(":")) return false
+                    host.endsWith(".localhost") || host.endsWith(".local") ||
+                    host.endsWith(".internal") || numericAddressHost || host.contains(":")) return false
                 val sensitiveKeys = setOf(
                     "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
                     "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
