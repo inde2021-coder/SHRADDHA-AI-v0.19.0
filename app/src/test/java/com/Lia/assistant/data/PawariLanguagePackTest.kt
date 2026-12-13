@@ -9,7 +9,7 @@ class PawariLanguagePackTest {
 
     @Test
     fun languageIsASeparateSelectablePreference() {
-        assertEquals("पवारी / Pawari (बालाघाट–सिवनी)", LanguagePreference.PAWARI.displayName)
+        assertEquals("पोवारी / Powari (बालाघाट–सिवनी)", LanguagePreference.PAWARI.displayName)
         assertEquals(LanguagePreference.PAWARI, LanguagePreference.fromString("PAWARI"))
     }
 
