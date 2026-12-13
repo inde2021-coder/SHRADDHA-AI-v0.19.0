@@ -417,6 +417,30 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
+                        title = "Project Vaani — MP speech data",
+                        subtitle = "Pawari is listed for MP • verify Balaghat/Seoni variety and dataset licence",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("project-vaani-mp")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "CIIL National Tape Archive",
+                        subtitle = "Search historical word lists, grammar and recordings • access/rights required",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("ciil-national-tape-archive")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
                         title = "Contribute a Pawari phrase correction",
                         subtitle = "Add a phrase supplied or corrected by a local speaker",
                         icon = Icons.Default.Language,
