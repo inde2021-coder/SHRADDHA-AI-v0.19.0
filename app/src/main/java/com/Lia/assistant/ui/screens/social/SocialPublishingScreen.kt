@@ -248,9 +248,9 @@ fun SocialPublishingScreen(navController: NavController) {
                     if (action == "publish" && uncertain) {
                         needsManualReview = true
                         uncertainDraft = requestDraft
-                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open \${requestPlatform.uppercase()} and check whether this exact post already exists. Do not retry until you have inspected it."
+                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open ${requestPlatform.uppercase()} and check whether this exact post already exists. Do not retry until you have inspected it."
                     } else {
-                        "Not submitted: \${error.message ?: "unknown error"}"
+                        "Not submitted: ${error.message ?: "unknown error"}"
                     }
                 }
             )
