@@ -49,7 +49,12 @@ class OfflineIndicVoiceSession(
     // callbacks are marshalled to the Android main looper to keep Compose/ViewModel
     // state updates thread-safe.
     private fun dispatchUiCallback(label: String, callback: () -> Unit) {
+        // A callback queued by an old decode can run after stop() or a quick
+        // stop/start cycle. Capture the session generation when posting and drop
+        // the callback if a newer session has superseded it.
+        val callbackEpoch = sessionEpoch.get()
         mainHandler.post {
+            if (sessionEpoch.get() != callbackEpoch) return@post
             runCatching(callback).onFailure { error ->
                 android.util.Log.e("OfflineIndicVoiceSession", "UI callback failed: $label", error)
             }
