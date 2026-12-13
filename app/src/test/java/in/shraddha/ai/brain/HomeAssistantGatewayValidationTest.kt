@@ -22,7 +22,7 @@ class HomeAssistantGatewayValidationTest {
             "https://ha.example.com/path",
             "https://ha.example.com/?token=secret",
             "https://ha.example.com/#fragment",
-            "https://ha.example.com\\u202E.evil"
+            "https://ha.example.com\u202E.evil"
         ).forEach { value ->
             try {
                 HomeAssistantGateway.normalizeBaseUrl(value)
