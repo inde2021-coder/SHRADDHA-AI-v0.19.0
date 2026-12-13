@@ -1107,7 +1107,7 @@ class FacebookFakePage:
         self.content = ""
         self.posts = []
 
-    def get_by_role(self, role, name, exact):
+    def get_by_role(self, role, name=None, exact=None):
         if role == "dialog":
             return FacebookFakeDialog(self)
         if role == "button" and name in {"What's on your mind?", "What's on your mind", "Create post"}:
