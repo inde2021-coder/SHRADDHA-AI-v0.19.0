@@ -131,6 +131,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
         ttk.Button(controls, text="Run natural-language command", command=self.run_universal_command).pack(side="left", padx=6)
+        ttk.Button(controls, text="Supported actions", command=self.show_capabilities).pack(side="left", padx=6)
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Set custom ARIA choice", command=self.set_aria_choice_target).pack(side="left")
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
@@ -1233,6 +1234,27 @@ class GeneralBrowserWindow:
             raise RuntimeError("Field value could not be read back exactly; entry is unverified and the app did not click Submit; check the page manually.")
         self._show(f"Verified exact text in field: {label}\nThe app did not click Submit; the website may react or auto-submit. Review it and submit manually if intended.")
         return f"Verified field '{label}' by exact read-back. Form submission was not performed."
+
+    def show_capabilities(self):
+        """Show the exact adapters available in the current visible browser session."""
+        try:
+            try:
+                from .universal_automation import build_default_registry
+            except ImportError:
+                from universal_automation import build_default_registry
+            registry = build_default_registry(self.page)
+            lines = []
+            for item in registry.inventory():
+                status = "AVAILABLE" if item.available else "NOT CONNECTED"
+                detail = (" • " + item.adapter_name) if item.available else (" • " + item.reason)
+                lines.append(item.name + ": " + status + detail)
+            messagebox.showinfo(
+                "Shraddha AI • Supported actions",
+                "\n".join(lines) if lines else "No automation capabilities are registered.",
+                parent=self.window,
+            )
+        except Exception as exc:
+            messagebox.showerror("Capability discovery failed", str(exc)[:1000], parent=self.window)
 
     def run_universal_command(self):
         """Run one parsed command through registered, verified adapters only."""
