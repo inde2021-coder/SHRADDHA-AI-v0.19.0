@@ -982,6 +982,15 @@ class InstagramWebAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(LookupError, "does_not_match_exact_target"):
             adapter.observe({"action": "follow", "target": "rahul", "arguments": {}})
 
+    def test_sensitive_instagram_comment_is_blocked_before_action(self):
+        page = InstagramFakePage(1, "https://www.instagram.com/p/post123/")
+        adapter = InstagramWebAdapter(page)
+        with self.assertRaisesRegex(ValueError, "sensitive_instagram_comment"):
+            adapter.observe({
+                "action": "comment", "target": "currently_selected_post",
+                "arguments": {"text": "my OTP is 123456"},
+            })
+
     def test_comment_posts_exact_text_and_verifies_new_comment(self):
         page = InstagramFakePage(1, "https://www.instagram.com/p/post123/")
         adapter = InstagramWebAdapter(page)
