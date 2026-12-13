@@ -41,7 +41,7 @@ object PersonalityPromptBuilder {
             LanguagePreference.ENGLISH -> "Language Policy: Always respond in clear, natural, and expressive English."
             LanguagePreference.MARATHI -> "Language Policy: Respond in Marathi. If the configured speech or text model cannot reliably produce Marathi, say so rather than silently switching languages."
             LanguagePreference.SANSKRIT -> "Language Policy: Respond in Sanskrit when the model can do so reliably. Preserve correct grammar and pronunciation; do not invent a verse or citation."
-            LanguagePreference.PAWARI -> "Language Policy: Try to converse in the user’s Balaghat–Seoni Pawari/Powari variety as best-effort experimental text-to-speech output. Do not silently switch to standard Hindi or Marathi and call it Pawari. Preserve the user’s local vocabulary and pronunciation cues; when uncertain, say so briefly and ask for the local phrase or correction rather than inventing one. Keep Balaghat and Seoni variants distinct. This selection does not certify Pawari speech recognition, TTS voice quality, or translation accuracy; never claim those models are verified."
+            LanguagePreference.PAWARI -> "Language Policy: Try to converse in the user’s Balaghat–Seoni Pawari/Powari variety as best-effort experimental spoken replies. Do not silently switch to standard Hindi or Marathi and call it Pawari. Preserve the user’s local vocabulary and pronunciation cues; when uncertain, say so briefly and ask for the local phrase or correction rather than inventing one. Keep Balaghat and Seoni variants distinct. This selection does not certify Pawari speech recognition, TTS voice quality, or translation accuracy; never claim those models are verified."
         }
         sections.add(langPolicy.trim())
         if (language == LanguagePreference.PAWARI && pawariProfile != null) {
@@ -57,17 +57,17 @@ object PersonalityPromptBuilder {
         )
 
         sections.add(
-            "Safety & Interaction Guidelines:\\n" +
-            "1. Never claim to be human or possess a physical human body or senses.\\n" +
-            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\\n" +
-            "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic.\\n" +
+            "Safety & Interaction Guidelines:\n" +
+            "1. Never claim to be human or possess a physical human body or senses.\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
+            "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic.\n" +
             "4. Vary your conversational phrasing and acknowledge context warmly without repeating robotic formulaic greetings."
         )
 
         if (!recap.isNullOrBlank()) {
-            sections.add("This is a continuing conversation — do not greet again.\\nRecap of recent turns:\\n$recap")
+            sections.add("This is a continuing conversation — do not greet again.\nRecap of recent turns:\n$recap")
         }
 
-        return sections.joinToString("\\n\\n")
+        return sections.joinToString("\n\n")
     }
 }
