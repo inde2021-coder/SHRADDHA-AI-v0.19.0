@@ -439,9 +439,18 @@ class InstagramFakeLinks:
         return self.article.href if name == "href" else None
 
 
+class InstagramFakeText:
+    def __init__(self, article, text):
+        self.article, self.text = article, text
+
+    def count(self):
+        return self.article.comments.count(self.text)
+
+
 class InstagramFakeArticle:
     def __init__(self, href, liked=False):
         self.href, self.liked = href, liked
+        self.comments = []
 
     def locator(self, selector):
         return InstagramFakeLinks(self)
@@ -454,6 +463,9 @@ class InstagramFakeArticle:
         if name == "Unlike":
             return InstagramFakeAction(self, name, self.liked)
         return InstagramFakeAction(self, name, False)
+
+    def get_by_text(self, text, exact):
+        return InstagramFakeText(self, text)
 
 
 class InstagramFakeArticles:
@@ -470,19 +482,86 @@ class InstagramFakeArticles:
         return self.items[index]
 
 
-class InstagramFakePage:
-    url = "https://www.instagram.com/"
+class InstagramFakeFollowButton:
+    def __init__(self, page, desired):
+        self.page, self.desired = page, desired
 
-    def __init__(self, count=3):
+    def count(self):
+        return int(self.page.following == self.desired)
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        self.page.following = True
+
+
+class InstagramFakeTextbox:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def fill(self, value, timeout=0):
+        self.page.comment_text = value
+
+    def input_value(self, timeout=0):
+        return self.page.comment_text
+
+
+class InstagramFakePostButton:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        self.page.items[0].comments.append(self.page.comment_text)
+        self.page.comment_text = ""
+
+
+class InstagramFakePage:
+    def __init__(self, count=3, url="https://www.instagram.com/"):
+        self.url = url
         self.items = [
             InstagramFakeArticle(f"/reel/reel{index}/")
             for index in range(count)
         ]
+        self.following = False
+        self.comment_text = ""
 
     def locator(self, selector):
         if selector == "article":
             return InstagramFakeArticles(self.items)
         return InstagramFakeLinks(self.items[0])
+
+    def get_by_role(self, role, name, exact):
+        if role == "button" and name == "Follow":
+            return InstagramFakeFollowButton(self, False)
+        if role == "button" and name == "Following":
+            return InstagramFakeFollowButton(self, True)
+        if role == "textbox" and name in {"Add a comment...", "Write a comment..."}:
+            return InstagramFakeTextbox(self)
+        if role == "button" and name == "Post":
+            return InstagramFakePostButton(self)
+        return InstagramFakeAction(self.items[0], name, False)
 
 
 class InstagramWebAdapterTests(unittest.TestCase):
