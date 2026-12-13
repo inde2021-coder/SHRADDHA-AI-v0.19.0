@@ -92,6 +92,16 @@ class WorkflowCheckpointPolicyTest {
         )
     }
 
+    @Test fun interruptedRecoveryRejectsMissingCurrentScreenFingerprint() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Payment complete", listOf("Payment complete"),
+                "before-screen", "", true
+            )
+        )
+    }
+
     @Test fun stopPausesOnlyAtVerifiedStepBoundaries() {
         assertEquals(WorkflowStopPolicy.Decision.SAVE_PAUSED, WorkflowStopPolicy.decide("READY"))
         assertEquals(WorkflowStopPolicy.Decision.WAIT_FOR_VERIFICATION, WorkflowStopPolicy.decide("EXECUTING"))
