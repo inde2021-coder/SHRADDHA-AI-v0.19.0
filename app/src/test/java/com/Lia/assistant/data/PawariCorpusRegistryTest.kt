@@ -27,6 +27,16 @@ class PawariCorpusRegistryTest {
     }
 
     @Test
+    fun speechAndArchiveLeadsRequireLocalityAndLicenceReview() {
+        val vaani = PawariCorpusRegistry.get("project-vaani-mp")
+        val archive = PawariCorpusRegistry.get("ciil-national-tape-archive")
+        assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, vaani?.accessState)
+        assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, archive?.accessState)
+        assertTrue(vaani?.locality?.contains("Balaghat/Seoni") == true)
+        assertTrue(archive?.locality?.contains("not yet identified") == true)
+    }
+
+    @Test
     fun researchPortalIsNotAutomaticallyTreatedAsLicensedTrainingData() {
         val source = PawariCorpusRegistry.get("powari-shodh-patrika")
         assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, source?.accessState)
