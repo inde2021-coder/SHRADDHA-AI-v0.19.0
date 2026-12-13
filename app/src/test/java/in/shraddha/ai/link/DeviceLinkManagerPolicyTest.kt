@@ -29,8 +29,8 @@ class DeviceLinkManagerPolicyTest {
             "https://relay.example.com:0",
             "https://relay.example.com:65536",
             "https://relay.example.com:08443",
-            "https://relay\\u202E.example.com",
-            "https://relay.example.com\\\\path"
+            "https://relay\u202E.example.com",
+            "https://relay.example.com\\path"
         ).forEach { value ->
             try {
                 normalizeRelayBaseUrl(value)
