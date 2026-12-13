@@ -64,6 +64,12 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 - [ ] Verify sensitive windows, password/payment/OTP controls, ambiguous targets, and unverified postconditions are blocked.
 - [ ] Verify unsupported desktop actions (including any action not advertised by the adapter) return a clear capability error and do not dispatch.
 
+## App and website profiles
+- [ ] Save an app-scoped workflow profile, switch foreground apps, and verify only the exact matching package profile is considered.
+- [ ] Save named website profiles from the visible browser workspace and switch between two HTTPS origins.
+- [ ] Verify saved website profiles retain only the name and safe HTTPS origin/path; query strings, fragments, credentials and form values must not be stored or restored.
+- [ ] Verify opening a website profile re-runs HTTPS validation and public-IP pinning for the selected host.
+
 ## In-app recovery UI
 - [ ] Open Settings → Universal Command Automation → Task Recovery & Verification.
 - [ ] Verify queued/ambiguous voice actions and unverified side-effect success acknowledgements are shown as UNCERTAIN and never auto-replayed.
