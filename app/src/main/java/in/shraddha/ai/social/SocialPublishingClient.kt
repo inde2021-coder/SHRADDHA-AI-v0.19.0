@@ -52,7 +52,7 @@ internal fun validateSocialGatewayToken(value: String): String {
     return value
 }
 
-internal fun validateXAuthorizationUrl(value: String): String {
+internal fun validateXAuthorizationUrl(value: String, expectedGatewayBaseUrl: String): String {
     require(value.length in 80..4096 && value.none {
         it.isWhitespace() || it.isISOControl() ||
             Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
@@ -79,6 +79,7 @@ internal fun validateXAuthorizationUrl(value: String): String {
         name to java.net.URLDecoder.decode(raw, Charsets.UTF_8.name())
     }
     val callback = java.net.URI(decoded.getValue("redirect_uri"))
+    val expectedGateway = java.net.URI(VoiceGatewaySettings.validateBaseUrl(expectedGatewayBaseUrl))
     val callbackHost = callback.host.orEmpty().lowercase()
     val blockedSuffixes = setOf(".localhost", ".local", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
     val scopes = decoded.getValue("scope").split(' ').filter { it.isNotBlank() }
@@ -90,6 +91,7 @@ internal fun validateXAuthorizationUrl(value: String): String {
         scopes.toSet() == setOf("tweet.read", "tweet.write", "users.read", "media.write", "offline.access") &&
         scopes.size == 5 &&
         callback.scheme == "https" && callback.rawUserInfo == null &&
+        callbackHost == expectedGateway.host.orEmpty().lowercase() &&
         callback.port in listOf(-1, 443) && callback.query == null && callback.fragment == null &&
         callback.path.startsWith("/") && callback.path.length <= 256 &&
         callbackHost.contains('.') && !callbackHost.endsWith('.') &&
@@ -719,8 +721,11 @@ object SocialPublishingClient {
 
     suspend fun startXOAuth(context: Context): String {
         return withContext(Dispatchers.IO) {
+            val config = VoiceGatewaySettings.get(context)
+            require(config.readError == null) { config.readError ?: "Encrypted backend settings could not be read." }
+            val expectedGatewayBaseUrl = VoiceGatewaySettings.validateBaseUrl(config.baseUrl)
             val result = request(context, "/api/social/x/oauth/start", JSONObject())
-            validateXAuthorizationUrl(result.getString("authorizationUrl"))
+            validateXAuthorizationUrl(result.getString("authorizationUrl"), expectedGatewayBaseUrl)
         }
     }
 
