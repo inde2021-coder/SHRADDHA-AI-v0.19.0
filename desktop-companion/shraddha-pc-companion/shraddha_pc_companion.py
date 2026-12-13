@@ -2898,9 +2898,9 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
             )
         if decision is not None and decision.should_notify:
             message = (
-                "Welcome back. It has been a while—take a moment to settle in."
+                "Welcome back. आप वापस आ गए हैं। Take a moment to settle in."
                 if decision.reason == "long_absence_return"
-                else "Welcome back. Your PC is active again."
+                else "Welcome back. आपका PC फिर active है।"
             )
             await asyncio.to_thread(show_presence_notification, message)
             if target_id:
