@@ -66,7 +66,8 @@ fun CommandRecoveryScreen(navController: NavController) {
 
         fun refresh() {
             runCatching {
-                check(journal.recoverInterruptedSteps()) { "Interrupted task recovery could not be saved. New actions must remain blocked." }
+                // Process-start recovery belongs to LiaApplication; opening this screen must
+                // never turn a still-running action into UNCERTAIN while it may be executing.
                 val voicePlans = journal.recoverablePlans().filter { plan ->
                     plan.steps.any { step -> step.capability == "voice_tool" }
                 }
