@@ -94,3 +94,17 @@ The product target is the Powari/Pōwāri spoken in the Balaghat–Seoni / Waing
    - TSV schema: `app/src/main/assets/language-data/powari-balaghat-seoni/approved-corpus-template.tsv`.
    - Permission request drafts (not sent): `docs/language-data/POWARI-PERMISSION-REQUEST-DRAFTS.md`.
    - Status: no externally sourced corpus has been imported; only speaker-entered local corrections remain in the app.
+
+10. **Project Vaani — Madhya Pradesh speech dataset lead (variety match pending).**
+   - Portal: https://vaani.iisc.ac.in/
+   - Vaani lists Pawari among Madhya Pradesh language varieties and publishes open speech datasets/models. Its dataset is district-oriented, so inspect the district/speaker metadata and ask the Vaani team whether Balaghat/Seoni Powari is actually represented. A generic “Pawari” tag is not enough to prove it is the target Powari variety.
+   - Vaani model page: https://vaani.iisc.ac.in/models. The page describes model and dataset licences; verify the exact dataset's CC-BY-4.0 terms, attribution and derivative-model obligations before using it.
+   - Status: lead only; no Vaani data imported and no ASR/TTS claim made.
+11. **CIIL Bhasha Sanchika — National Tape Archive (search/access lead).**
+   - Archive: https://sanchika.ciil.org/communities/d198c837-ee73-434c-88d4-6f950071af49
+   - CIIL describes archived word lists, sentence lists, grammar, pronunciation, narratives, interviews, songs and folk stories, with metadata such as collection place, investigators and speakers. Search for Powari/Pawari and Balaghat/Seoni records and obtain access/rights details before use.
+   - Do not confuse other Balaghat/Seoni language records (for example, the separate Holiya/Kannada resource) with Powari.
+   - Status: archive identified; no target Powari record confirmed or imported.
+12. **Historical naming distinction — Linguistic Survey of India.**
+   - Grierson's 1904 survey includes a Balaghat specimen labelled Pōwāri and separately describes Datia Pawari as a Bundeli variety in later material. The old descriptions use colonial-era classifications and should not be treated as a modern authoritative grammar. Preserve the spelling distinction in source research and confirm every contributor's variety with contemporary local speakers.
+   - Reference: https://ignca.gov.in/Asi_data/23429.pdf
