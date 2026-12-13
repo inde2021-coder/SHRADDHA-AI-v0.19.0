@@ -9,6 +9,22 @@ test('publishing requires explicit confirmation of the exact preview', () => {
   assert.throws(() => validatePublishIntent({ platform: 'telegram', text: 'Hello', preview: 'Hello', confirmed: false }), /confirmation/);
 });
 
+test('social post text rejects hidden controls but preserves newlines and Indic joiners', () => {
+  const text = 'पहली पंक्ति\nदूसरी पंक्ति 👩‍💻';
+  assert.equal(validatePublishIntent({ platform: 'mastodon', text, preview: text, confirmed: true }).text, text);
+  for (const unsafe of [
+    'hidden\u202Edirection',
+    'hidden\u200Bspace',
+    'null\u0000byte',
+    'control\u0085character'
+  ]) {
+    assert.throws(
+      () => validatePublishIntent({ platform: 'mastodon', text: unsafe, preview: unsafe, confirmed: true }),
+      /hidden control/i
+    );
+  }
+});
+
 test('only supported platforms and bounded non-empty posts are accepted', () => {
   assert.throws(() => validatePublishIntent({ platform: 'tiktok', text: 'x', preview: 'x', confirmed: true }), /Unsupported/);
   assert.throws(() => validatePublishIntent({ platform: 'mastodon', text: ' ', preview: ' ', confirmed: true }), /1-5000/);
