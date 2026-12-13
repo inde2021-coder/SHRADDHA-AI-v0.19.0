@@ -29,7 +29,7 @@ object MainBrainProviderGateway {
         value.filterNot { character ->
             val type = Character.getType(character.code)
             (type == Character.CONTROL.toInt() &&
-                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                character !in charArrayOf('\n', '\r', '\t')) ||
                 (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
         }.take(maxLength)
 
@@ -169,7 +169,7 @@ object MainBrainProviderGateway {
                         accumulated.append(chunk)
                         onChunk(chunk)
                     }
-                    SseParser.extractError(data)?.let { error(it) }
+                    SseParser.extractError(data)?.let { error(safeBackgroundAgentError(IllegalStateException(it))) }
                 }
                 line = readBoundedSseLine(reader)
             }
@@ -234,9 +234,10 @@ object MainBrainProviderGateway {
         // Direct device API keys are an explicit fallback only when the gateway has no key for this provider.
         val directResult = if (provider == "GEMINI") {
             val key = runCatching { ApiKeyStore.getKey(context) }.getOrElse {
-                return ChatReplyResult.Error("Could not read the encrypted GEMINI API key: " + it.message)
+                return ChatReplyResult.Error("Could not read the encrypted GEMINI API key: " + safeBackgroundAgentError(it))
             }
             if (key.isBlank()) ChatReplyResult.Error("GEMINI API key is missing.")
+            else if (!key.all { it.code in 0x21..0x7e }) ChatReplyResult.Error("GEMINI API key contains invalid characters.")
             else GeminiTextClient.reply(context.applicationContext, key, boundedInstruction, boundedHistory)
         } else {
             MultiProviderChatClient.reply(context, provider, boundedInstruction, boundedHistory)
@@ -259,7 +260,7 @@ object MainBrainProviderGateway {
         } else {
             CouncilCostBudget.recordUsageAndEnforce(context, usage)
         }
-    }.exceptionOrNull()?.message
+    }.exceptionOrNull()?.let(::safeBackgroundAgentError)
 
     internal fun isCurrentProviderSelected(
         currentProvider: String,
