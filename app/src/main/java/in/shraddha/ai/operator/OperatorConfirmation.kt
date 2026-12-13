@@ -40,8 +40,7 @@ class OperatorConfirmation private constructor(
             return fields.all { (value, maxLength) ->
                 value.length <= maxLength && value.none {
                     val type = Character.getType(it.code)
-                    it.code == 0 || it.code == 127 ||
-                        (it.code < 32 && it.code != 10 && it.code != 9) ||
+                    (type == Character.CONTROL.toInt() && it.code != 10 && it.code != 9) ||
                         type == Character.FORMAT.toInt()
                 }
             }
