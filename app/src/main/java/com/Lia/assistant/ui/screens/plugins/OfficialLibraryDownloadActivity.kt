@@ -527,6 +527,44 @@ class OfficialLibraryDownloadActivity : Activity() {
         worker.interrupt()
     }
 
+    /** Rebuild a bounded display record instead of trusting arbitrary persisted JSON fields. */
+    private fun sanitizeHistoryEntry(item: org.json.JSONObject): org.json.JSONObject? = runCatching {
+        val name = item.optString("name")
+        val uri = item.optString("uri")
+        val bytes = item.optLong("bytes", -1L)
+        require(OfficialLibraryDownloadPolicy.safeDownloadFileName(name) == name)
+        require(OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(uri))
+        require(bytes in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES)
+        val storedDigest = item.optString("sha256")
+        val digest = storedDigest.takeIf { OfficialLibraryDownloadPolicy.isValidSha256(it) }.orEmpty()
+        val rawLibraryId = item.optString("libraryId")
+        val libraryId = rawLibraryId.takeIf { it.length <= 128 && isSafeHistoryText(it, 128) }.orEmpty()
+        val rawLibraryTitle = item.optString("libraryTitle")
+        val libraryTitle = rawLibraryTitle.takeIf { it.length <= 120 && isSafeHistoryText(it, 120) }.orEmpty()
+        val rawHost = item.optString("host")
+        val host = rawHost.takeIf {
+            it.length in 1..253 && it.matches(Regex("[A-Za-z0-9.-]+")) &&
+                !it.startsWith('.') && !it.endsWith('.') && !it.contains("..")
+        }.orEmpty()
+        val completedAt = item.optLong("completedAt").takeIf { it > 0L } ?: 0L
+        org.json.JSONObject().apply {
+            put("name", name)
+            put("uri", uri)
+            put("bytes", bytes)
+            put("sha256", digest)
+            put("integrityVerified", item.optBoolean("integrityVerified", false) && digest.isNotBlank())
+            put("host", host)
+            if (libraryId.isNotBlank()) put("libraryId", libraryId)
+            if (libraryTitle.isNotBlank()) put("libraryTitle", libraryTitle)
+            put("completedAt", completedAt)
+        }
+    }.getOrNull()
+
+    private fun isSafeHistoryText(value: String, maxLength: Int): Boolean =
+        value.length <= maxLength && value.none {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }
+
     private fun recordDownloadHistory(
         fileName: String,
         destination: Uri,
@@ -573,10 +611,8 @@ class OfficialLibraryDownloadActivity : Activity() {
             for (index in 0 until previous.length()) {
                 if (retained >= MAX_HISTORY_ITEMS - 1) break
                 val item = previous.optJSONObject(index) ?: continue
-                val oldUri = item.optString("uri")
-                val oldName = item.optString("name")
-                if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(oldUri) || oldName.isBlank()) continue
-                updated.put(item)
+                val safeItem = sanitizeHistoryEntry(item) ?: continue
+                updated.put(safeItem)
                 retained++
             }
             check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
@@ -606,10 +642,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             return
         }
         val historyItems = (0 until entries.length()).mapNotNull { index ->
-            entries.optJSONObject(index)?.takeIf { item ->
-                item.optString("name").isNotBlank() &&
-                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(item.optString("uri"))
-            }
+            entries.optJSONObject(index)?.let(::sanitizeHistoryEntry)
         }
         if (historyItems.isEmpty()) {
             AlertDialog.Builder(this)
@@ -621,8 +654,13 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         val labels = Array(historyItems.size) { index ->
             val item = historyItems[index]
-            val date = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
-                .format(java.util.Date(item.optLong("completedAt")))
+            val completedAt = item.optLong("completedAt")
+            val date = if (completedAt > 0L) {
+                java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(completedAt))
+            } else {
+                "Unknown date"
+            }
             val library = item.optString("libraryTitle").ifBlank { "Unlinked / older download" }
             val storedDigest = item.optString("sha256")
             val digest = storedDigest.takeIf { OfficialLibraryDownloadPolicy.isValidSha256(it) }
