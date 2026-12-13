@@ -40,6 +40,9 @@ class WorkflowCheckpointStore(context: Context) {
         getResult(packageName, workflowName).getOrNull()
 
     fun getResult(packageName: String, workflowName: String): Result<WorkflowCheckpoint?> = runCatching {
+        require(WorkflowCheckpointPolicy.isValidIdentity(packageName, workflowName)) {
+            "Workflow checkpoint identity is invalid."
+        }
         val raw = encrypted.get(key(packageName, workflowName)).getOrThrow()
         if (raw.isBlank()) return@runCatching null
         val o = JSONObject(raw)
@@ -154,8 +157,10 @@ class WorkflowCheckpointStore(context: Context) {
             .toString()
     }
 
-    fun clear(packageName: String, workflowName: String): Boolean =
-        encrypted.remove(key(packageName, workflowName))
+    fun clear(packageName: String, workflowName: String): Boolean {
+        if (!WorkflowCheckpointPolicy.isValidIdentity(packageName, workflowName)) return false
+        return encrypted.remove(key(packageName, workflowName))
+    }
 
     private fun key(packageName: String, workflowName: String): String {
         val raw = "$packageName|$workflowName".toByteArray(Charsets.UTF_8)
@@ -210,20 +215,25 @@ internal object WorkflowStopPolicy {
 internal object WorkflowCheckpointPolicy {
     private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
 
+    fun isValidIdentity(packageName: String, workflowName: String): Boolean {
+        val validPackage = packageName.length in 3..255 &&
+            packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+        val validWorkflowName = workflowName.isNotBlank() &&
+            workflowName == workflowName.trim() &&
+            workflowName.length <= 120 &&
+            workflowName.none { it.isISOControl() }
+        return validPackage && validWorkflowName
+    }
+
     fun isValid(checkpoint: WorkflowCheckpoint): Boolean {
-        val validPackage = checkpoint.packageName.length in 3..255 &&
-            checkpoint.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
-        val validWorkflowName = checkpoint.workflowName.isNotBlank() &&
-            checkpoint.workflowName == checkpoint.workflowName.trim() &&
-            checkpoint.workflowName.length <= 120 &&
-            checkpoint.workflowName.none { it.isISOControl() }
+        val validIdentity = isValidIdentity(checkpoint.packageName, checkpoint.workflowName)
         val validEvidence = checkpoint.expectedText.length <= 300 &&
             checkpoint.expectedText.none { it.isISOControl() } &&
             (checkpoint.beforeScreenFingerprint.isEmpty() ||
                 checkpoint.beforeScreenFingerprint.matches(Regex("[a-fA-F0-9]{64}"))) &&
             (!checkpoint.expectedTextAbsentBefore ||
                 (checkpoint.expectedText.isNotBlank() && checkpoint.beforeScreenFingerprint.isNotBlank()))
-        return validPackage && validWorkflowName &&
+        return validIdentity &&
             checkpoint.workflowHash.matches(Regex("[a-fA-F0-9]{64}")) &&
             checkpoint.totalSteps in 1..100 &&
             checkpoint.nextStep in 0..checkpoint.totalSteps &&
