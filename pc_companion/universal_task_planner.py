@@ -189,7 +189,7 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
             match = re.match(r"(?is)^share\s+(?:this|the)\s+instagram\s+post\s+to\s+(.+)$", text)
             if match:
                 recipient = _safe_text(match.group(1), "recipient", 120)
-                steps.append(_step("instagram.post", "share", "currently_selected_post",
+                steps.append(_step("instagram.share", "share", "currently_selected_post",
                                    recipient=recipient, require_unique_target=True))
             else:
                 match = re.match(r"(?is)^instagram\s+पर\s+यह\s+पोस्ट\s+(.+?)\s+को\s+share\s+करो$", text)
