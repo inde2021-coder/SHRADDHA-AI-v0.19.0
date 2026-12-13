@@ -12,8 +12,8 @@ class OperatorEngine(
 ) {
     private fun auditSafePackage(value: String?): String =
         value.orEmpty()
-            .replace(Regex("[\\\\p{Cc}\\\\p{Cf}]"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("""[\p{Cc}\p{Cf}]"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
             .take(120)
 
@@ -204,6 +204,14 @@ class OperatorEngine(
             record("operator_action", "observe_failed", step)
             return false
         }
+        // A non-app snapshot cannot safely anchor a UI action or its audit evidence.
+        // OPEN_APP is the sole exception because it intentionally starts outside the target app.
+        if (step.action != OperatorActionType.OPEN_APP && before.packageName.isBlank()) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "वर्तमान foreground app की पहचान उपलब्ध नहीं है; कोई कार्रवाई नहीं की गई।", before))
+            record("operator_action", "foreground_identity_missing", step, before)
+            return false
+        }
         if (step.action == OperatorActionType.CLICK_TEXT &&
             step.target.trim().lowercase(java.util.Locale.ROOT).let { label -> label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || label.contains("send") || label.contains("भेज") || label.contains("सेंड") }) {
             if (!step.explicitlyAuthorizedByUser ||
@@ -295,6 +303,12 @@ class OperatorEngine(
             return false
         }
 
+        // Pause/cancel can arrive while the live target is being resolved.
+        // Re-check the cooperative gate immediately before dispatch.
+        if (!awaitResumeOrCancel()) {
+            record("operator_action", if (cancelled) "cancelled_before_dispatch" else "paused_before_dispatch", step, before)
+            return false
+        }
         emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", before))
         val ok = when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
