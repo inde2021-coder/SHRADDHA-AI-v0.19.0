@@ -36,8 +36,14 @@ object ForgeController {
 
     private val htmlLock = Any()
     private var currentAccumulatedHtml = StringBuilder()
+    private var currentAccumulatedHtmlUtf8Bytes = 0L
     private const val MAX_EDIT_HTML_BYTES = 2L * 1024L * 1024L
     private const val MAX_EDIT_HTML_CHARS = 2_000_000
+
+    private fun utf8Size(value: String): Long {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        return try { bytes.size.toLong() } finally { bytes.fill(0) }
+    }
 
     private fun hasGeminiRoute(context: Context): Boolean {
         if (!OnlineAiConsent.isAllowed(context)) return false
@@ -81,7 +87,10 @@ object ForgeController {
         }
 
         val buildId = UUID.randomUUID().toString()
-        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder() }
+        synchronized(htmlLock) {
+            currentAccumulatedHtml = StringBuilder()
+            currentAccumulatedHtmlUtf8Bytes = 0L
+        }
         pendingOpen = true
 
         _state.value = ForgeUiState(
@@ -204,10 +213,12 @@ object ForgeController {
     /** Reset only the preview owned by the currently active build generation. */
     fun resetPartialHtml(buildId: String, initialHtml: String?): Boolean {
         val initial = initialHtml.orEmpty()
-        if (initial.length > MAX_EDIT_HTML_CHARS) return false
+        val initialBytes = utf8Size(initial)
+        if (initial.length > MAX_EDIT_HTML_CHARS || initialBytes > MAX_EDIT_HTML_BYTES) return false
         synchronized(htmlLock) {
             if (!isCurrentBuild(buildId)) return false
             currentAccumulatedHtml = StringBuilder(initial)
+            currentAccumulatedHtmlUtf8Bytes = initialBytes
             return true
         }
     }
@@ -215,9 +226,13 @@ object ForgeController {
     /** Legacy reset for an explicitly current UI action. */
     fun resetPartialHtml(initialHtml: String?) {
         val initial = initialHtml.orEmpty()
-        require(initial.length <= MAX_EDIT_HTML_CHARS) { "Initial website exceeds the 2 MB preview limit." }
+        val initialBytes = utf8Size(initial)
+        require(initial.length <= MAX_EDIT_HTML_CHARS && initialBytes <= MAX_EDIT_HTML_BYTES) {
+            "Initial website exceeds the 2 MB preview limit."
+        }
         synchronized(htmlLock) {
             currentAccumulatedHtml = StringBuilder(initial)
+            currentAccumulatedHtmlUtf8Bytes = initialBytes
         }
     }
 
@@ -235,7 +250,10 @@ object ForgeController {
     fun reset() {
         buildJob?.cancel()
         buildJob = null
-        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder() }
+        synchronized(htmlLock) {
+            currentAccumulatedHtml = StringBuilder()
+            currentAccumulatedHtmlUtf8Bytes = 0L
+        }
         _state.value = ForgeUiState()
     }
 
@@ -251,7 +269,12 @@ object ForgeController {
         ) return
         val content = runCatching { canonicalFile.readText(Charsets.UTF_8) }.getOrNull() ?: return
         if (content.isBlank() || content.length > MAX_EDIT_HTML_CHARS) return
-        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(content) }
+        val contentBytes = utf8Size(content)
+        if (contentBytes > MAX_EDIT_HTML_BYTES) return
+        synchronized(htmlLock) {
+            currentAccumulatedHtml = StringBuilder(content)
+            currentAccumulatedHtmlUtf8Bytes = contentBytes
+        }
         pendingOpen = true
         _state.value = ForgeUiState(
             phase = ForgePhase.DONE,
@@ -276,19 +299,27 @@ object ForgeController {
     }
 
     fun appendChunk(chunk: String) {
+        val chunkBytes = utf8Size(chunk)
         synchronized(htmlLock) {
-            if (currentAccumulatedHtml.length.toLong() + chunk.length <= MAX_EDIT_HTML_CHARS) {
+            if (currentAccumulatedHtml.length.toLong() + chunk.length <= MAX_EDIT_HTML_CHARS &&
+                currentAccumulatedHtmlUtf8Bytes + chunkBytes <= MAX_EDIT_HTML_BYTES
+            ) {
                 currentAccumulatedHtml.append(chunk)
+                currentAccumulatedHtmlUtf8Bytes += chunkBytes
             }
         }
     }
 
     fun appendChunk(buildId: String, chunk: String): Boolean {
         if (!isCurrentBuild(buildId)) return false
+        val chunkBytes = utf8Size(chunk)
         synchronized(htmlLock) {
             if (!isCurrentBuild(buildId)) return false
-            if (currentAccumulatedHtml.length.toLong() + chunk.length > MAX_EDIT_HTML_CHARS) return false
+            if (currentAccumulatedHtml.length.toLong() + chunk.length > MAX_EDIT_HTML_CHARS ||
+                currentAccumulatedHtmlUtf8Bytes + chunkBytes > MAX_EDIT_HTML_BYTES
+            ) return false
             currentAccumulatedHtml.append(chunk)
+            currentAccumulatedHtmlUtf8Bytes += chunkBytes
             return true
         }
     }
