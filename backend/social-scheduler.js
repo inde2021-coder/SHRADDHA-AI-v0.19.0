@@ -28,6 +28,30 @@ function trustedProviderResultUrl(value, platform) {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
     const blocked = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
+    const allowedHosts = {
+      x: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'],
+      facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com'],
+      instagram: ['instagram.com', 'www.instagram.com'],
+      linkedin: ['linkedin.com', 'www.linkedin.com']
+    };
+    const allowed = allowedHosts[platform];
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
+        (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
+        host.startsWith('[') || isIP(host) !== 0 || blocked.some(suffix => host.endsWith(suffix)) ||
+        (allowed && !allowed.includes(host))) return '';
+    return url.toString();
+  } catch {
+    return '';
+  }
+}
+
+function trustedPublicMediaUrl(value) {
+  if (typeof value !== 'string' || value.length < 8 || value.length > 2048 ||
+      /[\\s\\p{Cc}\\p{Cf}\\\\]/u.test(value)) return '';
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const blocked = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
     if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
         (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
         host.startsWith('[') || isIP(host) !== 0 || blocked.some(suffix => host.endsWith(suffix))) return '';
@@ -114,7 +138,7 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
       const storedMediaKind = boundedStoredText(row.mediaKind, 24);
       const mediaKind = allowedMediaKinds.includes(storedMediaKind) ? storedMediaKind : '';
       const mediaUrl = mediaKind
-        ? trustedProviderResultUrl(row.mediaUrl, platform)
+        ? trustedPublicMediaUrl(row.mediaUrl)
         : '';
       const scheduledAt = row.scheduledAt instanceof Date && Number.isFinite(row.scheduledAt.getTime())
         ? row.scheduledAt
