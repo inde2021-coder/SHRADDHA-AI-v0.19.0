@@ -255,31 +255,46 @@ class AgentCouncilExecutionTest {
     }
 
     @Test fun executeParallelResumesOnlySavedStagesFromTheSameAssignedProvider() = runBlocking {
-        val calls = Collections.synchronizedList(mutableListOf<String>())
+        val fingerprints = Collections.synchronizedMap(mutableMapOf<String, CouncilSavedStage>())
+        val goal = "Resume only trustworthy completed stages"
+        val providers = listOf("GEMINI", "OPENAI")
+        val firstRun = AgentCouncil.executeParallel(
+            goal = goal,
+            providerNames = providers,
+            specialistCount = 1,
+            executor = { role, provider, _, _ -> "$provider first output for ${role.name}" },
+            onStageFingerprintCompleted = { role, provider, output, fingerprint ->
+                fingerprints[role] = CouncilSavedStage(provider, output, fingerprint)
+            },
+            budget = CouncilExecutionBudget(
+                maxProviderCalls = 5, maxCallsPerProvider = 3,
+                maxDurationMs = 30_000, maxOutputCharactersPerStage = 1_000
+            )
+        ).getOrThrow()
+        assertEquals(5, firstRun.stages.size)
         val saved = mapOf(
-            "Planner" to CouncilSavedStage("GEMINI", "Saved planner output"),
-            "Researcher" to CouncilSavedStage("CLAUDE", "Wrong-provider output"),
-            "Specialist 1" to CouncilSavedStage("GEMINI", "Saved specialist output")
+            "Planner" to fingerprints.getValue("Planner"),
+            "Researcher" to fingerprints.getValue("Researcher").copy(provider = "CLAUDE"),
+            "Specialist 1" to fingerprints.getValue("Specialist 1")
         )
+        val calls = Collections.synchronizedList(mutableListOf<String>())
         val result = AgentCouncil.executeParallel(
-            goal = "Resume only trustworthy completed stages",
-            providerNames = listOf("GEMINI", "OPENAI"),
+            goal = goal,
+            providerNames = providers,
             specialistCount = 1,
             executor = { role, provider, _, prompt ->
                 calls += role.name
                 if (role.name == "Critic") {
-                    assertTrue(prompt.contains("Saved planner output"))
-                    assertTrue(prompt.contains("Saved specialist output"))
+                    assertTrue(prompt.contains(fingerprints.getValue("Planner").output))
+                    assertTrue(prompt.contains(fingerprints.getValue("Specialist 1").output))
                     assertTrue(prompt.contains("Researcher"))
                 }
                 "$provider fresh output for ${role.name}"
             },
             resumeStages = saved,
             budget = CouncilExecutionBudget(
-                maxProviderCalls = 5,
-                maxCallsPerProvider = 3,
-                maxDurationMs = 30_000,
-                maxOutputCharactersPerStage = 1_000
+                maxProviderCalls = 5, maxCallsPerProvider = 3,
+                maxDurationMs = 30_000, maxOutputCharactersPerStage = 1_000
             )
         ).getOrThrow()
 
@@ -287,8 +302,8 @@ class AgentCouncilExecutionTest {
         assertTrue(calls.contains("Researcher"))
         assertFalse(calls.contains("Specialist 1"))
         assertEquals(3, calls.size)
-        assertEquals("Saved planner output", result.stages.first { it.role == "Planner" }.output)
-        assertEquals("Saved specialist output", result.stages.first { it.role == "Specialist 1" }.output)
+        assertEquals(fingerprints.getValue("Planner").output, result.stages.first { it.role == "Planner" }.output)
+        assertEquals(fingerprints.getValue("Specialist 1").output, result.stages.first { it.role == "Specialist 1" }.output)
         assertEquals("OPENAI fresh output for Researcher", result.stages.first { it.role == "Researcher" }.output)
         assertEquals(3, result.providerUsage.sumOf { it.calls })
     }
