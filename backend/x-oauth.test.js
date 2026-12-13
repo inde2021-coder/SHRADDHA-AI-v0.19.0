@@ -280,4 +280,3 @@ test('concurrent X API calls share one refresh-token rotation', async () => {
   assert.deepEqual(results, Array(3).fill('x-access-token-refreshed-abcdefghijklmnopqrstuvwxyz'));
   assert.equal(calls, 2);
 });
-
