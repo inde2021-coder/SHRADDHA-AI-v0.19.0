@@ -62,6 +62,29 @@ class UniversalTaskPlannerTests(unittest.TestCase):
         self.assertEqual(plan.steps[0].action, "fill_exact")
         self.assertTrue(plan.requires_confirmation)
 
+    def test_email_send_plan_contains_final_send(self):
+        plan = plan_command(
+            'send email to rahul@example.com subject: Meeting body: "I will join at 5"',
+            "request_123456789",
+        )
+        self.assertEqual(plan.steps[0].capability, "email.send")
+        self.assertEqual(plan.steps[0].action, "send_email")
+        self.assertTrue(plan.steps[0].arguments["send_after_compose"])
+
+    def test_multi_step_plan_splits_only_outside_quotes(self):
+        plan = plan_command(
+            'WhatsApp पर Rahul को "I will call then" भेजो; Instagram feed की पहली 2 Reels Like करो',
+            "request_123456789",
+        )
+        self.assertEqual(len(plan.steps), 2)
+        self.assertIn("then", plan.steps[0].arguments["message"])
+        self.assertEqual(plan.steps[1].arguments["count"], 2)
+
+    def test_instagram_share_is_understood_without_training(self):
+        plan = plan_command("share this instagram post to Rahul", "request_123456789")
+        self.assertEqual(plan.steps[0].action, "share")
+        self.assertEqual(plan.steps[0].arguments["recipient"], "Rahul")
+
     def test_unsupported_or_ambiguous_command_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "unsupported_or_ambiguous"):
             plan_command("do whatever is needed", "request_123456789")
