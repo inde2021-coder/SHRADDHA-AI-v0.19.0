@@ -76,6 +76,7 @@ import `in`.shraddha.ai.future.ProactiveReturnConsent
 import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.voice.ConversationMemory
+import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.PawariDialectProfile
@@ -384,6 +385,7 @@ private fun SettingsScreenContent(
                             val next = !pawariCloudSharing
                             if (PawariPhrasebook.setCloudSharingEnabled(context, next)) {
                                 pawariCloudSharing = next
+                                VoiceSessionManager.refreshInstructions(context)
                             }
                         }
                     )
@@ -1563,7 +1565,10 @@ private fun SettingsScreenContent(
                                 }
                                 TextButton(onClick = {
                                     val removed = PawariPhrasebook.removeSpeakerCorrection(context, pawariProfile, entry.sourceText)
-                                    if (removed) pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                                    if (removed) {
+                                        pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                                        VoiceSessionManager.refreshInstructions(context)
+                                    }
                                 }) { Text("Delete") }
                             }
                         }
@@ -1590,7 +1595,10 @@ private fun SettingsScreenContent(
                 TextButton(onClick = {
                     val saved = PawariPhrasebook.addSpeakerCorrection(context, pawariProfile, pawariSourcePhrase, pawariLocalPhrase, pawariPhraseNote)
                     pawariPhraseSaveMessage = if (saved) "Speaker correction saved on this phone." else "Enter both phrases before saving."
-                    if (saved) showPawariPhraseDialog = false
+                    if (saved) {
+                        showPawariPhraseDialog = false
+                        VoiceSessionManager.refreshInstructions(context)
+                    }
                 }) { Text("Save phrase") }
             },
             dismissButton = { TextButton(onClick = { showPawariPhraseDialog = false }) { Text("Cancel") } }
