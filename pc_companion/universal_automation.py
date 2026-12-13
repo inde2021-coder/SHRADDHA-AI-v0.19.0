@@ -77,6 +77,6 @@ def run_universal_command(command, request_id, idempotency_key, journal_path,
     result = engine.execute(plan, idempotency_key, confirmed=confirmed)
     if result.outcome == "VERIFIED" and context is not None:
         for step in plan.steps:
-            if step.capability in {"whatsapp.messaging", "email.send"}:
+            if step.capability in {"whatsapp.messaging", "email.send", "instagram.profile"}:
                 context.set("recipient", step.target)
     return result
