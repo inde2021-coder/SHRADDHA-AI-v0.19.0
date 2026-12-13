@@ -118,6 +118,47 @@ class RemoteActionRequestPolicyTest {
         ))
     }
 
+    @Test fun acceptsStrictWindowsAdapterPayloadsWithPostconditionFields() {
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "Namaste",
+            "requiredContextText" to "Rahul", "expectedMessageText" to "Namaste",
+            "explicitlyAuthorizedByUser" to true
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "type", "target" to "Search", "text" to "weather"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to -3, "expectedVisibleText" to "Next results"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "swipe", "x1" to 0.5, "y1" to 0.78, "x2" to 0.5, "y2" to 0.22,
+            "expectedVisibleText" to "Top section"
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "home", "expectedVisibleText" to "Recycle Bin"
+        )))
+    }
+
+    @Test fun rejectsUnsafeOrAmbiguousWindowsAdapterPayloads() {
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "type", "target" to "Password", "text" to "secret"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "OTP 123456",
+            "requiredContextText" to "", "expectedMessageText" to "hello",
+            "explicitlyAuthorizedByUser" to true
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to 0, "expectedVisibleText" to "Results"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to 99, "expectedVisibleText" to "Results"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "home", "expectedVisibleText" to "Home", "script" to "malicious"
+        )))
+    }
+
     @Test fun enforcesTextAndAppNameBounds() {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to " ")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to "x".repeat(121))))
