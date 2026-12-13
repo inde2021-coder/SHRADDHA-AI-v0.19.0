@@ -64,6 +64,7 @@ class OperatorConfirmationTest {
     @Test fun approvalRejectsHiddenUnicodeFormatControls() {
         assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Se\u202End"), 1_000L))
         assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(value = "hello\u2066world"), 1_000L))
+        assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Send\u0085"), 1_000L))
     }
 
 }
