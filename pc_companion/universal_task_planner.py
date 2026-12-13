@@ -257,8 +257,14 @@ def _split_sequence(command: str):
     return parts
 
 
-def plan_command(command: str, request_id: str) -> TaskPlan:
-    """Plan one or explicitly sequenced new Hindi/English instructions."""
+def plan_command(command: str, request_id: str, context=None) -> TaskPlan:
+    """Plan one or explicitly sequenced new Hindi/English instructions.
+
+    Optional follow-up variables are resolved from short-lived in-memory context
+    before parsing; the original template is not copied into workflow journals.
+    """
+    if context is not None:
+        command = context.resolve(command)
     normalized = _normalise(command)
     parts = _split_sequence(normalized)
     if len(parts) > MAX_STEPS:
