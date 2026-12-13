@@ -70,8 +70,15 @@ export function validateInstagramMediaUrl(value) {
 }
 
 export function validateBlueskyCredentials(identifier, appPassword) {
-  if (typeof identifier !== 'string' || identifier.length < 3 || identifier.length > 253 || /\s/.test(identifier)) throw new Error('BLUESKY_IDENTIFIER must be a handle or email');
-  if (typeof appPassword !== 'string' || !/^[A-Za-z0-9-]{16,64}$/.test(appPassword.replace(/-/g, ''))) throw new Error('BLUESKY_APP_PASSWORD must be an app password');
+  if (typeof identifier !== 'string' || identifier.length < 3 || identifier.length > 253 ||
+      /[\s\p{Cc}\p{Cf}]/u.test(identifier)) {
+    throw new Error('BLUESKY_IDENTIFIER must be a handle or email');
+  }
+  if (typeof appPassword !== 'string' || appPassword.length < 16 || appPassword.length > 64 ||
+      !/^[A-Za-z0-9-]+$/.test(appPassword) ||
+      !/^[A-Za-z0-9]{16,64}$/.test(appPassword.replace(/-/g, ''))) {
+    throw new Error('BLUESKY_APP_PASSWORD must be a 16-64 character app password');
+  }
   return { identifier, appPassword };
 }
 
