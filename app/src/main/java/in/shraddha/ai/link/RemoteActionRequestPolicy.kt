@@ -106,7 +106,7 @@ object RemoteActionRequestPolicy {
                     authority.equals("$rawHost:443", true)
                 val blockedSuffixes = listOf(
                     ".localhost", ".local", ".internal", ".lan", ".home",
-                    ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
+                    ".test", ".invalid", ".example", ".onion", ".corp", ".intranet", ".home.arpa"
                 )
                 if (!uri.scheme.equals("https", true) || uri.userInfo != null ||
                     uri.port !in listOf(-1, 443) || !authorityMatches || !validDnsName ||
