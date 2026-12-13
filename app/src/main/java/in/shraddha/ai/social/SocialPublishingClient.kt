@@ -72,7 +72,8 @@ private fun hasValidMediaSignature(file: File, mimeType: String): Boolean {
 private fun requireTrustedSharedInboxFile(context: Context, file: File, maxBytes: Long) {
     val canonicalRoot = File(context.filesDir, "SharedInbox").canonicalFile
     val canonical = file.canonicalFile
-    require(canonical.parentFile == canonicalRoot &&
+    require(canonicalRoot.name == "SharedInbox" &&
+        canonical.parentFile == canonicalRoot &&
         canonical.name.startsWith("share_") &&
         canonical.isFile && canonical.canRead() &&
         canonical.length() in 1L..maxBytes &&
