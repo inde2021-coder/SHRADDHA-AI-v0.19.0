@@ -671,8 +671,11 @@ object SocialPublishingClient {
             val raw = BoundedHttpResponse.read(response.body, 1_048_576)
             val json = runCatching { JSONObject(raw) }.getOrElse { error("Social gateway returned invalid JSON.") }
             if (!response.isSuccessful) {
+                val safeMessage = json.optString("error")
+                    .filterNot { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
+                    .take(240)
                 throw SocialPublishRequestException(
-                    json.optString("error").ifBlank { "Social request failed (HTTP ${response.code})." },
+                    safeMessage.ifBlank { "Social request failed (HTTP ${response.code})." },
                     requiresManualReview = json.optString("outcome") == "uncertain" || json.optBoolean("duplicate")
                 )
             }
