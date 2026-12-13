@@ -33,6 +33,7 @@ import com.Lia.assistant.data.EdesyCallAgentClient
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.VoiceGatewaySettings
+import `in`.shraddha.ai.future.safeBackgroundAgentError
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
@@ -59,7 +60,11 @@ fun PhoneCallAgentScreen(navController: NavController) {
     var callRows by remember { mutableStateOf(emptyList<String>()) }
 
     fun safeDisplay(value: String?, maxLength: Int): String =
-        value.orEmpty().filterNot { it.isISOControl() }.trim().take(maxLength)
+        value.orEmpty().filterNot { character ->
+            character.isISOControl() ||
+                (Character.getType(character.code) == Character.FORMAT.toInt() &&
+                    character.code !in setOf(0x200C, 0x200D))
+        }.trim().take(maxLength)
 
     fun runRequest(request: suspend () -> JSONObject, onSuccess: (JSONObject) -> Unit) {
         if (loading) return
@@ -70,7 +75,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                resultText = error.message ?: "Phone Call Agent request failed."
+                resultText = safeBackgroundAgentError(error)
             } finally {
                 loading = false
             }
@@ -162,7 +167,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                resultText = error.message ?: "Secure backend settings could not be refreshed."
+                                resultText = safeBackgroundAgentError(error)
                             } finally {
                                 loading = false
                             }
@@ -182,7 +187,9 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     NovaButton(text = "Check Readiness", onClick = {
                         runRequest({ EdesyCallAgentClient.status(context) }) { body ->
                             val missing = body.optJSONArray("missing")
-                            val missingText = (0 until (missing?.length() ?: 0)).mapNotNull { missing?.optString(it) }
+                            val missingText = (0 until (missing?.length() ?: 0)).mapNotNull {
+                                missing?.optString(it)?.let { value -> safeDisplay(value, 80) }?.takeIf { it.isNotBlank() }
+                            }
                             resultText = buildString {
                                 append("Provider configured: ").append(body.optBoolean("configured"))
                                 append("\nBackend configuration ready: ").append(body.optBoolean("preflightReady"))
@@ -191,11 +198,11 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 val history = body.optJSONObject("callHistory")
                                 append("\nEncrypted durable call history: ").append(if (history?.optBoolean("durable") == true) "READY" else "not configured")
                                 val historyMissing = history?.optJSONArray("missing")
-                                if (historyMissing != null && historyMissing.length() > 0) append("\nCall-history secrets missing: ").append((0 until historyMissing.length()).joinToString(", ") { historyMissing.optString(it) })
-                                val historyError = history?.optString("error").orEmpty()
+                                if (historyMissing != null && historyMissing.length() > 0) append("\nCall-history secrets missing: ").append((0 until historyMissing.length()).joinToString(", ") { safeDisplay(historyMissing.optString(it), 80) })
+                                val historyError = safeDisplay(history?.optString("error"), 240)
                                 if (historyError.isNotBlank()) append("\nCall-history error: ").append(historyError)
                                 if (missingText.isNotEmpty()) append("\nMissing provider config: ").append(missingText.joinToString(", "))
-                                append("\n").append(body.optString("note"))
+                                append("\n").append(safeDisplay(body.optString("note"), 500))
                             }
                         }
                     }, modifier = Modifier.weight(1f), enabled = !loading)
@@ -209,7 +216,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 append("\n").append(body.optString("note"))
                                 val missing = body.optJSONArray("missing")
                                 if (missing != null && missing.length() > 0) {
-                                    append("\nMissing: ").append((0 until missing.length()).joinToString(", ") { missing.optString(it) })
+                                    append("\nMissing: ").append((0 until missing.length()).joinToString(", ") { safeDisplay(missing.optString(it), 80) })
                                 }
                             }
                         }
