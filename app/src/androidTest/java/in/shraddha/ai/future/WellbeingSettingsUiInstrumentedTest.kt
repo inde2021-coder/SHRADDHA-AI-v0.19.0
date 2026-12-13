@@ -38,6 +38,12 @@ class WellbeingSettingsUiInstrumentedTest {
                 if (!titleVisible) android.os.SystemClock.sleep(50L)
             }
             assertTrue("Consent settings dialog must be visible", titleVisible)
+            val dialogRoot = instrumentation.uiAutomation.rootInActiveWindow
+            val confirmationVisible = dialogRoot?.findAccessibilityNodeInfosByText(
+                "मैंने प्राथमिक नंबर पर test call करके पहुँच की पुष्टि की है"
+            )?.isNotEmpty() == true
+            dialogRoot?.recycle()
+            assertTrue("Primary destination must have an explicit reachability confirmation", confirmationVisible)
         }
     }
 }
