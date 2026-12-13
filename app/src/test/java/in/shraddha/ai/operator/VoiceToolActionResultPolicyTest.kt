@@ -38,6 +38,7 @@ class VoiceToolActionResultPolicyTest {
 
     @Test
     fun resultStatusMatchingIsCaseInsensitive() {
+        assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("success"))
         assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("QUEUED"))
         assertEquals("UNCERTAIN", VoiceToolActionResultPolicy.journalState("SUCCESS", "execute_social_media_task", "social_post_published"))
         assertEquals("RESULT_RECORDED", VoiceToolActionResultPolicy.journalState("SUCCESS", "read_screen", "screen_read"))
