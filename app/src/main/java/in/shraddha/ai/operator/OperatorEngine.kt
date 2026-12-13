@@ -147,6 +147,23 @@ class OperatorEngine(
             record("operator_action", "cancelled", step)
             return false
         }
+        // Planner output is untrusted input: bound every field before policy matching,
+        // screen resolution, audit formatting or accessibility dispatch.
+        val malformedInput = step.target.length > 200 ||
+            step.value.length > 2000 ||
+            step.expectedVisibleText.length > 500 ||
+            step.expectedMessageText.length > 2000 ||
+            step.requiredContextText.length > 1000 ||
+            listOf(step.target, step.value, step.expectedVisibleText,
+                step.expectedMessageText, step.requiredContextText)
+                .any { value -> value.any { it == '\u0000' || it == '\u007f' ||
+                    (it < ' ' && it != '\n' && it != '\t') } }
+        if (malformedInput) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Action input सीमा से बाहर है या उसमें निषिद्ध control characters हैं; कोई कार्रवाई नहीं की गई।"))
+            record("operator_action", "invalid_bounded_input", step)
+            return false
+        }
         val safety = OperatorSafetyPolicy.assess(
             step.action.name, step.target, step.value, step.expectedVisibleText,
             step.explicitlyAuthorizedByUser, step.requiredContextText
