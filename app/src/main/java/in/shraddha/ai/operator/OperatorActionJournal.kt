@@ -56,7 +56,9 @@ class OperatorActionJournal(context: Context) {
             entry.action in OperatorActionType.values().map { it.name } &&
             entry.packageName.length in 3..255 &&
             entry.packageName.split('.').let { parts ->
-                parts.size >= 2 && parts.all { it.isNotEmpty() && it.length <= 63 && it.matches(Regex("[A-Za-z0-9_]+")) }
+                parts.size >= 2 && parts.all {
+                    it.length in 1..63 && it.matches(Regex("[A-Za-z][A-Za-z0-9_]*"))
+                }
             } &&
             entry.targetLabel in setOf("", "__manual_review__") &&
             entry.beforeFingerprint.matches(Regex("[a-fA-F0-9]{64}")) &&
@@ -261,7 +263,8 @@ class OperatorActionJournal(context: Context) {
             if (externalSideEffect) return Recovery.REVIEW_REQUIRED
             val fingerprintPattern = Regex("[a-fA-F0-9]{64}")
             if (expectedPackage.length !in 3..255 ||
-                !expectedPackage.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) ||
+                !expectedPackage.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) ||
+                expectedPackage.split('.').any { it.length > 63 } ||
                 currentPackage != expectedPackage ||
                 !fingerprintPattern.matches(beforeFingerprint) ||
                 !fingerprintPattern.matches(currentFingerprint) ||
