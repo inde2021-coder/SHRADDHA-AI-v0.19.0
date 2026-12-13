@@ -1630,11 +1630,15 @@ private fun SettingsScreenContent(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val saved = PawariPhrasebook.addSpeakerCorrection(context, pawariProfile, pawariSourcePhrase, pawariLocalPhrase, pawariPhraseNote)
-                    pawariPhraseSaveMessage = if (saved) "Speaker correction saved on this phone." else "Enter both phrases before saving."
-                    if (saved) {
-                        showPawariPhraseDialog = false
-                        VoiceSessionManager.refreshInstructions(context)
+                    settingsScope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            PawariPhrasebook.addSpeakerCorrection(context, pawariProfile, pawariSourcePhrase, pawariLocalPhrase, pawariPhraseNote)
+                        }
+                        pawariPhraseSaveMessage = if (saved) "Speaker correction saved on this phone." else "Enter both phrases before saving."
+                        if (saved) {
+                            showPawariPhraseDialog = false
+                            VoiceSessionManager.refreshInstructions(context)
+                        }
                     }
                 }) { Text("Save phrase") }
             },
