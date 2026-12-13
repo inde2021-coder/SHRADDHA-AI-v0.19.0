@@ -145,9 +145,13 @@ class RemoteActionRequestPolicyTest {
         }
     }
 
-    @Test fun clickTextRemainsAllowedForFindingSensitiveLabelsWithoutTypingThem() {
+    @Test fun remoteClickTextCannotTargetSecretsOrDestructiveControls() {
+        listOf("Password", "OTP", "Send", "Pay now", "Delete", "Publish", "Share").forEach { label ->
+            assertFalse("Remote click must not activate protected control: $label",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to label)))
+        }
         assertTrue(RemoteActionRequestPolicy.isValid(
-            mapOf("kind" to "click_text", "text" to "Password")
+            mapOf("kind" to "click_text", "text" to "Continue")
         ))
     }
 
@@ -175,6 +179,11 @@ class RemoteActionRequestPolicyTest {
     @Test fun rejectsUnsafeOrAmbiguousWindowsAdapterPayloads() {
         assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "type", "target" to "Password", "text" to "secret"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "Namaste",
+            "requiredContextText" to "Rahul", "expectedMessageText" to "Namaste",
+            "explicitlyAuthorizedByUser" to false
         )))
         assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "click_text", "text" to "Send", "expectedVisibleText" to "OTP 123456",
