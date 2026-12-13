@@ -92,7 +92,7 @@ class InstagramWebAdapter:
                 raise ValueError("invalid_instagram_comment")
             textbox = self._comment_box()
             post_button = self.page.get_by_role("button", name="Post", exact=True)
-            if post_button.count() != 1 or not post_button.is_visible() or not post_button.is_enabled():
+            if post_button.count() != 1 or not post_button.is_visible():
                 raise LookupError("instagram_post_comment_button_not_unique")
             return {
                 "url": self.page.url,
