@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.operator
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,4 +61,9 @@ class OperatorConfirmationTest {
         val grant = OperatorConfirmation.afterExplicitUserApproval(step, 1_000L)
         assertFalse(grant.consume(step, 999L))
     }
+    @Test fun approvalRejectsHiddenUnicodeFormatControls() {
+        assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(target = "Se\u202End"), 1_000L))
+        assertNull(OperatorConfirmation.afterExplicitUserApproval(step.copy(value = "hello\u2066world"), 1_000L))
+    }
+
 }
