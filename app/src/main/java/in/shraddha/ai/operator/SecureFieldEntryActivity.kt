@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+import `in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy
 
 /**
  * User-controlled, short-lived one-time secret entry.
@@ -70,12 +71,12 @@ class SecureFieldEntryActivity : Activity() {
     private fun requestArm() {
         val packageName = packageInput.text?.toString()?.trim().orEmpty()
         val target = targetLabel.text?.toString()?.trim().orEmpty()
-        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) ||
+        if (!SensitiveFieldEntryPolicy.isValidPackageName(packageName) ||
             packageName == applicationContext.packageName) {
             status.text = "Installed target app का valid package ID दें; Shraddha AI को target न चुनें।"
             return
         }
-        if (!`in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy.isValidTargetLabel(target)) {
+        if (!SensitiveFieldEntryPolicy.isValidTargetLabel(target)) {
             status.text = "Sensitive field का exact label लिखें।"
             return
         }
@@ -106,8 +107,14 @@ class SecureFieldEntryActivity : Activity() {
                 status.text = "रद्द किया गया। Secret discard कर दिया गया।"
             }
             .setPositiveButton("Approve & arm once") { _, _ ->
-                val armed = ShraddhaAccessibilityService.armSensitiveFieldOnce(target, secret, packageName)
-                pendingSecret = null
+                val armed = try {
+                    ShraddhaAccessibilityService.armSensitiveFieldOnce(target, secret, packageName)
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    secret.fill(0.toChar())
+                    if (pendingSecret === secret) pendingSecret = null
+                }
                 if (armed) {
                     status.text = "One-time entry 2 मिनट के लिए arm हो गई। अब target app खोलें; matching field न मिलने पर कोई दूसरा field नहीं भरा जाएगा।"
                     clearInputs()
@@ -118,10 +125,17 @@ class SecureFieldEntryActivity : Activity() {
             }
             .setOnCancelListener {
                 secret.fill(0.toChar())
-                pendingSecret = null
+                if (pendingSecret === secret) pendingSecret = null
                 status.text = "रद्द किया गया। Secret discard कर दिया गया।"
             }
-            .show()
+            .create()
+            .apply {
+                setOnDismissListener {
+                    secret.fill(0.toChar())
+                    if (pendingSecret === secret) pendingSecret = null
+                }
+                show()
+            }
     }
 
     private fun action(label: String, click: () -> Unit) = Button(this).apply {
