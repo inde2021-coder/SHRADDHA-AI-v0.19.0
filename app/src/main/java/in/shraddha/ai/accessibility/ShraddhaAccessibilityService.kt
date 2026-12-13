@@ -21,7 +21,6 @@ import kotlin.coroutines.resume
 import `in`.shraddha.ai.operator.ScreenElement
 import `in`.shraddha.ai.operator.ScreenSnapshot
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
-import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 class ShraddhaAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
