@@ -163,6 +163,7 @@ export function createXOAuthManager({
     const authority = redirect.match(/^https:\/\/([^/?#]+)/i)?.[1] || '';
     const blockedSuffixes = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
     if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.search ||
+        url.pathname !== '/api/social/x/oauth/callback' ||
         (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
         host.startsWith('[') || isIP(host) !== 0 ||
         blockedSuffixes.some(suffix => host.endsWith(suffix)) ||
