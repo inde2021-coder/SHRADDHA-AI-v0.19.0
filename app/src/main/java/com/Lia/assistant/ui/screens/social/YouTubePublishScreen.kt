@@ -126,13 +126,23 @@ fun YouTubePublishScreen(navController: NavController) {
                         }
                     }
                 }
-                result.onSuccess {
-                    recovery.clear(deleteVideo = true)
-                    pendingUpload = null
-                    videoFile?.delete()
-                    videoFile = it.first
-                    mimeType = it.second
-                    status = "Video ready: ${it.first.length() / (1024 * 1024)} MB • ${it.second}"
+                result.onSuccess { imported ->
+                    val cleanup = runCatching {
+                        val existing = recovery.load().getOrThrow()
+                        if (existing != null) check(recovery.clear(deleteVideo = true)) {
+                            "The saved upload recovery record could not be cleared."
+                        }
+                    }
+                    if (cleanup.isFailure) {
+                        imported.first.delete()
+                        status = "The previous YouTube recovery session could not be safely cleared. Its original video was preserved; check YouTube Studio before replacing it."
+                    } else {
+                        pendingUpload = null
+                        videoFile?.delete()
+                        videoFile = imported.first
+                        mimeType = imported.second
+                        status = "Video ready: ${imported.first.length() / (1024 * 1024)} MB • ${imported.second}"
+                    }
                 }.onFailure { status = "Video import failed: ${it.localizedMessage ?: "Unknown error"}" }
                 busy = false
             }
@@ -226,11 +236,15 @@ fun YouTubePublishScreen(navController: NavController) {
                             }
                         }
                         result.onSuccess {
-                            recovery.clear(deleteVideo = true)
-                            pendingUpload = null
+                            val cleanup = runCatching { check(recovery.clear(deleteVideo = true)) }
+                            pendingUpload = if (cleanup.isSuccess) null else pendingUpload
                             publishedUrl = it.watchUrl
-                            status = "Resumed upload completed. Verify processing in YouTube Studio."
-                            videoFile = null
+                            status = if (cleanup.isSuccess) {
+                                "Resumed upload completed. Verify processing in YouTube Studio."
+                            } else {
+                                "YouTube completed the upload, but local recovery cleanup failed. Do not resume or republish this session; verify the video in YouTube Studio."
+                            }
+                            if (cleanup.isSuccess) videoFile = null
                             accessToken = ""
                         }.onFailure {
                             status = "Resume stopped safely: ${it.localizedMessage ?: "Unknown error"}. No blind retry was performed."
@@ -287,12 +301,16 @@ fun YouTubePublishScreen(navController: NavController) {
                         )
                     }
                     result.onSuccess {
-                        recovery.clear(deleteVideo = true)
-                        pendingUpload = null
+                        val cleanup = runCatching { check(recovery.clear(deleteVideo = true)) }
+                        pendingUpload = if (cleanup.isSuccess) null else pendingUpload
                         publishedUrl = it.watchUrl
-                        status = "YouTube accepted the upload. Verify processing and visibility in YouTube Studio."
+                        status = if (cleanup.isSuccess) {
+                            "YouTube accepted the upload. Verify processing and visibility in YouTube Studio."
+                        } else {
+                            "YouTube accepted the upload, but local recovery cleanup failed. Do not retry this upload; verify it in YouTube Studio."
+                        }
                         accessToken = ""
-                        if (videoFile == selected) videoFile = null
+                        if (cleanup.isSuccess && videoFile == selected) videoFile = null
                     }.onFailure {
                         status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. Reconnect Google and use Resume upload; the saved session will be checked before any bytes are resent."
                         accessToken = ""
