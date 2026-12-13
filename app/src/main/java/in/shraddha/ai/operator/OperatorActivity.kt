@@ -17,6 +17,7 @@ import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 import `in`.shraddha.ai.future.WorkflowStatus
 import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.future.WellbeingCheckInPolicy
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.link.DeviceCredentialStore
 import com.Lia.assistant.data.AssistantBrand
