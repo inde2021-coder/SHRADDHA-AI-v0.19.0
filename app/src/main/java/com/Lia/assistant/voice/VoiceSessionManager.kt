@@ -815,6 +815,9 @@ object VoiceSessionManager {
 
     fun toggleMute() {
         val next = !_muted.value
+        // Offline voice has its own local PCM pipeline; apply the mute there too
+        // so frames and any queued speech are discarded before recognition.
+        offlineVoiceSession?.setMuted(next)
         _muted.value = next
         _statusText.value = if (next) "Microphone muted" else "Listening..."
     }
