@@ -326,7 +326,7 @@ class ProjectPlanStore(context: Context) {
                 "Milestone title contains invalid control characters."
             }
             require(milestone.note.length <= 500 && milestone.note.none {
-                (it.isISOControl() && it !in charArrayOf('\\n', '\\r', '\\t')) ||
+                (it.isISOControl() && it !in charArrayOf('\n', '\r', '\t')) ||
                     Character.getType(it.code) == Character.FORMAT.toInt()
             }) { "Milestone note contains invalid control characters." }
             require(milestone.dependsOn.distinct().size == milestone.dependsOn.size) {
