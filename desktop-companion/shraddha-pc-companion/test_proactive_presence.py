@@ -77,6 +77,38 @@ class PresenceStoreTests(unittest.TestCase):
             "cooldown_or_clock_rollback",
         )
 
+    def test_settings_persist_and_validate(self):
+        settings = self.store.get_settings()
+        self.assertEqual(settings["away_after_seconds"], 120)
+        settings.update({
+            "away_after_seconds": 180,
+            "long_absence_hours": 72,
+            "cooldown_seconds": 900,
+            "daily_limit": 2,
+            "quiet_start": "21:30",
+            "quiet_end": "07:30",
+            "paused": False,
+        })
+        self.store.save_settings(settings)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertEqual(reopened.get_settings()["away_after_seconds"], 180)
+        self.assertEqual(reopened.get_settings()["long_absence_hours"], 72)
+        with self.assertRaises(ValueError):
+            reopened.save_settings({**settings, "away_after_seconds": 20})
+
+    def test_pause_and_snooze_suppress_notifications(self):
+        self.store.configure(True)
+        settings = self.store.get_settings()
+        settings["paused"] = True
+        self.store.save_settings(settings)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "user_paused")
+        settings["paused"] = False
+        self.store.save_settings(settings)
+        self.store.snooze(10)
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "user_snoozed")
+        self.clock.value += 11 * 60
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
+
     def test_unknown_idle_signal_fails_closed(self):
         self.store.configure(True)
         self.assertEqual(self.store.evaluate(idle_seconds=None).reason, "idle_signal_unavailable")
@@ -177,6 +209,7 @@ class PresenceStoreTests(unittest.TestCase):
             "--clear-presence-data",
             "--presence-quiet-start",
             "--presence-focus-suppressed",
+            "--presence-settings",
         ):
             self.assertIn(option, result.stdout)
 
