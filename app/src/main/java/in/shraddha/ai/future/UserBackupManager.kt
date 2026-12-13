@@ -33,8 +33,33 @@ import org.json.JSONObject
 class UserBackupManager(context: Context) {
     private val app = context.applicationContext
 
+    private fun isSafeBackupText(value: String, maxLength: Int): Boolean =
+        value.length <= maxLength && value.none { character ->
+            val type = Character.getType(character.code)
+            (type == Character.CONTROL.toInt() &&
+                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+        }
+
+    private fun safeBackupText(value: String, maxLength: Int): String =
+        value.filterNot { character ->
+            val type = Character.getType(character.code)
+            (type == Character.CONTROL.toInt() &&
+                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
+        }.trim().take(maxLength)
+
     fun export(passphrase: CharArray): String = try {
         val graph = PersistentKnowledgeGraph(app).load().getOrThrow()
+        require(graph.allNodes().all { node ->
+            isSafeBackupText(node.id, 120) && node.id.isNotBlank() &&
+                isSafeBackupText(node.label, 160) && node.label.isNotBlank() &&
+                isSafeBackupText(node.kind, 40) && node.kind.isNotBlank() &&
+                isSafeBackupText(node.note, 1_000)
+        } && graph.allEdges().all { edge ->
+            isSafeBackupText(edge.fromId, 120) && isSafeBackupText(edge.toId, 120) &&
+                isSafeBackupText(edge.relation, 60) && edge.relation.isNotBlank()
+        }) { "Knowledge graph contains hidden controls or oversized labels and notes." }
         val graphJson = JSONObject()
             .put("nodes", JSONArray().apply {
                 graph.allNodes().forEach { node ->
@@ -56,26 +81,26 @@ class UserBackupManager(context: Context) {
         val prefs = app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
         val assistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val settings = JSONObject()
-            .put("userName", prefs.getString(NovaPreferences.Keys.USER_NAME, "Friend").orEmpty().filterNot { it.isISOControl() }.take(60))
+            .put("userName", safeBackupText(prefs.getString(NovaPreferences.Keys.USER_NAME, "Friend").orEmpty(), 60))
             .put("themeMode", prefs.getString(NovaPreferences.Keys.THEME_MODE, "DARK"))
-            .put("homeDesign", prefs.getString(NovaPreferences.Keys.HOME_DESIGN, ""))
+            .put("homeDesign", safeBackupText(prefs.getString(NovaPreferences.Keys.HOME_DESIGN, "").orEmpty(), 80))
             .put("reducedMotion", prefs.getBoolean(NovaPreferences.Keys.REDUCED_MOTION, false))
             .put("voiceInputEnabled", prefs.getBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, true))
             .put("voiceSessionEnabled", prefs.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, false))
             .put("wakeWordEnabled", prefs.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false))
             .put("hasOnboarded", prefs.getBoolean(NovaPreferences.Keys.HAS_ONBOARDED, false))
-            .put("responseStyle", prefs.getString(NovaPreferences.Keys.RESPONSE_STYLE, ""))
+            .put("responseStyle", safeBackupText(prefs.getString(NovaPreferences.Keys.RESPONSE_STYLE, "").orEmpty(), 80))
             .put("orbStyle", prefs.getString(NovaPreferences.Keys.ORB_STYLE, "SATURN"))
             .put("personality", prefs.getString(NovaPreferences.Keys.PERSONALITY, Personality.NORMAL.name))
             .put("language", prefs.getString(NovaPreferences.Keys.LANGUAGE, LanguagePreference.AUTO.name))
-            .put("voiceName", prefs.getString(NovaPreferences.Keys.VOICE_NAME, "Aoede").orEmpty().take(80))
+            .put("voiceName", safeBackupText(prefs.getString(NovaPreferences.Keys.VOICE_NAME, "Aoede").orEmpty(), 80))
             .put("speechSpeed", prefs.getFloat(NovaPreferences.Keys.SPEECH_SPEED, 1.0f).toDouble())
             .put("voiceVolume", prefs.getFloat(NovaPreferences.Keys.VOICE_VOLUME, 1.0f).toDouble())
             .put("aiProvider", prefs.getString(NovaPreferences.Keys.AI_PROVIDER, "GEMINI"))
-            .put("repositoryAssistantName", assistantSettings[stringPreferencesKey("assistant_name")])
-            .put("repositoryPersonality", assistantSettings[stringPreferencesKey("assistant_personality")])
-            .put("repositoryLanguage", assistantSettings[stringPreferencesKey("assistant_language")])
-            .put("repositoryVoiceName", assistantSettings[stringPreferencesKey("assistant_voice")])
+            .put("repositoryAssistantName", safeBackupText(assistantSettings[stringPreferencesKey("assistant_name")].orEmpty(), 40))
+            .put("repositoryPersonality", safeBackupText(assistantSettings[stringPreferencesKey("assistant_personality")].orEmpty(), 40))
+            .put("repositoryLanguage", safeBackupText(assistantSettings[stringPreferencesKey("assistant_language")].orEmpty(), 40))
+            .put("repositoryVoiceName", safeBackupText(assistantSettings[stringPreferencesKey("assistant_voice")].orEmpty(), 80))
         val personalDocuments = LocalKnowledgeDocumentStore(app).exportPersonalDocuments().getOrThrow()
         val documentsJson = JSONArray().apply {
             personalDocuments.forEach { document ->
@@ -169,9 +194,9 @@ class UserBackupManager(context: Context) {
             .put("tasks", tasks)
             .put("dailyBriefingEnabled", planner.getBoolean("daily_briefing_enabled", false))
             .put("dailyResearchEnabled", planner.getBoolean(DailyBriefingResearchWorker.KEY_ENABLED, false))
-            .put("dailyResearchTopics", planner.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty().take(1000))
+            .put("dailyResearchTopics", safeBackupText(planner.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty(), 1000))
             .put("conversationMemoryEnabled", memoryEnabled)
-            .put("conversationRecap", if (memoryEnabled) PersistentChatMemory.recap(app).orEmpty() else "")
+            .put("conversationRecap", if (memoryEnabled) safeBackupText(PersistentChatMemory.recap(app).orEmpty(), 4_000) else "")
             .put("voiceConversationMemory", voiceConversationMemoryBackup)
             .put("auditTrail", boundAuditExport(LocalAuditTrail(app).exportText().getOrThrow()))
             .put("personalKnowledgeDocuments", documentsJson)
@@ -228,28 +253,26 @@ class UserBackupManager(context: Context) {
         require(settingsValue == null || settingsValue is JSONObject) { "Backup settings section is malformed." }
         val settings = settingsValue as? JSONObject ?: JSONObject()
         val assistantName = backup.strictOptionalString("assistantName", "Shraddha AI")
-            .filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Shraddha AI" }
-        val userName = settings.strictOptionalString("userName", "Friend").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Friend" }
+             .let { safeBackupText(it, 60) }.ifBlank { "Shraddha AI" }
+        val userName = safeBackupText(settings.strictOptionalString("userName", "Friend"), 60).ifBlank { "Friend" }
         val themeMode = settings.strictOptionalString("themeMode", "DARK").uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
         val orbStyle = settings.strictOptionalString("orbStyle", "SATURN").uppercase().takeIf { it in setOf("SATURN", "CLASSIC", "ENERGY", "NEON", "AURA") } ?: "SATURN"
         val personality = Personality.fromString(settings.strictOptionalString("personality", Personality.NORMAL.name))
         val language = LanguagePreference.fromString(settings.strictOptionalString("language", LanguagePreference.AUTO.name))
-        val voiceName = settings.strictOptionalString("voiceName", "Aoede").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "Aoede" }
+        val voiceName = safeBackupText(settings.strictOptionalString("voiceName", "Aoede"), 80).ifBlank { "Aoede" }
         val speechSpeed = settings.strictOptionalDouble("speechSpeed", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f
         val voiceVolume = settings.strictOptionalDouble("voiceVolume", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.1f, 1.0f) ?: 1.0f
         val aiProvider = settings.strictOptionalString("aiProvider", "GEMINI").uppercase().takeIf {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         } ?: "GEMINI"
-        val repositoryAssistantName = settings.strictOptionalString("repositoryAssistantName", assistantName)
-            .filterNot { it.isISOControl() }.trim().take(40).ifBlank { assistantName }
+        val repositoryAssistantName = safeBackupText(settings.strictOptionalString("repositoryAssistantName", assistantName), 40).ifBlank { assistantName }
         val repositoryPersonality = Personality.fromString(
             settings.strictOptionalString("repositoryPersonality", personality.name)
         )
         val repositoryLanguage = LanguagePreference.fromString(
             settings.strictOptionalString("repositoryLanguage", language.name)
         )
-        val repositoryVoiceName = settings.strictOptionalString("repositoryVoiceName", voiceName)
-            .filterNot { it.isISOControl() }.trim().take(80).ifBlank { voiceName }
+        val repositoryVoiceName = safeBackupText(settings.strictOptionalString("repositoryVoiceName", voiceName), 80).ifBlank { voiceName }
 
         val graphValue = backup.opt("knowledgeGraph")
         require(graphValue is JSONObject) { "Backup knowledge graph section is malformed." }
@@ -298,9 +321,9 @@ class UserBackupManager(context: Context) {
         val twinValue = backup.opt("digitalTwin")
         require(twinValue == null || twinValue is JSONObject) { "Backup digital twin section is malformed." }
         val twin = twinValue as? JSONObject ?: JSONObject()
-        val twinName = twin.strictOptionalString("name", "").filterNot { it.isISOControl() }.trim().take(80)
-        val twinLanguage = twin.strictOptionalString("language", "Hindi").filterNot { it.isISOControl() }.trim().take(40).ifBlank { "Hindi" }
-        val twinStyle = twin.strictOptionalString("style", "step-by-step").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "step-by-step" }
+        val twinName = safeBackupText(twin.strictOptionalString("name", ""), 80)
+        val twinLanguage = safeBackupText(twin.strictOptionalString("language", "Hindi"), 40).ifBlank { "Hindi" }
+        val twinStyle = safeBackupText(twin.strictOptionalString("style", "step-by-step"), 80).ifBlank { "step-by-step" }
         val taskRaw = backup.strictOptionalString("tasks", "[]")
         require(taskRaw.length <= 100_000)
         val sourceTasks = JSONArray(taskRaw)
@@ -319,7 +342,7 @@ class UserBackupManager(context: Context) {
             cleanTasks.put(JSONObject().put("id", id).put("title", title).put("note", note)
                 .put("dueAt", dueAt).put("done", done))
         }
-        val recap = backup.strictOptionalString("conversationRecap", "")
+        val recap = safeBackupText(backup.strictOptionalString("conversationRecap", ""), 4_000)
         require(recap.length <= 12_000) { "Conversation recap is too large" }
         val restoreMemoryEnabled = backup.strictOptionalBoolean("conversationMemoryEnabled", false)
         val hasVoiceConversationMemory = backup.has("voiceConversationMemory")
@@ -561,7 +584,7 @@ class UserBackupManager(context: Context) {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
         val oldTasks = JSONArray(planner.getString("tasks", "[]") ?: "[]")
         cancelTaskAlarms(oldTasks)
-        val researchTopics = backup.strictOptionalString("dailyResearchTopics", "").trim().replace(Regex("\\s+"), " ").take(1000)
+        val researchTopics = safeBackupText(backup.strictOptionalString("dailyResearchTopics", ""), 1_000).replace(Regex("\\s+"), " ")
         val researchEnabled = backup.strictOptionalBoolean("dailyResearchEnabled", false) && researchTopics.isNotBlank()
         val plannerEditor = planner.edit().putString("tasks", cleanTasks.toString())
         if (backup.has("dailyBriefingEnabled")) {
@@ -584,13 +607,13 @@ class UserBackupManager(context: Context) {
             .putString(NovaPreferences.Keys.ASSISTANT_NAME, assistantName)
             .putString(NovaPreferences.Keys.USER_NAME, userName)
             .putString(NovaPreferences.Keys.THEME_MODE, themeMode)
-            .putString(NovaPreferences.Keys.HOME_DESIGN, settings.strictOptionalString("homeDesign", "").filterNot { it.isISOControl() }.take(80))
+            .putString(NovaPreferences.Keys.HOME_DESIGN, safeBackupText(settings.strictOptionalString("homeDesign", ""), 80))
             .putBoolean(NovaPreferences.Keys.REDUCED_MOTION, settings.strictOptionalBoolean("reducedMotion", false))
             .putBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, settings.strictOptionalBoolean("voiceInputEnabled", true))
             .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, false) // Never auto-start microphone capture during restore.
             .putBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false) // Re-enable wake word manually after reviewing permissions.
             .putBoolean(NovaPreferences.Keys.HAS_ONBOARDED, settings.strictOptionalBoolean("hasOnboarded", true))
-            .putString(NovaPreferences.Keys.RESPONSE_STYLE, settings.strictOptionalString("responseStyle", "").filterNot { it.isISOControl() }.take(80))
+            .putString(NovaPreferences.Keys.RESPONSE_STYLE, safeBackupText(settings.strictOptionalString("responseStyle", ""), 80))
             .putString(NovaPreferences.Keys.ORB_STYLE, orbStyle)
             .putString(NovaPreferences.Keys.PERSONALITY, personality.name)
             .putString(NovaPreferences.Keys.LANGUAGE, language.name)
