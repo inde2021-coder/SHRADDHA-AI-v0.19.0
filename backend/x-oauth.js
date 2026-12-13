@@ -150,6 +150,7 @@ export function createXOAuthManager({
 
   const refreshes = new Map();
   const completions = new Map();
+  const activeStartOperations = new Set();
   const activeCompletionOperations = new Set();
   const disconnecting = new Set();
 
@@ -178,24 +179,37 @@ export function createXOAuthManager({
     async start(uid) {
       validateConfig();
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
-      const state = randomBytes(32).toString('base64url');
+      let releaseStart;
+      const operation = new Promise(resolve => { releaseStart = resolve; });
+      activeStartOperations.add(operation);
+      try {
+        if (disconnecting.has(uid)) fail(409, 'X account is being disconnected; restart the connection if needed');
+        const state = randomBytes(32).toString('base64url');
       const verifier = randomBytes(48).toString('base64url');
       const challenge = createHash('sha256').update(verifier).digest('base64url');
       const expiresAt = now() + 5 * 60 * 1000;
-      await stateCollection.doc(state).set({
-        uid,
-        expiresAt: new Date(expiresAt),
-        ...seal({ verifier }, key)
-      });
-      const auth = new URL('https://twitter.com/i/oauth2/authorize');
-      auth.searchParams.set('response_type', 'code');
-      auth.searchParams.set('client_id', client);
-      auth.searchParams.set('redirect_uri', redirect);
-      auth.searchParams.set('scope', 'tweet.read tweet.write users.read media.write offline.access');
-      auth.searchParams.set('state', state);
-      auth.searchParams.set('code_challenge', challenge);
-      auth.searchParams.set('code_challenge_method', 'S256');
-      return { authorizationUrl: auth.toString(), expiresInSeconds: 300 };
+        await stateCollection.doc(state).set({
+          uid,
+          expiresAt: new Date(expiresAt),
+          ...seal({ verifier }, key)
+        });
+        if (disconnecting.has(uid)) {
+          await stateCollection.doc(state).delete();
+          fail(409, 'X account is being disconnected; restart the connection if needed');
+        }
+        const auth = new URL('https://twitter.com/i/oauth2/authorize');
+        auth.searchParams.set('response_type', 'code');
+        auth.searchParams.set('client_id', client);
+        auth.searchParams.set('redirect_uri', redirect);
+        auth.searchParams.set('scope', 'tweet.read tweet.write users.read media.write offline.access');
+        auth.searchParams.set('state', state);
+        auth.searchParams.set('code_challenge', challenge);
+        auth.searchParams.set('code_challenge_method', 'S256');
+        return { authorizationUrl: auth.toString(), expiresInSeconds: 300 };
+      } finally {
+        activeStartOperations.delete(operation);
+        releaseStart();
+      }
     },
 
     async complete(code, state) {
@@ -343,6 +357,8 @@ export function createXOAuthManager({
       if (!validOwnerUid(uid)) fail(401, 'A valid owner account is required');
       disconnecting.add(uid);
       try {
+        const inFlightStarts = [...activeStartOperations];
+        if (inFlightStarts.length) await Promise.all(inFlightStarts);
         const inFlightCompletions = [...activeCompletionOperations];
         if (inFlightCompletions.length) await Promise.all(inFlightCompletions);
         const pendingCompletions = completions.get(uid);
