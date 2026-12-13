@@ -78,6 +78,31 @@ test('only pending jobs can be cancelled and due jobs publish once', async () =>
   assert.equal(db.records.get(second.id).status, 'published');
 });
 
+test('scheduled publish receipts persist only bounded provider identifiers', async () => {
+  let now = Date.parse('2026-11-23T06:00:00.000Z');
+  const db = new FakeDb();
+  const scheduler = createSocialScheduler({
+    collection: db.collection(),
+    publish: async () => ({
+      ok: true, platform: 'telegram', messageId: 123,
+      postId: 'provider-post-123', accessToken: 'must-not-persist',
+      debug: 'x'.repeat(5000), url: 'https://provider.example/post/123'
+    }),
+    now: () => now
+  });
+  const item = await scheduler.schedule('firebaseUser123', valid('2026-11-23T07:00:00.000Z'));
+  now = Date.parse('2026-11-23T07:01:00.000Z');
+  assert.equal((await scheduler.dispatchDue()).published, 1);
+  const receipt = db.records.get(item.id).result;
+  assert.equal(receipt.ok, true);
+  assert.equal(receipt.platform, 'telegram');
+  assert.equal(receipt.postId, 'provider-post-123');
+  assert.equal(receipt.url, 'https://provider.example/post/123');
+  assert.equal(receipt.accessToken, undefined);
+  assert.equal(receipt.debug, undefined);
+  assert.equal(receipt.messageId, undefined);
+});
+
 test('Instagram media schedule persists and dispatches its approved media metadata', async () => {
   let now = Date.parse('2026-11-23T06:00:00.000Z');
   const db = new FakeDb();
