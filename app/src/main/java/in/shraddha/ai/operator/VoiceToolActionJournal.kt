@@ -30,7 +30,7 @@ internal object VoiceToolActionResultPolicy {
 
     fun journalState(status: String, tool: String = "", action: String = ""): String =
         when (status.lowercase(java.util.Locale.ROOT)) {
-            "needs_user_action", "confirmation_required", "needs_clarification" -> "RESULT_RECORDED"
+            "needs_user_action", "confirmation_required", "needs_clarification", "unsupported", "blocked", "draft" -> "RESULT_RECORDED"
             "success" -> if (
                 tool.lowercase(java.util.Locale.ROOT) in readOnlyTools ||
                 action.lowercase(java.util.Locale.ROOT) in readOnlyActions
