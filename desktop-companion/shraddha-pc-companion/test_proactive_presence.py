@@ -93,6 +93,14 @@ class PresenceStoreTests(unittest.TestCase):
         decision = self.store.evaluate(idle_seconds=0, long_absence_seconds=48 * 3600)
         self.assertEqual(decision.reason, "long_absence_return")
 
+    def test_last_notification_reason_is_persisted_for_local_explanation(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        self.assertTrue(self.store.evaluate(idle_seconds=0).should_notify)
+        reopened = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        self.assertEqual(reopened.settings()["last_notification_reason"], "short_return")
+
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
         self.store.clear()
