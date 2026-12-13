@@ -87,7 +87,10 @@ class AccessibilityScreenDriver : ScreenDriver {
             return DriverResult.STALE
         }
         val service = NovaAccessibilityService.instance ?: return DriverResult.FAILED
-        val tapRes = service.tapText(element.text.ifEmpty { element.contentDescription })
+        val tapRes = service.tapText(
+            element.text.ifEmpty { element.contentDescription },
+            expectedPackageName = observation.packageName
+        )
         return if (tapRes == "tapped") DriverResult.OK else DriverResult.FAILED
     }
 
