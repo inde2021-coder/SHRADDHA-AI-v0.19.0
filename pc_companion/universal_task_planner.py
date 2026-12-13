@@ -71,7 +71,10 @@ def _safe_text(value: str, field: str, limit: int) -> str:
 
 
 def _step(capability, action, target, **arguments):
-    return PlannedStep(capability, action, target, arguments, False)
+    requires_confirmation = arguments.pop("requires_confirmation", False)
+    if type(requires_confirmation) is not bool:
+        raise ValueError("invalid_confirmation_policy")
+    return PlannedStep(capability, action, target, arguments, requires_confirmation)
 
 
 def plan_command(command: str, request_id: str) -> TaskPlan:
@@ -158,13 +161,13 @@ def plan_command(command: str, request_id: str) -> TaskPlan:
             match = re.match(r"(?is)^(?:click|press)\s+(?:the\s+)?(?:exact\s+)?(?:button|link)\s+(.+)$", text)
             if match:
                 label = _safe_text(match.group(1), "target_label", 120)
-                steps.append(_step("browser.page", "click_exact", label, role="button_or_link"))
+                steps.append(_step("browser.page", "click_exact", label, role="button_or_link", requires_confirmation=True))
             else:
                 match = re.match(r"(?is)^(?:fill|enter|type)\s+(?:the\s+)?(?:exact\s+)?field\s+(.+?)\s+(?:with|as)\s+(.+)$", text)
                 if match:
                     label = _safe_text(match.group(1), "field_label", 100)
                     value = _safe_text(match.group(2), "field_value", 2000)
-                    steps.append(_step("browser.page", "fill_exact", label, value=value))
+                    steps.append(_step("browser.page", "fill_exact", label, value=value, requires_confirmation=True))
                 else:
                     match = re.match(r"(?is)^open\s+(https://[^\s]+)$", text)
                     if match:
