@@ -177,6 +177,16 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
                         steps.append(_step("browser.navigation", "open_url", "browser", url=url))
 
     if not steps:
+        match = re.match(r"(?is)^send\s+email\s+to\s+(.+?)\s+subject\s*:\s*(.+?)\s+body\s*:\s*(.+?)\s+attach\s*:\s*(.+)$", text)
+        if match:
+            recipient = _safe_text(match.group(1), "recipient", 160)
+            subject = _safe_text(match.group(2), "subject", 200)
+            body = _safe_text(match.group(3), "message", 5000)
+            attachment = _safe_text(match.group(4), "attachment", 260)
+            steps.append(_step("email.send", "send_email", recipient,
+                               subject=subject, body=body, attachment=attachment,
+                               require_unique_recipient=True, send_after_compose=True))
+    if not steps:
         match = re.match(r"(?is)^send\s+email\s+to\s+(.+?)\s+subject\s*:\s*(.+?)\s+body\s*:\s*(.+)$", text)
         if match:
             recipient = _safe_text(match.group(1), "recipient", 160)
