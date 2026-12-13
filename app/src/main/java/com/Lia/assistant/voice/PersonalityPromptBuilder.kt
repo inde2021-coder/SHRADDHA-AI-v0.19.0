@@ -4,6 +4,7 @@ import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PawariDialectProfile
 import com.Lia.assistant.data.PawariLanguagePack
+import android.content.Context
 
 object PersonalityPromptBuilder {
 
@@ -14,7 +15,8 @@ object PersonalityPromptBuilder {
         recap: String?,
         assistantName: String,
         adultModeEnabled: Boolean = false,
-        pawariProfile: PawariDialectProfile? = null
+        pawariProfile: PawariDialectProfile? = null,
+        context: Context? = null
     ): String {
         val sections = mutableListOf<String>()
 
@@ -42,7 +44,8 @@ object PersonalityPromptBuilder {
             LanguagePreference.ENGLISH -> "Language Policy: Always respond in clear, natural, and expressive English."
             LanguagePreference.MARATHI -> "Language Policy: Respond in Marathi. If the configured speech or text model cannot reliably produce Marathi, say so rather than silently switching languages."
             LanguagePreference.SANSKRIT -> "Language Policy: Respond in Sanskrit when the model can do so reliably. Preserve correct grammar and pronunciation; do not invent a verse or citation."
-            LanguagePreference.PAWARI -> PawariLanguagePack.promptInstructions(pawariProfile)
+            LanguagePreference.PAWARI -> context?.let { PawariLanguagePack.promptInstructions(it, pawariProfile) }
+                ?: PawariLanguagePack.promptInstructions(pawariProfile)
         }
         sections.add(langPolicy.trim())
         sections.add(
