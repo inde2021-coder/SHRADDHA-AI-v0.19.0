@@ -227,7 +227,7 @@ object OfflineShraddhaVoiceRuntime {
         val staging = File(app.filesDir, "shraddha_voice/hi.downloading")
         val destination = directory(app, Language.HINDI)
         val backup = File(destination.parentFile, destination.name + ".backup")
-        recoverVoiceBackup(destination, backup)
+        recoverVoiceBackup(app, Language.HINDI, destination, backup)
         workRoot.deleteRecursively()
         staging.deleteRecursively()
         check(workRoot.mkdirs() && extracted.mkdirs()) { "Hindi voice download temporary storage could not be created." }
@@ -537,7 +537,7 @@ object OfflineShraddhaVoiceRuntime {
                 children.forEach { child ->
                     require(child.name.isNotBlank() && child.name != "." && child.name != ".." &&
                         child.name.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
-                        '/' !in child.name && '\\\\' !in child.name
+                        '/' !in child.name && '\\' !in child.name
                     ) { "Voice pack contains an invalid file name." }
                     pending.addLast(child to depth + 1)
                 }
