@@ -21,6 +21,14 @@ class ScreenOcrPolicyTest {
         assertFalse(ScreenOcrPolicy.containsSensitiveDigits("hello world"))
     }
 
+    @Test fun requiresBothLanguageRecognizersToSucceed() {
+        assertTrue(ScreenOcrPolicy.allRecognizersSucceeded(listOf(true, true)))
+        assertFalse(ScreenOcrPolicy.allRecognizersSucceeded(listOf(true, false)))
+        assertFalse(ScreenOcrPolicy.allRecognizersSucceeded(listOf(false, true)))
+        assertFalse(ScreenOcrPolicy.allRecognizersSucceeded(listOf(true)))
+        assertFalse(ScreenOcrPolicy.allRecognizersSucceeded(emptyList()))
+    }
+
     @Test fun limitsOcrLinesAndTextLength() {
         assertTrue(ScreenOcrPolicy.canAppendLine(0))
         assertTrue(ScreenOcrPolicy.canAppendLine(99))
