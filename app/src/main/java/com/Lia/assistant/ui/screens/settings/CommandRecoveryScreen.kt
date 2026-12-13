@@ -128,7 +128,7 @@ fun CommandRecoveryScreen(navController: NavController) {
                 }
             }
 
-            if (plans.isEmpty() && error == null) {
+            if (plans.isEmpty() && interruptedReviews.isEmpty() && error == null) {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text("कोई pending या unresolved task नहीं है।", color = colors.textPrimary, modifier = Modifier.padding(12.dp))
                 }
