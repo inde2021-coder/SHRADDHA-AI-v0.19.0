@@ -723,7 +723,7 @@ class UserBackupManager(context: Context) {
         }
         }
     } finally {
-        passphrase.fill('\\u0000')
+        passphrase.fill('\u0000')
     }
 
     private fun requireJsonSize(value: String, maxBytes: Int, message: String) {
