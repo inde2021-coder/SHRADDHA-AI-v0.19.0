@@ -570,20 +570,20 @@ class InstagramFakeText:
 
 
 class InstagramFakeArticle:
-    def __init__(self, href, liked=False):
-        self.href, self.liked = href, liked
+    def __init__(self, href, liked=False, page=None):
+        self.href, self.liked, self.page = href, liked, page
         self.comments = []
 
     def locator(self, selector):
         return InstagramFakeLinks(self)
 
     def get_by_role(self, role, name, exact):
-        if role != "button":
-            return InstagramFakeAction(self, name, False)
-        if name == "Like":
+        if role == "button" and name == "Like":
             return InstagramFakeAction(self, name, not self.liked)
-        if name == "Unlike":
+        if role == "button" and name == "Unlike":
             return InstagramFakeAction(self, name, self.liked)
+        if role == "button" and name == "Share" and self.page is not None:
+            return InstagramFakeShareButton(self.page)
         return InstagramFakeAction(self, name, False)
 
     def get_by_text(self, text, exact):
@@ -659,22 +659,128 @@ class InstagramFakePostButton:
         self.page.comment_text = ""
 
 
+class InstagramFakeShareButton:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def click(self, timeout=0):
+        self.page.dialog_open = True
+
+
+class InstagramFakeSearch:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return 1
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def fill(self, value, timeout=0):
+        self.page.search_value = value
+
+
+class InstagramFakeRecipient:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.search_value == "Rahul")
+
+    def is_visible(self):
+        return self.count() == 1
+
+    def click(self, timeout=0):
+        self.page.selected_recipient = self.page.search_value
+
+
+class InstagramFakeSend:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.dialog_open and self.page.selected_recipient == "Rahul")
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return self.count() == 1
+
+    def click(self, timeout=0):
+        self.page.sent_toast = True
+        self.page.dialog_open = False
+
+
+class InstagramFakeDialog:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.dialog_open)
+
+    def is_visible(self):
+        return self.page.dialog_open
+
+    def get_by_role(self, role, name, exact):
+        if role == "textbox" and name in {"Search", "Search people", "Search..."}:
+            return InstagramFakeSearch(self.page)
+        if role == "button" and name == "Send":
+            return InstagramFakeSend(self.page)
+        return InstagramFakeAction(self.page.items[0], name, False)
+
+    def get_by_text(self, text, exact):
+        return InstagramFakeRecipient(self.page)
+
+
+class InstagramFakeSentToast:
+    def __init__(self, page):
+        self.page = page
+
+    def count(self):
+        return int(self.page.sent_toast)
+
+
 class InstagramFakePage:
     def __init__(self, count=3, url="https://www.instagram.com/"):
         self.url = url
         self.items = [
-            InstagramFakeArticle(f"/reel/reel{index}/")
+            InstagramFakeArticle(f"/reel/reel{index}/", page=self)
             for index in range(count)
         ]
         self.following = False
         self.comment_text = ""
+        self.dialog_open = False
+        self.sent_toast = False
+        self.search_value = ""
+        self.selected_recipient = ""
 
     def locator(self, selector):
         if selector == "article":
             return InstagramFakeArticles(self.items)
         return InstagramFakeLinks(self.items[0])
 
-    def get_by_role(self, role, name, exact):
+    def get_by_text(self, text, exact):
+        if text == "Sent":
+            return InstagramFakeSentToast(self)
+        return InstagramFakeAction(self.items[0], text, False)
+
+    def get_by_role(self, role, name=None, exact=None):
+        if role == "dialog":
+            return InstagramFakeDialog(self)
         if role == "button" and name == "Follow":
             return InstagramFakeFollowButton(self, False)
         if role == "button" and name == "Following":
@@ -683,7 +789,7 @@ class InstagramFakePage:
             return InstagramFakeTextbox(self)
         if role == "button" and name == "Post":
             return InstagramFakePostButton(self)
-        return InstagramFakeAction(self.items[0], name, False)
+        return InstagramFakeAction(self.items[0], name or "", False)
 
 
 class InstagramWebAdapterTests(unittest.TestCase):
