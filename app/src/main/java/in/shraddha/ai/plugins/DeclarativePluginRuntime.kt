@@ -205,7 +205,7 @@ object DeclarativePluginRuntime {
                 }
                 val uri = java.net.URI(action.url)
                 val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty().removeSuffix(".")
-                val numericAddressHost = Regex("^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\\\.(?:0x[0-9a-f]+|[0-9]+))*$", RegexOption.IGNORE_CASE)
+                val numericAddressHost = Regex("^(?:(?:0x[0-9a-f]+|[0-9]+))(?:\\.(?:0x[0-9a-f]+|[0-9]+))*$", RegexOption.IGNORE_CASE)
                     .matches(host)
                 val blockedLocalSuffix = listOf(".local", ".localhost", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
                     .any(host::endsWith)
