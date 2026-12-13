@@ -68,7 +68,7 @@ class GmailWebAdapter:
                     or not isinstance(body, str) or not body.strip() or len(body) > 5000
                     or _SENSITIVE.search(subject) or _SENSITIVE.search(body)):
                 raise ValueError("invalid_or_sensitive_email_content")
-            self.page.get_by_role("button", name="Compose", exact=True)
+            self._button("Compose")
         elif action == "reply_email":
             if not isinstance(target, str) or not _EMAIL.fullmatch(target.strip()):
                 raise ValueError("gmail_requires_one_exact_sender_address")
