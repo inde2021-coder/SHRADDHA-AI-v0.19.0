@@ -60,4 +60,12 @@ class PawariLanguagePackTest {
         )
         assertTrue(PawariLanguagePack.audioCapabilityNotice().contains("not currently installed/verified"))
     }
+
+    @Test
+    fun gyandeepBookCandidatesAreClearlySeparatedFromSpeakerVerifiedLanguage() {
+        val instructions = PawariLanguagePack.promptInstructions(PawariDialectProfile.BALAGHAT_MP)
+        assertTrue(instructions.contains("Pawari Gyandeep (2021)"))
+        assertTrue(instructions.contains("not locality-verified or speaker-verified"))
+        assertTrue(instructions.contains("do not generate fluent sentences from isolated glossary entries"))
+    }
 }
