@@ -10,6 +10,7 @@ try:
     from .whatsapp_web_adapter import WhatsAppWebAdapter
     from .gmail_web_adapter import GmailWebAdapter
     from .instagram_web_adapter import InstagramWebAdapter
+    from .instagram_format_publisher import InstagramFormatPublisher
     from .social_text_publishers import FacebookWebAdapter, XWebAdapter
     from .social_media_publishers import FacebookMediaWebAdapter, XMediaWebAdapter
     from .youtube_studio_adapter import YouTubeStudioAdapter
@@ -22,6 +23,7 @@ except ImportError:
     from whatsapp_web_adapter import WhatsAppWebAdapter
     from gmail_web_adapter import GmailWebAdapter
     from instagram_web_adapter import InstagramWebAdapter
+    from instagram_format_publisher import InstagramFormatPublisher
     from social_text_publishers import FacebookWebAdapter, XWebAdapter
     from social_media_publishers import FacebookMediaWebAdapter, XMediaWebAdapter
     from youtube_studio_adapter import YouTubeStudioAdapter
@@ -42,6 +44,7 @@ def build_default_registry(browser_page=None):
             registry.register(GmailWebAdapter(browser_page))
         if host in {"www.instagram.com", "instagram.com"}:
             registry.register(InstagramWebAdapter(browser_page))
+            registry.register(InstagramFormatPublisher(browser_page))
         if host in {"facebook.com", "www.facebook.com"}:
             registry.register(FacebookWebAdapter(browser_page))
             registry.register(FacebookMediaWebAdapter(browser_page))
@@ -59,6 +62,8 @@ def build_default_registry(browser_page=None):
         "instagram.feed": "Open Instagram in the visible workspace and sign in manually; only exact-count Reel likes are currently supported.",
         "instagram.post": "No approved Instagram post adapter is connected in this runtime.",
         "instagram.profile": "Open Instagram in the visible workspace and sign in manually; profile follow is supported on a unique profile page.",
+        "instagram.publish_story": "Open Instagram in the visible workspace and sign in manually.",
+        "instagram.publish_reel": "Open Instagram in the visible workspace and sign in manually.",
         "facebook.publish": "Open Facebook in the visible workspace and sign in manually.",
         "facebook.publish_media": "Open Facebook in the visible workspace and sign in manually.",
         "x.publish": "Open X in the visible workspace and sign in manually.",
