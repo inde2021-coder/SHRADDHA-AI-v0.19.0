@@ -41,6 +41,9 @@ async function readBoundedResponse(response, maxBytes = MAX_X_PROVIDER_RESPONSE_
       fail(502, 'X returned an unreadable provider response');
     }
     return Buffer.concat(chunks, total);
+  } catch (error) {
+    await reader?.cancel?.().catch(() => {});
+    throw error;
   } finally {
     reader?.releaseLock?.();
     chunks.forEach(chunk => chunk.fill(0));
