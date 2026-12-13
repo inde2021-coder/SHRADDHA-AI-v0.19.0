@@ -426,6 +426,18 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
+                        title = "पवारी ज्ञानदीप — डॉ. डी. बी. टेम्भरे (2021)",
+                        subtitle = "विदर्भ–महाकौशल का पवार समाज • पवारी बोली पर 2011 और 1974 के संदर्भ ग्रंथ",
+                        icon = Icons.Default.Language,
+                        onClick = {
+                            PawariCorpusRegistry.get("pawari-gyandeep-d-b-tembhare")?.let { resource ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(resource.url)))
+                                }
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
                         title = "पोवारी धरोहर — 36 कुल पंवार समाज",
                         subtitle = "Rishi Bisen • Balaghat, Seoni, Gondia, Bhandara • free reading listing",
                         icon = Icons.Default.Language,
