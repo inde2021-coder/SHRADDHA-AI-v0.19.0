@@ -16,6 +16,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit as WaitTimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+/** ByteArrayOutputStream whose backing buffer can be erased after parsing a response. */
+private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+    fun wipe() {
+        buf.fill(0)
+        reset()
+    }
+}
+
 /** HTTPS-only, allowlisted Home Assistant REST adapter. No arbitrary service or script execution. */
 class HomeAssistantGateway(context: Context) {
     data class Config(val baseUrl: String, val token: String)
@@ -35,7 +43,7 @@ class HomeAssistantGateway(context: Context) {
     private fun readBoundedBody(response: okhttp3.Response, maxBytes: Int = MAX_RESPONSE_BYTES): String {
         val body = response.body ?: return ""
         body.byteStream().use { input ->
-            val output = ByteArrayOutputStream()
+            val output = WipingByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             try {
                 while (true) {
@@ -49,7 +57,7 @@ class HomeAssistantGateway(context: Context) {
                 return output.toString(Charsets.UTF_8.name())
             } finally {
                 buffer.fill(0)
-                output.toByteArray().fill(0)
+                output.wipe()
             }
         }
     }
