@@ -31,4 +31,4 @@ This tracker separates source implementation from physical-device and live-accou
 - No uncertain external side effect is automatically retried.
 - A generic tool acknowledgement is not proof that a message, post or device mutation completed.
 - Website profiles store only a safe HTTPS origin/path and display label; query strings, fragments, credentials and form values are excluded.
-- Android external UI clicks are burst-limited per app; the Windows workflow engine has a separate per-capability action limit.
+- Android external UI clicks and long-presses are burst-limited per app using a monotonic clock, with action-label matching that avoids ordinary sentences such as “Would you like to continue?”; the Windows workflow engine has a separate per-capability action limit.
