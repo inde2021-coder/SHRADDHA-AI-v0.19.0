@@ -50,6 +50,7 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 - [ ] Restart Shraddha with a RUNNING step in the journal; verify recovery marks it UNCERTAIN before new external actions are allowed.
 - [ ] Verify uncertain sends/submits require reconciliation and are never automatically replayed.
 - [ ] Verify repeated identical commands are deduplicated and retries remain bounded.
+- [ ] Verify the Android Operator allows at most five external click actions per app in a rolling 60-second window, blocks the next one before dispatch, and does not count navigation/typing/read-only actions.
 
 ## Windows PC — companion acceptance
 
