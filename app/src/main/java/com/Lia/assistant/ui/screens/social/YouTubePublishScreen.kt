@@ -3,6 +3,7 @@ package com.Lia.assistant.ui.screens.social
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +46,13 @@ fun YouTubePublishScreen(navController: NavController) {
     var progress by remember { mutableStateOf(0f) }
     var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
     var publishedUrl by remember { mutableStateOf("") }
+
+    BackHandler(enabled = busy) {
+        status = "A YouTube transfer is active. Wait for the current upload step to finish before leaving this screen."
+    }
+    DisposableEffect(Unit) {
+        onDispose { accessToken = "" }
+    }
 
     LaunchedEffect(Unit) {
         val recoveryResult = recovery.load()
@@ -102,19 +110,27 @@ fun YouTubePublishScreen(navController: NavController) {
                                 else -> error("Unsupported video type. Select MP4, WebM or MOV.")
                             }
                         require(type in setOf("video/mp4", "video/webm", "video/quicktime")) { "Select MP4, WebM or MOV video." }
+                        val declaredSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                        require(declaredSize == -1L || declaredSize in 1L..(20L * 1024L * 1024L * 1024L)) {
+                            "Video must be between 1 byte and 20 GiB."
+                        }
                         val source = context.contentResolver.openInputStream(uri) ?: error("Cannot read selected video.")
                         val target = File.createTempFile("shraddha_youtube_", ".video", context.filesDir)
                         try {
                             source.use { input ->
                                 target.outputStream().buffered().use { output ->
                                     val buffer = ByteArray(64 * 1024)
-                                    var total = 0L
-                                    while (true) {
-                                        val count = input.read(buffer)
-                                        if (count < 0) break
-                                        total += count
-                                        require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
-                                        output.write(buffer, 0, count)
+                                    try {
+                                        var total = 0L
+                                        while (true) {
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            total += count
+                                            require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
+                                            output.write(buffer, 0, count)
+                                        }
+                                    } finally {
+                                        buffer.fill(0)
                                     }
                                 }
                             }
@@ -318,7 +334,7 @@ fun YouTubePublishScreen(navController: NavController) {
                     busy = false
                 }
             },
-            enabled = !busy && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
+            enabled = !busy && pendingUpload == null && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Publish video") }
         if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
