@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 const VISIBILITIES = new Set(['public', 'unlisted', 'private', 'direct']);
 
 export function validatePublishIntent(body) {
@@ -48,14 +50,21 @@ export function validatePublishIntent(body) {
 }
 
 export function validateInstagramMediaUrl(value) {
-  if (typeof value !== 'string' || value.length > 2048) throw new Error('Instagram media URL must be a public HTTPS URL up to 2048 characters');
+  if (typeof value !== 'string' || value.length > 2048 || !value.trim() || value !== value.trim() ||
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value)) {
+    throw new Error('Media URL must be a public HTTPS URL up to 2048 characters');
+  }
   let url;
-  try { url = new URL(value); } catch { throw new Error('Instagram media URL is invalid'); }
+  try { url = new URL(value); } catch { throw new Error('Media URL is invalid'); }
   const host = url.hostname.toLowerCase();
-  const ipv4 = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(host);
+  const authority = value.match(/^https:\/\/([^/?#]+)/i)?.[1] || '';
+  const blockedSuffixes = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
   if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
-      host === 'localhost' || host.endsWith('.local') || !host.includes('.') || ipv4 || host.startsWith('[')) {
-    throw new Error('Instagram media URL must use a public HTTPS hostname without credentials, IP address or fragment');
+      (url.port && url.port !== '443') || !host.includes('.') || host.endsWith('.') ||
+      host.startsWith('[') || isIP(host) !== 0 ||
+      blockedSuffixes.some(suffix => host.endsWith(suffix)) ||
+      !(authority.toLowerCase() === host || authority.toLowerCase() === host + ':443')) {
+    throw new Error('Media URL must use a public HTTPS hostname without credentials, local hosts, IP addresses or nonstandard ports');
   }
   return url.toString();
 }
@@ -79,14 +88,22 @@ export function validateLinkedInVersion(value) {
 }
 
 export function validateMastodonOrigin(value) {
+  if (typeof value !== 'string' || value.length > 512 || value !== value.trim() ||
+      /[\s\p{Cc}\p{Cf}\\]/u.test(value)) {
+    throw new Error('MASTODON_BASE_URL must be a valid HTTPS origin');
+  }
   let url;
   try { url = new URL(value); } catch { throw new Error('MASTODON_BASE_URL must be a valid HTTPS origin'); }
   const host = url.hostname.toLowerCase();
-  const ipv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
-  if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || url.search || url.hash ||
-      host === 'localhost' || host.endsWith('.local') || !host.includes('.') || ipv4 ||
-      url.pathname !== '' && url.pathname !== '/') {
-    throw new Error('MASTODON_BASE_URL must be a public HTTPS origin without credentials, path, query or IP address');
+  const authority = value.match(/^https:\/\/([^/?#]+)/i)?.[1] || '';
+  const blockedSuffixes = ['.localhost', '.local', '.internal', '.lan', '.home', '.test', '.invalid', '.example'];
+  if (url.protocol !== 'https:' || url.username || url.password ||
+      (url.port && url.port !== '443') || url.search || url.hash ||
+      (url.pathname !== '' && url.pathname !== '/') ||
+      !host.includes('.') || host.endsWith('.') || host.startsWith('[') || isIP(host) !== 0 ||
+      blockedSuffixes.some(suffix => host.endsWith(suffix)) ||
+      !(authority.toLowerCase() === host || authority.toLowerCase() === host + ':443')) {
+    throw new Error('MASTODON_BASE_URL must be a public HTTPS origin without credentials, path, query, local host, port or IP address');
   }
   return url.origin;
 }
