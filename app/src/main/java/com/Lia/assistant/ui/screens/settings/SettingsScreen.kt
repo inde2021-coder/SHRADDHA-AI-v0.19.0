@@ -132,16 +132,31 @@ private fun SettingsScreenContent(
     var gatewayTestStatus by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
     var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
-    var pawariCloudSharing by remember { mutableStateOf(PawariPhrasebook.isCloudSharingEnabled(context)) }
+    var pawariCloudSharing by remember { mutableStateOf(false) }
+    var pawariEntryCount by remember { mutableStateOf(0) }
     var showPawariPhraseDialog by remember { mutableStateOf(false) }
     var showPawariPhraseListDialog by remember { mutableStateOf(false) }
-    var pawariEntries by remember { mutableStateOf(PawariPhrasebook.entries(context, PawariDialectProfile.SEONI_MP)) }
+    var pawariEntries by remember { mutableStateOf(emptyList<com.Lia.assistant.data.PawariPhrase>()) }
     var pawariSourcePhrase by remember { mutableStateOf("") }
     var pawariLocalPhrase by remember { mutableStateOf("") }
     var pawariPhraseNote by remember { mutableStateOf("") }
     var pawariPhraseSaveMessage by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(context) {
-        pawariProfile = PersonalityRepository.getPawariProfile(context)
+        val loaded = withContext(Dispatchers.IO) {
+            Triple(
+                PersonalityRepository.getPawariProfile(context),
+                PawariPhrasebook.isCloudSharingEnabled(context),
+                PawariPhrasebook.entries(context, PawariDialectProfile.SEONI_MP).size
+            )
+        }
+        pawariProfile = loaded.first
+        pawariCloudSharing = loaded.second
+        pawariEntryCount = loaded.third
+    }
+    androidx.compose.runtime.LaunchedEffect(context, pawariProfile) {
+        pawariEntryCount = withContext(Dispatchers.IO) {
+            PawariPhrasebook.entries(context, pawariProfile).size
+        }
     }
 
     var voiceMemoryEnabled by remember { mutableStateOf(PersistentChatMemory.isEnabled(context) || ConversationMemory.isPersistenceEnabled(context)) }
@@ -366,11 +381,15 @@ private fun SettingsScreenContent(
                     )
                     NovaSettingsRow(
                         title = "Manage Pawari phrase corrections",
-                        subtitle = "${PawariPhrasebook.entries(context, pawariProfile).size} saved for ${pawariProfile.displayName} • remove incorrect entries",
+                        subtitle = "${pawariEntryCount} saved for ${pawariProfile.displayName} • remove incorrect entries",
                         icon = Icons.Default.Language,
                         onClick = {
-                            pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
-                            showPawariPhraseListDialog = true
+                            settingsScope.launch {
+                                pawariEntries = withContext(Dispatchers.IO) {
+                                    PawariPhrasebook.entries(context, pawariProfile)
+                                }
+                                showPawariPhraseListDialog = true
+                            }
                         }
                     )
                     NovaSettingsRow(
@@ -379,9 +398,14 @@ private fun SettingsScreenContent(
                         icon = Icons.Default.Security,
                         onClick = {
                             val next = !pawariCloudSharing
-                            if (PawariPhrasebook.setCloudSharingEnabled(context, next)) {
-                                pawariCloudSharing = next
-                                VoiceSessionManager.refreshInstructions(context)
+                            settingsScope.launch {
+                                val saved = withContext(Dispatchers.IO) {
+                                    PawariPhrasebook.setCloudSharingEnabled(context, next)
+                                }
+                                if (saved) {
+                                    pawariCloudSharing = next
+                                    VoiceSessionManager.refreshInstructions(context)
+                                }
                             }
                         }
                     )
@@ -1609,6 +1633,7 @@ private fun SettingsScreenContent(
                                         }
                                         if (removed) {
                                             pawariEntries = PawariPhrasebook.entries(context, pawariProfile)
+                                            pawariEntryCount = pawariEntries.size
                                             VoiceSessionManager.refreshInstructions(context)
                                         }
                                     }
@@ -1642,6 +1667,9 @@ private fun SettingsScreenContent(
                         }
                         pawariPhraseSaveMessage = if (saved) "Speaker correction saved on this phone." else "Enter both phrases before saving."
                         if (saved) {
+                            pawariEntryCount = withContext(Dispatchers.IO) {
+                                PawariPhrasebook.entries(context, pawariProfile).size
+                            }
                             showPawariPhraseDialog = false
                             VoiceSessionManager.refreshInstructions(context)
                         }
