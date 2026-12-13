@@ -21,7 +21,7 @@ internal object ScreenOcrPolicy {
 
     // Short standalone numeric strings commonly contain OTPs or verification codes.
     // Redact them even when OCR sorts the value before its nearby label.
-    private val shortVerificationCode = Regex("""(?<!\\d)\\d{4,8}(?!\\d)""")
+    private val shortVerificationCode = Regex("""(?<!\d)\d{4,8}(?!\d)""")
 
     fun containsSensitiveDigits(value: String): Boolean =
         SensitiveFieldDetector.containsPrivateIdentifier(value) ||
