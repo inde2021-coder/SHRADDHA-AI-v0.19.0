@@ -102,11 +102,11 @@ class HomeAssistantGateway(context: Context) {
                 val attrs = item.optJSONObject("attributes") ?: JSONObject()
                 Entity(
                     entityId = entityId,
-                    name = attrs.optString("friendly_name").ifBlank { entityId }.take(100),
-                    state = item.optString("state").take(80),
+                    name = safeDisplayText(attrs.optString("friendly_name").ifBlank { entityId }, 100),
+                    state = safeDisplayText(item.optString("state"), 80),
                     domain = domain,
-                    unit = attrs.optString("unit_of_measurement").take(24),
-                    deviceClass = attrs.optString("device_class").take(40)
+                    unit = safeDisplayText(attrs.optString("unit_of_measurement"), 24),
+                    deviceClass = safeDisplayText(attrs.optString("device_class"), 40)
                 )
             }.sortedBy { it.name.lowercase() }
         }
@@ -257,6 +257,11 @@ class HomeAssistantGateway(context: Context) {
             "Home Assistant accepted $domain.$service for $entityId."
         }
     }
+
+    private fun safeDisplayText(value: String, maxLength: Int): String =
+        value.filterNot {
+            it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+        }.trim().take(maxLength)
 
     private inline fun <T> executeTracked(
         request: Request,
