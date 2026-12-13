@@ -2837,16 +2837,19 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
             and peer_state.get("remote_confirmed")
         )
         idle_seconds = await asyncio.to_thread(windows_idle_seconds)
+        # Read settings on every poll so pause, snooze and threshold changes take
+        # effect immediately without restarting the companion.
+        settings = store.get_settings()
         quiet = is_quiet_hours(
-            start=args.presence_quiet_start,
-            end=args.presence_quiet_end,
+            start=settings["quiet_start"],
+            end=settings["quiet_end"],
         )
         decision = store.evaluate(
             idle_seconds=idle_seconds,
-            away_after_seconds=args.presence_away_after_seconds,
-            long_absence_seconds=args.presence_long_absence_hours * 3600,
-            cooldown_seconds=args.presence_cooldown_seconds,
-            daily_limit=args.presence_daily_limit,
+            away_after_seconds=settings["away_after_seconds"],
+            long_absence_seconds=settings["long_absence_hours"] * 3600,
+            cooldown_seconds=settings["cooldown_seconds"],
+            daily_limit=settings["daily_limit"],
             quiet_hours=quiet,
             focus_suppressed=(
                 args.presence_focus_suppressed
@@ -2917,6 +2920,7 @@ def main() -> int:
     parser.add_argument("--browser-start-url", default="https://github.com", help="Initial public HTTPS page for --browser-workspace")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     parser.add_argument("--proactive-presence", action="store_true", help="Opt in to local idle/return reminders; asks for confirmation and stores only coarse timestamps")
+    parser.add_argument("--presence-settings", action="store_true", help="Open the local Proactive Companion settings window and exit")
     parser.add_argument("--proactive-return-to", default="", help="Optional exact paired Android device ID for encrypted return suggestions; requires --proactive-presence and mutual E2E verification")
     parser.add_argument("--disable-proactive-presence", action="store_true", help="Disable and pause saved local proactive-presence settings")
     parser.add_argument("--clear-presence-data", action="store_true", help="Erase locally stored proactive-presence state and opt out")
@@ -2929,6 +2933,14 @@ def main() -> int:
     parser.add_argument("--presence-quiet-end", default="08:00", help="Local quiet-hours end in 24-hour HH:MM format")
     parser.add_argument("--presence-focus-suppressed", action="store_true", help="Suppress all proactive reminders for this run (manual focus mode)")
     args = parser.parse_args()
+    if args.presence_settings:
+        try:
+            from proactive_presence import PresenceStore, default_state_path, show_presence_settings_dialog
+            show_presence_settings_dialog(PresenceStore(default_state_path()))
+            return 0
+        except Exception as exc:
+            print("Proactive Companion settings could not open:", str(exc)[:240], file=sys.stderr)
+            return 1
     if args.disable_proactive_presence or args.clear_presence_data:
         from proactive_presence import PresenceStore, default_state_path
         store = PresenceStore(default_state_path())
