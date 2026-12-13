@@ -15,10 +15,11 @@ class WorkflowCheckpointPolicyTest {
         state: String = "READY",
         expectedText: String = "",
         beforeScreenFingerprint: String = "",
+        expectedTextAbsentBefore: Boolean = false,
         updatedAt: Long = 1L
     ) = WorkflowCheckpoint(
         packageName, workflowName, workflowHash, nextStep, totalSteps, state,
-        expectedText, beforeScreenFingerprint, false, updatedAt
+        expectedText, beforeScreenFingerprint, expectedTextAbsentBefore, updatedAt
     )
 
     @Test fun acceptsWellFormedCheckpoint() {
