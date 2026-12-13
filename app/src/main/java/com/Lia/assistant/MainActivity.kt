@@ -131,8 +131,11 @@ class MainActivity : ComponentActivity() {
     private fun recordWellbeingActivity() {
         runCatching {
             val now = System.currentTimeMillis()
-            WellbeingCheckInStore(applicationContext).recordActivity(now)
-            `in`.shraddha.ai.link.DeviceLinkManager.broadcastPresenceActivity(now)
+            val store = WellbeingCheckInStore(applicationContext)
+            store.recordActivity(now)
+            if (store.isActivitySyncEnabled()) {
+                `in`.shraddha.ai.link.DeviceLinkManager.broadcastPresenceActivity(now)
+            }
         }
     }
 
