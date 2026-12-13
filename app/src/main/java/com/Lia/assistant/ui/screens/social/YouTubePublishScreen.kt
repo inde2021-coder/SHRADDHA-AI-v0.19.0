@@ -125,6 +125,14 @@ fun YouTubePublishScreen(navController: NavController) {
                                         while (true) {
                                             val count = input.read(buffer)
                                             if (count < 0) break
+                                            if (count == 0) {
+                                                val single = input.read()
+                                                if (single < 0) break
+                                                total++
+                                                require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
+                                                output.write(single)
+                                                continue
+                                            }
                                             total += count
                                             require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
                                             output.write(buffer, 0, count)
