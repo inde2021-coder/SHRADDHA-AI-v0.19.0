@@ -64,7 +64,11 @@ object PasswordProtectedApiKeyVault {
 
     @Synchronized
     fun create(context: Context, password: CharArray) {
+        val preferences = prefs(context)
         require(!isConfigured(context)) { "API-key vault is already configured." }
+        require(preferences.all.isEmpty()) {
+            "Incomplete API-key vault data already exists; refusing to replace or orphan encrypted records."
+        }
         validatePassword(password)
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
         var key: ByteArray? = null
