@@ -108,6 +108,18 @@ class WorkflowContextTests(unittest.TestCase):
         resolved = context.resolve("WhatsApp पर \${recipient} को hello भेजो")
         self.assertEqual(resolved, "WhatsApp पर Rahul को hello भेजो")
 
+    def test_same_person_follow_up_uses_last_verified_recipient(self):
+        context = WorkflowContext()
+        context.set("recipient", "Rahul")
+        resolved = context.resolve('WhatsApp पर उसी को "I am coming" भेजो')
+        self.assertEqual(resolved, 'WhatsApp पर Rahul "I am coming" भेजो')
+
+    def test_follow_up_alias_does_not_rewrite_quoted_message(self):
+        context = WorkflowContext()
+        context.set("recipient", "Rahul")
+        resolved = context.resolve('WhatsApp पर Rahul को "same person" भेजो')
+        self.assertEqual(resolved, 'WhatsApp पर Rahul को "same person" भेजो')
+
     def test_plan_command_resolves_follow_up_context(self):
         context = WorkflowContext()
         context.set("recipient", "Rahul")
