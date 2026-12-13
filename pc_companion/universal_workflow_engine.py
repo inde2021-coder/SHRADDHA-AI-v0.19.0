@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import deque
 import threading
 import time
 from pathlib import Path
@@ -31,12 +32,14 @@ class WorkflowResult:
 
 class UniversalWorkflowEngine:
     """Executes only fully preflighted plans and never retries uncertain mutations."""
+    MAX_ACTIONS_PER_MINUTE = 30
     def __init__(self, registry: CapabilityRegistry, journal_path):
         self.registry = registry
         self.path = Path(journal_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._cancelled = set()
         self._paused = set()
+        self._action_times = {}
         self._lock = threading.RLock()
         self._init_db()
 
@@ -76,6 +79,18 @@ class UniversalWorkflowEngine:
         with self._lock:
             self._paused.discard(plan.request_id)
         return self.execute(plan, idempotency_key, confirmed=confirmed, resume=True)
+
+    def _allow_action(self, capability):
+        """Bound mutation throughput per capability without retrying side effects."""
+        now = time.monotonic()
+        with self._lock:
+            recent = self._action_times.setdefault(capability, deque())
+            while recent and now - recent[0] >= 60:
+                recent.popleft()
+            if len(recent) >= self.MAX_ACTIONS_PER_MINUTE:
+                return False
+            recent.append(now)
+            return True
 
     def _record(self, request_id, key, plan, state, index, reason=""):
         with self._connect() as db:
@@ -148,6 +163,11 @@ class UniversalWorkflowEngine:
                 if plan.request_id in self._paused:
                     self._record(plan.request_id, idempotency_key, payload, "paused", index, "paused_at_safe_step_boundary")
                     return WorkflowResult(plan.request_id, "PAUSED", completed, "paused_at_safe_step_boundary")
+            if not self._allow_action(step.capability):
+                self._record(plan.request_id, idempotency_key, payload, "rejected", index,
+                             "capability_rate_limit_exceeded")
+                return WorkflowResult(plan.request_id, "REJECTED", completed,
+                                      "capability_rate_limit_exceeded")
             step_data = {
                 "capability": step.capability, "action": step.action,
                 "target": step.target, "arguments": dict(step.arguments),
