@@ -13,6 +13,67 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+internal object GeminiJsonPolicy {
+    fun isSafeToolIdentity(id: String, name: String): Boolean =
+        id.length in 1..128 && id.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) &&
+            name.length in 1..120 && name.matches(Regex("[A-Za-z0-9_]{1,120}"))
+
+    /** Iterative bounded JSON inspection; avoids recursive toString() on model-controlled arguments. */
+    fun isBoundedJson(root: Any, maxChars: Int = 32 * 1024): Boolean = runCatching {
+        val pending = java.util.ArrayDeque<Pair<Any, Int>>()
+        pending.addLast(root to 0)
+        var nodes = 0
+        var chars = 0
+        while (pending.isNotEmpty()) {
+            val (value, depth) = pending.removeLast()
+            if (++nodes > 4_096 || depth > 16) return@runCatching false
+            when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (key.length !in 1..120 || key.any {
+                                it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt()
+                            }) return@runCatching false
+                        chars += key.length
+                        if (chars > maxChars) return@runCatching false
+                        pending.addLast(value.get(key) to depth + 1)
+                    }
+                }
+                is JSONArray -> {
+                    if (value.length() > 4_096) return@runCatching false
+                    for (index in 0 until value.length()) {
+                        pending.addLast(value.get(index) to depth + 1)
+                    }
+                }
+                is String -> {
+                    if (value.length > maxChars || value.any { character ->
+                            val type = Character.getType(character.code)
+                            (type == Character.CONTROL.toInt() &&
+                                character !in charArrayOf('\\n', '\\r', '\\t')) ||
+                                character in charArrayOf('\\u061C', '\\u200E', '\\u200F') ||
+                                character.code in 0x202A..0x202E || character.code in 0x2066..0x206F
+                        }) return@runCatching false
+                    chars += value.length
+                    if (chars > maxChars) return@runCatching false
+                }
+                is Number -> {
+                    if (!value.toDouble().isFinite()) return@runCatching false
+                    chars += value.toString().length
+                    if (chars > maxChars) return@runCatching false
+                }
+                is Boolean -> {
+                    chars += 5
+                    if (chars > maxChars) return@runCatching false
+                }
+                JSONObject.NULL -> Unit
+                else -> return@runCatching false
+            }
+        }
+        true
+    }.getOrDefault(false)
+}
+
 class GeminiLiveClient(
     private val listener: Listener,
     private val assistantName: String = com.Lia.assistant.data.AssistantBrand.FULL_NAME
@@ -193,8 +254,8 @@ class GeminiLiveClient(
         val ws = webSocket ?: return
         if (!isConnected.get()) return
 
-        if (id.isBlank() || id.length > 128 || name.isBlank() || name.length > 120) return
-        val safeResponse = if (resultJson.toString().length <= MAX_TOOL_RESPONSE_CHARS) {
+        if (!GeminiJsonPolicy.isSafeToolIdentity(id, name)) return
+        val safeResponse = if (GeminiJsonPolicy.isBoundedJson(resultJson, MAX_TOOL_RESPONSE_CHARS)) {
             resultJson
         } else {
             JSONObject().put("status", "error").put("message", "Tool response exceeded the safe size limit.")
