@@ -2,7 +2,7 @@ import { validateMediaAttachment } from './social-publishing.js';
 
 function fail(status, message) {
   const safeMessage = (typeof message === 'string' ? message : 'X media request failed')
-    .replace(/[\\p{Cc}\\p{Cf}]/gu, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240) ||
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) ||
     'X media request failed';
   const error = new Error(safeMessage);
   error.statusCode = status;
@@ -132,8 +132,8 @@ export async function publishXImagePost(body, intent, env = process.env) {
     }
     const result = await boundedJson(publish);
     const postId = result.data?.id;
-    if (!publish.ok || typeof postId !== 'string') {
-      fail(502, result.errors?.[0]?.message || 'X did not accept the image post');
+    if (!publish.ok || typeof postId !== 'string' || !/^[0-9]{1,40}$/.test(postId)) {
+      fail(502, result.errors?.[0]?.message || 'X did not return a valid image post identifier');
     }
     return {
       ok: true,
@@ -271,7 +271,9 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
   } catch { fail(502, 'X post outcome is unknown; inspect the account before retrying'); }
   const result = await boundedJson(publish);
   const postId = result.data?.id;
-  if (!publish.ok || typeof postId !== 'string') fail(502, result.errors?.[0]?.message || 'X did not accept the media post');
+  if (!publish.ok || typeof postId !== 'string' || !/^[0-9]{1,40}$/.test(postId)) {
+    fail(502, result.errors?.[0]?.message || 'X did not return a valid media post identifier');
+  }
   return { ok: true, platform: 'x', mediaKind: media.kind, postId, url: 'https://x.com/i/web/status/' + postId, confirmedPreview: true };
   } finally {
     media.bytes.fill(0);
