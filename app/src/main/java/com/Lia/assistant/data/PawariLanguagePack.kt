@@ -45,6 +45,8 @@ object PawariLanguagePack {
         appendLine("Use Devanagari unless the user asks for Roman transliteration; preserve the user's own spellings and forms.")
         appendLine("Balaghat and Seoni locality labels are separate data partitions. Never copy a phrase from another locality as if it were verified here.")
         appendLine("Use only speaker-confirmed expressions supplied in the current conversation or an explicitly shared, licensed, reviewed speaker phrasebook.")
+        appendLine("Open Bible Stories (pwr) is a separately labelled reading resource under CC BY-SA 4.0, not an approved Balaghat–Seoni conversational corpus; its listed aliases include other varieties. Do not learn or imitate its forms as local Powari until speakers confirm them.")
+        appendLine("The book पोवारी हाना is a proverb collection/source lead; do not reproduce its proverbs or use them for model training without permission from the rights holder.")
         appendLine("Historical 1904 Balaghat specimen candidates are research leads only; they are not verified modern Powari vocabulary and must never be treated as production training data without local speaker review.")
         appendLine("Use the community-preferred display name Powari (पोवारी); Pawari/Pawari Dictionary is a searchable source alias, not a reason to merge unrelated Pawri or Datia Pawari varieties.")
         appendLine("Do not invent vocabulary, conjugations, grammar rules, proverbs, or translations. If you cannot express a thought reliably, say briefly that the Pawari form needs a local speaker's correction, then ask how the user says it.")
