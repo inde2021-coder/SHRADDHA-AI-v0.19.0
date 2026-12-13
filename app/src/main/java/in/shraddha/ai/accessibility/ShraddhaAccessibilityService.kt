@@ -312,10 +312,19 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return try { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch); true } catch (_: Exception) { false }
     }
 
+    private fun currentForegroundPackage(): String? {
+        val root = rootInActiveWindow ?: return null
+        return try {
+            root.packageName?.toString()
+        } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
+        }
+    }
+
     private fun isRequestedAppForeground(query: String): Boolean {
         val expectedPackage = resolveInstalledAppPackage(query) ?: return false
-        val foregroundPackage = rootInActiveWindow?.packageName?.toString() ?: return false
-        return foregroundPackage == expectedPackage
+        return currentForegroundPackage() == expectedPackage
     }
 
     /** Waits for the exact resolved package; timeout is strictly bounded to 10 seconds. */
@@ -324,7 +333,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val timeout = timeoutMillis.coerceIn(1L, 10_000L)
         val deadline = android.os.SystemClock.elapsedRealtime() + timeout
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
-            if (rootInActiveWindow?.packageName?.toString() == packageName) return true
+            if (currentForegroundPackage() == packageName) return true
             try {
                 Thread.sleep(100L)
             } catch (interrupted: InterruptedException) {
@@ -332,7 +341,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 return false
             }
         }
-        return rootInActiveWindow?.packageName?.toString() == packageName
+        return currentForegroundPackage() == packageName
     }
 
     private fun performVisibleTextAction(
@@ -460,48 +469,81 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         expectedPackage: String? = null
     ): Boolean {
         val root = rootInActiveWindow ?: return false
-        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
-        var visited = 0
-        while (queue.isNotEmpty() && visited < 500) {
-            val node = queue.removeFirst()
-            visited++
-            if (node.isVisibleToUser && node.isEnabled && node.isScrollable && !isSensitiveNode(node)) {
-                candidates += node
+        try {
+            if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 500) {
+                val node = queue.removeFirst()
+                visited++
+                try {
+                    if (node.isVisibleToUser && node.isEnabled && node.isScrollable && !isSensitiveNode(node)) {
+                        candidates += AccessibilityNodeInfo.obtain(node)
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
-        }
-        if (queue.isNotEmpty()) return false
-        // Do not collapse distinct Accessibility nodes merely because their geometry matches.
-        // Two visible scrollable nodes remain ambiguous even when their bounds/class are identical.
-        if (candidates.size != 1) return false
-        val selected = candidates.single()
-        if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
-            if (selected.viewIdResourceName != expectedId) return false
-        } else if (expectedClassName != null && expectedBounds != null) {
-            val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
-            if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
-                return false
+            if (queue.isNotEmpty() || candidates.size != 1) return false
+            val selected = candidates.single()
+            if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
+                if (selected.viewIdResourceName != expectedId) return false
+            } else if (expectedClassName != null && expectedBounds != null) {
+                val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
+                if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
+                    return false
+                }
+            }
+            return selected.performAction(
+                if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            )
+        } finally {
+            while (queue.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                queue.removeFirst().recycle()
+            }
+            candidates.forEach {
+                @Suppress("DEPRECATION")
+                it.recycle()
             }
         }
-        return selected.performAction(
-            if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        )
     }
 
     private fun clickByResourceId(resourceId: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        if (!resourceId.contains(":id/")) return false
-        val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(resourceId) }.getOrDefault(emptyList())
-        val candidates = nodes.filter {
-            it.isVisibleToUser && it.isEnabled && it.isClickable && !isSensitiveNode(it)
+        try {
+            if (!resourceId.contains(":id/") || resourceId.length > 240 ||
+                resourceId.any { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }
+            ) return false
+            val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(resourceId) }.getOrDefault(emptyList())
+            try {
+                val candidates = nodes.filter { node ->
+                    val label = listOf(
+                        resourceId, node.text?.toString().orEmpty(),
+                        node.contentDescription?.toString().orEmpty(), node.hintText?.toString().orEmpty()
+                    ).joinToString(" ").take(300)
+                    node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                        !isSensitiveNode(node) &&
+                        OperatorSafetyPolicy.assess("click_text", target = label).risk == OperatorSafetyPolicy.Risk.LOW
+                }
+                // A repeated resource ID is not enough to identify a unique control.
+                if (candidates.size != 1) return false
+                return candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } finally {
+                nodes.forEach {
+                    @Suppress("DEPRECATION")
+                    it.recycle()
+                }
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            root.recycle()
         }
-        // A repeated resource ID is not enough to identify a unique control.
-        if (candidates.size != 1) return false
-        return candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun selectFileInPicker(
