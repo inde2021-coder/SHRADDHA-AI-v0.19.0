@@ -70,11 +70,29 @@ internal fun validateXAuthorizationUrl(value: String): String {
         "state", "code_challenge", "code_challenge_method"
     )
     require(params.size == allowed.size && params.map { it.first }.toSet() == allowed &&
-        params.all { it.second.isNotBlank() } &&
-        params.single { it.first == "response_type" }.second == "code" &&
-        params.single { it.first == "code_challenge_method" }.second == "S256" &&
-        params.single { it.first == "state" }.second.matches(Regex("[A-Za-z0-9_-]{32,128}")) &&
-        params.single { it.first == "code_challenge" }.second.matches(Regex("[A-Za-z0-9_-]{43}"))
+        params.all { it.second.isNotBlank() }
+    ) { "The gateway returned an invalid X authorization query." }
+    val decoded = params.associate { (name, raw) ->
+        name to java.net.URLDecoder.decode(raw, Charsets.UTF_8.name())
+    }
+    val callback = java.net.URI(decoded.getValue("redirect_uri"))
+    val callbackHost = callback.host.orEmpty().lowercase()
+    val blockedSuffixes = setOf(".localhost", ".local", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
+    val scopes = decoded.getValue("scope").split(' ').filter { it.isNotBlank() }
+    require(decoded.getValue("response_type") == "code" &&
+        decoded.getValue("code_challenge_method") == "S256" &&
+        decoded.getValue("state").matches(Regex("[A-Za-z0-9_-]{32,128}")) &&
+        decoded.getValue("code_challenge").matches(Regex("[A-Za-z0-9_-]{43}")) &&
+        decoded.getValue("client_id").matches(Regex("[A-Za-z0-9._-]{8,256}")) &&
+        scopes.toSet() == setOf("tweet.read", "tweet.write", "users.read", "media.write", "offline.access") &&
+        scopes.size == 5 &&
+        callback.scheme == "https" && callback.rawUserInfo == null &&
+        callback.port in listOf(-1, 443) && callback.query == null && callback.fragment == null &&
+        callback.path.startsWith("/") && callback.path.length <= 256 &&
+        callbackHost.contains('.') && !callbackHost.endsWith('.') &&
+        blockedSuffixes.none { callbackHost.endsWith(it) } &&
+        (callback.rawAuthority.equals(callback.host, true) ||
+            callback.rawAuthority.equals("${callback.host}:443", true))
     ) { "The gateway returned an invalid X authorization query." }
     return value
 }
