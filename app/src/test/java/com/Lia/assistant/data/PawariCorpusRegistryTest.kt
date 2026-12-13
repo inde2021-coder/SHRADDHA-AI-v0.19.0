@@ -25,6 +25,26 @@ class PawariCorpusRegistryTest {
     }
 
     @Test
+    fun freePowariReferenceSourcesRemainClearlyUnverifiedOrPermissionGated() {
+        val dictionary = PawariCorpusRegistry.get("languageknow-powari-60")
+        val stories = PawariCorpusRegistry.get("devghar-powari-stories")
+        val audio = PawariCorpusRegistry.get("open-bible-stories-powari-audio")
+
+        assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, dictionary?.accessState)
+        assertTrue(dictionary?.description?.contains("awaiting native-speaker review") == true)
+        assertEquals(PawariCorpusRegistry.AccessState.CREATOR_PERMISSION_REQUIRED, stories?.accessState)
+        assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, audio?.accessState)
+    }
+
+    @Test
+    fun historicalReferenceLexiconHasSixtyAttributedEntriesAndNoLocalityClaim() {
+        assertEquals(60, PawariReferenceLexicon.entries.size)
+        assertEquals(60, PawariReferenceLexicon.entries.map { it.form }.distinct().size)
+        assertTrue(PawariReferenceLexicon.SOURCE_URL.contains("languageknow.com"))
+        assertTrue(PawariReferenceLexicon.SOURCE_CREDIT.contains("Grierson-derived"))
+    }
+
+    @Test
     fun officialLdcIlPowariCorpusIsListedAsAcquisitionRequired() {
         val source = PawariCorpusRegistry.get("ldcil-mtpc-1501")
         assertNotNull(source)
