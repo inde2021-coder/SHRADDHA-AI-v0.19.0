@@ -106,7 +106,7 @@ test('provider error messages are bounded and stripped of hidden Unicode control
       }),
       error => {
         assert.ok(error.message.length <= 240);
-        assert.equal(/[\\p{Cc}\\p{Cf}]/u.test(error.message), false);
+        assert.equal(/[\p{Cc}\p{Cf}]/u.test(error.message), false);
         return true;
       }
     );
@@ -130,7 +130,7 @@ test('X media provider errors are bounded and stripped of hidden Unicode control
       }),
       error => {
         assert.ok(error.message.length <= 240);
-        assert.equal(/[\\p{Cc}\\p{Cf}]/u.test(error.message), false);
+        assert.equal(/[\p{Cc}\p{Cf}]/u.test(error.message), false);
         return true;
       }
     );
