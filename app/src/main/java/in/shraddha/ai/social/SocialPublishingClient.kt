@@ -90,6 +90,7 @@ internal fun validateXAuthorizationUrl(value: String): String {
         callback.port in listOf(-1, 443) && callback.query == null && callback.fragment == null &&
         callback.path.startsWith("/") && callback.path.length <= 256 &&
         callbackHost.contains('.') && !callbackHost.endsWith('.') &&
+        !callbackHost.startsWith("[") && !callbackHost.matches(Regex("[0-9.]+")) &&
         blockedSuffixes.none { callbackHost.endsWith(it) } &&
         (callback.rawAuthority.equals(callback.host, true) ||
             callback.rawAuthority.equals("${callback.host}:443", true))
