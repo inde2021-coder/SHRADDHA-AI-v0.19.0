@@ -99,6 +99,18 @@ class PawariDatasetValidatorTests(unittest.TestCase):
         errors = self.validate_rows([first, second])
         self.assertTrue(any("Speaker leakage" in error for error in errors))
 
+    def test_speaker_id_cannot_be_reused_across_localities_in_same_split(self) -> None:
+        first = self.row.copy()
+        second = self.row.copy()
+        second.update({
+            "record_id": "record_0002",
+            "profile_id": "pawari-seoni-mp",
+            "district": "Seoni",
+            "dataset_split": "train",
+        })
+        errors = self.validate_rows([first, second])
+        self.assertTrue(any("Locality leakage" in error for error in errors))
+
 
 if __name__ == "__main__":
     unittest.main()
