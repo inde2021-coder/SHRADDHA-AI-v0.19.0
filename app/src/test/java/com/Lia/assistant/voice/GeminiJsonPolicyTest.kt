@@ -8,6 +8,15 @@ import org.junit.Test
 
 class GeminiJsonPolicyTest {
     @Test
+    fun ephemeralTokensMustBeBoundedPrintableAscii() {
+        assertTrue(GeminiJsonPolicy.isSafeEphemeralToken("a".repeat(128)))
+        assertFalse(GeminiJsonPolicy.isSafeEphemeralToken(""))
+        assertFalse(GeminiJsonPolicy.isSafeEphemeralToken("token\nwith-newline"))
+        assertFalse(GeminiJsonPolicy.isSafeEphemeralToken("token\u202Ehidden"))
+        assertFalse(GeminiJsonPolicy.isSafeEphemeralToken("x".repeat(4097)))
+    }
+
+    @Test
     fun boundsNestedModelArgumentsWithoutRecursiveSerialization() {
         var nested: Any = "leaf"
         repeat(17) { nested = JSONArray().put(nested) }
