@@ -1236,7 +1236,11 @@ object DeviceLinkManager {
             val value = action.opt(key)
             actionFields[key] = if (value == JSONObject.NULL) null else value
         }
-        if (!RemoteActionRequestPolicy.isValid(actionFields)) return false
+        // Preserve the strict Android inbound allowlist while also accepting the
+        // richer, independently verified Windows adapter payload contract.
+        if (!RemoteActionRequestPolicy.isValid(actionFields) &&
+            !RemoteActionRequestPolicy.isValidWindowsAction(actionFields)
+        ) return false
         val protocolAction = UniversalCommandActionMapping.fromLegacyKind(kind) ?: return false
         val request = UniversalCommandProtocol.Request(
             commandId = actionId,
