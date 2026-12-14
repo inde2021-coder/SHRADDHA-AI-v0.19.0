@@ -168,9 +168,15 @@ private fun SettingsScreenContent(
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
                         val backupText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                            val text = reader.readText()
-                            require(text.length <= 1_100_000) { "Backup file is too large" }
-                            text
+                            buildString {
+                                val buffer = CharArray(8_192)
+                                while (true) {
+                                    val count = reader.read(buffer)
+                                    if (count < 0) break
+                                    require(length + count <= 1_100_000) { "Backup file is too large" }
+                                    append(buffer, 0, count)
+                                }
+                            }
                         } ?: error("Backup file could not be opened")
                         PawariFolkLiterature.importContributionsJson(context, pawariProfile, backupText)
                     }
