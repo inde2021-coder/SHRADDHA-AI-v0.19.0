@@ -79,6 +79,22 @@ export function validRemoteActionEnvelope(actionId, action, now = Date.now()) {
     Number.isFinite(now);
 }
 
+/** Validate a result against its accepted request, independent of later grant expiry.
+ * The request was authorized before it entered pendingRemoteActions; disconnect/revoke
+ * explicitly clears that record. Rechecking the short-lived grant here can discard a
+ * legitimate result after the target has already executed the approved action.
+ */
+export function matchesPendingRemoteActionResult(pending, requesterId, actionId, actionKind, now = Date.now()) {
+  return !!pending && typeof pending === 'object' &&
+    typeof requesterId === 'string' && requesterId.length > 0 &&
+    typeof actionId === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(actionId) &&
+    typeof actionKind === 'string' && actionKind.length > 0 && actionKind.length <= 32 &&
+    pending.requesterId === requesterId &&
+    pending.actionKind === actionKind &&
+    Number.isFinite(pending.expiresAt) && pending.expiresAt > now &&
+    Number.isFinite(now);
+}
+
 export function clearPendingRemoteActionsForDevice(session, deviceId) {
   if (!session?.devices || !(session.devices instanceof Map) ||
       typeof deviceId !== 'string' || !deviceId) return 0;
