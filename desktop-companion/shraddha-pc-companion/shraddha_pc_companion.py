@@ -1260,8 +1260,12 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
     if (not isinstance(session_id, str) or not E2E_SESSION_ID.fullmatch(session_id) or
             not isinstance(local_device_id, str) or not E2E_DEVICE_ID.fullmatch(local_device_id)):
         raise ValueError("Invalid visual-frame session or receiver identity")
-    if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 24 + 1 + 8 + 12 + 16:
-        raise ValueError("Invalid or truncated encrypted visual frame")
+    if (not isinstance(packet, (bytes, bytearray)) or
+            len(packet) < 1 + 24 + 1 + 8 + 12 + 16 or
+            len(packet) > 1 + 24 + 1 + 8 + 12 + 2_500_016):
+        raise ValueError("Invalid, truncated or oversized encrypted visual frame")
+    if not isinstance(peer_keys, dict) or not isinstance(seen_sequences, dict):
+        raise ValueError("Invalid visual-frame peer or replay state")
     source_length = packet[0]
     if source_length != 24 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
         raise ValueError("Invalid visual-frame source ID length")
