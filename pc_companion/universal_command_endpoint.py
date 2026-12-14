@@ -284,7 +284,10 @@ def legacy_pc_action_to_request(
                         not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0):
                     raise ValueError("invalid_android_accessibility_coordinate")
         if kind in {"type", "click_text"}:
-            from .protocol import _contains_secret_text
+            try:
+                from .protocol import _contains_secret_text
+            except ImportError:  # Running agent.py directly from the companion folder.
+                from protocol import _contains_secret_text
             text_value = action.get("text")
             max_units = 2_000 if kind == "type" else 120
             utf16_units = len(text_value.encode("utf-16-le")) // 2 if isinstance(text_value, str) else 0
