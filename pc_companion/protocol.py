@@ -740,6 +740,7 @@ def remote_workflow_result_matches(plan_state, peer_id, action_kind, result, com
         and expected_kind == action_kind
         and isinstance(result, dict)
         and result.get("action_kind") == expected_kind
+        and (command_id is None or result.get("commandId") == command_id)
     )
 
 
