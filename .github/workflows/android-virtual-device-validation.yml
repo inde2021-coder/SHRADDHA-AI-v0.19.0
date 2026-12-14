@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: android-virtual-device-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-source-build:
