@@ -90,6 +90,7 @@ object PawariFolkLiterature {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
             .getOrElse { return false }
+        if ((0 until existing.length()).any { existing.optJSONObject(it) == null }) return false
         if (existing.length() >= MAX_RECORDS) return false
         val updated = JSONArray()
         for (i in 0 until existing.length()) {
@@ -121,6 +122,7 @@ object PawariFolkLiterature {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stored = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
             .getOrElse { return false }
+        if ((0 until stored.length()).any { stored.optJSONObject(it) == null }) return false
         val retained = JSONArray()
         var removed = false
         for (i in 0 until stored.length()) {
@@ -180,6 +182,7 @@ object PawariFolkLiterature {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stored = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
             .getOrElse { return false }
+        if ((0 until stored.length()).any { stored.optJSONObject(it) == null }) return false
         val updated = JSONArray()
         var changed = false
         for (index in 0 until stored.length()) {
@@ -289,6 +292,9 @@ object PawariFolkLiterature {
         val existingRaw = prefs.getString(KEY_RECORDS, "[]") ?: "[]"
         val existing = runCatching { JSONArray(existingRaw) }
             .getOrElse { error("Existing local Powari records could not be read; backup restore was not applied") }
+        require((0 until existing.length()).all { existing.optJSONObject(it) != null }) {
+            "Existing local Powari records contain invalid entries; backup restore was not applied"
+        }
         val merged = JSONArray()
         val fingerprints = mutableSetOf<String>()
         for (index in 0 until existing.length()) {
