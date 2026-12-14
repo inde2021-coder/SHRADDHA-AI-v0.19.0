@@ -667,7 +667,10 @@ def normalize_remote_action_result(action_id, action_kind, payload):
 
     response = None
     try:
-        from universal_command_protocol import CommandResponse
+        try:
+            from .universal_command_protocol import CommandResponse
+        except ImportError:  # Running the companion modules as local scripts.
+            from universal_command_protocol import CommandResponse
         response = CommandResponse.from_wire({
             "protocolVersion": raw.get("protocolVersion"),
             "commandId": raw.get("commandId"),
