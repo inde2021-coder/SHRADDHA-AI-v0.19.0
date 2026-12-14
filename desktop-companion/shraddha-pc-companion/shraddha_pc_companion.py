@@ -921,8 +921,15 @@ def safe_relative_path(root: str, relative: str):
     from pathlib import Path
     base = Path(root).expanduser().resolve()
     raw_text = relative or "."
-    if any(ord(char) < 32 or ord(char) == 127 for char in raw_text):
-        raise ValueError("Control characters are not allowed in approved workspace paths")
+    if not isinstance(raw_text, str):
+        raise ValueError("Approved workspace paths must be text")
+    import unicodedata
+    if any(
+        ord(char) < 32 or ord(char) == 127 or
+        (unicodedata.category(char) == "Cf" and char not in {"\\u200c", "\\u200d"})
+        for char in raw_text
+    ):
+        raise ValueError("Control and deceptive formatting characters are not allowed in approved workspace paths")
     raw = Path(raw_text)
     if raw.is_absolute() or bool(raw.drive) or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
         raise ValueError("Only relative paths inside the approved file root are allowed")
@@ -1040,8 +1047,10 @@ def list_safe_files(root: str, relative: str = "") -> list[dict]:
     _, folder = safe_relative_path(root, relative or ".")
     if not folder.exists() or not folder.is_dir():
         raise ValueError("Folder does not exist")
+    import heapq
     results = []
-    for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold())[:100]:
+    # Keep memory bounded even if one approved folder contains a very large number of entries.
+    for item in heapq.nsmallest(100, folder.iterdir(), key=lambda p: p.name.casefold()):
         if item.is_symlink() or item.name == ".shraddha-backups" or SENSITIVE_FILE_PATH.search(item.name):
             continue
         results.append({"name": item.name[:180], "type": "folder" if item.is_dir() else "file",
@@ -1163,48 +1172,80 @@ def redact_ocr_text(raw: str) -> str:
 
 
 def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20) -> list[dict]:
-    """Search approved text files only, with traversal, depth, count and size limits."""
+    """Search approved text files incrementally with traversal, depth, count and byte limits."""
+    import os
+    import stat
     from pathlib import Path
-    _, folder = safe_relative_path(root, relative or ".")
+
+    base, folder = safe_relative_path(root, relative or ".")
     if not folder.exists() or not folder.is_dir():
         raise ValueError("Folder does not exist")
+    if not isinstance(query, str):
+        raise ValueError("Search query must be text")
     needle = query.strip().casefold()
     if not needle or len(needle) > 120:
         raise ValueError("Search query must be 1-120 characters")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 50:
+        raise ValueError("Search result limit must be between 1 and 50")
+
     allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
     matches, visited, total_bytes = [], 0, 0
-    for current, dirs, files in __import__("os").walk(folder, followlinks=False):
-        current_path = Path(current)
-        depth = len(current_path.relative_to(folder).parts)
-        dirs[:] = [name for name in dirs if not name.startswith(".") and not SENSITIVE_FILE_PATH.search(name) and not (current_path / name).is_symlink()]
-        if depth >= 3:
-            dirs[:] = []
-        for name in sorted(files, key=str.casefold):
-            path = current_path / name
-            if (name.startswith(".") or path.is_symlink() or
-                    SENSITIVE_FILE_PATH.search(name) or path.suffix.lower() not in allowed):
-                continue
-            visited += 1
-            if visited > 2000:
-                return matches
-            try:
-                size = path.stat().st_size
-                if size > 256_000 or total_bytes + size > 4_000_000:
-                    continue
-                total_bytes += size
-                content = redact_ocr_text(path.read_text(encoding="utf-8", errors="replace"))
-                index = content.casefold().find(needle)
-                if index >= 0:
-                    start, end = max(0, index - 100), min(len(content), index + len(needle) + 180)
-                    matches.append({"path": str(path.relative_to(Path(root).expanduser().resolve()))[:500],
-                                    "snippet": redact_ocr_text(content[start:end])[:400]})
-                    if len(matches) >= limit:
+    stack = [(folder, 0)]
+    while stack:
+        current_path, depth = stack.pop()
+        visited += 1
+        if visited > 2_000:
+            return matches
+        try:
+            with os.scandir(current_path) as entries:
+                for entry in entries:
+                    visited += 1
+                    if visited > 2_000:
                         return matches
-            except (OSError, ValueError):
-                continue
+                    name = entry.name
+                    if (name.startswith(".") or name == ".shraddha-backups" or
+                            SENSITIVE_FILE_PATH.search(name) or entry.is_symlink()):
+                        continue
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            if depth < 3:
+                                stack.append((Path(entry.path), depth + 1))
+                            continue
+                        if not entry.is_file(follow_symlinks=False):
+                            continue
+                        candidate = Path(entry.path)
+                        if candidate.suffix.lower() not in allowed:
+                            continue
+                        resolved = candidate.resolve(strict=True)
+                        resolved.relative_to(base)
+                        file_stat = entry.stat(follow_symlinks=False)
+                        if not stat.S_ISREG(file_stat.st_mode):
+                            continue
+                        size = file_stat.st_size
+                        if size > 256_000 or total_bytes + size > 4_000_000:
+                            continue
+                        # Read a hard-capped byte range; a file growing after stat cannot bypass the limit.
+                        with candidate.open("rb") as handle:
+                            raw = handle.read(256_001)
+                        if len(raw) > 256_000:
+                            continue
+                        total_bytes += len(raw)
+                        content = redact_ocr_text(raw.decode("utf-8", errors="replace"))
+                        index = content.casefold().find(needle)
+                        if index >= 0:
+                            start_index = max(0, index - 100)
+                            end_index = min(len(content), index + len(needle) + 180)
+                            matches.append({
+                                "path": str(resolved.relative_to(base).as_posix())[:500],
+                                "snippet": redact_ocr_text(content[start_index:end_index])[:400]
+                            })
+                            if len(matches) >= limit:
+                                return matches
+                    except (OSError, ValueError):
+                        continue
+        except OSError:
+            continue
     return matches
-
-
 
 def decode_screen_frame(packet: bytes) -> tuple[str, int, bytes]:
     """Reject the retired plaintext visual-frame protocol."""
