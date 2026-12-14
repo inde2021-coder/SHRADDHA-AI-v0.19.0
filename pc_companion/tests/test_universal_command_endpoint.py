@@ -402,6 +402,17 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 )
                 self.assertEqual(request["action"], action)
 
+    def test_android_remote_plan_requires_verified_single_step_execution(self):
+        from pc_companion.universal_command_endpoint import validate_android_remote_plan
+        self.assertTrue(validate_android_remote_plan([{"kind": "tap", "x": 0.5, "y": 0.5}]))
+        with self.assertRaisesRegex(ValueError, "multistep_requires_verified_postconditions"):
+            validate_android_remote_plan([
+                {"kind": "tap", "x": 0.5, "y": 0.5},
+                {"kind": "back"},
+            ])
+        with self.assertRaisesRegex(ValueError, "unsupported_android_accessibility_action_schema"):
+            validate_android_remote_plan([{"kind": "browser_read"}])
+
     def test_android_accessibility_target_rejects_pc_only_and_mismatched_action_schemas(self):
         tap = {"kind": "tap", "x": 0.25, "y": 0.75}
         request = legacy_pc_action_to_request(
