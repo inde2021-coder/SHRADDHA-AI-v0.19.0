@@ -40,7 +40,9 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
                     .put("consentVersion", CONSENT_VERSION).put("consentAt", System.currentTimeMillis())
                     .put("consent", true).put("face", JSONArray()).put("speaker", JSONArray())
             }
-            require(person.optBoolean("consent")) { "Consent was withdrawn" }
+            require(hasCurrentConsent(person)) {
+                "A current, versioned explicit biometric consent record is required before adding templates."
+            }
             person.put("name", displayName)
             val templates = person.optJSONArray(kind) ?: JSONArray()
             require(templates.length() < MAX_TEMPLATES_PER_KIND) { "Template limit reached; remove old samples first" }
@@ -92,7 +94,7 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
                 val personId = ids.optString(i)
                 if (onlyPersonId != null && personId != onlyPersonId) continue
                 val person = readPerson(personId) ?: continue
-                if (!person.optBoolean("consent")) continue
+                if (!hasCurrentConsent(person)) continue
                 val templates = person.optJSONArray(kind) ?: continue
                 for (j in 0 until templates.length()) {
                     val template = templates.optJSONObject(j) ?: continue
@@ -125,6 +127,11 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
         }
         return ids
     }
+
+    private fun hasCurrentConsent(person: JSONObject): Boolean =
+        person.optBoolean("consent", false) &&
+            person.optInt("consentVersion", -1) == CONSENT_VERSION &&
+            person.optLong("consentAt", 0L) > 0L
 
     private fun readPerson(id: String): JSONObject? {
         require(id.matches(Regex("[A-Za-z0-9_-]{8,64}")))
@@ -191,7 +198,7 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
         val ids = readIndex()
         if ((0 until ids.length()).none { ids.optString(it) == personId }) return@runCatching TemplateCounts(0, 0)
         val person = readPerson(personId) ?: return@runCatching TemplateCounts(0, 0)
-        if (!person.optBoolean("consent")) return@runCatching TemplateCounts(0, 0)
+        if (!hasCurrentConsent(person)) return@runCatching TemplateCounts(0, 0)
         TemplateCounts(
             person.optJSONArray("face")?.length() ?: 0,
             person.optJSONArray("speaker")?.length() ?: 0
@@ -208,7 +215,7 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
             val ids = readIndex()
             for (i in 0 until ids.length()) {
                 val person = readPerson(ids.optString(i)) ?: continue
-                if (!person.optBoolean("consent")) continue
+                if (!hasCurrentConsent(person)) continue
                 val templates = person.optJSONArray(kind) ?: continue
                 val vectors = mutableListOf<FloatArray>()
                 try {
