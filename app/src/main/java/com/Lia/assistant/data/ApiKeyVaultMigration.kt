@@ -11,32 +11,36 @@ object ApiKeyVaultMigration {
     private val providers = listOf("OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
 
     @Synchronized
-    fun enable(context: Context, password: CharArray) {
-        require(!PasswordProtectedApiKeyVault.isConfigured(context)) { "Password protection is already enabled." }
+    fun enable(
+        context: Context,
+        password: CharArray,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        require(!PasswordProtectedApiKeyVault.isConfigured(context, storage)) { "Password protection is already enabled." }
         val existing = linkedMapOf<String, String>()
-        existing["GEMINI"] = ApiKeyStore.getLegacyKey(context)
-        providers.forEach { provider -> existing[provider] = ProviderKeyStore.getLegacy(context, provider) }
+        existing["GEMINI"] = ApiKeyStore.getLegacyKey(context, storage)
+        providers.forEach { provider -> existing[provider] = ProviderKeyStore.getLegacy(context, provider, storage) }
 
         try {
-            PasswordProtectedApiKeyVault.create(context, password)
+            PasswordProtectedApiKeyVault.create(context, password, storage)
             try {
-                PasswordProtectedApiKeyVault.saveAll(context, existing)
+                PasswordProtectedApiKeyVault.saveAll(context, existing, storage)
                 existing.forEach { (provider, value) ->
                     if (value.isNotBlank()) {
-                        check(PasswordProtectedApiKeyVault.get(context, provider) == value) {
+                        check(PasswordProtectedApiKeyVault.get(context, provider, storage) == value) {
                             "Could not verify the migrated $provider API key."
                         }
                     }
                 }
             } catch (error: Exception) {
-                PasswordProtectedApiKeyVault.resetAndDeleteAllKeys(context)
+                PasswordProtectedApiKeyVault.resetAndDeleteAllKeys(context, storage)
                 throw IllegalStateException("Could not migrate existing provider keys. Your previous encrypted keys were left unchanged.", error)
             }
 
             // Remove old encrypted copies only after all new records are committed and verified.
             try {
-                ApiKeyStore.clearLegacyKey(context)
-                providers.forEach { ProviderKeyStore.clearLegacy(context, it) }
+                ApiKeyStore.clearLegacyKey(context, storage)
+                providers.forEach { ProviderKeyStore.clearLegacy(context, it, storage) }
             } catch (error: Exception) {
                 throw IllegalStateException(
                     "Vault is enabled and verified, but an old encrypted copy could not be cleaned up. Keep this password and contact support before resetting.",
@@ -50,10 +54,13 @@ object ApiKeyVaultMigration {
     }
 
     @Synchronized
-    fun resetAndDeleteAll(context: Context) {
-        PasswordProtectedApiKeyVault.resetAndDeleteAllKeys(context)
+    fun resetAndDeleteAll(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        PasswordProtectedApiKeyVault.resetAndDeleteAllKeys(context, storage)
         // Remove any pre-migration leftovers as part of an explicit destructive reset.
-        ApiKeyStore.clearLegacyKey(context)
-        providers.forEach { ProviderKeyStore.clearLegacy(context, it) }
+        ApiKeyStore.clearLegacyKey(context, storage)
+        providers.forEach { ProviderKeyStore.clearLegacy(context, it, storage) }
     }
 }
