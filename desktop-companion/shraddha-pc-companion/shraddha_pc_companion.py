@@ -766,7 +766,7 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
             not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS):
         raise ValueError("invalid_remote_action_result_binding")
     response = CommandResponse.from_wire(protocol_response)
-    if response.commandId != action_id:
+    if response is None or response.commandId != action_id:
         raise ValueError("remote_action_result_command_id_mismatch")
     if response.outcome == "VERIFIED" and not response.may_report_success():
         response = CommandResponse(
