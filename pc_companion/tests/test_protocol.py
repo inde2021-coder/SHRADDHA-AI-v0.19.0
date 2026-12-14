@@ -566,6 +566,7 @@ class AkkpsProtocolTests(unittest.TestCase):
         cases = [
             base | {"trusted": True},
             base | {"contract_version": True},
+            base | {"kind": ["POST_RELOAD_STATE_CONFIRMED"]},
             base | {"observed_at_epoch_ms": float(base["observed_at_epoch_ms"])},
             base | {"target_application": "https://www.akkps.ngo/runner/plots/123?token=x"},
             base | {"target_application": "https://www.akkps.ngo/runner/plots/123#fragment"},
