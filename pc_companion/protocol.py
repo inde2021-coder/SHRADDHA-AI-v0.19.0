@@ -490,17 +490,17 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     def safe_contract_text(value, maximum, allow_blank=False):
         if not isinstance(value, str):
             return False
-        units = len(value.encode("utf-16-le")) // 2
+        units = len(value.encode("utf-16-le", errors="surrogatepass")) // 2
         return (
             units <= maximum and (allow_blank or bool(value.strip())) and
             not any(unicodedata.category(char) in {"Cc", "Cf"} for char in value)
         )
 
-    if not safe_contract_text(target.strip(), 200) if isinstance(target, str) else True:
+    if not isinstance(target, str) or not safe_contract_text(target.strip(), 200):
         return False
     if any(char.isspace() for char in target.strip()):
         return False
-    if not safe_contract_text(window.strip(), 240):
+    if not isinstance(window, str) or not safe_contract_text(window.strip(), 240):
         return False
     if source != "windows_browser_dom":
         return False
