@@ -507,13 +507,14 @@ object DeviceLinkManager {
                                     val reasonValue = payload.opt("reason") as? String
                                     val resultValue = payload.opt("result") as? String
                                     val payloadActionKind = payload.opt("action_kind") as? String
-                                    if (protocolVersionValue == null || protocolVersionValue.toDouble() != 1.0 ||
+                                    if ((protocolVersionValue !is Int && protocolVersionValue !is Long) ||
+                                        protocolVersionValue.toLong() != 1L ||
                                         commandIdValue != actionId || outcomeValue == null ||
                                         reasonValue == null || reasonValue.length > 256 ||
                                         !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         payload.opt("ok") !is Boolean ||
-                                        resultValue.isNullOrBlank() || resultValue.length > 14000 ||
+                                        resultValue == null || resultValue.isBlank() || resultValue.length > 14000 ||
                                         !RemoteActionResultPolicy.payloadKindMatches(actionKind, payloadActionKind.orEmpty())) {
                                         onStatus?.invoke("Malformed remote action result blocked.")
                                         return
@@ -546,7 +547,7 @@ object DeviceLinkManager {
                                             val observedAt = item.opt("observedAtEpochMs")
                                             if (itemKeys != evidenceKeys ||
                                                 item.opt("source") !is String ||
-                                                observedAt !is Number ||
+                                                (observedAt !is Int && observedAt !is Long) ||
                                                 item.opt("packageOrOrigin") !is String ||
                                                 item.opt("postcondition") !is String ||
                                                 item.opt("matched") !is Boolean) {
@@ -555,7 +556,7 @@ object DeviceLinkManager {
                                             }
                                             evidenceItems += mapOf(
                                                 "source" to item.opt("source"),
-                                                "observedAtEpochMs" to observedAt.toLong(),
+                                                "observedAtEpochMs" to (observedAt as Number).toLong(),
                                                 "packageOrOrigin" to item.opt("packageOrOrigin"),
                                                 "postcondition" to item.opt("postcondition"),
                                                 "matched" to item.opt("matched")
