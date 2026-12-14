@@ -201,6 +201,22 @@ def parse_shared_pc_action(payload: dict, action_id: str, action_kind: str):
     return request, action
 
 
+def validate_android_remote_plan(actions):
+    """Fail before dispatch if a multi-step plan lacks per-step Android verification."""
+    if not isinstance(actions, list) or not actions:
+        raise ValueError("android_remote_plan_empty_or_invalid")
+    if len(actions) > 1:
+        raise ValueError(
+            "android_multistep_requires_verified_postconditions; send one action at a time"
+        )
+    for action in actions:
+        legacy_pc_action_to_request(
+            "workflow_validation_0001", action,
+            target="android.accessibility", requires_user_confirmation=True
+        )
+    return True
+
+
 def legacy_pc_action_to_request(
     action_id: str, action: dict, target: str = "windows.desktop",
     requires_user_confirmation: bool = True,
