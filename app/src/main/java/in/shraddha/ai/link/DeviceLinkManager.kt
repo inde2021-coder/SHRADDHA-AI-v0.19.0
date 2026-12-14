@@ -596,7 +596,9 @@ object DeviceLinkManager {
                                         (sharedResponse == null || sharedResponse.commandId != actionId ||
                                             payload.opt("ok") !is Boolean ||
                                             payload.optBoolean("ok") !=
-                                                (sharedResponse.outcome == UniversalCommandProtocol.Outcome.VERIFIED))) {
+                                                (sharedResponse.outcome == UniversalCommandProtocol.Outcome.VERIFIED) ||
+                                            (sharedResponse.outcome == UniversalCommandProtocol.Outcome.VERIFIED &&
+                                                !sharedResponse.mayReportSuccess()))) {
                                         onStatus?.invoke("Malformed shared-protocol response blocked.")
                                         return
                                     }
