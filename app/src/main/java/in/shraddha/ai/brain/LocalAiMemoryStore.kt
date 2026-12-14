@@ -6,11 +6,16 @@ import android.content.Context
  * Device-local user notes backed by the Android Keystore AES-GCM vault.
  * Migrates the former plaintext SharedPreferences value only after encryption succeeds.
  */
-class LocalAiMemoryStore(context: Context) {
+class LocalAiMemoryStore(
+    context: Context,
+    secureVaultPreferenceName: String = "shraddha_secure_vault",
+    secureVaultKeyAlias: String = "shraddha_memory_aes_v1",
+    legacyPreferenceName: String = "shraddha_local_memory"
+) {
     private val app = context.applicationContext
-    private val vault = SecureMemoryVault(app)
-    private val vaultPrefs = app.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
-    private val legacyPrefs = app.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
+    private val vault = SecureMemoryVault(app, secureVaultPreferenceName, secureVaultKeyAlias)
+    private val vaultPrefs = app.getSharedPreferences(secureVaultPreferenceName, Context.MODE_PRIVATE)
+    private val legacyPrefs = app.getSharedPreferences(legacyPreferenceName, Context.MODE_PRIVATE)
 
     fun load(): Result<String> = runCatching {
         val hasEncryptedSlot = vaultPrefs.contains("slot_local_notes")
