@@ -1,6 +1,8 @@
 package `in`.shraddha.ai.biometric
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -10,6 +12,16 @@ class LocalBiometricModelEngineTest {
         assertEquals(true, LocalBiometricModelEngine.isLiveFace(floatArrayOf(0.10f, 0.82f, 0.08f)))
         assertEquals(false, LocalBiometricModelEngine.isLiveFace(floatArrayOf(0.82f, 0.10f, 0.08f)))
         assertEquals(false, LocalBiometricModelEngine.isLiveFace(floatArrayOf(0.10f, 0.20f, 0.70f)))
+    }
+
+    @Test
+    fun miniFasNetRejectsInvalidOrUnnormalizedProbabilityVectors() {
+        assertTrue(LocalBiometricModelEngine.validMiniFasNetProbabilities(floatArrayOf(0.10f, 0.82f, 0.08f)))
+        assertFalse(LocalBiometricModelEngine.validMiniFasNetProbabilities(floatArrayOf(0.10f, 0.82f, 0.18f)))
+        assertFalse(LocalBiometricModelEngine.validMiniFasNetProbabilities(floatArrayOf(Float.NaN, 0.5f, 0.5f)))
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalBiometricModelEngine.isLiveFace(floatArrayOf(0.1f, 0.9f, 0.2f))
+        }
     }
 
     @Test
