@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.future
 
+import `in`.shraddha.ai.test.SandboxOnlyTestGuard
 import android.content.Context
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -7,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.Lia.assistant.MainActivity
 import `in`.shraddha.ai.operator.OperatorActivity
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -15,6 +17,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WellbeingActivityPresenceInstrumentedTest {
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     @Test
     fun activitySharingIsOffUntilExplicitlyEnabled() {
         val context = ApplicationProvider.getApplicationContext<Context>()
