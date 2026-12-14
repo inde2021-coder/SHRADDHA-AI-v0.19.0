@@ -12,6 +12,24 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
+/** Storage namespaces and Keystore aliases; defaults preserve existing production records. */
+data class ApiKeyVaultStorageConfig(
+    val passwordVaultPrefsName: String = "shraddha_password_api_vault",
+    val geminiPrefsName: String = "nova_prefs",
+    val geminiKeyAlias: String = "shraddha_gemini_api_key_v1",
+    val featureStorePrefsName: String = "shraddha_feature_store",
+    val featureStoreKeyAlias: String = "shraddha_feature_store_aes_v1"
+) {
+    init {
+        listOf(passwordVaultPrefsName, geminiPrefsName, geminiKeyAlias, featureStorePrefsName, featureStoreKeyAlias)
+            .forEach { require(it.matches(Regex("[A-Za-z0-9_.-]{1,120}"))) }
+    }
+
+    companion object {
+        val DEFAULT = ApiKeyVaultStorageConfig()
+    }
+}
+
 /**
  * Password-derived API-key vault foundation.
  *
