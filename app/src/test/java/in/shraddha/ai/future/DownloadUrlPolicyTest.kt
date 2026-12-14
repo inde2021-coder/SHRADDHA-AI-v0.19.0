@@ -31,6 +31,8 @@ class DownloadUrlPolicyTest {
             "https://metadata.google.internal/file",
             "https://host.docker.internal/file",
             "https://router.home/file",
+            "https://corp.internal/file",
+            "https://intranet.corp/file",
             "https://example.com:8443/file"
         ).forEach { url ->
             assertNull("Must reject internal or non-standard host: $url", DownloadUrlPolicy.validate(url, "file.txt"))
