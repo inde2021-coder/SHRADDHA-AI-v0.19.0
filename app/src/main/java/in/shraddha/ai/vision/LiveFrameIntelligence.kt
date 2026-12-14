@@ -62,16 +62,28 @@ object LiveFrameIntelligence {
                             }
                         }.distinct().take(20)
                         val ids = detectedObjects.mapNotNull { it.trackingId }.distinct().take(20)
-                        val failures = listOf(latinTask, devanagariTask, objectTask)
-                            .filterNot { it.isSuccessful }
-                            .mapNotNull { it.exception }
+                        val taskFailures = listOf(
+                            "latin OCR" to latinTask,
+                            "Devanagari OCR" to devanagariTask,
+                            "object detection" to objectTask
+                        ).filterNot { (_, task) -> task.isSuccessful }
+                        val failure = if (taskFailures.isEmpty()) null else {
+                            IllegalStateException(
+                                "On-device vision tasks failed: " + taskFailures.joinToString("; ") { (name, task) ->
+                                    val cause = task.exception
+                                    "$name: ${cause?.javaClass?.simpleName ?: "unknown"}: ${cause?.message ?: "no error detail"}"
+                                }
+                            ).also { aggregate ->
+                                taskFailures.mapNotNull { it.second.exception }.forEach(aggregate::addSuppressed)
+                            }
+                        }
                         combineLiveFrameTaskResults(
                             latinText = latinText,
                             devanagariText = devanagariText,
                             objects = objects,
                             trackingIds = ids,
                             successfulTaskCount = listOf(latinTask, devanagariTask, objectTask).count { it.isSuccessful },
-                            failure = failures.firstOrNull()
+                            failure = failure
                         )
                     } catch (error: Exception) {
                         Result.failure(error)
