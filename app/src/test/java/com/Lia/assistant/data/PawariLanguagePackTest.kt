@@ -15,7 +15,7 @@ class PawariLanguagePackTest {
 
     @Test
     fun powariNamesAndLanguageCodesResolveToTheSamePreference() {
-        listOf("PAWARI", "Powari", "pav", "pwr", "पोवारी").forEach { alias ->
+        listOf("PAWARI", "Powari", "Pawaro", "Powaro", "pav", "pwr", "पवारी", "पोवारी").forEach { alias ->
             assertEquals(LanguagePreference.PAWARI, LanguagePreference.fromString(alias))
         }
     }
