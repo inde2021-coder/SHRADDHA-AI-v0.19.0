@@ -41,6 +41,7 @@ object PawariFolkLiterature {
         val localityId: String,
         val originalText: String,
         val recordId: String = UUID.randomUUID().toString(),
+        val sourceRecordId: String = "",
         val createdAtEpochMs: Long = System.currentTimeMillis(),
         val HindiMeaningOrAnswer: String = "",
         val contributorNote: String = "",
@@ -154,6 +155,7 @@ object PawariFolkLiterature {
                                 .toByteArray(Charsets.UTF_8)
                         ).toString()
                     },
+                    sourceRecordId = item.optString("importedFromRecordId"),
                     createdAtEpochMs = item.optLong("createdAtEpochMs", 0L).takeIf { it > 0L } ?: 1L,
                     HindiMeaningOrAnswer = item.optString("hindiMeaningOrAnswer"),
                     contributorNote = item.optString("contributorNote"),
@@ -177,6 +179,7 @@ object PawariFolkLiterature {
                 records.forEach { record ->
                     put(JSONObject().apply {
                         put("recordId", record.recordId)
+                        if (record.sourceRecordId.isNotBlank()) put("sourceRecordId", record.sourceRecordId)
                         put("createdAtEpochMs", record.createdAtEpochMs)
                         put("genre", record.genre.name)
                         put("originalText", record.originalText)
@@ -228,6 +231,7 @@ object PawariFolkLiterature {
                     localityId = expectedLocality.id,
                     originalText = original,
                     recordId = UUID.randomUUID().toString(),
+                    sourceRecordId = item.optString("recordId").take(80),
                     createdAtEpochMs = System.currentTimeMillis(),
                     HindiMeaningOrAnswer = cleanOptional(meaning),
                     contributorNote = cleanOptional(note),
@@ -283,7 +287,7 @@ object PawariFolkLiterature {
                     put("consentRecorded", false)
                     put("rightsCleared", false)
                     put("reviewState", ReviewState.CONTRIBUTOR_SUPPLIED.name)
-                    put("importedFromRecordId", record.recordId)
+                    put("importedFromRecordId", record.sourceRecordId)
                 })
                 imported++
             }
