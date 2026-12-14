@@ -41,18 +41,18 @@ class LanguageDetectorTest {
     }
 
     @Test
-    fun identifiesIndicScriptsWithoutTreatingEveryScriptAsHindi() {
-        assertEquals("GUJARATI", LanguageDetector.detect("નમસ્તે તમે કેમ છો"))
-        assertEquals("PUNJABI", LanguageDetector.detect("ਸਤ ਸ੍ਰੀ ਅਕਾਲ"))
-        assertEquals("TAMIL", LanguageDetector.detect("வணக்கம் எப்படி இருக்கிறீர்கள்"))
-        assertEquals("TELUGU", LanguageDetector.detect("నమస్కారం మీరు ఎలా ఉన్నారు"))
+    fun doesNotClassifyLanguagesOutsideTheAppConfiguration() {
+        assertEquals("UNKNOWN", LanguageDetector.detect("નમસ્તે તમે કેમ છો"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("ਸਤ ਸ੍ਰੀ ਅਕਾਲ"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("வணக்கம் எப்படி இருக்கிறீர்கள்"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("నమస్కారం మీరు ఎలా ఉన్నారు"))
     }
 
     @Test
-    fun detectsCommonLatinLanguageMarkers() {
-        assertEquals("SPANISH", LanguageDetector.detect("hola gracias por favor"))
-        assertEquals("FRENCH", LanguageDetector.detect("bonjour merci vous"))
-        assertEquals("GERMAN", LanguageDetector.detect("hallo danke bitte"))
+    fun doesNotAddForeignLanguageLabelsOutsideTheConfiguredSet() {
+        assertEquals("ENGLISH", LanguageDetector.detect("hola gracias por favor"))
+        assertEquals("ENGLISH", LanguageDetector.detect("bonjour merci vous"))
+        assertEquals("ENGLISH", LanguageDetector.detect("hallo danke bitte"))
     }
 
     @Test
