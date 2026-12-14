@@ -1,12 +1,12 @@
 package `in`.shraddha.ai.biometric
 
-import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
@@ -18,7 +18,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class BiometricModelSmokeTest {
-    @Test fun selectedModelsDownloadVerifyAndRunOnDevice() {
+    @Test
+    fun selectedModelsDownloadVerifyAndRunOnDevice() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val modelSpecs = BiometricModelInstaller.supportedModels().associateBy { it.kind }
         assertEquals(setOf("face", "speaker", "anti_spoof"), modelSpecs.keys)
@@ -42,68 +43,90 @@ class BiometricModelSmokeTest {
             override fun getApplicationContext(): Context = this
             override fun getFilesDir(): File = File(isolatedRoot, "files").apply { mkdirs() }
         }
-        try {
-        val directory = File(isolatedContext.filesDir, "biometric-models")
-        val faceFile = File(directory, "sface.onnx")
-        val speakerFile = File(directory, "ecapa-any-length.onnx")
-        val antiSpoofFile = File(directory, "minifasnet-v2.onnx")
-        BiometricModelInstaller.ensureInstalled(isolatedContext, "face")
-        assertTrue("SFace model was not downloaded and verified", faceFile.isFile && faceFile.length() > 1_000_000L)
-        assertFalse("Speaker model should remain on-demand until selected", speakerFile.exists())
-        assertFalse("Passive PAD model should remain on-demand until face capture is selected", antiSpoofFile.exists())
-        BiometricModelInstaller.ensureInstalled(isolatedContext, "speaker")
-        assertTrue("ECAPA model was not downloaded and verified", speakerFile.isFile && speakerFile.length() > 1_000_000L)
-        BiometricModelInstaller.ensureInstalled(isolatedContext, "anti_spoof")
-        assertTrue("MiniFASNet model was not downloaded and verified", antiSpoofFile.isFile && antiSpoofFile.length() == 1_744_116L)
 
-        val engine = LocalBiometricModelEngine()
-        val syntheticRgb = ByteArray(112 * 112 * 3) { index ->
-            ((index * 37 + index / 11) and 0xff).toByte()
-        }
-        val syntheticSpeech = FloatArray(48_000) { index ->
-            (0.12 * sin(2.0 * PI * 220.0 * index / 16_000.0)).toFloat()
-        }
-        val cameraBitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply {
-            for (row in 0 until height) for (column in 0 until width) {
-                setPixel(column, row, Color.rgb(column % 256, row % 256, (column + row) % 256))
-            }
-        }
-        var croppedBgr: ByteArray? = null
-        var edgeCroppedBgr: ByteArray? = null
         try {
-            val antiSpoofCrop = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(100, 55, 220, 185))
-            croppedBgr = antiSpoofCrop
-            assertEquals(80 * 80 * 3, antiSpoofCrop.size)
-            val edgeCrop = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(-10, 55, 110, 185))
-            edgeCroppedBgr = edgeCrop
-            assertEquals(80 * 80 * 3, edgeCrop.size)
-            engine.loadAntiSpoofModel(antiSpoofFile.absolutePath)
-            val antiSpoofScores = engine.antiSpoofScores(antiSpoofCrop)
+            val directory = File(isolatedContext.filesDir, "biometric-models")
+            val faceFile = File(directory, "sface.onnx")
+            val speakerFile = File(directory, "ecapa-any-length.onnx")
+            val antiSpoofFile = File(directory, "minifasnet-v2.onnx")
+
+            BiometricModelInstaller.ensureInstalled(isolatedContext, "face")
+            assertTrue("SFace model was not downloaded and verified", faceFile.isFile && faceFile.length() > 1_000_000L)
+            assertFalse("Speaker model should remain on-demand until selected", speakerFile.exists())
+            assertFalse("Passive PAD model should remain on-demand until face capture is selected", antiSpoofFile.exists())
+
+            BiometricModelInstaller.ensureInstalled(isolatedContext, "speaker")
+            assertTrue("ECAPA model was not downloaded and verified", speakerFile.isFile && speakerFile.length() > 1_000_000L)
+            BiometricModelInstaller.ensureInstalled(isolatedContext, "anti_spoof")
+            assertTrue("MiniFASNet model was not downloaded and verified", antiSpoofFile.isFile && antiSpoofFile.length() == 1_744_116L)
+
+            val engine = LocalBiometricModelEngine()
+            val syntheticRgb = ByteArray(112 * 112 * 3) { index ->
+                ((index * 37 + index / 11) and 0xff).toByte()
+            }
+            val syntheticSpeech = FloatArray(48_000) { index ->
+                (0.12 * sin(2.0 * PI * 220.0 * index / 16_000.0)).toFloat()
+            }
+            var cameraBitmap: Bitmap? = null
+            var croppedBgr: ByteArray? = null
+            var edgeCroppedBgr: ByteArray? = null
+            var faceEmbedding: FloatArray? = null
+            var speakerEmbedding: FloatArray? = null
             try {
-                assertEquals(3, antiSpoofScores.size)
-                assertTrue("MiniFASNet probabilities are invalid", LocalBiometricModelEngine.validMiniFasNetProbabilities(antiSpoofScores))
-                assertTrue("MiniFASNet inference timing was not recorded", engine.lastAntiSpoofInferenceMs > 0L)
+                val testBitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply {
+                    for (row in 0 until height) for (column in 0 until width) {
+                        setPixel(column, row, Color.rgb(column % 256, row % 256, (column + row) % 256))
+                    }
+                }
+                cameraBitmap = testBitmap
+                val antiSpoofCrop = LocalBiometricModelEngine.miniFasNetBgrCrop(
+                    testBitmap,
+                    Rect(100, 55, 220, 185)
+                )
+                croppedBgr = antiSpoofCrop
+                assertEquals(80 * 80 * 3, antiSpoofCrop.size)
+
+                val edgeCrop = LocalBiometricModelEngine.miniFasNetBgrCrop(
+                    testBitmap,
+                    Rect(-10, 55, 110, 185)
+                )
+                edgeCroppedBgr = edgeCrop
+                assertEquals(80 * 80 * 3, edgeCrop.size)
+
+                engine.loadAntiSpoofModel(antiSpoofFile.absolutePath)
+                val antiSpoofScores = engine.antiSpoofScores(antiSpoofCrop)
+                try {
+                    assertEquals(3, antiSpoofScores.size)
+                    assertTrue(
+                        "MiniFASNet probabilities are invalid",
+                        LocalBiometricModelEngine.validMiniFasNetProbabilities(antiSpoofScores)
+                    )
+                    assertTrue("MiniFASNet inference timing was not recorded", engine.lastAntiSpoofInferenceMs > 0L)
+                } finally {
+                    antiSpoofScores.fill(0f)
+                }
+
+                engine.loadFaceModel(faceFile.absolutePath)
+                val faceVector = engine.faceEmbedding(syntheticRgb)
+                faceEmbedding = faceVector
+                assertEquals(128, faceVector.size)
+                assertUnitVector(faceVector)
+
+                engine.loadSpeakerModel(speakerFile.absolutePath)
+                val speakerVector = engine.speakerEmbedding(syntheticSpeech)
+                speakerEmbedding = speakerVector
+                assertEquals(192, speakerVector.size)
+                assertUnitVector(speakerVector)
             } finally {
-                antiSpoofScores.fill(0f)
+                syntheticRgb.fill(0)
+                syntheticSpeech.fill(0f)
+                croppedBgr?.fill(0)
+                edgeCroppedBgr?.fill(0)
+                faceEmbedding?.fill(0f)
+                speakerEmbedding?.fill(0f)
+                cameraBitmap?.let { if (!it.isRecycled) it.recycle() }
+                engine.close()
             }
-
-            engine.loadFaceModel(faceFile.absolutePath)
-            val faceEmbedding = engine.faceEmbedding(syntheticRgb)
-            assertEquals(128, faceEmbedding.size)
-            assertUnitVector(faceEmbedding)
-
-            engine.loadSpeakerModel(speakerFile.absolutePath)
-            val speakerEmbedding = engine.speakerEmbedding(syntheticSpeech)
-            assertEquals(192, speakerEmbedding.size)
-            assertUnitVector(speakerEmbedding)
-        } finally {
-            syntheticRgb.fill(0)
-            syntheticSpeech.fill(0f)
-            croppedBgr?.fill(0)
-            edgeCroppedBgr?.fill(0)
-            if (!cameraBitmap.isRecycled) cameraBitmap.recycle()
-            engine.close()
-        }
         } finally {
             isolatedRoot.deleteRecursively()
         }
