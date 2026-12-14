@@ -6,7 +6,7 @@ package `in`.shraddha.ai.vision
  */
 internal const val MAX_LIVE_FRAME_TEXT_CHARS = 1400
 
-internal data class LiveFrameObservation(
+data class LiveFrameObservation(
     val subtitles: String,
     val objects: List<String>,
     val trackingIds: List<Int>
