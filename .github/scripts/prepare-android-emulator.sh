@@ -105,7 +105,7 @@ AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 export ANDROID_AVD_HOME="$AVD_HOME"
 mkdir -p "$AVD_HOME"
 AVD_CREATE_LOG="${RUNNER_TEMP:-/tmp}/android-api-$API_LEVEL-avd-create.log"
-if ! printf 'no\\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2 -p "$AVD_HOME/$AVD_NAME.avd" >"$AVD_CREATE_LOG" 2>&1; then
+if ! printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2 -p "$AVD_HOME/$AVD_NAME.avd" >"$AVD_CREATE_LOG" 2>&1; then
   cat "$AVD_CREATE_LOG"
   echo "Android API $API_LEVEL AVD creation failed." >&2
   exit 1
@@ -113,7 +113,7 @@ fi
 if [[ ! -s "$AVD_HOME/$AVD_NAME.ini" || ! -s "$AVD_HOME/$AVD_NAME.avd/config.ini" ]]; then
   cat "$AVD_CREATE_LOG"
   echo "Android API $API_LEVEL AVD metadata is missing from $AVD_HOME." >&2
-  find "$HOME/.android" "$SDK_ROOT" -maxdepth 5 -name "$AVD_NAME.ini" -o -name config.ini 2>/dev/null | head -n 40 || true
+  find "$HOME/.android" "$SDK_ROOT" -maxdepth 5 \\( -name "$AVD_NAME.ini" -o -name config.ini \\) -print 2>/dev/null | head -n 40 || true
   exit 1
 fi
 cat "$AVD_CREATE_LOG"
