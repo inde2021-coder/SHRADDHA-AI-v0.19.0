@@ -1376,7 +1376,13 @@ class PcCompanionApp:
             # A transport exception is indistinguishable from a lost delivery
             # acknowledgement: the phone may already have received the action.
             # Treat it as uncertain and never automatically replay the side effect.
-            sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
+            request = legacy_pc_action_to_request(
+                action_id, action, target="android.accessibility",
+                requires_user_confirmation=True
+            )
+            sent = self._send_e2e_message(
+                peer_id, "remote_action", request, action_id, action["kind"]
+            )
         except Exception:
             sent = False
         if not sent:
@@ -1436,7 +1442,7 @@ class PcCompanionApp:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
             plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
             result = json.loads(plain.decode("utf-8"))
-            if not valid_phone_remote_action_result(result, action_kind):
+            if not valid_phone_remote_action_result(result, action_kind, action_id):
                 raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
             if pending_plan is not None and not remote_workflow_result_matches(
                     pending_plan, peer_id, action_kind, result):
