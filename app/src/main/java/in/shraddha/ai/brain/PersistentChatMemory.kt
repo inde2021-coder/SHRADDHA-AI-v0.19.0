@@ -42,6 +42,7 @@ object PersistentChatMemory {
     ) =
         context.applicationContext.getSharedPreferences(storage.preferenceName, Context.MODE_PRIVATE)
 
+    @JvmOverloads
     fun isEnabled(
         context: Context,
         storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
@@ -56,6 +57,7 @@ object PersistentChatMemory {
      * deleting ciphertext. A later opt-in must finish any interrupted deletion and
      * must never resurrect data from an earlier consent period.
      */
+    @JvmOverloads
     fun setEnabled(
         context: Context,
         enabled: Boolean,
@@ -90,6 +92,7 @@ object PersistentChatMemory {
         }
     }
 
+    @JvmOverloads
     fun recap(
         context: Context,
         storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
@@ -124,6 +127,7 @@ object PersistentChatMemory {
     fun promptRecap(context: Context, sessionRecap: String): String =
         recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
 
+    @JvmOverloads
     fun record(
         context: Context,
         role: String,
@@ -164,6 +168,7 @@ object PersistentChatMemory {
         return safe
     }
 
+    @JvmOverloads
     fun restore(
         context: Context,
         recap: String,
@@ -227,6 +232,7 @@ object PersistentChatMemory {
         true
     }
 
+    @JvmOverloads
     fun clear(
         context: Context,
         storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
