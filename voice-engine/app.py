@@ -9,18 +9,10 @@ import hmac
 import numpy as np
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from request_schema import SpeechRequest
 from scipy.signal import resample_poly
 
 app = FastAPI(title="Shraddha Custom Voice Engine", docs_url=None, redoc_url=None)
-
-class SpeechRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=6000)
-    language: str = Field(pattern="^(hi|en)$")
-    voice: str = Field(default="shraddha", max_length=80)
-    format: str = "pcm_s16le"
-    sample_rate: int = 24000
-    channels: int = 1
 
 def require_auth(authorization: str | None):
     expected = os.getenv("SHRADDHA_TTS_TOKEN", "")
