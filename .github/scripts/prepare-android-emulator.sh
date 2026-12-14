@@ -43,7 +43,7 @@ for executable in "$AVDMANAGER" "$ADB" "$EMULATOR"; do
 done
 
 # Keep the emulator setup compatible with current Ubuntu hosted images.
-if ! ldconfig -p 2>/dev/null | grep -q 'libpulse.so.0'; then
+if ! ldconfig -p 2>/dev/null | grep -F 'libpulse.so.0' >/dev/null; then
   sudo apt-get update
   sudo apt-get install -y --no-install-recommends libpulse0
 fi
