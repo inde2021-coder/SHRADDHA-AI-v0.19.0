@@ -218,9 +218,12 @@ object PawariFolkLiterature {
                 val item = records.optJSONObject(index) ?: error("Invalid record at position ${index + 1}")
                 val genre = runCatching { Genre.valueOf(item.optString("genre")) }
                     .getOrElse { error("Unknown genre at position ${index + 1}") }
-                val original = clean(item.optString("originalText"))
+                val rawOriginal = item.optString("originalText")
+                require(rawOriginal.length <= MAX_TEXT_CHARS) {
+                    "Record text is too long at position ${index + 1}"
+                }
+                val original = clean(rawOriginal)
                     ?: error("Original text is missing at position ${index + 1}")
-                require(original.length <= MAX_TEXT_CHARS) { "Record text is too long at position ${index + 1}" }
                 val meaning = item.optString("hindiMeaningOrAnswer")
                 val note = item.optString("contributorNote")
                 require(meaning.length <= MAX_TEXT_CHARS && note.length <= 500) {
