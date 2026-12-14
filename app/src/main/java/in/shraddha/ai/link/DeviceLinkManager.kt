@@ -507,7 +507,8 @@ object DeviceLinkManager {
                                     val reasonValue = payload.opt("reason") as? String
                                     val resultValue = payload.opt("result") as? String
                                     val payloadActionKind = payload.opt("action_kind") as? String
-                                    if ((protocolVersionValue !is Int && protocolVersionValue !is Long) ||
+                                    if (protocolVersionValue == null ||
+                                        (protocolVersionValue !is Int && protocolVersionValue !is Long) ||
                                         protocolVersionValue.toLong() != 1L ||
                                         commandIdValue != actionId || outcomeValue == null ||
                                         reasonValue == null || reasonValue.length > 256 ||
