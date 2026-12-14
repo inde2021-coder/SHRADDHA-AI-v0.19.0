@@ -24,6 +24,17 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         key_b, _ = bob.derive_peer_key(alice.public_key_base64(), "session_two_123456", "b" * 24, "a" * 24)
         self.assertNotEqual(key_a, key_b)
 
+    def test_ecdh_binding_rejects_delimiter_injection_and_noncanonical_ids(self):
+        crypto = DeviceE2ECrypto()
+        peer = DeviceE2ECrypto().public_key_base64()
+        for session_id, local_id, peer_id in (
+            ("session_123456789012|other", "a" * 24, "b" * 24),
+            ("session_123456789012", "a" * 23 + "|", "b" * 24),
+            ("session_123456789012", "a" * 24, "b" * 23 + "|"),
+        ):
+            with self.assertRaises(ValueError):
+                crypto.derive_peer_key(peer, session_id, local_id, peer_id)
+
     def test_aes_gcm_round_trip_and_associated_data_authentication(self):
         alice = DeviceE2ECrypto()
         bob = DeviceE2ECrypto()
@@ -53,6 +64,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             ("session_123456789012", "a" * 24, "a" * 24, 1, 1),
             ("session_123456789012", "a" * 24, "b" * 24, 3, 1),
             ("session_123456789012", "a" * 24, "b" * 24, 1, 0),
+            ("session_123456789012", "a" * 24, "b" * 24, True, 1),
         ):
             with self.assertRaises(ValueError):
                 visual_frame_aad(*args)
