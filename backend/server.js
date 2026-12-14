@@ -8,9 +8,6 @@ import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, 
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 
-// PC UI dispatch can wait up to 180 seconds for its UI-thread result; keep
-// the relay correlation alive longer while still bounding stale-result replay.
-const REMOTE_ACTION_RESULT_TTL_MS = 4 * 60 * 1000;
 import { resolveProviderOrder, configuredProviderMap } from './provider-routing.js';
 import { requestProviderJson } from './provider-http.js';
 import { normalizePlanSteps, normalizeOperatorActions } from './plan-safety.js';
@@ -36,6 +33,9 @@ import { readJsonBody } from './request-body.js';
 import { buildIceServerResponse } from './turn-credentials.js';
 import { verifyLoginPassword, issuePasswordSession, verifyPasswordSession } from './password-auth.js';
 
+// PC UI dispatch can wait up to 180 seconds for its UI-thread result; keep
+// the relay correlation alive longer while still bounding stale-result replay.
+const REMOTE_ACTION_RESULT_TTL_MS = 4 * 60 * 1000;
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const PAIR_TTL_MS = 5 * 60 * 1000;
