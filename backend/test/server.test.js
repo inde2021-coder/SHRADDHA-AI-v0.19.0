@@ -828,6 +828,13 @@ test('end-to-end remote actions require a live control grant and relay opaque ci
     assert.equal(forwardedAction.actionId, actionId);
     assert.equal(forwardedAction.ciphertext, ciphertext);
 
+    // A mismatched action kind must not consume the pending request or reach its requester.
+    memberSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
+      actionId, actionKind: 'scroll', nonce, ciphertext
+    }));
+    await assert.rejects(waitType(ownerSocket, 'e2e_message', () => true, 150));
+
     const resultPromise = waitType(ownerSocket, 'e2e_message');
     memberSocket.send(JSON.stringify({
       type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
