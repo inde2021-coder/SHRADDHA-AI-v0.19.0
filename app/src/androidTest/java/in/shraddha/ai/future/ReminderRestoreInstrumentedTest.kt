@@ -8,9 +8,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 
-    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
-
 class ReminderRestoreInstrumentedTest {
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     @Test
     fun reminderPendingIntentIdentityDoesNotCollideForLongIdsWithSameLegacyHash() {
         val context = ApplicationProvider.getApplicationContext<Context>()
