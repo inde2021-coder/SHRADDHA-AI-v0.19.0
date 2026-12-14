@@ -182,12 +182,16 @@ private fun SettingsScreenContent(
                     }
                 }
                 outcome.onSuccess { result ->
-                    pawariFolkStatus = "Restore पूरा: ${result.imported} नए, ${result.duplicates} duplicate छोड़े गए। Imported सामग्री फिर से consent और rights review के बिना AI में उपयोग नहीं होगी।"
+                    val message = "Restore पूरा: ${result.imported} नए, ${result.duplicates} duplicate छोड़े गए। Consent और rights review फिर से जरूरी हैं।"
+                    pawariFolkStatus = message
                     pawariFolkRecords = withContext(Dispatchers.IO) {
                         PawariFolkLiterature.contributions(context, pawariProfile)
                     }
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                 }.onFailure { error ->
-                    pawariFolkStatus = "Backup restore नहीं हुआ: ${error.localizedMessage ?: "invalid backup"}"
+                    val message = "Backup restore नहीं हुआ: ${error.localizedMessage ?: "invalid backup"}"
+                    pawariFolkStatus = message
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
         }
