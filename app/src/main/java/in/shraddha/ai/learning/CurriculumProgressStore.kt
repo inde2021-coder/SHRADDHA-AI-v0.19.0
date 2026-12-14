@@ -19,8 +19,16 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 
 /** Local-only learning progress. Progress is AES-GCM encrypted with an Android Keystore key. */
-class CurriculumProgressStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class CurriculumProgressStore @JvmOverloads constructor(
+    context: Context,
+    preferenceName: String = PREFS,
+    private val keyAlias: String = KEY_ALIAS
+) {
+    init {
+        require(preferenceName.matches(Regex("[A-Za-z0-9_.-]{1,120}")))
+        require(keyAlias.matches(Regex("[A-Za-z0-9_.-]{1,120}")))
+    }
+    private val prefs = context.applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
 
     data class Snapshot(
         val completedVerses: Set<String>,
@@ -356,7 +364,7 @@ class CurriculumProgressStore(context: Context) {
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         // Never create a replacement key over existing ciphertext: that would permanently
         // make previously encrypted progress undecryptable and disguise a key-loss event.
         check(!prefs.contains(ENCRYPTED_STATE)) {
@@ -364,7 +372,7 @@ class CurriculumProgressStore(context: Context) {
         }
         val generator = javax.crypto.KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
-            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setRandomizedEncryptionRequired(true)
