@@ -54,7 +54,6 @@ class BiometricModelSmokeTest {
         val syntheticSpeech = FloatArray(48_000) { index ->
             (0.12 * sin(2.0 * PI * 220.0 * index / 16_000.0)).toFloat()
         }
-        val syntheticBgr = ByteArray(80 * 80 * 3) { index -> ((index * 19 + 73) and 0xff).toByte() }
         val cameraBitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply {
             for (row in 0 until height) for (column in 0 until width) {
                 setPixel(column, row, Color.rgb(column % 256, row % 256, (column + row) % 256))
@@ -86,7 +85,6 @@ class BiometricModelSmokeTest {
         } finally {
             syntheticRgb.fill(0)
             syntheticSpeech.fill(0f)
-            syntheticBgr.fill(0)
             croppedBgr?.fill(0)
             if (!cameraBitmap.isRecycled) cameraBitmap.recycle()
             engine.close()
