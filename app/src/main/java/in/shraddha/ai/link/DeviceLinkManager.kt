@@ -507,15 +507,32 @@ object DeviceLinkManager {
                                     val reasonValue = payload.opt("reason") as? String
                                     val resultValue = payload.opt("result") as? String
                                     val payloadActionKind = payload.opt("action_kind") as? String
-                                    if (protocolVersionValue == null ||
+                                    val allowedResultFields = setOf(
+                                        "ok", "result", "action_kind", "protocolVersion", "commandId",
+                                        "outcome", "reason", "evidence", "operation", "targetEvidence",
+                                        "automatic_retry", "record_submitted"
+                                    )
+                                    var unknownResultField = false
+                                    val resultKeyIterator = payload.keys()
+                                    while (resultKeyIterator.hasNext()) {
+                                        if (resultKeyIterator.next() !in allowedResultFields) {
+                                            unknownResultField = true
+                                            break
+                                        }
+                                    }
+                                    if (unknownResultField || protocolVersionValue == null ||
                                         (protocolVersionValue !is Int && protocolVersionValue !is Long) ||
                                         protocolVersionValue.toLong() != 1L ||
                                         commandIdValue != actionId || outcomeValue == null ||
                                         reasonValue == null || reasonValue.length > 256 ||
                                         !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
-                                        payload.opt("ok") !is Boolean ||
+                                        payload.opt("ok") !is Boolean || !payload.has("evidence") ||
                                         resultValue == null || resultValue.isBlank() || resultValue.length > 14000 ||
+                                        (payload.has("operation") && payload.opt("operation") !is String) ||
+                                        (payload.has("targetEvidence") && payload.opt("targetEvidence") !is JSONObject) ||
+                                        (payload.has("automatic_retry") && payload.opt("automatic_retry") !is Boolean) ||
+                                        (payload.has("record_submitted") && payload.opt("record_submitted") !is Boolean) ||
                                         !RemoteActionResultPolicy.payloadKindMatches(actionKind, payloadActionKind.orEmpty())) {
                                         onStatus?.invoke("Malformed remote action result blocked.")
                                         return
