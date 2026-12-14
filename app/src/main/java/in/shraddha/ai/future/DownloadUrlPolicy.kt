@@ -16,7 +16,8 @@ object DownloadUrlPolicy {
         }
         val invalidSuffixes = setOf(
             ".localhost", ".local", ".localdomain", ".internal", ".lan",
-            ".home", ".home.arpa", ".test", ".invalid", ".example", ".onion", ".arpa"
+            ".home", ".home.arpa", ".test", ".invalid", ".example", ".onion", ".arpa",
+            ".corp", ".intranet"
         )
         val validDnsName = host.length <= 253 && labels.size >= 2 && labels.all { label ->
             label.length in 1..63 &&
