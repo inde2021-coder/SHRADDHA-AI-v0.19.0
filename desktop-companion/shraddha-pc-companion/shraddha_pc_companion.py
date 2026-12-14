@@ -750,6 +750,25 @@ def inspect_pc_startup_health(action_journal, command_endpoint, file_root=""):
     return results
 
 
+def merge_remote_action_protocol_response(result_payload: dict, protocol_response: dict,
+                                              action_id: str, action_kind: str) -> dict:
+    """Bind Android's boolean success flag to verified shared-v1 evidence only."""
+    if (not isinstance(result_payload, dict) or
+            not isinstance(action_id, str) or
+            not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
+            not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS):
+        raise ValueError("invalid_remote_action_result_binding")
+    response = CommandResponse.from_wire(protocol_response)
+    if response.commandId != action_id:
+        raise ValueError("remote_action_result_command_id_mismatch")
+    merged = dict(result_payload)
+    merged.update(response.to_wire())
+    merged["action_kind"] = action_kind
+    # Local dispatch acceptance is not proof that the target postcondition held.
+    merged["ok"] = response.may_report_success()
+    return merged
+
+
 def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
     """Match Android's authenticated result contract; acceptance is not target verification."""
     safe_result = str(result)[:14000]
@@ -2675,8 +2694,13 @@ async def run_once(args) -> None:
                             result = "action_error:" + type(exc).__name__
                     print("Remote action:", action_kind, "=>", result[:500])
                     result_payload = build_remote_action_result_payload(action_kind, result)
-                    if isinstance(protocol_response, dict):
-                        result_payload.update(protocol_response)
+                    if not isinstance(protocol_response, dict):
+                        protocol_response = CommandResponse(
+                            action_id, "UNKNOWN", "shared_command_response_unavailable"
+                        ).to_wire()
+                    result_payload = merge_remote_action_protocol_response(
+                        result_payload, protocol_response, action_id, action_kind
+                    )
                     # Persist only a bounded outcome code; never persist message contents.
                     protocol_outcome = protocol_response.get("outcome") if isinstance(protocol_response, dict) else ""
                     outcome_code = (
