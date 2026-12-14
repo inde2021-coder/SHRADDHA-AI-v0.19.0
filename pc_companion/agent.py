@@ -1137,17 +1137,24 @@ class PcCompanionApp:
                     approval_summary + "\\n\\nApprove only this single action?"
                 )
                 approval_fresh = remote_action_approval_is_fresh(approval_started_at)
-            if not approved or not approval_fresh:
+            grant_still_valid = self.remote_var.get() and control_grant_is_valid(
+                peer_id, self.control_grant_peer, self.control_grant_until, time.time()
+            )
+            if not approved or not approval_fresh or not grant_still_valid:
                 expired = approved and not approval_fresh
+                grant_revoked = approved and approval_fresh and not grant_still_valid
+                result_text = (
+                    "Local approval expired; no action was executed." if expired else
+                    "Remote-control grant expired or was revoked; no action was executed."
+                    if grant_revoked else "Rejected by local Windows user."
+                )
                 self.status_var.set(
-                    "Remote action approval expired; no action was executed."
-                    if expired else "Remote action rejected by the local Windows user."
+                    "Remote action approval expired; no action was executed." if expired else
+                    "Remote-control grant expired or was revoked." if grant_revoked else
+                    "Remote action rejected by the local Windows user."
                 )
                 self._send_e2e_message(peer_id, "remote_action_result",
-                                       {"ok": False, "result": (
-                                           "Local approval expired; no action was executed."
-                                           if expired else "Rejected by local Windows user."
-                                       )},
+                                       {"ok": False, "result": result_text},
                                        action_id, action_kind)
                 return
             self._execute(
@@ -2069,13 +2076,22 @@ class PcCompanionApp:
             parent=self.root
         )
         approval_fresh = remote_action_approval_is_fresh(approval_started_at)
-        if not approved or not approval_fresh:
+        grant_still_valid = self.remote_var.get() and control_grant_is_valid(
+            peer_id, self.control_grant_peer, self.control_grant_until, time.time()
+        )
+        if not approved or not approval_fresh or not grant_still_valid:
+            expired = approved and not approval_fresh
+            grant_revoked = approved and approval_fresh and not grant_still_valid
             result_text = (
-                "Local approval expired; no action was executed."
-                if approved and not approval_fresh else "Rejected by local Windows user."
+                "Local approval expired; no action was executed." if expired else
+                "Remote-control grant expired or was revoked; no action was executed."
+                if grant_revoked else "Rejected by local Windows user."
             )
-            self.status_var.set("AKKPS remote action approval expired." if approved and not approval_fresh
-                                else "AKKPS remote action rejected by the local Windows user.")
+            self.status_var.set(
+                "AKKPS remote action approval expired." if expired else
+                "AKKPS remote-control grant expired or was revoked." if grant_revoked else
+                "AKKPS remote action rejected by the local Windows user."
+            )
             self._send_e2e_message(peer_id, "remote_action_result",
                                    {"ok": False, "result": result_text},
                                    action_id, action_kind)
