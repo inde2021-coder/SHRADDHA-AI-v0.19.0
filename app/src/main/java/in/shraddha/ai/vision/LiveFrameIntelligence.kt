@@ -111,7 +111,12 @@ object LiveFrameIntelligence {
                             failure = aggregateFailure
                         )
                     } catch (error: Exception) {
-                        Result.failure(error)
+                        Result.failure(
+                            IllegalStateException(
+                                "ML Kit result processing failed (${error::class.java.name}): $error",
+                                error
+                            )
+                        )
                     } finally {
                         frame.fill(0)
                         inFlight.set(false)
@@ -122,7 +127,11 @@ object LiveFrameIntelligence {
                 .addOnFailureListener { error ->
                     frame.fill(0)
                     inFlight.set(false)
-                    runCatching { onResult(Result.failure(error)) }
+                    val diagnostic = IllegalStateException(
+                        "ML Kit task aggregation failed (${error::class.java.name}): $error",
+                        error
+                    )
+                    runCatching { onResult(Result.failure(diagnostic)) }
                 }
         } catch (error: Exception) {
             frame.fill(0)
