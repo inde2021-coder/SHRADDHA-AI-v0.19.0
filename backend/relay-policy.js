@@ -56,11 +56,19 @@ export function validFileTransferChunk(index, chunkCount, byteLength, totalBytes
 }
 
 export const ALLOWED_REMOTE_ACTION_KINDS = new Set([
-  'tap','swipe','scroll','back','home','type','click_text','open_app','ocr',
-  'file_list','file_read','file_search','file_write','offline_chat','code_assistant',
-  'media_control','system_control','screenshot','clipboard_transform','web_search',
-  // AKKPS Runner actions are still E2E-encrypted and independently allow-listed
-  // by the Android sender and Windows receiver before any browser operation.
+  // Shared relay vocabulary is the union of the explicit Android, PC Hardware
+  // Agent, and Desktop Companion receiver allowlists. Payload validation and
+  // user-consent gates remain enforced independently by each receiver.
+  'tap','double_click','right_click','swipe','scroll','key_press','back','home',
+  'type','click_text','open_app','open_file','open_folder','folder_open',
+  'ocr','ocr_click','ocr_double_click','ocr_right_click','ocr_drag',
+  'file_list','file_read','file_search','file_write','file_open','folder_create',
+  'file_manage','offline_chat','code_assistant','media_control','system_control',
+  'screenshot','clipboard_transform','web_search','browser_open','browser_fill',
+  'browser_choice','hardware_status','set_volume','set_brightness','power',
+  'browser_workspace','browser_read','browser_extract','workspace_list',
+  'workspace_read','workspace_create','find_file','list_folder','copy_file','move_file',
+  // AKKPS Runner actions remain separately allow-listed by the receiver.
   'akkps_open','akkps_runner','akkps_inspect','akkps_module','akkps_workflow'
 ]);
 
