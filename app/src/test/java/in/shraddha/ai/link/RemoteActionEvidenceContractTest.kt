@@ -101,6 +101,22 @@ class RemoteActionEvidenceContractTest {
         assertNull(RemoteActionEvidenceContract.parse(payload(), "0123456789abcdef01234567", "other_action"))
     }
 
+    @Test fun rejectsUnknownFieldsAndCoercedTargetEvidenceTypes() {
+        val base = payload().getJSONObject("evidence")
+        assertNull(RemoteActionEvidenceContract.parse(
+            JSONObject().put("targetEvidence", JSONObject(base.toString()).put("trusted", true)),
+            "0123456789abcdef01234567", "akkps_workflow"
+        ))
+        assertNull(RemoteActionEvidenceContract.parse(
+            JSONObject().put("targetEvidence", JSONObject(base.toString()).put("action_id", 123)),
+            "0123456789abcdef01234567", "akkps_workflow"
+        ))
+        assertNull(RemoteActionEvidenceContract.parse(
+            JSONObject().put("targetEvidence", JSONObject(base.toString()).put("observed_at_epoch_ms", "1764650000000")),
+            "0123456789abcdef01234567", "akkps_workflow"
+        ))
+    }
+
     @Test fun rejectsMissingOrUnchangedTargetStateEvidence() {
         assertNull(RemoteActionEvidenceContract.parse(JSONObject(), "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(
