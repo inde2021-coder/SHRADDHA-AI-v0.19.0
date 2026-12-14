@@ -298,7 +298,7 @@ object PawariFolkLiterature {
             fingerprints += listOf(
                 item.optString("localityId"),
                 item.optString("genre"),
-                item.optString("originalText").trim().lowercase()
+                item.optString("originalText").trim().lowercase(java.util.Locale.ROOT)
             ).joinToString("|")
         }
         var imported = 0
@@ -307,7 +307,7 @@ object PawariFolkLiterature {
             val fingerprint = listOf(
                 record.localityId,
                 record.genre.name,
-                record.originalText.trim().lowercase()
+                record.originalText.trim().lowercase(java.util.Locale.ROOT)
             ).joinToString("|")
             if (!fingerprints.add(fingerprint)) {
                 duplicates++
