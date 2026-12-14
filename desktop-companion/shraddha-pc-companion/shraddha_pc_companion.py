@@ -124,6 +124,20 @@ DESKTOP_ACTION_FIELDS = {
 }
 
 WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
+def has_valid_desktop_action_shape(action: dict) -> bool:
+    if not isinstance(action, dict):
+        return False
+    kind = action.get("kind")
+    allowed_fields = DESKTOP_ACTION_FIELDS.get(kind)
+    if allowed_fields is None or set(action) - allowed_fields:
+        return False
+    if kind == "open_app" and (("name" in action) == ("appName" in action)):
+        return False
+    if kind == "click_text" and (("label" in action) == ("text" in action)):
+        return False
+    return True
+
+
 
 
 def create_e2e_identity():
@@ -298,6 +312,8 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             raise ValueError("Shared command payload must be an action object")
         if str(message.get("actionKind", "")) != str(legacy_action.get("kind", "")):
             raise ValueError("Shared command action-kind binding mismatch")
+        if not has_valid_desktop_action_shape(legacy_action):
+            raise ValueError("Shared command action schema is invalid")
         expected_request = legacy_pc_action_to_request(
             action_id, legacy_action, target="windows.desktop"
         )
@@ -444,16 +460,9 @@ def validate_public_https_url(value: str) -> bool:
 
 
 def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> bool:
-    if not isinstance(action, dict):
+    if not has_valid_desktop_action_shape(action):
         return False
-    kind = action.get("kind")
-    allowed_fields = DESKTOP_ACTION_FIELDS.get(kind)
-    if allowed_fields is None or set(action) - allowed_fields:
-        return False
-    if kind == "open_app" and (("name" in action) == ("appName" in action)):
-        return False
-    if kind == "click_text" and (("label" in action) == ("text" in action)):
-        return False
+    kind = action["kind"]
     if platform.system() != "Windows" and kind in WINDOWS_ONLY_ACTIONS:
         return False
     if kind not in SUPPORTED_ACTIONS:
