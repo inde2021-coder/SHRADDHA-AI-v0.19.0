@@ -246,3 +246,5 @@ Backup contents are untrusted input: restore always resets contributor consent t
 
 
 Restore capacity protection: before writing, the importer now refuses a merge that would exceed the 500-record local limit, and it refuses to overwrite when the existing local JSON cannot be parsed. It does not evict older records to make room. The import UI displays success/failure feedback after the user selects a backup.
+
+The restore picker is also held until the saved locality profile has loaded from DataStore, preventing an early tap from accidentally importing a Balaghat/Gondia/Bhandara backup into the temporary Seoni default. Import success and failure are surfaced with visible Android feedback.
