@@ -158,6 +158,33 @@ private fun SettingsScreenContent(
     var pawariFolkConsent by remember { mutableStateOf(false) }
     var pawariFolkRecords by remember { mutableStateOf(emptyList<PawariFolkLiterature.IntakeRecord>()) }
     var pawariFolkStatus by remember { mutableStateOf<String?>(null) }
+    val pawariBackupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            settingsScope.launch {
+                pawariFolkStatus = "Backup restore हो रहा है…"
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val backupText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val text = reader.readText()
+                            require(text.length <= 1_100_000) { "Backup file is too large" }
+                            text
+                        } ?: error("Backup file could not be opened")
+                        PawariFolkLiterature.importContributionsJson(context, pawariProfile, backupText)
+                    }
+                }
+                outcome.onSuccess { result ->
+                    pawariFolkStatus = "Restore पूरा: ${result.imported} नए, ${result.duplicates} duplicate छोड़े गए। Imported सामग्री फिर से consent और rights review के बिना AI में उपयोग नहीं होगी।"
+                    pawariFolkRecords = withContext(Dispatchers.IO) {
+                        PawariFolkLiterature.contributions(context, pawariProfile)
+                    }
+                }.onFailure { error ->
+                    pawariFolkStatus = "Backup restore नहीं हुआ: ${error.localizedMessage ?: "invalid backup"}"
+                }
+            }
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(context) {
         val loaded = withContext(Dispatchers.IO) {
             Triple(
@@ -635,6 +662,14 @@ private fun SettingsScreenContent(
                             }.onFailure {
                                 pawariFolkStatus = "Backup share नहीं खुला: " + (it.localizedMessage ?: "unknown error")
                             }
+                        }
+                    )
+                    NovaSettingsRow(
+                        title = "Import local Powari backup",
+                        subtitle = "JSON backup चुनें • locality मिलान अनिवार्य • imported approval हटेगा",
+                        icon = Icons.Default.Security,
+                        onClick = {
+                            pawariBackupImportLauncher.launch(arrayOf("application/json", "text/plain"))
                         }
                     )
                     NovaSettingsRow(
