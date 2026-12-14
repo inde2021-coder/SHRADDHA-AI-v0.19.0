@@ -120,9 +120,14 @@ object ShraddhaSpeechClient {
             done(Result.failure(IllegalStateException("Secure voice backend is not configured")))
             return
         }
+        val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(language)
+        if (voiceModelLanguage == null) {
+            done(Result.failure(IllegalArgumentException("Only verified Hindi and English voice models are configured; unsupported language substitution is disabled.")))
+            return
+        }
         val body = JSONObject()
             .put("text", clean)
-            .put("language", LanguageDetector.toVoiceModelLanguage(language))
+            .put("language", voiceModelLanguage)
             .toString()
             .toRequestBody("application/json".toMediaType())
         val request = Request.Builder()
