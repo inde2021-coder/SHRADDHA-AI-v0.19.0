@@ -104,7 +104,7 @@ object RemoteActionRequestPolicy {
             "scroll" -> {
                 val amount = action["amount"] as? Int
                 exact("kind", "amount", "expectedVisibleText") &&
-                    amount != null && amount in -20..20 && amount != 0 && visibleText()
+                    amount != null && amount in -10..10 && amount != 0 && visibleText()
             }
             "home", "back" -> exact("kind", "expectedVisibleText") && visibleText()
             else -> false
