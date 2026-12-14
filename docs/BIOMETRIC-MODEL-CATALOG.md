@@ -43,4 +43,4 @@ Models are downloaded only after the user selects the corresponding biometric op
 - The downloader uses HTTPS, a pinned upstream revision, a 100 MB hard cap, exact byte-length verification where available, SHA-256 verification, temporary-file writes and atomic rename.
 - A checksum mismatch, unexpected length, HTTP error or interrupted download rejects the file and removes the temporary artifact.
 - Face/voice enrollment still requires explicit per-person consent. Templates remain encrypted in the local Android Keystore-backed vault.
-- Blink/head-turn is a basic interaction challenge, not certified presentation-attack detection. Physical-device accuracy, false-accept/false-reject and spoof testing remain required.
+- Blink/head-turn plus MiniFASNet are supplementary experimental checks, not certified presentation-attack detection. Physical-device accuracy, false-accept/false-reject and labeled print/screen spoof testing remain required.
