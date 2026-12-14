@@ -34,8 +34,7 @@ class DesktopActionSchemaTests(unittest.TestCase):
         self.assertFalse(validate_action({"kind": "click_text", "label": "Save", "text": "Cancel"}))
         self.assertTrue(validate_action({"kind": "file_search", "path": "", "query": "invoice",
                                          "limit": 10}, file_root="C:/Approved"))
-        self.assertTrue(validate_action({"kind": "system_control", "command": "set_volume",
-                                         "value": 50}))
+        self.assertTrue(validate_action({"kind": "browser_open", "url": "https://example.com"}))
 
 
 class PcStartupHealthTests(unittest.TestCase):
