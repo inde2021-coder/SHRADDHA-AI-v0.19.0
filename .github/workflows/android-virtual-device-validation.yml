@@ -167,3 +167,5 @@ jobs:
             ${{ runner.temp }}/emulator-api-34.log
           if-no-files-found: ignore
           retention-days: 14
+
+# [validate] Run the consolidated API 34/API 35 matrix against the current diagnostics and ML Kit isolation fixes.
