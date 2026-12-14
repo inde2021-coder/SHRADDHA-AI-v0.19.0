@@ -120,7 +120,7 @@ def copy_or_move_user_file(source, destination, move=False, home=None):
     def split_scoped(value):
         if not isinstance(value, str) or not value.strip() or len(value) > 260:
             raise ValueError("A bounded approved-folder path is required.")
-        normalized = value.strip().replace("\\\\", "/")
+        normalized = value.strip().replace("\\", "/")
         parts = PurePosixPath(normalized).parts
         roots = {name.casefold(): name for name in APPROVED_ROOTS}
         if (len(parts) < 2 or parts[0].casefold() not in roots or
@@ -169,7 +169,7 @@ def copy_or_move_user_file(source, destination, move=False, home=None):
     }
     stem = filename.split(".", 1)[0].upper()
     if (not filename or filename in {".", ".."} or filename.endswith((" ", ".")) or
-            any(ch in filename for ch in ('/', "\\\\", ':', '<', '>', '"', '|', '?', '*')) or
+            any(ch in filename for ch in ('/', "\\", ':', '<', '>', '"', '|', '?', '*')) or
             stem in reserved_windows_names):
         raise ValueError("Destination filename is invalid or reserved by Windows.")
     target = dest_parent / filename
