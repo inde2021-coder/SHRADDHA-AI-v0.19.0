@@ -1489,7 +1489,13 @@ class PcCompanionApp:
             if pending_plan is not None and not remote_workflow_result_matches(
                     pending_plan, peer_id, action_kind, result, action_id):
                 raise ValueError("Android result does not match the pending workflow step.")
-            outcome = "reported success" if result["ok"] else "reported failure"
+            outcome = {
+                "VERIFIED": "verified",
+                "ACCEPTED": "accepted but not verified",
+                "EXECUTED_UNVERIFIED": "executed but not verified",
+                "REJECTED": "rejected",
+                "UNKNOWN": "outcome unknown",
+            }.get(result["outcome"], "not verified")
             plan_state = self.pending_remote_plans.pop(action_id, None)
             if plan_state is not None:
                 plan_state["in_flight_action_id"] = None
