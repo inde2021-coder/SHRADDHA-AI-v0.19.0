@@ -8,7 +8,7 @@ package com.Lia.assistant.data
  * their locality. ASR/TTS capabilities are reported separately from text prompting.
  */
 object PawariLanguagePack {
-    const val LANGUAGE_ID = "pwr" // ISO 639-3 Powari code; keep the internal and standard IDs aligned.
+    const val LANGUAGE_ID = "pav" // Stable legacy internal app identifier; not the ISO language code.
     const val ISO_639_3 = "pwr"
     const val DISPLAY_NAME = "पोवारी / Powari (36 कुल परमार/पंवार समाज)"
     const val SCRIPT_NAME = "देवनागरी"
