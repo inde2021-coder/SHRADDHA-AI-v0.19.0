@@ -72,6 +72,7 @@ object VoiceSessionManager {
 
     private val _detectedLanguage = MutableStateFlow("UNKNOWN")
     val detectedLanguage: StateFlow<String> = _detectedLanguage.asStateFlow()
+    private val _detectedLanguageConfidence = MutableStateFlow("low")
     private val _detectedLanguageHint = MutableStateFlow("UNKNOWN")
 
     private val _vadActive = MutableStateFlow(false)
@@ -104,6 +105,7 @@ object VoiceSessionManager {
         adultModePolicy.reset()
         latestUserTranscript = null
         _detectedLanguage.value = "UNKNOWN"
+        _detectedLanguageConfidence.value = "low"
         _detectedLanguageHint.value = "UNKNOWN"
         offlineVoiceSession?.release()
         offlineVoiceSession = null
@@ -532,6 +534,7 @@ object VoiceSessionManager {
                 // Keeping a stale Hindi/English label can silently misroute Powari or
                 // another unresolved Devanagari turn to the wrong speech model.
                 _detectedLanguage.value = detection.primaryLanguage
+                _detectedLanguageConfidence.value = detection.confidence
                 _detectedLanguageHint.value = detection.promptHint()
             }
 
@@ -776,7 +779,14 @@ object VoiceSessionManager {
             LanguagePreference.MARATHI -> "MARATHI"
             LanguagePreference.SANSKRIT -> "SANSKRIT"
             LanguagePreference.PAWARI -> "POWARI"
-            LanguagePreference.AUTO -> _detectedLanguage.value
+            // Heuristic detection is never enough to choose a voice on a single
+            // ambiguous token. Text remains available while voice waits for a
+            // medium-confidence language result or an explicit user selection.
+            LanguagePreference.AUTO -> if (_detectedLanguageConfidence.value == "medium") {
+                _detectedLanguage.value
+            } else {
+                "UNKNOWN"
+            }
         }
         val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(requestedLanguage)
         if (voiceModelLanguage == null) {
