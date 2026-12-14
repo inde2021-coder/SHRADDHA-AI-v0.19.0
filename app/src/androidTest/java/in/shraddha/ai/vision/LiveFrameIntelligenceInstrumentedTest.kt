@@ -35,7 +35,7 @@ class LiveFrameIntelligenceInstrumentedTest {
         assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output))
         val jpeg = output.toByteArray()
         val completed = CountDownLatch(1)
-        val resultRef = AtomicReference<Result<LiveFrameIntelligence.Observation>?>(null)
+        val resultRef = AtomicReference<Result<LiveFrameObservation>?>(null)
 
         try {
             LiveFrameIntelligence.analyzeJpeg(jpeg) { result ->

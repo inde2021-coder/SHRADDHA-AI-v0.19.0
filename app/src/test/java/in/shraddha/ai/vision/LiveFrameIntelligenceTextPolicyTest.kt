@@ -18,7 +18,7 @@ class LiveFrameIntelligenceTextPolicyTest {
 
     @Test
     fun keepsSuccessfulVisionResultsWhenOneRecognizerFails() {
-        val result = LiveFrameIntelligence.combineTaskResults(
+        val result = combineLiveFrameTaskResults(
             latinText = "Hello sign",
             devanagariText = null,
             objects = listOf("person#7"),

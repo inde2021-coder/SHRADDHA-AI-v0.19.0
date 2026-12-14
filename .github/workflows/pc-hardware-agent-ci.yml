@@ -1,9 +1,6 @@
 name: Windows PC Hardware Agent CI
 
 on:
-  push:
-    branches:
-      - fix/phone-remote-result-validation-2026-12-14
   workflow_dispatch:
 
 permissions:

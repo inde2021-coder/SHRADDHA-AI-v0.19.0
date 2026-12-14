@@ -10,58 +10,11 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal fun sanitizeVisionText(value: String, maxLength: Int): String =
-    value.filterNot { character ->
-        val type = Character.getType(character.code)
-        (type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t')) ||
-            (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
-    }.take(maxLength).trim()
-
 /**
  * On-device live subtitle OCR and object tracking for camera JPEG frames.
  * No image bytes or OCR text are persisted by this processor.
  */
 object LiveFrameIntelligence {
-    data class Observation(
-        val subtitles: String,
-        val objects: List<String>,
-        val trackingIds: List<Int>
-    ) {
-        fun toContext(): String = buildString {
-            val safeSubtitles = sanitizeVisionText(subtitles, MAX_TEXT_CHARS)
-            val safeObjects = objects.map { sanitizeVisionText(it, 80) }.filter { it.isNotBlank() }.take(20)
-            if (safeSubtitles.isNotBlank()) append("Live subtitles/sign text: ").append(safeSubtitles).append(". ")
-            if (safeObjects.isNotEmpty()) append("Visible tracked objects: ").append(safeObjects.joinToString()).append(". ")
-            if (trackingIds.isNotEmpty()) append("Object tracking IDs: ").append(trackingIds.joinToString()).append(".")
-        }.take(1800)
-    }
-
-    /** Combine whichever on-device recognizers completed successfully; one model failure must not discard the others. */
-    internal fun combineTaskResults(
-        latinText: String?,
-        devanagariText: String?,
-        objects: List<String>?,
-        trackingIds: List<Int>?,
-        successfulTaskCount: Int,
-        failure: Throwable? = null
-    ): Result<Observation> {
-        if (successfulTaskCount <= 0) {
-            return Result.failure(failure ?: IllegalStateException("All on-device vision tasks failed."))
-        }
-        val combinedText = listOfNotNull(latinText, devanagariText)
-            .filter { it.isNotBlank() }
-            .distinct()
-            .joinToString("\n")
-            .let { sanitizeVisionText(it, MAX_TEXT_CHARS) }
-        val safeObjects = objects.orEmpty()
-            .map { sanitizeVisionText(it, 80) }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(20)
-        val safeIds = trackingIds.orEmpty().distinct().take(20)
-        return Result.success(Observation(combinedText, safeObjects, safeIds))
-    }
-
     private val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
     private val detector = ObjectDetection.getClient(
@@ -73,7 +26,7 @@ object LiveFrameIntelligence {
     )
     private val inFlight = AtomicBoolean(false)
 
-    fun analyzeJpeg(jpeg: ByteArray, onResult: (Result<Observation>) -> Unit) {
+    fun analyzeJpeg(jpeg: ByteArray, onResult: (Result<LiveFrameObservation>) -> Unit) {
         if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) {
             runCatching { onResult(Result.failure(IllegalArgumentException("Live vision frame is empty or exceeds the 2.5 MB limit."))) }
             return
@@ -112,7 +65,7 @@ object LiveFrameIntelligence {
                         val failures = listOf(latinTask, devanagariTask, objectTask)
                             .filterNot { it.isSuccessful }
                             .mapNotNull { it.exception }
-                        combineTaskResults(
+                        combineLiveFrameTaskResults(
                             latinText = latinText,
                             devanagariText = devanagariText,
                             objects = objects,
@@ -148,5 +101,4 @@ object LiveFrameIntelligence {
     }
 
     private const val MAX_FRAME_BYTES = 2_500_000
-    private const val MAX_TEXT_CHARS = 1400
 }
