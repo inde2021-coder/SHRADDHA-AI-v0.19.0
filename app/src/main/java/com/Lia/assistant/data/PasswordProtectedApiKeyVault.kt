@@ -126,6 +126,7 @@ object PasswordProtectedApiKeyVault {
                 preferences.edit().remove(SALT).remove(CHECK).remove(CHECK_IV).commit()
                 error("Could not create the API-key vault.")
             }
+            sessionKeys.remove(storage)?.fill(0)
             sessionKeys[storage] = derivedKey.copyOf()
         } finally {
             encryptedCheck?.first?.fill(0)
