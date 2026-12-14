@@ -594,16 +594,58 @@ def remote_action_result_kind_matches(payload, action_kind):
     )
 
 
-def valid_phone_remote_action_result(payload, action_kind):
-    """Validate the minimal result contract emitted by the Android phone receiver."""
-    return (
-        isinstance(payload, dict)
-        and set(payload) == {"ok", "result", "action_kind"}
-        and type(payload.get("ok")) is bool
-        and isinstance(payload.get("result"), str)
-        and 1 <= len(payload["result"]) <= 14000
-        and remote_action_result_kind_matches(payload, action_kind)
-    )
+def valid_phone_remote_action_result(payload, action_kind, command_id=None):
+    """Validate legacy or shared-v1 Android results and bind v1 to its request ID."""
+    if not isinstance(payload, dict):
+        return False
+    legacy_fields = {"ok", "result", "action_kind"}
+    shared_fields = legacy_fields | {
+        "protocolVersion", "commandId", "outcome", "reason", "evidence"
+    }
+    if set(payload) not in (legacy_fields, shared_fields):
+        return False
+    if (type(payload.get("ok")) is not bool
+            or not isinstance(payload.get("result"), str)
+            or not 1 <= len(payload["result"]) <= 14000
+            or not remote_action_result_kind_matches(payload, action_kind)):
+        return False
+    if set(payload) == legacy_fields:
+        return command_id is None or bool(command_id)
+    if (type(payload.get("protocolVersion")) is not int
+            or payload["protocolVersion"] != 1
+            or not isinstance(payload.get("commandId"), str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", payload["commandId"])
+            or (command_id is not None and payload["commandId"] != command_id)
+            or payload.get("outcome") not in {
+                "ACCEPTED", "EXECUTED_UNVERIFIED", "VERIFIED", "REJECTED", "UNKNOWN"
+            }
+            or not isinstance(payload.get("reason"), str)
+            or len(payload["reason"]) > 256):
+        return False
+    evidence = payload.get("evidence")
+    if not isinstance(evidence, list) or len(evidence) > 64:
+        return False
+    evidence_fields = {
+        "source", "observedAtEpochMs", "packageOrOrigin", "postcondition", "matched"
+    }
+    for item in evidence:
+        if (not isinstance(item, dict) or set(item) != evidence_fields
+                or not isinstance(item.get("source"), str) or not 1 <= len(item["source"]) <= 80
+                or type(item.get("observedAtEpochMs")) is not int or item["observedAtEpochMs"] <= 0
+                or not isinstance(item.get("packageOrOrigin"), str)
+                or not 1 <= len(item["packageOrOrigin"]) <= 512
+                or not isinstance(item.get("postcondition"), str)
+                or not 1 <= len(item["postcondition"]) <= 256
+                or type(item.get("matched")) is not bool):
+            return False
+    if payload["outcome"] == "REJECTED" and payload["ok"]:
+        return False
+    if payload["outcome"] in {"VERIFIED", "EXECUTED_UNVERIFIED"} and not payload["ok"]:
+        return False
+    if payload["outcome"] == "VERIFIED" and (
+            not evidence or not all(item["matched"] for item in evidence)):
+        return False
+    return True
 
 
 def remote_workflow_result_matches(plan_state, peer_id, action_kind, result):
