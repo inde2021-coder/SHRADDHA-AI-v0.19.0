@@ -27,7 +27,9 @@ class WindowsCompanionCommandAdapter(
             if (action == null) false else {
                 val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
                     eligible.single().id, action, timeoutMs = 45_000L,
-                    requiresUserConfirmation = confirmed
+                    // The Windows receiver always requires its own local approval,
+                    // even when the Android-side planner marks this step low-risk.
+                    requiresUserConfirmation = true
                 )
                 result?.ok == true && result.outcome == "VERIFIED"
             }
