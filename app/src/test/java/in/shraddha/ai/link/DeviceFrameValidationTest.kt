@@ -59,28 +59,31 @@ class DeviceFrameValidationTest {
     @Test fun endToEndVisualFrameCanBeEncryptedRelayedAndAuthenticated() {
         val senderCrypto = DeviceE2ECrypto.create()
         val receiverCrypto = DeviceE2ECrypto.create()
-        val senderKey = senderCrypto.derivePeerKey(receiverCrypto.publicKeyBase64(), "session", "sender", "receiver").first
-        val receiverKey = receiverCrypto.derivePeerKey(senderCrypto.publicKeyBase64(), "session", "receiver", "sender").first
+        val session = "session_123456789012"
+        val senderId = "a".repeat(24)
+        val receiverId = "b".repeat(24)
+        val senderKey = senderCrypto.derivePeerKey(receiverCrypto.publicKeyBase64(), session, senderId, receiverId).first
+        val receiverKey = receiverCrypto.derivePeerKey(senderCrypto.publicKeyBase64(), session, receiverId, senderId).first
         assertArrayEquals(senderKey, receiverKey)
         val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
         val sequence = 7L
-        val aad = "session|sender|receiver|visual_frame|1|7".toByteArray(Charsets.UTF_8)
+        val aad = "$session|$senderId|$receiverId|visual_frame|1|7".toByteArray(Charsets.UTF_8)
         val sealed = DeviceE2ECrypto.encrypt(senderKey, jpeg, aad)
         val senderPacket = DeviceFrameValidation.encodeForRelay(
-            1, "receiver", sequence,
+            1, receiverId, sequence,
             java.util.Base64.getDecoder().decode(sealed.nonce),
             java.util.Base64.getDecoder().decode(sealed.ciphertext)
         )
         val targetLength = senderPacket[1].toInt() and 0xff
         val opaquePayload = senderPacket.copyOfRange(2 + targetLength, senderPacket.size)
-        val source = "sender".toByteArray(Charsets.UTF_8)
+        val source = senderId.toByteArray(Charsets.UTF_8)
         val relayed = byteArrayOf(source.size.toByte()) + source + byteArrayOf(senderPacket[0]) + opaquePayload
         val frame = DeviceFrameValidation.decodeFromRelay(relayed)!!
         val decoded = DeviceE2ECrypto.decrypt(
             receiverKey,
             java.util.Base64.getEncoder().withoutPadding().encodeToString(frame.nonce),
             java.util.Base64.getEncoder().withoutPadding().encodeToString(frame.ciphertext),
-            "session|sender|receiver|visual_frame|1|7".toByteArray(Charsets.UTF_8)
+            $aad
         )
         assertArrayEquals(jpeg, decoded)
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
@@ -88,7 +91,7 @@ class DeviceFrameValidationTest {
                 receiverKey,
                 java.util.Base64.getEncoder().withoutPadding().encodeToString(frame.nonce),
                 java.util.Base64.getEncoder().withoutPadding().encodeToString(frame.ciphertext),
-                "session|attacker|receiver|visual_frame|1|7".toByteArray(Charsets.UTF_8)
+                "$session|${"c".repeat(24)}|$receiverId|visual_frame|1|7".toByteArray(Charsets.UTF_8)
             )
         }
         senderKey.fill(0); receiverKey.fill(0)
