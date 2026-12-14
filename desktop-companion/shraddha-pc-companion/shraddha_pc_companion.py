@@ -37,6 +37,46 @@ from urllib.parse import quote
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|bearer|authorization|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
 SENSITIVE_FILE_PATH = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_ -]?key|private[_ -]?key|id_rsa|keystore|\.env|bank|upi|recovery[_ -]?phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)")
+
+E2E_SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+E2E_DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
+E2E_MESSAGE_KINDS = {
+    "remote_action", "remote_action_result", "file_transfer_chunk", "clipboard_payload",
+    "data_share_payload", "task_handoff", "task_handoff_response", "translation_request",
+    "translation_response", "presence_activity", "wellbeing_settings_proposal", "proactive_return",
+    "voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy",
+    "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end",
+}
+E2E_SHARE_CATEGORIES = {
+    "contacts", "media", "documents", "messages", "calendar", "location",
+    "device_status", "ai_memory", "clipboard",
+}
+
+
+def _validate_e2e_peer_binding(session_id: str, sender_id: str, receiver_id: str) -> None:
+    if not isinstance(session_id, str) or not E2E_SESSION_ID.fullmatch(session_id):
+        raise ValueError("Invalid E2E session binding")
+    if (not isinstance(sender_id, str) or not E2E_DEVICE_ID.fullmatch(sender_id) or
+            not isinstance(receiver_id, str) or not E2E_DEVICE_ID.fullmatch(receiver_id) or
+            sender_id == receiver_id):
+        raise ValueError("Invalid canonical E2E peer identity")
+
+
+def _validate_e2e_correlation(kind: str, correlation: str) -> None:
+    if not isinstance(kind, str) or kind not in E2E_MESSAGE_KINDS:
+        raise ValueError("Unsupported E2E message kind")
+    if not isinstance(correlation, str) or not 1 <= len(correlation) <= 128:
+        raise ValueError("Invalid E2E message correlation")
+    if kind == "file_transfer_chunk":
+        match = re.fullmatch(r"([A-Za-z0-9_-]{12,64}):([0-9]{1,7})", correlation)
+        if not match or int(match.group(2)) > 1_000_000:
+            raise ValueError("Invalid file-transfer chunk binding")
+    elif kind == "data_share_payload":
+        match = re.fullmatch(r"([A-Za-z0-9_-]{8,64})\\|([a-z_]{2,32})", correlation)
+        if not match or match.group(2) not in E2E_SHARE_CATEGORIES:
+            raise ValueError("Invalid data-share request binding")
+    elif not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", correlation):
+        raise ValueError("Invalid E2E message correlation")
 SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
 WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
 
@@ -58,13 +98,13 @@ def derive_e2e_peer_key(private, peer_public_b64: str, session_id: str, local_id
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-    if not isinstance(session_id, str) or not 1 <= len(session_id) <= 128:
-        raise ValueError("Invalid E2E session binding")
-    if not isinstance(local_id, str) or not isinstance(peer_id, str) or not 1 <= len(local_id) <= 64 or not 1 <= len(peer_id) <= 64 or local_id == peer_id:
-        raise ValueError("Invalid E2E peer identity")
+    _validate_e2e_peer_binding(session_id, local_id, peer_id)
+    if not isinstance(peer_public_b64, str) or not 108 <= len(peer_public_b64) <= 344:
+        raise ValueError("Invalid E2E public key encoding size")
     encoded = base64.b64decode(peer_public_b64, validate=True)
-    if not 80 <= len(encoded) <= 256:
-        raise ValueError("Invalid E2E public key")
+    if (not 80 <= len(encoded) <= 256 or
+            base64.b64encode(encoded).decode("ascii") != peer_public_b64):
+        raise ValueError("Invalid or non-canonical E2E public key")
     public = serialization.load_der_public_key(encoded)
     if not isinstance(public, ec.EllipticCurvePublicKey) or not isinstance(public.curve, ec.SECP256R1):
         raise ValueError("Only P-256 peer keys are accepted")
@@ -94,7 +134,12 @@ def clear_peer_key(peer_keys: dict, peer_id: str) -> bool:
 
 
 def e2e_associated_data(session_id: str, sender_id: str, receiver_id: str, kind: str, correlation: str) -> bytes:
-    return f"{session_id}|{sender_id}|{receiver_id}|{kind}|{correlation}".encode("utf-8")
+    _validate_e2e_peer_binding(session_id, sender_id, receiver_id)
+    _validate_e2e_correlation(kind, correlation)
+    aad = f"{session_id}|{sender_id}|{receiver_id}|{kind}|{correlation}".encode("utf-8")
+    if len(aad) > 1_024:
+        raise ValueError("E2E associated data exceeds the supported size")
+    return aad
 
 
 async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str, target_id: str,
@@ -111,14 +156,17 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
         aad_correlation = f"{correlation}|{category}"
     else:
         aad_correlation = correlation
+    if not isinstance(payload, dict) or not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
+        raise ValueError("Invalid E2E payload or session key")
     nonce = secrets.token_bytes(12)
-    ciphertext = AESGCM(state["key"]).encrypt(
-        nonce, json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
-        e2e_associated_data(session_id, sender_id, target_id, kind, aad_correlation)
-    )
+    plaintext = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(plaintext) > 2_500_000:
+        raise ValueError("E2E plaintext exceeds the supported size")
+    aad = e2e_associated_data(session_id, sender_id, target_id, kind, aad_correlation)
+    ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, plaintext, aad)
     envelope = {"type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
-                "nonce": base64.b64encode(nonce).decode("ascii"),
-                "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
+                "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
+                "ciphertext": base64.b64encode(ciphertext).decode("ascii").rstrip("=")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
     elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return"}:
@@ -133,28 +181,45 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
 def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_id: str) -> dict:
     import base64, json
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    peer_id = str(message.get("fromDeviceId", ""))
-    kind = str(message.get("messageKind", ""))
+    if not isinstance(message, dict):
+        raise ValueError("E2E message envelope must be an object")
+    peer_id = message.get("fromDeviceId")
+    kind = message.get("messageKind")
+    if not isinstance(peer_id, str) or not E2E_DEVICE_ID.fullmatch(peer_id):
+        raise ValueError("Invalid E2E sender identity")
     state = peer_keys.get(peer_id)
-    if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
+    if (not state or not state.get("local_confirmed") or not state.get("remote_confirmed") or
+            not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32):
         raise ValueError("E2E peer is not mutually verified")
-    action_id = str(message.get("actionId", ""))
-    transfer_id = str(message.get("transferId", ""))
-    index = int(message.get("index", -1))
+    action_id = message.get("actionId", "")
+    transfer_id = message.get("transferId", "")
+    index_value = message.get("index", -1)
     if kind == "file_transfer_chunk":
-        correlation = f"{transfer_id}:{index}"
+        if (not isinstance(transfer_id, str) or not isinstance(index_value, int) or
+                isinstance(index_value, bool) or not 0 <= index_value <= 1_000_000):
+            raise ValueError("Invalid file-transfer correlation fields")
+        correlation = f"{transfer_id}:{index_value}"
     elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return"}:
-        correlation = str(message.get("requestId", ""))
+        correlation = message.get("requestId", "")
         if kind == "data_share_payload":
-            correlation += "|" + str(message.get("category", ""))
+            correlation = f"{correlation}|{message.get('category', '')}"
     else:
         correlation = action_id
     aad = e2e_associated_data(session_id, peer_id, local_id, kind, correlation)
-    nonce_text = str(message.get("nonce", ""))
-    ciphertext_text = str(message.get("ciphertext", ""))
+    nonce_text = message.get("nonce", "")
+    ciphertext_text = message.get("ciphertext", "")
+    if (not isinstance(nonce_text, str) or len(nonce_text) != 16 or
+            not isinstance(ciphertext_text, str) or not 22 <= len(ciphertext_text) <= 3_333_356):
+        raise ValueError("Invalid or oversized E2E ciphertext encoding")
     nonce = base64.b64decode(nonce_text + ("=" * (-len(nonce_text) % 4)), validate=True)
     ciphertext = base64.b64decode(ciphertext_text + ("=" * (-len(ciphertext_text) % 4)), validate=True)
-    plain = AESGCM(state["key"]).decrypt(nonce, ciphertext, aad)
+    if (len(nonce) != 12 or len(ciphertext) not in range(16, 2_500_017) or
+            base64.b64encode(nonce).decode("ascii").rstrip("=") != nonce_text or
+            base64.b64encode(ciphertext).decode("ascii").rstrip("=") != ciphertext_text):
+        raise ValueError("Invalid or non-canonical E2E envelope")
+    plain = AESGCM(bytes(state["key"])).decrypt(nonce, ciphertext, aad)
+    if len(plain) > 2_500_000:
+        raise ValueError("E2E plaintext exceeds the supported size")
     payload = json.loads(plain.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("Encrypted peer payload must be an object")
