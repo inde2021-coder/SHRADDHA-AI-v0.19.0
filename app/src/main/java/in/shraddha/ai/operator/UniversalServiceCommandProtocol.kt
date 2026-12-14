@@ -280,7 +280,7 @@ object UniversalCommandActionMapping {
 
     fun fromLegacyKind(kind: String): UniversalCommandProtocol.Action? = when (kind) {
         "open_app", "browser_workspace", "browser_open", "open_file", "file_open",
-        "folder_open" -> UniversalCommandProtocol.Action.OPEN
+        "folder_open", "open_folder" -> UniversalCommandProtocol.Action.OPEN
         "click_text", "tap", "double_click", "right_click", "ocr_click",
         "ocr_double_click", "ocr_right_click" -> UniversalCommandProtocol.Action.CLICK
         "type", "browser_fill" -> UniversalCommandProtocol.Action.TYPE
