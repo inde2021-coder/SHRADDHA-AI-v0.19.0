@@ -71,20 +71,36 @@ object RemoteActionEvidenceContract {
         val raw = payload.optJSONObject("targetEvidence")
             ?: payload.optJSONObject("evidence")
             ?: return null
-        if (raw.optInt("contract_version", -1) != VERSION) return null
+        val expectedKeys = setOf(
+            "contract_version", "action_id", "action_kind", "target_application",
+            "target_window", "source", "kind", "observed_at_epoch_ms",
+            "before_fingerprint", "after_fingerprint", "state_summary",
+            "record_id", "parent_record_id"
+        )
+        val actualKeys = mutableSetOf<String>()
+        val keyIterator = raw.keys()
+        while (keyIterator.hasNext()) actualKeys += keyIterator.next()
+        val contractVersion = raw.opt("contract_version")
+        val observedAt = raw.opt("observed_at_epoch_ms")
+        val stringKeys = expectedKeys - setOf("contract_version", "observed_at_epoch_ms")
+        if (actualKeys != expectedKeys ||
+            (contractVersion !is Int && contractVersion !is Long) ||
+            (contractVersion as Number).toInt() != VERSION ||
+            (observedAt !is Int && observedAt !is Long) ||
+            stringKeys.any { raw.opt(it) !is String }) return null
         val evidence = Evidence(
-            actionId = raw.optString("action_id"),
-            actionKind = raw.optString("action_kind"),
-            targetApplication = raw.optString("target_application").trim(),
-            targetWindow = raw.optString("target_window").trim(),
-            source = raw.optString("source"),
-            kind = raw.optString("kind"),
-            observedAtEpochMs = raw.optLong("observed_at_epoch_ms", -1L),
-            beforeFingerprint = raw.optString("before_fingerprint"),
-            afterFingerprint = raw.optString("after_fingerprint"),
-            stateSummary = raw.optString("state_summary"),
-            recordId = raw.optString("record_id"),
-            parentRecordId = raw.optString("parent_record_id")
+            actionId = raw.getString("action_id"),
+            actionKind = raw.getString("action_kind"),
+            targetApplication = raw.getString("target_application").trim(),
+            targetWindow = raw.getString("target_window").trim(),
+            source = raw.getString("source"),
+            kind = raw.getString("kind"),
+            observedAtEpochMs = (observedAt as Number).toLong(),
+            beforeFingerprint = raw.getString("before_fingerprint"),
+            afterFingerprint = raw.getString("after_fingerprint"),
+            stateSummary = raw.getString("state_summary"),
+            recordId = raw.getString("record_id"),
+            parentRecordId = raw.getString("parent_record_id")
         )
         val now = System.currentTimeMillis()
         val evidenceTimeFresh = evidence.observedAtEpochMs in (now - 10 * 60 * 1000L)..(now + 2 * 60 * 1000L)
