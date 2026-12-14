@@ -831,3 +831,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 - Sandbox workflow को consolidated बनाया: backend tests + Firebase Firestore/Storage/RTDB emulator rules + voice schema checks एक बार; Android unit tests और debug/instrumentation APK build एक बार; उसी APK को पहले API 35 और फिर API 34 emulator पर full instrumentation/app-launch के लिए reuse किया जाएगा। API 35 fail होने पर भी API 34 अलग से चलेगा; केवल selected API target चलाया जा सकता है। इससे दोनों emulators पर unit/build tests दोहराने की जरूरत नहीं।
 - Android emulator script अब connected device के वास्तविक SDK level को requested API 34/35 से match करता है। KVM उपलब्ध होने पर enable होगा; अन्यथा स्पष्ट software-acceleration fallback रहेगा। Windows PC job default रूप से बंद है और पहले से सफल PC test को बिना चुने दोबारा नहीं चलाएगा।
+
+## 2026-12-14 — CameraX virtual camera और passive biometric PAD (केवल coding)
+
+- Android virtual devices अब `emulated` front/back camera के साथ boot होंगे; camera को `none` रखकर CameraX tests को असंभव नहीं बनाया जाएगा।
+- नया `CameraXVirtualCameraSmokeTest` virtual back camera bind करके JPEG frame capture करता है, CAMERA permission केवल test के लिए देता है और अंत में permission/file/camera resources साफ करता है।
+- पहले biometric face flow में MiniFASNet anti-spoof model डाउनलोड तो होता था, लेकिन SFace face-capture path में उसका inference नहीं होता था। अब face flow में pinned MiniFASNet-V2 model load होता है; 2.7× face-context BGR crop बनाकर ONNX inference चलती है और face enrollment/matching से पहले class-1 live score >= 0.70 तथा अन्य classes से अधिक होना आवश्यक है। Active blink/head-turn challenge भी अनिवार्य है।
+- MiniFASNet model smoke test अब checksum/size के साथ model load, BGR crop (edge-boundary सहित), ONNX inference और normalized 3-class output की जाँच के लिए लिखा गया है। Probability validation और fail-closed behavior के unit-test source भी जोड़े गए।
+- महत्त्वपूर्ण सीमा: Hugging Face model-card prose में class ordering और upstream Minivision test implementation में class-1-real mapping का विरोध है। कोड upstream test mapping का पालन करता है; model catalog में यह विरोध और production से पहले labeled real/print/screen samples से सत्यापन की आवश्यकता स्पष्ट दर्ज है। MiniFASNet/active challenge को certified PAD या identity proof नहीं कहा गया है।
+- User के निर्देशानुसार इन नए Kotlin, Android instrumentation, ONNX, CameraX या workflow changes पर अभी कोई build/test/emulator run नहीं किया गया है।
