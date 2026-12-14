@@ -138,7 +138,7 @@ object PawariPhrasebook {
         val cleaned = value.trim()
         return cleaned.takeIf {
             it.isNotBlank() && it.length <= MAX_TEXT &&
-                it.none(Char::isISOControl) && !hasUnsafeFormat(it)
+                it.none { character -> character.isISOControl() } && !hasUnsafeFormat(it)
         }
     }
 
