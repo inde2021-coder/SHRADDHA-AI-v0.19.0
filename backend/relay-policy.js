@@ -78,6 +78,15 @@ export function revokePairedDevice(session, deviceId, actorId) {
   if (!actor || !target || actor.role !== 'owner') return false;
   target.controlGrants?.clear(); target.pendingControlRequests?.clear(); target.grants?.clear();
   target.incomingTransfers?.clear(); target.pendingTaskHandoffs?.clear();
+  target.pendingRemoteActions?.clear();
+  // A revoked device may also be the requester for actions pending on peers.
+  // Remove those correlations before closing it so no late result is relayed.
+  for (const peer of session.devices.values()) {
+    if (peer === target || !(peer.pendingRemoteActions instanceof Map)) continue;
+    for (const [actionId, pending] of peer.pendingRemoteActions) {
+      if (pending?.requesterId === deviceId) peer.pendingRemoteActions.delete(actionId);
+    }
+  }
   try { target.socket?.close(4003, 'Device revoked by owner'); } catch {}
   session.devices.delete(deviceId);
   return true;
