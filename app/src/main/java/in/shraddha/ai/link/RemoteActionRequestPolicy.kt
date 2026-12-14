@@ -78,8 +78,8 @@ object RemoteActionRequestPolicy {
                 if (!isValid(action)) return false
                 val appName = (action["appName"] as? String)?.trim()?.lowercase(Locale.ROOT) ?: return false
                 appName in setOf(
-                    "notepad", "calculator", "paint", "file explorer", "explorer",
-                    "task manager", "settings", "edge", "chrome", "powershell", "terminal"
+                    "notepad", "calculator", "paint", "task manager",
+                    "settings", "edge", "chrome", "powershell", "terminal"
                 )
             }
             "type" -> exact("kind", "target", "text") &&
