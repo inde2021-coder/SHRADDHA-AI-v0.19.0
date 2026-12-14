@@ -25,6 +25,19 @@ class FakeClipboard:
 
 
 class ActionTests(unittest.TestCase):
+    def test_folder_open_alias_reaches_approved_folder_opener(self):
+        for kind in ("open_folder", "folder_open"):
+            with self.subTest(kind=kind), patch(
+                "pc_companion.actions.open_user_path", return_value="Opened approved folder"
+            ) as opener:
+                ok, message = execute_action(
+                    {"kind": kind, "path": "Projects"}, self.gui, self.clipboard,
+                    lambda _name: False
+                )
+                self.assertTrue(ok)
+                self.assertEqual(message, "Opened approved folder")
+                opener.assert_called_once_with("Projects", "folder")
+
     def test_open_app_verifier_requires_fresh_matching_foreground_window(self):
         before = {"title": "Desktop", "observed_at_epoch_ms": 1000}
         after = {"title": "Untitled - Notepad", "observed_at_epoch_ms": 1100}
