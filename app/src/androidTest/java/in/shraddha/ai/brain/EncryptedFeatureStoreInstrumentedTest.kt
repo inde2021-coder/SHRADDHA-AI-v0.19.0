@@ -2,15 +2,35 @@ package `in`.shraddha.ai.brain
 
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
+import java.security.KeyStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EncryptedFeatureStoreInstrumentedTest {
+    private val testPreferenceName = "shraddha_test_feature_store"
+    private val testKeyAlias = "shraddha_test_feature_store_aes_v1"
+
+    private fun testStore(context: Context) = EncryptedFeatureStore(
+        context,
+        preferenceName = testPreferenceName,
+        keyAlias = testKeyAlias
+    )
+
+    private fun cleanup(context: Context) {
+        context.getSharedPreferences(testPreferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(testKeyAlias)
+            }
+        }
+    }
+
     @Test fun relatedEncryptedWritesAndDeletesAreAtomic() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = EncryptedFeatureStore(context)
+        val store = testStore(context)
         val first = "test_atomic_first"
         val second = "test_atomic_second"
         val third = "test_atomic_third"
@@ -35,23 +55,25 @@ class EncryptedFeatureStoreInstrumentedTest {
             store.remove(first)
             store.remove(second)
             store.remove(third)
+            cleanup(context)
         }
     }
     @Test fun notificationHistoryIsEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = EncryptedFeatureStore(context)
+        val store = testStore(context)
         val key = "notification_history_instrumented_test"
         val sample = "[{\"package\":\"example.app\",\"postedAt\":123}]"
         try {
             assertTrue(store.put(key, sample).isSuccess)
             assertEquals(sample, store.get(key).getOrThrow())
-            val raw = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE).getString(key, null)
+            val raw = context.getSharedPreferences(testPreferenceName, Context.MODE_PRIVATE).getString(key, null)
             assertTrue(raw != null)
             assertFalse(raw!!.contains("example.app"))
             assertTrue(store.remove(key))
             assertEquals("", store.get(key).getOrThrow())
         } finally {
             store.remove(key)
+            cleanup(context)
         }
     }
 }
