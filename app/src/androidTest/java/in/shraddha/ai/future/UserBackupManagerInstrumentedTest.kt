@@ -168,10 +168,25 @@ class UserBackupManagerInstrumentedTest {
                 .put("tasks", JSONArray().put(
                     JSONObject().put("id", 99L).put("title", "Task")
                         .put("dueAt", 1_900_000_000_000L).put("done", "false")
-                ).toString())
+                ).toString()),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", graph)
+                .put("tasks", JSONArray().put(
+                    JSONObject().put("id", 100L).put("title", "hidden\u202Etitle")
+                        .put("dueAt", 1_900_000_000_000L)
+                ).toString()),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", graph)
+                .put("tasks", JSONArray().put(
+                    JSONObject().put("id", 101L).put("title", "Task")
+                        .put("note", "hidden\u0001note").put("dueAt", 1_900_000_000_000L)
+                ).toString()),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", graph)
+                .put("activeProject", JSONObject().put("name", "hidden\u202Eproject").toString())
         )
         malformedPayloads.forEachIndexed { index, payload ->
-            payload.put("activeProject", "")
+            if (!payload.has("activeProject")) payload.put("activeProject", "")
             payload.put("tasks", payload.optString("tasks", "[]"))
             val envelope = SecureBackupCodec.encrypt(payload.toString(), "correct horse battery".toCharArray())
             val result = UserBackupManager(context).restore(
