@@ -66,6 +66,11 @@ class ProtocolTests(unittest.TestCase):
 
     def test_windows_remote_result_normalization_always_emits_strict_shared_v1(self):
         from pc_companion.protocol import normalize_remote_action_result
+        with self.assertRaisesRegex(ValueError, "action_kind_mismatch"):
+            normalize_remote_action_result(
+                "action_123456", "tap",
+                {"ok": True, "action_kind": "open_app", "result": "mismatched"}
+            )
         rejected = normalize_remote_action_result(
             "action_123456", "tap", {"ok": False, "reason": "No local approval"}
         )
