@@ -62,7 +62,7 @@ echo "Running the complete Android instrumentation suite on API $API_LEVEL."
 set +e
 timeout --signal=TERM --kill-after=30s 45m \
   "$ADB" -s "$SERIAL" shell am instrument -w -r \
-  in.shraddha.ai.test/androidx.test.runner.AndroidJUnitRunner \
+  in.shraddha.ai.test/in.shraddha.ai.test.SandboxOnlyAndroidJUnitRunner \
   >"$INSTRUMENTATION_LOG" 2>&1
 instrumentation_status=$?
 set -e
