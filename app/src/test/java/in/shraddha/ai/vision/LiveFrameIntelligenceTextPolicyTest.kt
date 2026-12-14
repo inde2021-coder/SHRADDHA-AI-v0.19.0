@@ -35,7 +35,7 @@ class LiveFrameIntelligenceTextPolicyTest {
 
     @Test
     fun failsOnlyWhenEveryVisionTaskFails() {
-        val result = LiveFrameIntelligence.combineTaskResults(
+        val result = combineLiveFrameTaskResults(
             latinText = null,
             devanagariText = null,
             objects = null,
