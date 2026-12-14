@@ -66,7 +66,7 @@ fi
 LICENSE_LOG="${RUNNER_TEMP:-/tmp}/android-api-$API_LEVEL-licenses.log"
 set +e
 set +o pipefail
-yes | "$SDKMANAGER" --licenses >"$LICENSE_LOG" 2>&1
+yes | timeout --signal=TERM --kill-after=10s 5m "$SDKMANAGER" --licenses >"$LICENSE_LOG" 2>&1
 license_status=${PIPESTATUS[1]}
 set -e
 set -o pipefail
