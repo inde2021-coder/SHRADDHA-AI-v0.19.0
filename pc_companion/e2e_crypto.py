@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import os
+import re
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -40,10 +41,10 @@ class DeviceE2ECrypto:
         return base64.b64encode(der).decode("ascii")
 
     def derive_peer_key(self, peer_public_key_base64, session_id, local_device_id, peer_device_id):
-        if not isinstance(session_id, str) or not session_id.strip() or len(session_id) > 128:
+        if not isinstance(session_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{16,64}", session_id) is None:
             raise ValueError("Invalid session binding")
-        if (not isinstance(local_device_id, str) or not 1 <= len(local_device_id) <= 64 or
-                not isinstance(peer_device_id, str) or not 1 <= len(peer_device_id) <= 64 or
+        if (not isinstance(local_device_id, str) or re.fullmatch(r"[a-f0-9]{24}", local_device_id) is None or
+                not isinstance(peer_device_id, str) or re.fullmatch(r"[a-f0-9]{24}", peer_device_id) is None or
                 local_device_id == peer_device_id):
             raise ValueError("Invalid peer device binding")
         if not isinstance(peer_public_key_base64, str) or not 108 <= len(peer_public_key_base64) <= 344:
@@ -105,10 +106,11 @@ class DeviceE2ECrypto:
 
 def visual_frame_aad(session_id, source_device_id, target_device_id, frame_type, sequence):
     """Canonical AAD for Android-compatible encrypted screen/camera frames."""
-    if (not isinstance(session_id, str) or not 1 <= len(session_id) <= 128 or
-            not isinstance(source_device_id, str) or not 1 <= len(source_device_id) <= 64 or
-            not isinstance(target_device_id, str) or not 1 <= len(target_device_id) <= 64 or
-            source_device_id == target_device_id or frame_type not in (1, 2) or
+    if (not isinstance(session_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{16,64}", session_id) is None or
+            not isinstance(source_device_id, str) or re.fullmatch(r"[a-f0-9]{24}", source_device_id) is None or
+            not isinstance(target_device_id, str) or re.fullmatch(r"[a-f0-9]{24}", target_device_id) is None or
+            source_device_id == target_device_id or
+            not isinstance(frame_type, int) or isinstance(frame_type, bool) or frame_type not in (1, 2) or
             not isinstance(sequence, int) or isinstance(sequence, bool) or sequence <= 0):
         raise ValueError("Invalid visual-frame AAD fields")
     return f"{session_id}|{source_device_id}|{target_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
