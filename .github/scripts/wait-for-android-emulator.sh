@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+READY_TIMEOUT_SECONDS="${SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS:-600}"
+if [[ ! "$READY_TIMEOUT_SECONDS" =~ ^[0-9]{2,4}$ ]] ||
+   (( READY_TIMEOUT_SECONDS < 60 || READY_TIMEOUT_SECONDS > 1800 )); then
+  echo "SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS must be between 60 and 1800 seconds." >&2
+  exit 2
+fi
+
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 ADB="$SDK_ROOT/platform-tools/adb"
 if [[ ! -x "$ADB" ]]; then ADB="$(command -v adb || true)"; fi
