@@ -1,6 +1,6 @@
 # Shraddha AI — biometric model catalog
 
-Models are downloaded only after the user taps the corresponding button. Files are stored under the app-private `files/biometric-models` directory and accepted only after the pinned SHA-256 and file-size checks pass. No biometric sample is uploaded by this model downloader.
+Models are downloaded only after the user selects the corresponding biometric operation. Face enrollment/matching installs both SFace and MiniFASNet; speaker enrollment/matching installs ECAPA. Files are stored under the app-private `files/biometric-models` directory and accepted only after the pinned SHA-256 and file-size checks pass. No biometric sample is uploaded by this model downloader.
 
 ## Face recognition — OpenCV Zoo SFace
 
@@ -25,6 +25,18 @@ Models are downloaded only after the user taps the corresponding button. Files a
 - Input contract: `waveform` float32 `[1, samples]`, mono 16 kHz audio. The ONNX graph includes the 80-band filterbank and normalization. Output: `embedding`, float32 192-dimensional vector compared with cosine similarity. The Android adapter must use these exact tensor names.
 - Training data: VoxCeleb 1 and 2, mostly English public-figure interviews. Accent, language, age, microphone and room conditions can materially affect similarity.
 - Similarity is not proof of identity. Do not use it as sole authentication, access control, attendance enforcement or other high-stakes decision.
+
+## Passive presentation-attack detection — MiniFASNet-V2
+
+- File: `minifasnet-v2.onnx`
+- Source: https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx
+- Pinned source revision: `d29c87568ca9b5662da803b10f217c4db20b142b`
+- SHA-256: `d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b`
+- Expected bytes: `1,744,116`
+- License: Apache-2.0; retain upstream attribution.
+- Input contract: one detected-face crop expanded with a 2.7× context margin, resized to 80×80 without alignment, BGR, NCHW float32 in [0,1]. Tensor names are `input` and `output`; output is three class probabilities.
+- The upstream Minivision test implementation treats class index 1 as a real face. The Hugging Face model-card prose describes a different class ordering; this discrepancy is recorded rather than hidden. The Android adapter follows the upstream test's class-1-real mapping. The sandbox model smoke test currently validates model loading and normalized output only; labeled real/print/screen samples must confirm this mapping and the 0.70 threshold before production reliance.
+- The face capture path requires both the randomized blink/head-turn challenge and a MiniFASNet live-score gate (class 1 >= 0.70 and greater than the other classes). This is an experimental additional check, not certified PAD or proof of identity.
 
 ## Runtime safety
 
