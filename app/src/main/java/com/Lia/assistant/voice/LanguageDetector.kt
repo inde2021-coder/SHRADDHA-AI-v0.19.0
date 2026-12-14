@@ -25,6 +25,9 @@ object LanguageDetector {
             if (primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
                 append(" Latin-script language is unresolved; it may be English, Hinglish, Marathi/Powari transliteration, or another language. Do not assume English from script alone; ask briefly if the language matters.")
             }
+            if (primaryLanguage == "UNKNOWN" && scripts.contains("OTHER")) {
+                append(" This turn contains a script outside the app's supported automatic language markers. Do not infer the whole language from a recognized fragment; ask briefly if needed.")
+            }
         }
     }
 
@@ -111,7 +114,7 @@ object LanguageDetector {
                 Character.UnicodeScript.KATAKANA -> "KATAKANA"
                 Character.UnicodeScript.HANGUL -> "HANGUL"
                 Character.UnicodeScript.LATIN -> "LATIN"
-                else -> null
+                else -> "OTHER"
             }
             if (script != null && Character.isLetter(ch)) scriptCounts[script] = (scriptCounts[script] ?: 0) + 1
         }
