@@ -46,6 +46,19 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun shortClearHindiAndEnglishTurnsStillSelectTheirConfiguredVoice() {
+        assertEquals("en", LanguageDetector.toVoiceModelLanguage(LanguageDetector.detect("hello")))
+        assertEquals("hi", LanguageDetector.toVoiceModelLanguage(LanguageDetector.detect("हैं")))
+    }
+
+    @Test
+    fun mixedLanguageTurnsDoNotSelectAnUnsupportedSingleLanguageVoice() {
+        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते hello"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("hello bhai"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते आप hello"))
+    }
+
+    @Test
     fun detectsMultipleScriptsAndFlagsCodeSwitching() {
         val mixed = LanguageDetector.analyze("नमस्ते hello")
         assertTrue(mixed.isCodeSwitched)
