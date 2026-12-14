@@ -217,6 +217,9 @@ class PersonMemoryStore @JvmOverloads constructor(
             )
             require(person.id.matches(Regex("[A-Za-z0-9_-]{8,64}")))
             require(person.name.length in 1..100 && person.relationship.length <= 60 && person.notes.length <= 1_000 &&
+                person.name.none { it.isISOControl() } &&
+                person.relationship.none { it.isISOControl() } &&
+                person.notes.none { it.isISOControl() } &&
                 !hasUnsafeFormat(person.name) && !hasUnsafeFormat(person.relationship) && !hasUnsafeFormat(person.notes))
             person
         }.also { records ->
