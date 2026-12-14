@@ -1,5 +1,8 @@
 package `in`.shraddha.ai.biometric
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -8,6 +11,8 @@ import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * On-device ONNX inference for the checksum-verified downloaded models:
@@ -30,8 +35,78 @@ class LocalBiometricModelEngine : Closeable {
             return data
         }
 
+        /**
+         * Crop the detected face with the model's 2.7x context margin, preserve BGR,
+         * resize to 80x80, and return a short-lived byte buffer for passive PAD.
+         */
+        internal fun miniFasNetBgrCrop(bitmap: Bitmap, faceBounds: Rect): ByteArray {
+            require(!bitmap.isRecycled && bitmap.width >= 2 && bitmap.height >= 2) {
+                "A live, non-empty camera bitmap is required."
+            }
+            val faceWidth = faceBounds.width().toFloat()
+            val faceHeight = faceBounds.height().toFloat()
+            require(faceWidth >= 2f && faceHeight >= 2f) { "A valid detected face box is required." }
+            val scale = min(
+                2.7f,
+                min((bitmap.width - 1f) / faceWidth, (bitmap.height - 1f) / faceHeight)
+            )
+            require(scale.isFinite() && scale > 0f) { "Face crop does not fit the camera frame." }
+
+            val cropWidth = faceWidth * scale
+            val cropHeight = faceHeight * scale
+            var left = faceBounds.centerX() - cropWidth / 2f
+            var top = faceBounds.centerY() - cropHeight / 2f
+            var right = faceBounds.centerX() + cropWidth / 2f
+            var bottom = faceBounds.centerY() + cropHeight / 2f
+
+            if (left < 0f) {
+                right -= left
+                left = 0f
+            }
+            if (top < 0f) {
+                bottom -= top
+                top = 0f
+            }
+            if (right > bitmap.width - 1f) {
+                left -= right - bitmap.width + 1f
+                right = bitmap.width - 1f
+            }
+            if (bottom > bitmap.height - 1f) {
+                top -= bottom - bitmap.height + 1f
+                bottom = bitmap.height - 1f
+            }
+
+            val x1 = left.toInt().coerceIn(0, bitmap.width - 2)
+            val y1 = top.toInt().coerceIn(0, bitmap.height - 2)
+            val x2 = right.toInt().coerceIn(x1 + 1, bitmap.width - 1)
+            val y2 = bottom.toInt().coerceIn(y1 + 1, bitmap.height - 1)
+            val crop = Bitmap.createBitmap(bitmap, x1, y1, x2 - x1 + 1, y2 - y1 + 1)
+            val resized = if (crop.width == 80 && crop.height == 80) crop
+                else Bitmap.createScaledBitmap(crop, 80, 80, true)
+            try {
+                val bgr = ByteArray(80 * 80 * 3)
+                var offset = 0
+                for (row in 0 until 80) for (column in 0 until 80) {
+                    val pixel = resized.getPixel(column, row)
+                    bgr[offset++] = Color.blue(pixel).toByte()
+                    bgr[offset++] = Color.green(pixel).toByte()
+                    bgr[offset++] = Color.red(pixel).toByte()
+                }
+                return bgr
+            } finally {
+                if (resized !== crop && !resized.isRecycled) resized.recycle()
+                if (!crop.isRecycled) crop.recycle()
+            }
+        }
+
+        internal fun validMiniFasNetProbabilities(scores: FloatArray): Boolean =
+            scores.size == 3 && scores.all { it.isFinite() && it in 0f..1f } &&
+                abs(scores.sum() - 1f) <= 0.05f
+
         internal fun isLiveFace(scores: FloatArray, minLiveScore: Float = 0.70f): Boolean {
-            require(scores.size == 3 && scores.all { it.isFinite() } && minLiveScore in 0f..1f)
+            require(validMiniFasNetProbabilities(scores) && minLiveScore in 0f..1f) {
+                "MiniFASNet must return three finite class probabilities that sum to one."
+            }
             return scores[1] >= minLiveScore && scores[1] > scores[0] && scores[1] > scores[2]
         }
 
@@ -59,13 +134,18 @@ class LocalBiometricModelEngine : Closeable {
     private val environment = OrtEnvironment.getEnvironment()
     private var faceSession: OrtSession? = null
     private var speakerSession: OrtSession? = null
+    private var antiSpoofSession: OrtSession? = null
     @Volatile var faceModelLoadMs: Long = 0
         private set
     @Volatile var speakerModelLoadMs: Long = 0
         private set
+    @Volatile var antiSpoofModelLoadMs: Long = 0
+        private set
     @Volatile var lastFaceInferenceMs: Long = 0
         private set
     @Volatile var lastSpeakerInferenceMs: Long = 0
+        private set
+    @Volatile var lastAntiSpoofInferenceMs: Long = 0
         private set
 
     private fun createSession(modelPath: String): OrtSession {
@@ -190,6 +270,95 @@ class LocalBiometricModelEngine : Closeable {
         }
     }
 
+    /** Load and validate the pinned MiniFASNet-V2 passive presentation-attack model. */
+    @Synchronized
+    fun loadAntiSpoofModel(modelPath: String) {
+        val started = System.nanoTime()
+        val candidate = createSession(modelPath)
+        try {
+            require(candidate.inputNames.contains("input")) { "MiniFASNet must expose input 'input'" }
+            require(candidate.outputNames.contains("output")) { "MiniFASNet must expose output 'output'" }
+            val inputShape = (candidate.inputInfo["input"]?.info as? TensorInfo)?.shape
+                ?: error("MiniFASNet input must be a tensor")
+            val outputShape = (candidate.outputInfo["output"]?.info as? TensorInfo)?.shape
+                ?: error("MiniFASNet output must be a tensor")
+            require(inputShape.size == 4 && (inputShape[0] == 1L || inputShape[0] == -1L) &&
+                inputShape[1] == 3L && inputShape[2] == 80L && inputShape[3] == 80L) {
+                "MiniFASNet input must be [1|dynamic,3,80,80]"
+            }
+            require(outputShape.size == 2 && (outputShape[0] == 1L || outputShape[0] == -1L) &&
+                outputShape[1] == 3L) {
+                "MiniFASNet output must be [1|dynamic,3] class probabilities"
+            }
+
+            val probeValues = FloatArray(3 * 80 * 80)
+            val probeBuffer = nativeFloatBuffer(probeValues)
+            try {
+                val probe = OnnxTensor.createTensor(environment, probeBuffer, longArrayOf(1, 3, 80, 80))
+                probe.use { tensor ->
+                    val result = candidate.run(mapOf("input" to tensor))
+                    result.use {
+                        val output = result.get("output").orElseThrow {
+                            IllegalArgumentException("MiniFASNet output is missing")
+                        }
+                        val scores = flatten(output.value)
+                        try {
+                            require(validMiniFasNetProbabilities(scores)) {
+                                "MiniFASNet probe did not return three normalized probabilities."
+                            }
+                        } finally {
+                            scores.fill(0f)
+                        }
+                    }
+                }
+            } finally {
+                zero(probeBuffer)
+                probeValues.fill(0f)
+            }
+
+            antiSpoofSession?.close()
+            antiSpoofSession = candidate
+            antiSpoofModelLoadMs = (System.nanoTime() - started) / 1_000_000L
+        } catch (error: Exception) {
+            candidate.close()
+            throw error
+        }
+    }
+
+    /** Returns the model's [print, live, replay] probabilities for one 80x80 BGR crop. */
+    @Synchronized
+    fun antiSpoofScores(bgr80: ByteArray): FloatArray {
+        val session = antiSpoofSession ?: error("Passive anti-spoof model is not loaded")
+        require(bgr80.size == 80 * 80 * 3) { "Expected one 80x80 BGR face crop." }
+        val started = System.nanoTime()
+        val values = preprocessMiniFasNetBgr(bgr80)
+        val inputBuffer = nativeFloatBuffer(values)
+        try {
+            val tensor = OnnxTensor.createTensor(environment, inputBuffer, longArrayOf(1, 3, 80, 80))
+            tensor.use {
+                val result = session.run(mapOf("input" to tensor))
+                result.use {
+                    val output = result.get("output").orElseThrow {
+                        IllegalStateException("MiniFASNet output missing")
+                    }
+                    val scores = flatten(output.value)
+                    try {
+                        require(validMiniFasNetProbabilities(scores)) {
+                            "MiniFASNet returned invalid class probabilities."
+                        }
+                        return scores.copyOf()
+                    } finally {
+                        scores.fill(0f)
+                    }
+                }
+            }
+        } finally {
+            zero(inputBuffer)
+            values.fill(0f)
+            lastAntiSpoofInferenceMs = (System.nanoTime() - started) / 1_000_000L
+        }
+    }
+
     /**
      * ECAPA input contract: mono 16 kHz float32 PCM in [-1,1], at least 1 second.
      * Model graph includes its 80-band feature extraction and normalisation.
@@ -248,5 +417,7 @@ class LocalBiometricModelEngine : Closeable {
         faceSession = null
         speakerSession?.close()
         speakerSession = null
+        antiSpoofSession?.close()
+        antiSpoofSession = null
     }
 }
