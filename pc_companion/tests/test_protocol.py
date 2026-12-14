@@ -64,16 +64,40 @@ class ProtocolTests(unittest.TestCase):
         ))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", []))
 
-    def test_android_phone_result_requires_exact_typed_payload(self):
+    def test_android_phone_result_accepts_legacy_and_bound_shared_v1_payloads(self):
         from pc_companion.protocol import valid_phone_remote_action_result
         valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
-        self.assertTrue(valid_phone_remote_action_result(valid, "tap"))
+        self.assertTrue(valid_phone_remote_action_result(valid, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "extra": "ignored"}, "tap"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "ok": 1}, "tap"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "result": ""}, "tap"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "result": "x" * 14001}, "tap"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "action_kind": "back"}, "tap"))
         self.assertFalse(valid_phone_remote_action_result([], "tap"))
+
+        shared = {
+            **valid, "protocolVersion": 1, "commandId": "action_123456",
+            "outcome": "EXECUTED_UNVERIFIED", "reason": "Action dispatched",
+            "evidence": [],
+        }
+        self.assertTrue(valid_phone_remote_action_result(shared, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result(shared, "tap", "action_other"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "protocolVersion": True}, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "REJECTED"}, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "untrusted": True}, "tap", "action_123456"))
+        verified = {
+            **shared, "outcome": "VERIFIED",
+            "evidence": [{
+                "source": "accessibility", "observedAtEpochMs": 1000,
+                "packageOrOrigin": "app.package", "postcondition": "target visible",
+                "matched": True,
+            }],
+        }
+        self.assertTrue(valid_phone_remote_action_result(verified, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result(
+            {**verified, "evidence": [{**verified["evidence"][0], "matched": False}]},
+            "tap", "action_123456"
+        ))
 
     def test_remote_action_replay_guard_rejects_unsafe_peer_identifiers(self):
         for peer in ("", " ", "peer:admin", "../peer", "peer\\\\name", "peer with spaces"):
