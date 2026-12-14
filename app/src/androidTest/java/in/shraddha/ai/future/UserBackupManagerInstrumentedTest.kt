@@ -1,11 +1,13 @@
 package `in`.shraddha.ai.future
 
+import `in`.shraddha.ai.test.SandboxOnlyTestGuard
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.voice.ConversationMemory
@@ -23,6 +25,8 @@ import `in`.shraddha.ai.operator.website.AkkpsPortableBackupStore
 import `in`.shraddha.ai.operator.website.AkkpsGeoPoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
+
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
 
 class UserBackupManagerInstrumentedTest {
     @Test
