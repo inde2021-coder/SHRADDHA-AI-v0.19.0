@@ -88,6 +88,11 @@ class PawariPhrasebookInstrumentedTest {
             put("sourceText", "legacy")
             put("pawariText", "old phrase")
             put("note", "")
+        }).put(JSONObject().apply {
+            put("localityId", PawariDialectProfile.BALAGHAT_MP.id)
+            put("sourceText", "hidden\u202Esource")
+            put("pawariText", "spoofed phrase")
+            put("note", "")
         })
         context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
             .edit().putString("speaker_verified_entries", legacy.toString()).commit()
@@ -110,6 +115,12 @@ class PawariPhrasebookInstrumentedTest {
         ))
         assertFalse(PawariPhrasebook.addSpeakerCorrection(
             context, PawariDialectProfile.BALAGHAT_MP, "meaning", "\u0000\u0001"
+        ))
+        assertFalse(PawariPhrasebook.addSpeakerCorrection(
+            context, PawariDialectProfile.BALAGHAT_MP, "hidden\u202Esource", "phrase"
+        ))
+        assertFalse(PawariPhrasebook.addSpeakerCorrection(
+            context, PawariDialectProfile.BALAGHAT_MP, "meaning", "phrase", "hidden\u202Enote"
         ))
     }
 
