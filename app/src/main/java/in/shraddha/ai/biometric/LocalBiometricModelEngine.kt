@@ -108,6 +108,7 @@ class LocalBiometricModelEngine : Closeable {
             scores.size == 3 && scores.all { it.isFinite() && it in 0f..1f } &&
                 abs(scores.sum() - 1f) <= 0.05f
 
+        /** Upstream Minivision test.py identifies class index 1 as a real face. */
         internal fun isLiveFace(scores: FloatArray, minLiveScore: Float = 0.70f): Boolean {
             require(validMiniFasNetProbabilities(scores) && minLiveScore in 0f..1f) {
                 "MiniFASNet must return three finite class probabilities that sum to one."
