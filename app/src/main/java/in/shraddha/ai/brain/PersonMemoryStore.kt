@@ -12,7 +12,7 @@ import java.util.UUID
  * Stores only details explicitly supplied by the user/person. It does not perform face
  * recognition, speaker identification, biometric matching, background recording or cloud sync.
  */
-class PersonMemoryStore(
+class PersonMemoryStore @JvmOverloads constructor(
     context: Context,
     private val encrypted: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
 ) {
