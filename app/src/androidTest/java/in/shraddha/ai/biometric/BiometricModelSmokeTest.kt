@@ -60,10 +60,13 @@ class BiometricModelSmokeTest {
             }
         }
         var croppedBgr: ByteArray? = null
+        var edgeCroppedBgr: ByteArray? = null
         try {
             val antiSpoofCrop = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(100, 55, 220, 185))
             croppedBgr = antiSpoofCrop
             assertEquals(80 * 80 * 3, antiSpoofCrop.size)
+            edgeCroppedBgr = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(-10, 55, 110, 185))
+            assertEquals(80 * 80 * 3, edgeCroppedBgr.size)
             engine.loadAntiSpoofModel(antiSpoofFile.absolutePath)
             val antiSpoofScores = engine.antiSpoofScores(antiSpoofCrop)
             try {
@@ -87,6 +90,7 @@ class BiometricModelSmokeTest {
             syntheticRgb.fill(0)
             syntheticSpeech.fill(0f)
             croppedBgr?.fill(0)
+            edgeCroppedBgr?.fill(0)
             if (!cameraBitmap.isRecycled) cameraBitmap.recycle()
             engine.close()
         }
