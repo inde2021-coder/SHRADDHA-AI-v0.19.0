@@ -54,6 +54,13 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun mixedUnsupportedScriptDoesNotSelectAnEnglishVoice() {
+        val detection = LanguageDetector.analyze("hello नमस्ते привет")
+        assertEquals("UNKNOWN", detection.primaryLanguage)
+        assertEquals("low", detection.confidence)
+    }
+
+    @Test
     fun doesNotClassifyLanguagesOutsideTheAppConfiguration() {
         assertEquals("UNKNOWN", LanguageDetector.detect("નમસ્તે તમે કેમ છો"))
         assertEquals("UNKNOWN", LanguageDetector.detect("ਸਤ ਸ੍ਰੀ ਅਕਾਲ"))
