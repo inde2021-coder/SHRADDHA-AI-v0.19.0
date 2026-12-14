@@ -5,8 +5,8 @@ enum class LanguagePreference(val displayName: String, val description: String) 
     HINDI("Hindi", "Always responds in natural Hindi"),
     HINGLISH("Hinglish", "Conversational blend of Hindi and English"),
     ENGLISH("English", "Clear and natural English"),
-    MARATHI("Marathi", "Native Marathi speech; model verification required"),
-    SANSKRIT("Sanskrit", "Sanskrit speech; pronunciation review required"),
+    MARATHI("Marathi", "Marathi text responses; verified Marathi voice model not installed"),
+    SANSKRIT("Sanskrit", "Sanskrit text responses; verified Sanskrit voice model not installed"),
     PAWARI(PawariLanguagePack.DISPLAY_NAME, "36 कुल परमार/पंवार समाज की पोवारी • बालाघाट, सिवनी, गोंदिया, भंडारा • मूल वॉइस मॉडल का सत्यापन बाकी");
 
     companion object {
