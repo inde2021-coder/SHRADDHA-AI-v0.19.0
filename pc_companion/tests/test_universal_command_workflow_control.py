@@ -52,6 +52,33 @@ class RemoteWorkflowControlTests(unittest.TestCase):
                     self.request_id, self.payload(createdAt=timestamp), self.now
                 )
 
+    def test_workflow_control_replay_guard_persists_across_restart(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.remote_workflow_control import RemoteWorkflowControlJournal
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "workflow-controls.sqlite3"
+            first = RemoteWorkflowControlJournal(path)
+            self.assertTrue(first.claim("a" * 24, self.request_id, self.now, self.now))
+            second = RemoteWorkflowControlJournal(path)
+            self.assertFalse(second.claim("a" * 24, self.request_id, self.now, self.now))
+            self.assertTrue(second.claim("b" * 24, self.request_id, self.now, self.now))
+
+    def test_workflow_control_replay_guard_rejects_expired_requests(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.remote_workflow_control import RemoteWorkflowControlJournal
+
+        with tempfile.TemporaryDirectory() as temp:
+            journal = RemoteWorkflowControlJournal(Path(temp) / "workflow-controls.sqlite3")
+            self.assertFalse(journal.claim(
+                "a" * 24, self.request_id, self.now - 120_001, self.now
+            ))
+            self.assertFalse(journal.claim(
+                "a" * 24, "bad id", self.now, self.now
+            ))
+
     def test_rejects_boolean_timestamp(self):
         with self.assertRaises(ValueError):
             validate_remote_workflow_control(
