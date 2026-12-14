@@ -40,7 +40,6 @@ data class ApiKeyVaultStorageConfig(
  * credential lockouts; the user can lock it manually, and process death clears the session.
  */
 object PasswordProtectedApiKeyVault {
-    private const val PREFS = "shraddha_password_api_vault"
     private const val SALT = "vault_salt"
     private const val CHECK = "vault_check"
     private const val CHECK_IV = "vault_check_iv"
@@ -54,23 +53,34 @@ object PasswordProtectedApiKeyVault {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val CHECK_TEXT = "SHRADDHA_API_VAULT_V1"
     private val random = SecureRandom()
-    @Volatile private var sessionKey: ByteArray? = null
+    private val sessionKeys = mutableMapOf<String, ByteArray>()
 
-    private fun prefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, storage: ApiKeyVaultStorageConfig): SharedPreferences =
+        context.applicationContext.getSharedPreferences(storage.passwordVaultPrefsName, Context.MODE_PRIVATE)
+
+    private fun sessionKey(storage: ApiKeyVaultStorageConfig): ByteArray? =
+        sessionKeys[storage.passwordVaultPrefsName]
 
     @Synchronized
-    fun isConfigured(context: Context): Boolean = prefs(context).contains(SALT)
+    fun isConfigured(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): Boolean = prefs(context, storage).contains(SALT)
 
     @Synchronized
-    fun isUnlocked(): Boolean = sessionKey != null
+    fun isUnlocked(storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT): Boolean =
+        sessionKey(storage) != null
 
     /** Reports whether encrypted key material exists without decrypting or unlocking it. */
     @Synchronized
-    fun has(context: Context, provider: String): Boolean {
+    fun has(
+        context: Context,
+        provider: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): Boolean {
         val id = providerId(provider)
-        check(isConfigured(context)) { "API-key vault is not configured." }
-        val store = prefs(context)
+        check(isConfigured(context, storage)) { "API-key vault is not configured." }
+        val store = prefs(context, storage)
         val ciphertext = store.getString("key_$id", null)
         val iv = store.getString("iv_$id", null)
         if (ciphertext == null && iv == null) return false
@@ -81,9 +91,13 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
-    fun create(context: Context, password: CharArray) {
-        val preferences = prefs(context)
-        require(!isConfigured(context)) { "API-key vault is already configured." }
+    fun create(
+        context: Context,
+        password: CharArray,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        val preferences = prefs(context, storage)
+        require(!isConfigured(context, storage)) { "API-key vault is already configured." }
         require(preferences.all.isEmpty()) {
             "Incomplete API-key vault data already exists; refusing to replace or orphan encrypted records."
         }
@@ -98,7 +112,7 @@ object PasswordProtectedApiKeyVault {
                 derivedKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check"
             )
             encryptedCheck = checkRecord
-            val preferences = prefs(context)
+            val preferences = prefs(context, storage)
             val committed = preferences.edit()
                 .putString(SALT, encode(salt))
                 .putString(CHECK, encode(checkRecord.first))
@@ -108,7 +122,7 @@ object PasswordProtectedApiKeyVault {
                 preferences.edit().remove(SALT).remove(CHECK).remove(CHECK_IV).commit()
                 error("Could not create the API-key vault.")
             }
-            sessionKey = derivedKey.copyOf()
+            sessionKeys[storage.passwordVaultPrefsName] = derivedKey.copyOf()
         } finally {
             encryptedCheck?.first?.fill(0)
             encryptedCheck?.second?.fill(0)
@@ -118,16 +132,19 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
-    fun unlock(context: Context, password: CharArray): Boolean {
+    fun unlock(
+        context: Context,
+        password: CharArray,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): Boolean {
         // A failed re-authentication must never leave an older unlocked session alive.
-        sessionKey?.fill(0)
-        sessionKey = null
+        sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
         try {
             validatePassword(password)
         } catch (_: Exception) {
             return false
         }
-        val store = prefs(context)
+        val store = prefs(context, storage)
         val saltText = store.getString(SALT, null) ?: return false
         val checkText = store.getString(CHECK, null) ?: return false
         val ivText = store.getString(CHECK_IV, null) ?: return false
@@ -153,8 +170,8 @@ object PasswordProtectedApiKeyVault {
             )
             try {
                 if (!MessageDigest.isEqual(clear, CHECK_TEXT.toByteArray(Charsets.UTF_8))) return false
-                sessionKey?.fill(0)
-                sessionKey = key.copyOf()
+                sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
+                sessionKeys[storage.passwordVaultPrefsName] = key.copyOf()
                 true
             } finally {
                 clear.fill(0)
@@ -168,18 +185,22 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
-    fun lock() {
-        sessionKey?.fill(0)
-        sessionKey = null
+    fun lock(storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT) {
+        sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
     }
 
     @Synchronized
-    fun save(context: Context, provider: String, apiKey: String) {
+    fun save(
+        context: Context,
+        provider: String,
+        apiKey: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
         val id = providerId(provider)
-        val key = requireUnlocked()
+        val key = requireUnlocked(storage)
         val value = apiKey.trim()
         validateApiKey(value)
-        val store = prefs(context)
+        val store = prefs(context, storage)
         val previousKey = store.getString("key_$id", null)
         val previousIv = store.getString("iv_$id", null)
         if (value.isEmpty()) {
@@ -218,9 +239,13 @@ object PasswordProtectedApiKeyVault {
 
     /** Persist a set of migrated keys in one preferences transaction. */
     @Synchronized
-    fun saveAll(context: Context, values: Map<String, String>) {
-        val key = requireUnlocked()
-        val editor = prefs(context).edit()
+    fun saveAll(
+        context: Context,
+        values: Map<String, String>,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        val key = requireUnlocked(storage)
+        val editor = prefs(context, storage).edit()
         val encryptedRecords = mutableListOf<Pair<ByteArray, ByteArray>>()
         try {
             values.forEach { (provider, rawValue) ->
@@ -251,10 +276,14 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
-    fun get(context: Context, provider: String): String {
+    fun get(
+        context: Context,
+        provider: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): String {
         val id = providerId(provider)
-        val key = requireUnlocked()
-        val store = prefs(context)
+        val key = requireUnlocked(storage)
+        val store = prefs(context, storage)
         val cipherText = store.getString("key_$id", null)
         val ivText = store.getString("iv_$id", null)
         if (cipherText == null && ivText == null) return ""
@@ -274,14 +303,19 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
-    fun changePassword(context: Context, currentPassword: CharArray, newPassword: CharArray) {
-        require(unlock(context, currentPassword)) { "Current vault password is incorrect." }
+    fun changePassword(
+        context: Context,
+        currentPassword: CharArray,
+        newPassword: CharArray,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        require(unlock(context, currentPassword, storage)) { "Current vault password is incorrect." }
         validatePassword(newPassword)
-        val store = prefs(context)
+        val store = prefs(context, storage)
         val originalEntries = store.all.mapValues { (name, value) ->
             value as? String ?: error("Unexpected non-text vault preference: $name")
         }
-        val oldKey = requireUnlocked().copyOf()
+        val oldKey = requireUnlocked(storage).copyOf()
         val newSalt = ByteArray(SALT_BYTES).also(random::nextBytes)
         var newKey: ByteArray? = null
         try {
@@ -329,8 +363,8 @@ object PasswordProtectedApiKeyVault {
                     }
                     error("Could not update vault password; the previous encrypted records were restored.")
                 }
-                sessionKey?.fill(0)
-                sessionKey = derivedNewKey.copyOf()
+                sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
+                sessionKeys[storage.passwordVaultPrefsName] = derivedNewKey.copyOf()
             } finally {
                 checkRecord.first.fill(0)
                 checkRecord.second.fill(0)
@@ -344,13 +378,16 @@ object PasswordProtectedApiKeyVault {
 
     /** Forgotten passwords cannot be recovered; reset permanently deletes every stored key. */
     @Synchronized
-    fun resetAndDeleteAllKeys(context: Context) {
-        lock()
-        check(prefs(context).edit().clear().commit()) { "Could not reset the API-key vault." }
+    fun resetAndDeleteAllKeys(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        lock(storage)
+        check(prefs(context, storage).edit().clear().commit()) { "Could not reset the API-key vault." }
     }
 
-    private fun requireUnlocked(): ByteArray =
-        sessionKey ?: error("API-key vault is locked. Unlock it in AI API Key settings.")
+    private fun requireUnlocked(storage: ApiKeyVaultStorageConfig): ByteArray =
+        sessionKey(storage) ?: error("API-key vault is locked. Unlock it in AI API Key settings.")
 
     private fun validateApiKey(value: String) {
         require(value.length <= 2048 && value.all { it.code in 0x21..0x7e }) {
