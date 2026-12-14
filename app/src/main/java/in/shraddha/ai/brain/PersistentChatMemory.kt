@@ -33,6 +33,13 @@ object PersistentChatMemory {
         """(?i)\b(password|passcode|otp|one[- ]time (?:code|password)|pin|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|private key|api key|access token|bearer token|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
     )
     private val longNumber = Regex("(?<!\\d)\\d{4,16}(?!\\d)")
+    private val emailAddress = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
+
+    private fun hasUnsafeFormat(value: String): Boolean = value.any { character ->
+        character.isISOControl() ||
+            (Character.getType(character.code) == Character.FORMAT.toInt() &&
+                character.code != 0x200C && character.code != 0x200D)
+    }
 
     private val lock = Any()
 
@@ -136,8 +143,9 @@ object PersistentChatMemory {
     ): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
         val safeText = text.trim().replace(Regex("\\s+"), " ").take(MAX_TURN_CHARS)
-        if (safeText.isEmpty() || sensitiveContent.containsMatchIn(safeText) ||
-            longNumber.containsMatchIn(safeText) || !isEnabled(context, storage)) return@runCatching
+        if (safeText.isEmpty() || hasUnsafeFormat(safeText) ||
+            sensitiveContent.containsMatchIn(safeText) || longNumber.containsMatchIn(safeText) ||
+            emailAddress.containsMatchIn(safeText) || !isEnabled(context, storage)) return@runCatching
         synchronized(lock) {
             if (!isEnabled(context, storage)) return@synchronized
             val vault = SecureMemoryVault(context.applicationContext, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias)
@@ -158,12 +166,13 @@ object PersistentChatMemory {
     internal fun validateRestoredRecap(recap: String): String {
         val safe = recap.trim()
         require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
-        require(!sensitiveContent.containsMatchIn(safe) && !longNumber.containsMatchIn(safe)) {
+        require(!hasUnsafeFormat(safe) && !sensitiveContent.containsMatchIn(safe) &&
+            !longNumber.containsMatchIn(safe) && !emailAddress.containsMatchIn(safe)) {
             "Restored recap contains credentials, financial identifiers or long numeric IDs excluded from memory."
         }
         val lines = safe.lines().filter { it.isNotBlank() }
         require(lines.size <= MAX_TURNS && lines.all {
-            (it.startsWith("User: ") || it.startsWith("Assistant: ")) && it.none { ch -> ch.isISOControl() }
+            (it.startsWith("User: ") || it.startsWith("Assistant: ")) && !hasUnsafeFormat(it)
         }) { "Restored recap has an invalid role format or too many turns." }
         return safe
     }
