@@ -461,6 +461,24 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                         target="android.accessibility"
                     )
 
+        for invalid_android_action in (
+            {"kind": "tap", "x": 2, "y": 0.5},
+            {"kind": "swipe", "x1": 0.1, "y1": 0.2, "x2": float("nan"), "y2": 0.8},
+            {"kind": "type", "text": "OTP 123456"},
+            {"kind": "type", "text": "x" * 2001},
+            {"kind": "click_text", "text": "x" * 121},
+            {"kind": "open_app", "appName": "../secret"},
+            {"kind": "scroll", "amount": 6},
+            {"kind": "scroll", "amount": 0},
+            {"kind": "scroll", "amount": 1.5},
+        ):
+            with self.subTest(action=invalid_android_action):
+                with self.assertRaises(ValueError):
+                    legacy_pc_action_to_request(
+                        "remote_action_0011", invalid_android_action,
+                        target="android.accessibility"
+                    )
+
         # These names remain valid for the Windows companion, whose receiver
         # implements a different protocol surface.
         self.assertEqual(
