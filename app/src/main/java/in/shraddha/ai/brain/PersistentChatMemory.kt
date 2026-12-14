@@ -3,12 +3,27 @@ package `in`.shraddha.ai.brain
 import android.content.Context
 import `in`.shraddha.ai.cloud.FirebaseCloudVault
 
+/** Namespaces for isolated conversation-memory storage; production defaults remain unchanged. */
+data class PersistentChatMemoryStorageConfig(
+    val preferenceName: String = "nova_prefs",
+    val secureVaultPreferenceName: String = "shraddha_secure_vault",
+    val secureVaultKeyAlias: String = "shraddha_memory_aes_v1"
+) {
+    init {
+        listOf(preferenceName, secureVaultPreferenceName, secureVaultKeyAlias)
+            .forEach { require(it.matches(Regex("[A-Za-z0-9_.-]{1,120}"))) }
+    }
+
+    companion object {
+        val DEFAULT = PersistentChatMemoryStorageConfig()
+    }
+}
+
 /**
  * Opt-in conversation recap. Local content is encrypted by SecureMemoryVault
  * using an Android Keystore AES-GCM key; cloud backup requires separate consent and a manual action.
  */
 object PersistentChatMemory {
-    private const val PREFS = "nova_prefs"
     private const val ENABLED_KEY = "remember_conversations"
     private const val CLEAR_PENDING_KEY = "conversation_memory_clear_pending"
     private const val CLOUD_PROMPT_SHARING_KEY = "share_conversation_memory_with_cloud_ai"
@@ -21,11 +36,14 @@ object PersistentChatMemory {
 
     private val lock = Any()
 
-    private fun preferences(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun preferences(context: Context, storage: PersistentChatMemoryStorageConfig) =
+        context.applicationContext.getSharedPreferences(storage.preferenceName, Context.MODE_PRIVATE)
 
-    fun isEnabled(context: Context): Boolean {
-        val prefs = preferences(context)
+    fun isEnabled(
+        context: Context,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): Boolean {
+        val prefs = preferences(context, storage)
         return prefs.getBoolean(ENABLED_KEY, false) &&
             !prefs.getBoolean(CLEAR_PENDING_KEY, false)
     }
@@ -35,9 +53,13 @@ object PersistentChatMemory {
      * deleting ciphertext. A later opt-in must finish any interrupted deletion and
      * must never resurrect data from an earlier consent period.
      */
-    fun setEnabled(context: Context, enabled: Boolean) = synchronized(lock) {
+    fun setEnabled(
+        context: Context,
+        enabled: Boolean,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ) = synchronized(lock) {
         val app = context.applicationContext
-        val prefs = preferences(app)
+        val prefs = preferences(app, storage)
         val wasEnabled = prefs.getBoolean(ENABLED_KEY, false)
         val clearPending = prefs.getBoolean(CLEAR_PENDING_KEY, false)
         if (!enabled) {
@@ -46,7 +68,7 @@ object PersistentChatMemory {
                 .putBoolean(CLEAR_PENDING_KEY, true)
                 .putBoolean(CLOUD_PROMPT_SHARING_KEY, false)
                 .commit()) { "Could not persist conversation-memory revocation." }
-            check(SecureMemoryVault(app).clear()) { "Could not clear encrypted conversation memory." }
+            check(SecureMemoryVault(app, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias).clear()) { "Could not clear encrypted conversation memory." }
             check(prefs.edit().putBoolean(CLEAR_PENDING_KEY, false).commit()) {
                 "Conversation memory was cleared but its revocation marker could not be finalized."
             }
@@ -65,9 +87,12 @@ object PersistentChatMemory {
         }
     }
 
-    fun recap(context: Context): String? {
-        if (!isEnabled(context)) return null
-        return SecureMemoryVault(context.applicationContext).load()
+    fun recap(
+        context: Context,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): String? {
+        if (!isEnabled(context, storage)) return null
+        return SecureMemoryVault(context.applicationContext, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias).load()
             .getOrNull()?.takeIf { it.isNotBlank() }
     }
 
@@ -96,14 +121,19 @@ object PersistentChatMemory {
     fun promptRecap(context: Context, sessionRecap: String): String =
         recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
 
-    fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
+    fun record(
+        context: Context,
+        role: String,
+        text: String,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
         val safeText = text.trim().replace(Regex("\\s+"), " ").take(MAX_TURN_CHARS)
         if (safeText.isEmpty() || sensitiveContent.containsMatchIn(safeText) ||
-            longNumber.containsMatchIn(safeText) || !isEnabled(context)) return@runCatching
+            longNumber.containsMatchIn(safeText) || !isEnabled(context, storage)) return@runCatching
         synchronized(lock) {
-            if (!isEnabled(context)) return@synchronized
-            val vault = SecureMemoryVault(context.applicationContext)
+            if (!isEnabled(context, storage)) return@synchronized
+            val vault = SecureMemoryVault(context.applicationContext, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias)
             val existing = vault.load().getOrThrow()
             vault.save(mergeRecap(existing, role, safeText)).getOrThrow()
         }
@@ -189,7 +219,10 @@ object PersistentChatMemory {
         true
     }
 
-    fun clear(context: Context): Boolean = synchronized(lock) {
-        SecureMemoryVault(context.applicationContext).clear()
+    fun clear(
+        context: Context,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): Boolean = synchronized(lock) {
+        SecureMemoryVault(context.applicationContext, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias).clear()
     }
 }
