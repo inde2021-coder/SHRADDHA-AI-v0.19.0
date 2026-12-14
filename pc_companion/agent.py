@@ -892,13 +892,21 @@ class PcCompanionApp:
             self.status_var.set(f"Connected as {role} • {len(peers)} other paired device(s).")
         elif kind == "peer_status":
             peer_id = str(msg.get("deviceId", ""))
-            if msg.get("revoked"):
+            if msg.get("online") and peer_id:
+                self._send_e2e_key_offer(peer_id)
+            elif peer_id:
+                # Match Android's disconnect boundary: never retain an old peer
+                # key/replay window while the peer is offline or revoked.
                 with self.e2e_lock:
                     state = self.peer_keys.pop(peer_id, None)
                     if state:
                         state["key"][:] = b"\x00" * len(state["key"])
-            elif msg.get("online") and peer_id:
-                self._send_e2e_key_offer(peer_id)
+                if self.phone_control_peer == peer_id:
+                    self.phone_control_grant_until = 0
+                    self.phone_control_peer = None
+                if self.control_grant_peer == peer_id:
+                    self.control_grant_until = 0
+                    self.control_grant_peer = None
             self.status_var.set(f"{msg.get('name', 'Device')}: {'online' if msg.get('online') else 'offline'}")
         elif kind == "e2e_key_offer":
             peer_id = str(msg.get("fromDeviceId", ""))
