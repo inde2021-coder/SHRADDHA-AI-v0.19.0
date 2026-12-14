@@ -248,3 +248,8 @@ Backup contents are untrusted input: restore always resets contributor consent t
 Restore capacity protection: before writing, the importer now refuses a merge that would exceed the 500-record local limit, and it refuses to overwrite when the existing local JSON cannot be parsed. It does not evict older records to make room. The import UI displays success/failure feedback after the user selects a backup.
 
 The restore picker is also held until the saved locality profile has loaded from DataStore, preventing an early tap from accidentally importing a Balaghat/Gondia/Bhandara backup into the temporary Seoni default. Import success and failure are surfaced with visible Android feedback.
+
+
+## 31. Phrasebook data-retention safeguards
+
+Speaker phrase corrections now reject over-limit source text, Powari text or notes instead of silently truncating them. Adding a new correction at the 300-entry limit is rejected instead of evicting older saved entries; replacing a correction for the same locality/source phrase remains supported. This keeps the speaker-correction store bounded without silent data loss.
