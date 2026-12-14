@@ -128,9 +128,12 @@ class PcCompanionApp:
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
-        self.remote_workflow_control_journal = RemoteWorkflowControlJournal(
-            CONFIG_PATH.parent / "remote-workflow-controls.sqlite3"
-        )
+        try:
+            self.remote_workflow_control_journal = RemoteWorkflowControlJournal(
+                CONFIG_PATH.parent / "remote-workflow-controls.sqlite3"
+            )
+        except Exception:
+            self.remote_workflow_control_journal = None
         # The same durable v1 endpoint is used by the live paired-PC action path.
         self.universal_command_endpoint = UniversalCommandEndpoint(
             CONFIG_PATH.parent / "universal-command-endpoint.sqlite3"
