@@ -1413,7 +1413,7 @@ object DeviceLinkManager {
         actionId: String,
         actionKind: String,
         result: String,
-        ok: Boolean = true
+        dispatchAccepted: Boolean = true
     ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         if (actionKind.isBlank() || actionKind.length > 32 ||
@@ -1421,12 +1421,12 @@ object DeviceLinkManager {
         // This callback has no independent target-app evidence. A locally
         // successful dispatch is therefore EXECUTED_UNVERIFIED, never VERIFIED.
         // Do not let a PC workflow interpret that as permission to advance.
-        val safeResult = if (ok) {
+        val safeResult = if (dispatchAccepted) {
             "EXECUTED_UNVERIFIED: $result".take(14000)
         } else result
         val protocolResponse = UniversalCommandProtocol.Response(
             commandId = actionId,
-            outcome = if (ok) UniversalCommandProtocol.Outcome.EXECUTED_UNVERIFIED
+            outcome = if (dispatchAccepted) UniversalCommandProtocol.Outcome.EXECUTED_UNVERIFIED
                 else UniversalCommandProtocol.Outcome.REJECTED,
             reason = safeResult.take(256),
             evidence = emptyList()
