@@ -108,6 +108,18 @@ class LocalBiometricModelEngine : Closeable {
             scores.size == 3 && scores.all { it.isFinite() && it in 0f..1f } &&
                 abs(scores.sum() - 1f) <= 0.05f
 
+        /** The ONNX graph returns logits; upstream applies softmax after model inference. */
+        internal fun miniFasNetProbabilities(logits: FloatArray): FloatArray {
+            require(logits.size == 3 && logits.all { it.isFinite() }) {
+                "MiniFASNet must return three finite class logits."
+            }
+            return softmax(logits).also { probabilities ->
+                require(validMiniFasNetProbabilities(probabilities)) {
+                    "MiniFASNet logits could not be converted to valid class probabilities."
+                }
+            }
+        }
+
         /** Upstream Minivision test.py identifies class index 1 as a real face. */
         internal fun isLiveFace(scores: FloatArray, minLiveScore: Float = 0.70f): Boolean {
             require(validMiniFasNetProbabilities(scores) && minLiveScore in 0f..1f) {
@@ -294,7 +306,7 @@ class LocalBiometricModelEngine : Closeable {
             }
             require(outputShape.size == 2 && (outputShape[0] == 1L || outputShape[0] == -1L) &&
                 outputShape[1] == 3L) {
-                "MiniFASNet output must be [1|dynamic,3] class probabilities"
+                "MiniFASNet output must be [1|dynamic,3] class logits"
             }
 
             val probeValues = FloatArray(3 * 80 * 80)
@@ -307,13 +319,13 @@ class LocalBiometricModelEngine : Closeable {
                         val output = result.get("output").orElseThrow {
                             IllegalArgumentException("MiniFASNet output is missing")
                         }
-                        val scores = flatten(output.value)
+                        val logits = flatten(output.value)
+                        var probabilities: FloatArray? = null
                         try {
-                            require(validMiniFasNetProbabilities(scores)) {
-                                "MiniFASNet probe did not return three normalized probabilities."
-                            }
+                            probabilities = miniFasNetProbabilities(logits)
                         } finally {
-                            scores.fill(0f)
+                            logits.fill(0f)
+                            probabilities?.fill(0f)
                         }
                     }
                 }
@@ -331,7 +343,7 @@ class LocalBiometricModelEngine : Closeable {
         }
     }
 
-    /** Returns the model's [print, live, replay] probabilities for one 80x80 BGR crop. */
+    /** Returns softmaxed [print, live, replay] probabilities for one 80x80 BGR crop. */
     @Synchronized
     fun antiSpoofScores(bgr80: ByteArray): FloatArray {
         val session = antiSpoofSession ?: error("Passive anti-spoof model is not loaded")
@@ -347,14 +359,14 @@ class LocalBiometricModelEngine : Closeable {
                     val output = result.get("output").orElseThrow {
                         IllegalStateException("MiniFASNet output missing")
                     }
-                    val scores = flatten(output.value)
+                    val logits = flatten(output.value)
+                    var probabilities: FloatArray? = null
                     try {
-                        require(validMiniFasNetProbabilities(scores)) {
-                            "MiniFASNet returned invalid class probabilities."
-                        }
-                        return scores.copyOf()
+                        probabilities = miniFasNetProbabilities(logits)
+                        return probabilities.copyOf()
                     } finally {
-                        scores.fill(0f)
+                        logits.fill(0f)
+                        probabilities?.fill(0f)
                     }
                 }
             }
