@@ -2035,7 +2035,7 @@ private fun SettingsScreenContent(
                                 Text(record.genre.displayName, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                                 Text(record.originalText, color = colors.textPrimary)
                                 if (record.HindiMeaningOrAnswer.isNotBlank()) Text(record.HindiMeaningOrAnswer, color = colors.textSecondary)
-                                Text("Record: " + record.recordId.take(8) + " • " + record.createdAtEpochMs, color = colors.textSecondary, fontSize = 10.sp)
+                                Text("Record: " + record.recordId.take(8) + " • " + android.text.format.DateFormat.getDateFormat(context).format(java.util.Date(record.createdAtEpochMs)), color = colors.textSecondary, fontSize = 10.sp)
                                 Text(record.reviewState.label, color = colors.textSecondary, fontSize = 11.sp)
                                 Text("सहमति: ${if (record.consentRecorded) "हाँ" else "नहीं"} • अधिकार: ${if (record.rightsCleared) "पुष्ट" else "लंबित"}", color = colors.textSecondary, fontSize = 11.sp)
                             }
