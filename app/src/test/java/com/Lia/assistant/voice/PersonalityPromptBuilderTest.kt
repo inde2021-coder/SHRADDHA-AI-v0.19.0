@@ -89,6 +89,29 @@ class PersonalityPromptBuilderTest {
     }
 
     @Test
+    fun autoModeExplicitlyMirrorsMultilingualCodeSwitching() {
+        val prompt = ChatPromptBuilder.build(
+            personality = Personality.NORMAL,
+            language = LanguagePreference.AUTO,
+            assistantName = "Shraddha AI",
+            currentUserMessage = "नमस्ते hello, kaise ho?"
+        )
+        assertTrue(prompt.contains("across all languages the active model can understand"))
+        assertTrue(prompt.contains("mirror that same mixture"))
+        assertTrue(prompt.contains("code-switched=true"))
+    }
+
+    @Test
+    fun voiceAutoModeMirrorsMixedLanguageTurns() {
+        val prompt = PersonalityPromptBuilder.build(
+            Personality.NORMAL, LanguagePreference.AUTO,
+            LanguageDetector.analyze("नमस्ते hello").promptHint(), null, "Shraddha AI"
+        )
+        assertTrue(prompt.contains("mirror that code-switching naturally"))
+        assertTrue(prompt.contains("approximate mix, register, and script"))
+    }
+
+    @Test
     fun marathiAndSanskritHaveExplicitLanguagePolicies() {
         val marathi = PersonalityPromptBuilder.build(
             Personality.NORMAL, LanguagePreference.MARATHI, null, null, "Shraddha AI"
