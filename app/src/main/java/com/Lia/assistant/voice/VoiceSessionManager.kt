@@ -789,6 +789,7 @@ object VoiceSessionManager {
                 "POWARI" -> "Powari text response is experimental; verified Powari voice output is not installed. No Hindi/Marathi substitution."
                 "MARATHI" -> "Marathi text response is available; a verified Marathi voice model is not installed. No English substitution."
                 "SANSKRIT" -> "Sanskrit text response is available; a verified Sanskrit voice model is not installed. No English substitution."
+                "HINGLISH" -> "Hinglish text response is available; a verified bilingual Hindi-English voice model is not installed. No single-language voice substitution."
                 else -> "Voice output for this detected language is not verified. No Hindi/English substitution; text response is available."
             }
             _amplitude.value = 0f
