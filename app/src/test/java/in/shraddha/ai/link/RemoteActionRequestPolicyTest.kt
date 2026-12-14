@@ -151,6 +151,9 @@ class RemoteActionRequestPolicyTest {
             "kind" to "scroll", "amount" to 99, "expectedVisibleText" to "Results"
         )))
         assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "scroll", "amount" to 11, "expectedVisibleText" to "Results"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "home", "expectedVisibleText" to "Home", "script" to "malicious"
         )))
     }
