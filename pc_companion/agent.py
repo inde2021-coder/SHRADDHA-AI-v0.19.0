@@ -33,10 +33,10 @@ from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
-    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, windows_accessibility_command_response
+    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, validate_android_remote_plan, windows_accessibility_command_response
     from .universal_command_protocol import CommandEvidence, CommandResponse
 except ImportError:  # Running agent.py directly from the companion folder.
-    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, windows_accessibility_command_response
+    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, validate_android_remote_plan, windows_accessibility_command_response
     from universal_command_protocol import CommandEvidence, CommandResponse
 try:
     from .control_session import control_grant_is_valid
@@ -1190,12 +1190,8 @@ class PcCompanionApp:
             self.status_var.set("Could not request phone control: relay is disconnected.")
 
     def _validate_android_remote_plan(self, actions):
-        """Reject the whole plan before dispatch if any step is outside Android's schema."""
-        for action in actions:
-            legacy_pc_action_to_request(
-                "workflow_validation_0001", action,
-                target="android.accessibility", requires_user_confirmation=True
-            )
+        """Reject unsupported or unverifiable multi-step Android plans before dispatch."""
+        validate_android_remote_plan(actions)
 
     def send_remote_action_to_phone(self):
         peer_id = self.remote_target_var.get().strip()
