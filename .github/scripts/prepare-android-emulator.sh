@@ -35,12 +35,12 @@ TOOLS_BIN="$(dirname "$SDKMANAGER")"
 AVDMANAGER="$TOOLS_BIN/avdmanager"
 ADB="$SDK_ROOT/platform-tools/adb"
 EMULATOR="$SDK_ROOT/emulator/emulator"
-for executable in "$AVDMANAGER" "$ADB" "$EMULATOR"; do
-  if [[ ! -x "$executable" ]]; then
-    echo "Required Android SDK executable is missing: $executable" >&2
-    exit 1
-  fi
-done
+# sdkmanager/avdmanager must exist to bootstrap packages; adb and emulator
+# are installed below and must not be required before that install step.
+if [[ ! -x "$AVDMANAGER" ]]; then
+  echo "Required Android SDK executable is missing: $AVDMANAGER" >&2
+  exit 1
+fi
 
 # Keep the emulator setup compatible with current Ubuntu hosted images.
 if ! ldconfig -p 2>/dev/null | grep -F 'libpulse.so.0' >/dev/null; then
@@ -89,6 +89,13 @@ if [[ "$install_status" -ne 0 ]]; then
   exit "$install_status"
 fi
 cat "$INSTALL_LOG"
+
+for executable in "$ADB" "$EMULATOR"; do
+  if [[ ! -x "$executable" ]]; then
+    echo "Android SDK package installation did not provide required executable: $executable" >&2
+    exit 1
+  fi
+done
 
 printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2
 
