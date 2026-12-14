@@ -1337,6 +1337,7 @@ object DeviceLinkManager {
         }
         // This sender targets Windows only; never accept the broader Android
         // accessibility schema as a fallback for a Windows command.
+        if (!requiresUserConfirmation) return false
         if (!RemoteActionRequestPolicy.isValidWindowsAction(actionFields)) return false
         val protocolAction = UniversalCommandActionMapping.fromLegacyKind(kind) ?: return false
         val request = UniversalCommandProtocol.Request(
