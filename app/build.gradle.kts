@@ -30,7 +30,7 @@ android {
         applicationId = "in.shraddha.ai"
         minSdk = 26
         targetSdk = 35
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "in.shraddha.ai.test.SandboxOnlyAndroidJUnitRunner"
         versionCode = 22
         versionName = "0.19.2"
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfigValue("FIREBASE_API_KEY").ifBlank { "AIzaSyA84S0TYemtRmhz81XmepCCsxkALjFM-rw" }}\"")
