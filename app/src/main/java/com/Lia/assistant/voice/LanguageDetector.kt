@@ -141,7 +141,9 @@ object LanguageDetector {
         val topMarker = rankedMarkers.firstOrNull()
         val secondMarker = rankedMarkers.getOrNull(1)
         val markerPrimary = topMarker?.takeIf { it.value > (secondMarker?.value ?: 0) }?.key
+        val hasUnsupportedScript = scriptCounts.keys.any { it != "LATIN" && it != "DEVANAGARI" }
         val primary = when {
+            hasUnsupportedScript -> "UNKNOWN"
             markerPrimary != null -> markerPrimary
             latinWords.isNotEmpty() && !hasDevanagari && markerScores["ENGLISH"] != null -> "ENGLISH"
             else -> "UNKNOWN"
