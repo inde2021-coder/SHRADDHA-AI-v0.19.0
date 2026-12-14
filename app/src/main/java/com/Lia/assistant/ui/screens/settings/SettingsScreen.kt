@@ -620,6 +620,24 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaSettingsRow(
+                        title = "Export local Powari contributions",
+                        subtitle = "इस क्षेत्र का निजी JSON backup शेयर करें • कोई automatic upload नहीं",
+                        icon = Icons.Default.Security,
+                        onClick = {
+                            val backup = PawariFolkLiterature.exportContributionsJson(context, pawariProfile)
+                            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, "Powari contributions — " + pawariProfile.displayName)
+                                putExtra(android.content.Intent.EXTRA_TEXT, backup)
+                            }
+                            runCatching {
+                                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Powari backup"))
+                            }.onFailure {
+                                pawariFolkStatus = "Backup share नहीं खुला: " + (it.localizedMessage ?: "unknown error")
+                            }
+                        }
+                    )
+                    NovaSettingsRow(
                         title = "Manage Pawari phrase corrections",
                         subtitle = "${pawariEntryCount} saved for ${pawariProfile.displayName} • remove incorrect entries",
                         icon = Icons.Default.Language,
