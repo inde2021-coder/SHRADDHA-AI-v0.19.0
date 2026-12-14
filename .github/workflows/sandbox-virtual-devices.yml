@@ -1,7 +1,10 @@
 name: Sandbox virtual devices
 
 on:
-  # Manual-only: do not spend runner time while the workflow is being repaired.
+  # Run the full virtual-device matrix once the consolidated source-fix branch is pushed.
+  push:
+    branches:
+      - fix/phone-remote-result-validation-2026-12-14
   workflow_dispatch:
     inputs:
       run_api35:
@@ -29,7 +32,7 @@ concurrency:
 
 jobs:
   project-source-validation:
-    if: inputs.run_api34 || inputs.run_api35
+    if: github.event_name == 'push' || inputs.run_api34 || inputs.run_api35
     name: Backend, Firebase and voice schema checks (once)
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -75,7 +78,7 @@ jobs:
 
   android-source-build:
     needs: project-source-validation
-    if: (inputs.run_api34 || inputs.run_api35) && needs.project-source-validation.result == 'success'
+    if: (github.event_name == 'push' || inputs.run_api34 || inputs.run_api35) && needs.project-source-validation.result == 'success'
     name: Shared Android unit tests and APK build (once)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -116,7 +119,7 @@ jobs:
 
   android-api35:
     needs: android-source-build
-    if: inputs.run_api35 && needs.android-source-build.result == 'success'
+    if: (github.event_name == 'push' || inputs.run_api35) && needs.android-source-build.result == 'success'
     name: Android virtual device — API 35
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -167,7 +170,7 @@ jobs:
   android-api34:
     # Run API 34 after API 35, but still run if API 35 fails; do not repeat unit/build work.
     needs: [android-source-build, android-api35]
-    if: ${{ always() && inputs.run_api34 && needs.android-source-build.result == 'success' }}
+    if: ${{ always() && (github.event_name == 'push' || inputs.run_api34) && needs.android-source-build.result == 'success' }}
     name: Android virtual device — API 34
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -211,7 +214,7 @@ jobs:
           retention-days: 14
 
   windows-pc-virtual-device:
-    if: inputs.run_pc
+    if: github.event_name == 'push' || inputs.run_pc
     name: Windows PC virtual device — companion tests and package
     runs-on: windows-latest
     timeout-minutes: 35
@@ -232,25 +235,43 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Install PC companion test and packaging dependencies
+      - name: Install both PC companion stacks and packaging dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r desktop-companion/shraddha-pc-companion/requirements.txt pyinstaller
+          python -m pip install -r desktop-companion/shraddha-pc-companion/requirements-all.txt -r pc_companion/requirements.txt
       - name: Run PC companion policy and protocol test suite
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m unittest discover -s . -p "test_*.py" -v
-      - name: Run shared PC E2E wire-format and cryptography regression tests
-        run: python -m unittest -v pc_companion.tests.test_e2e_crypto
-      - name: Compile and package PC companion
+      - name: Run complete Windows hardware-agent test suite
+        shell: pwsh
         run: |
+          $env:PYTHONPATH = "."
+          python -m unittest discover -s pc_companion/tests -t . -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile both Windows companion entry points
+        run: |
+          python -m py_compile pc_companion/agent.py pc_companion/actions.py pc_companion/protocol.py pc_companion/command_parser.py pc_companion/e2e_crypto.py pc_companion/windows_hardware.py pc_companion/reconnect.py pc_companion/akkps_browser_operator.py pc_companion/akkps_browser_ui.py pc_companion/language_lab.py pc_companion/language_runtime.py tools/pawari_dataset_validator.py
           python -m py_compile desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+      - name: Build both Windows companion executables
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-PC-Companion --paths pc_companion --collect-all keyring --collect-all cryptography --collect-all playwright --collect-all greenlet --collect-all pyee --hidden-import akkps_browser_operator --hidden-import akkps_browser_ui --hidden-import language_lab --hidden-import language_runtime --hidden-import playwright.sync_api --hidden-import screen_brightness_control --hidden-import pycaw --hidden-import comtypes pc_companion/agent.py
+          if (-not (Test-Path "dist/ShraddhaAI-PC-Companion.exe")) { throw "PC hardware-agent executable was not created" }
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
-          if (-not (Test-Path "dist/ShraddhaAI-Desktop-Companion.exe")) { throw "PC companion executable was not created" }
-      - name: Upload PC virtual device package
+          if (-not (Test-Path "dist/ShraddhaAI-Desktop-Companion.exe")) { throw "Desktop companion executable was not created" }
+      - name: Upload PC hardware-agent package
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: shraddha-ai-pc-virtual-device-package
+          name: shraddha-ai-pc-hardware-agent-package
+          path: dist/ShraddhaAI-PC-Companion.exe
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload desktop companion package
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-ai-pc-desktop-companion-package
           path: dist/ShraddhaAI-Desktop-Companion.exe
           if-no-files-found: ignore
           retention-days: 14
