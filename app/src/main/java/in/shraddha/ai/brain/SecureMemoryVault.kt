@@ -11,9 +11,17 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Device-local AES-256-GCM memory. The key is non-exportable in Android Keystore. */
-class SecureMemoryVault(context: Context) {
-    private val prefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
-    private val alias = "shraddha_memory_aes_v1"
+class SecureMemoryVault(
+    context: Context,
+    preferenceName: String = "shraddha_secure_vault",
+    keyAlias: String = "shraddha_memory_aes_v1"
+) {
+    init {
+        require(preferenceName.matches(Regex("[A-Za-z0-9_.-]{1,120}")))
+        require(keyAlias.matches(Regex("[A-Za-z0-9_.-]{1,120}")))
+    }
+    private val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+    private val alias = keyAlias
 
     private fun keyForEncryption(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
