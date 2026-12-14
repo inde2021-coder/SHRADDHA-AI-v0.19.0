@@ -16,15 +16,13 @@ import javax.crypto.spec.GCMParameterSpec
  * Existing plaintext preference values are migrated on first read.
  */
 object ApiKeyStore {
-    private const val PREF_NAME = "nova_prefs"
     private const val LEGACY_KEY = "gemini_api_key"
     private const val ENCRYPTED_KEY = "gemini_api_key_ciphertext"
     private const val IV_KEY = "gemini_api_key_iv"
-    private const val KEY_ALIAS = "shraddha_gemini_api_key_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    private fun getPrefs(context: Context): SharedPreferences =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+    private fun getPrefs(context: Context, storage: ApiKeyVaultStorageConfig): SharedPreferences =
+        context.getSharedPreferences(storage.geminiPrefsName, Context.MODE_PRIVATE)
 
     private fun validateGeminiApiKey(value: String) {
         require(value.length <= 512 && value.all { it.code in 0x21..0x7e }) {
@@ -38,16 +36,16 @@ object ApiKeyStore {
         }
     }
 
-    private fun keystoreKey(context: Context): SecretKey {
+    private fun keystoreKey(context: Context, storage: ApiKeyVaultStorageConfig): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        val prefs = getPrefs(context)
+        (keyStore.getKey(storage.geminiKeyAlias, null) as? SecretKey)?.let { return it }
+        val prefs = getPrefs(context, storage)
         requireFreshKeyAllowed(prefs.contains(ENCRYPTED_KEY), prefs.contains(IV_KEY))
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                storage.geminiKeyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -59,14 +57,20 @@ object ApiKeyStore {
     }
 
     @Synchronized
-    fun getKey(context: Context): String {
-        if (PasswordProtectedApiKeyVault.isConfigured(context)) return PasswordProtectedApiKeyVault.get(context, "GEMINI")
-        return getLegacyKey(context)
+    fun getKey(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): String {
+        if (PasswordProtectedApiKeyVault.isConfigured(context, storage)) return PasswordProtectedApiKeyVault.get(context, "GEMINI", storage)
+        return getLegacyKey(context, storage)
     }
 
     @Synchronized
-    internal fun getLegacyKey(context: Context): String {
-        val prefs = getPrefs(context)
+    internal fun getLegacyKey(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): String {
+        val prefs = getPrefs(context, storage)
         val ciphertext = prefs.getString(ENCRYPTED_KEY, null)
         val ivText = prefs.getString(IV_KEY, null)
 
@@ -75,7 +79,7 @@ object ApiKeyStore {
             val legacy = prefs.getString(LEGACY_KEY, "").orEmpty().trim()
             if (legacy.isNotEmpty()) {
                 // saveKey commits the encrypted value and removes the legacy field atomically.
-                saveKey(context, legacy)
+                saveKey(context, legacy, storage)
                 return legacy
             }
             return ""
@@ -89,7 +93,7 @@ object ApiKeyStore {
             val encrypted = Base64.decode(ciphertext, Base64.NO_WRAP)
             try {
                 val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+                val existingKey = keyStore.getKey(storage.geminiKeyAlias, null) as? SecretKey
                     ?: error("Gemini API-key encryption key is missing; refusing to replace it while encrypted key data still exists.")
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, existingKey, GCMParameterSpec(128, iv))
@@ -114,10 +118,14 @@ object ApiKeyStore {
     }
 
     @Synchronized
-    fun saveKey(context: Context, key: String) {
-        if (PasswordProtectedApiKeyVault.isConfigured(context)) {
-            PasswordProtectedApiKeyVault.save(context, "GEMINI", key)
-            check(getPrefs(context).edit().remove(LEGACY_KEY).commit()) {
+    fun saveKey(
+        context: Context,
+        key: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        if (PasswordProtectedApiKeyVault.isConfigured(context, storage)) {
+            PasswordProtectedApiKeyVault.save(context, "GEMINI", key, storage)
+            check(getPrefs(context, storage).edit().remove(LEGACY_KEY).commit()) {
                 "Gemini key was saved in the password-protected vault, but the legacy plaintext preference could not be removed."
             }
             return
@@ -126,8 +134,12 @@ object ApiKeyStore {
     }
 
     @Synchronized
-    internal fun saveLegacyKey(context: Context, key: String) {
-        val prefs = getPrefs(context)
+    internal fun saveLegacyKey(
+        context: Context,
+        key: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        val prefs = getPrefs(context, storage)
         val trimmed = key.trim()
         validateGeminiApiKey(trimmed)
         if (trimmed.isEmpty()) {
@@ -140,7 +152,7 @@ object ApiKeyStore {
         val clear = trimmed.toByteArray(Charsets.UTF_8)
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, keystoreKey(context))
+            cipher.init(Cipher.ENCRYPT_MODE, keystoreKey(context, storage))
             val encrypted = cipher.doFinal(clear)
             val iv = cipher.iv
             try {
@@ -158,9 +170,15 @@ object ApiKeyStore {
         }
     }
 
-    fun hasKey(context: Context): Boolean =
-        if (PasswordProtectedApiKeyVault.isConfigured(context)) PasswordProtectedApiKeyVault.has(context, "GEMINI")
-        else getLegacyKey(context).isNotEmpty()
+    fun hasKey(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): Boolean =
+        if (PasswordProtectedApiKeyVault.isConfigured(context, storage)) PasswordProtectedApiKeyVault.has(context, "GEMINI", storage)
+        else getLegacyKey(context, storage).isNotEmpty()
 
-    internal fun clearLegacyKey(context: Context) = saveLegacyKey(context, "")
+    internal fun clearLegacyKey(
+        context: Context,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) = saveLegacyKey(context, "", storage)
 }
