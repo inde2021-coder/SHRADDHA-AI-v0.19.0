@@ -486,12 +486,25 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     window = evidence.get("target_window")
     source = evidence.get("source")
     kind = evidence.get("kind")
-    if not isinstance(target, str) or not 1 <= len(target.strip()) <= 200:
+
+    def safe_contract_text(value, maximum, allow_blank=False):
+        if not isinstance(value, str):
+            return False
+        units = len(value.encode("utf-16-le")) // 2
+        return (
+            units <= maximum and (allow_blank or bool(value.strip())) and
+            not any(unicodedata.category(char) in {"Cc", "Cf"} for char in value)
+        )
+
+    if not safe_contract_text(target.strip(), 200) if isinstance(target, str) else True:
         return False
-    if not isinstance(window, str) or not 1 <= len(window.strip()) <= 240:
+    if any(char.isspace() for char in target.strip()):
+        return False
+    if not safe_contract_text(window.strip(), 240):
         return False
     if source != "windows_browser_dom":
         return False
+    target = target.strip()
     try:
         parsed_target = urllib.parse.urlparse(target)
         host = parsed_target.hostname
@@ -528,11 +541,11 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     if before == after and kind != "POST_RELOAD_STATE_CONFIRMED":
         return False
     summary = evidence.get("state_summary")
-    if not isinstance(summary, str) or not summary.strip() or len(summary) > 1000:
+    if not safe_contract_text(summary, 1000):
         return False
     for field in ("record_id", "parent_record_id"):
         value = evidence.get(field, "")
-        if not isinstance(value, str) or len(value) > 160:
+        if not safe_contract_text(value, 160, allow_blank=True):
             return False
     return True
 
