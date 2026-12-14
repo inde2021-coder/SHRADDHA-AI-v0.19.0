@@ -681,7 +681,7 @@ def normalize_remote_action_result(action_id, action_kind, payload):
             "reason": raw.get("reason"),
             "evidence": raw.get("evidence"),
         })
-        if response.commandId != action_id:
+        if response is None or response.commandId != action_id:
             response = None
     except (ImportError, TypeError, ValueError):
         response = None
