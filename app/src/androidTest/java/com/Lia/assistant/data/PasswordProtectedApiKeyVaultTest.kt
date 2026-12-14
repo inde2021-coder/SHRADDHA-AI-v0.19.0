@@ -1,6 +1,7 @@
 package com.Lia.assistant.data
 
 import android.content.Context
+import java.security.KeyStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -14,10 +15,46 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PasswordProtectedApiKeyVaultTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val storage = ApiKeyVaultStorageConfig(
+        passwordVaultPrefsName = "shraddha_test_password_api_vault",
+        geminiPrefsName = "shraddha_test_nova_prefs",
+        geminiKeyAlias = "shraddha_test_gemini_api_key_v1",
+        featureStorePrefsName = "shraddha_test_feature_store",
+        featureStoreKeyAlias = "shraddha_test_feature_store_aes_v1"
+    )
+
+    private fun cleanupTestVault() {
+        ApiKeyVaultMigration.resetAndDeleteAll(context, storage)
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(storage.geminiKeyAlias)
+                deleteEntry(storage.featureStoreKeyAlias)
+            }
+        }
+    }
+
+    private fun createTestVault(password: CharArray) = createTestVault(password, storage)
+    private fun isTestVaultConfigured() = PasswordProtectedApiKeyVault.isConfigured(context, storage)
+    private fun isTestVaultUnlocked() = PasswordProtectedApiKeyVault.isUnlocked(storage)
+    private fun lockTestVault() = PasswordProtectedApiKeyVault.lock(storage)
+    private fun unlockTestVault(password: CharArray) = unlockTestVault(password, storage)
+    private fun saveTestKey(provider: String, value: String) = saveTestKey(provider, value, storage)
+    private fun saveTestKeys(values: Map<String, String>) = PasswordProtectedApiKeyVault.saveAll(context, values, storage)
+    private fun getTestKey(provider: String) = getTestKey(provider, storage)
+    private fun hasTestKey(provider: String) = hasTestKey(provider, storage)
+    private fun changeTestVaultPassword(current: CharArray, next: CharArray) =
+        changeTestVaultPassword(current, next, storage)
+    private fun saveTestGeminiLegacyKey(value: String) = saveTestGeminiLegacyKey(value, storage)
+    private fun getTestGeminiKey() = ApiKeyStore.getKey(context, storage)
+    private fun saveTestProviderLegacyKey(provider: String, value: String) = saveTestProviderLegacyKey(provider, value, storage)
+    private fun getTestProviderKey(provider: String) = getTestProviderKey(provider, storage)
+    private fun hasTestProviderKey(provider: String) = hasTestProviderKey(provider, storage)
+    private fun enableTestVault(password: CharArray) = enableTestVault(password, storage)
 
     @Before
     fun resetBeforeTest() {
-        ApiKeyVaultMigration.resetAndDeleteAll(context)
+        cleanupTestVault()
     }
 
     @After
@@ -34,7 +71,7 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(runCatching {
             PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
         }.isFailure)
-        assertFalse(PasswordProtectedApiKeyVault.isConfigured(context))
+        assertFalse(isTestVaultConfigured())
         assertEquals("orphaned-ciphertext", prefs.getString("key_GEMINI", null))
         assertEquals("orphaned-iv", prefs.getString("iv_GEMINI", null))
     }
@@ -46,13 +83,13 @@ class PasswordProtectedApiKeyVaultTest {
 
         PasswordProtectedApiKeyVault.create(context, firstPassword)
         assertTrue(PasswordProtectedApiKeyVault.isConfigured(context))
-        assertTrue(PasswordProtectedApiKeyVault.isUnlocked())
+        assertTrue(isTestVaultUnlocked())
 
         PasswordProtectedApiKeyVault.save(context, "GEMINI", "test-gemini-secret")
         PasswordProtectedApiKeyVault.save(context, "OPENAI", "test-openai-secret")
         assertEquals("test-gemini-secret", PasswordProtectedApiKeyVault.get(context, "GEMINI"))
 
-        PasswordProtectedApiKeyVault.lock()
+        lockTestVault()
         assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
         assertFalse(PasswordProtectedApiKeyVault.unlock(context, "WrongPassword123".toCharArray()))
         assertTrue(PasswordProtectedApiKeyVault.unlock(context, firstPassword))
@@ -76,7 +113,7 @@ class PasswordProtectedApiKeyVaultTest {
 
         ApiKeyVaultMigration.enable(context, "Migrate12345".toCharArray())
 
-        assertEquals("legacy-gemini-secret", ApiKeyStore.getKey(context))
+        assertEquals("legacy-gemini-secret", getTestGeminiKey())
         assertEquals("legacy-openai-secret", ProviderKeyStore.get(context, "OPENAI"))
         assertEquals("legacy-groq-secret", ProviderKeyStore.get(context, "GROQ"))
 
@@ -97,7 +134,7 @@ class PasswordProtectedApiKeyVaultTest {
             PasswordProtectedApiKeyVault.save(context, "GEMINI", "bad\u202Eprovider-key")
         }.isFailure)
         assertTrue(runCatching {
-            PasswordProtectedApiKeyVault.saveAll(context, mapOf(
+            saveTestKeys(mapOf(
                 "OPENAI" to "valid-openai-key",
                 "GROQ" to "bad\u0000key"
             ))
@@ -179,7 +216,7 @@ class PasswordProtectedApiKeyVaultTest {
         PasswordProtectedApiKeyVault.save(context, "GROQ", "groq-secret")
         PasswordProtectedApiKeyVault.lock()
 
-        assertTrue(ApiKeyStore.hasKey(context))
+        assertTrue(ApiKeyStore.hasKey(context, storage))
         assertTrue(ProviderKeyStore.has(context, "GROQ"))
         assertFalse(ProviderKeyStore.has(context, "OPENAI"))
         assertTrue(runCatching { ApiKeyStore.getKey(context) }.isFailure)
