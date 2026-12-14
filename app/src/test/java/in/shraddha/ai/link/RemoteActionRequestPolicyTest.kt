@@ -141,6 +141,9 @@ class RemoteActionRequestPolicyTest {
 
     @Test fun rejectsUnsafeOrAmbiguousWindowsAdapterPayloads() {
         assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "tap", "x" to 0.5, "y" to 0.5
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "type", "target" to "Password", "text" to "secret"
         )))
         assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
