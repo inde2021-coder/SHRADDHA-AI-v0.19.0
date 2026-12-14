@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.junit.Assert.*
 import org.junit.Test
+import `in`.shraddha.ai.brain.EncryptedFeatureStore
+import java.security.KeyStore
+import java.util.UUID
 
 class LocalAuditTrailInstrumentedTest {
     @Test fun auditIsEncryptedAtRestAndLegacyPlaintextIsPurged() = withIsolatedAuditState { context, trail, legacy, feature ->
@@ -102,30 +105,24 @@ class LocalAuditTrailInstrumentedTest {
         block: (Context, LocalAuditTrail, SharedPreferences, SharedPreferences) -> Unit
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val legacy = context.getSharedPreferences("shraddha_audit_trail", Context.MODE_PRIVATE)
-        val feature = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
-        val oldLegacy = legacy.all.toMap()
-        val oldFeature = feature.all.toMap()
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferenceName = "shraddha_test_audit_feature_$suffix"
+        val legacyName = "shraddha_test_audit_legacy_$suffix"
+        val keyAlias = "shraddha_test_audit_feature_aes_$suffix"
+        val encrypted = EncryptedFeatureStore(context, preferenceName, keyAlias)
+        val legacy = context.getSharedPreferences(legacyName, Context.MODE_PRIVATE)
+        val feature = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
         try {
-            block(context, LocalAuditTrail(context), legacy, feature)
+            block(context, LocalAuditTrail(context, encrypted, legacyName), legacy, feature)
         } finally {
-            restorePreferences(legacy, oldLegacy)
-            restorePreferences(feature, oldFeature)
-        }
-    }
-
-    private fun restorePreferences(preferences: SharedPreferences, values: Map<String, *>) {
-        val editor = preferences.edit().clear()
-        values.forEach { (key, value) ->
-            when (value) {
-                is String -> editor.putString(key, value)
-                is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
-                is Float -> editor.putFloat(key, value)
-                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            legacy.edit().clear().commit()
+            feature.edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(keyAlias)
+                }
             }
         }
-        check(editor.commit())
     }
 }
