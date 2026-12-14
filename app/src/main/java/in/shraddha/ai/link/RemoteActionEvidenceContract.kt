@@ -94,7 +94,7 @@ object RemoteActionEvidenceContract {
         val stringKeys = expectedKeys - setOf("contract_version", "observed_at_epoch_ms")
         if (actualKeys != expectedKeys ||
             (contractVersion !is Int && contractVersion !is Long) ||
-            (contractVersion as Number).toInt() != VERSION ||
+            (contractVersion as Number).toLong() != VERSION.toLong() ||
             (observedAt !is Int && observedAt !is Long) ||
             stringKeys.any { raw.opt(it) !is String }) return null
         val evidence = Evidence(
