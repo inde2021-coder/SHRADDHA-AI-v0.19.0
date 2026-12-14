@@ -12,8 +12,10 @@ import java.util.Locale
  * Android-Keystore-backed encrypted feature store. WorkManager Data contains only task IDs
  * and short status strings; it never carries raw prompts, provider outputs or API keys.
  */
-class CouncilEvidenceStore(context: Context) {
-    private val store = EncryptedFeatureStore(context.applicationContext)
+class CouncilEvidenceStore @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
+) {
 
     private fun taskToken(taskId: String): String {
         require(taskId.matches(Regex("[A-Za-z0-9_-]{1,48}"))) {
