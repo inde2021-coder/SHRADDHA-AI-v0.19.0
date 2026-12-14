@@ -535,7 +535,10 @@ object DeviceLinkManager {
                                         ))
                                     } else null
                                     if (payload.has("protocolVersion") &&
-                                        (sharedResponse == null || sharedResponse.commandId != actionId)) {
+                                        (sharedResponse == null || sharedResponse.commandId != actionId ||
+                                            payload.opt("ok") !is Boolean ||
+                                            payload.optBoolean("ok") !=
+                                                (sharedResponse.outcome == UniversalCommandProtocol.Outcome.VERIFIED))) {
                                         onStatus?.invoke("Malformed shared-protocol response blocked.")
                                         return
                                     }
@@ -1342,7 +1345,8 @@ object DeviceLinkManager {
         ok: Boolean = true
     ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
-        if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
+        if (actionKind.isBlank() || actionKind.length > 32 ||
+            result.isBlank() || result.length > 14000) return false
         // This callback has no independent target-app evidence. A locally
         // successful dispatch is therefore EXECUTED_UNVERIFIED, never VERIFIED.
         // Do not let a PC workflow interpret that as permission to advance.
