@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumeVisualFrameBudget } from '../relay-policy.js';
+import { canShareVisualFrame, consumeVisualFrameBudget, clearPendingRemoteActionsForDevice, revokePairedDevice } from '../relay-policy.js';
 
 test('visual frame permission is opt-in and fails closed', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -31,4 +31,45 @@ test('visual frame budget resets on next window and clock rollback', () => {
 test('invalid budget inputs fail closed', () => {
   assert.equal(consumeVisualFrameBudget(null, 0, 10), false);
   assert.equal(consumeVisualFrameBudget({}, 0, 0), false);
+});
+
+
+test('disconnect cleanup removes pending remote actions in both directions', () => {
+  const target = { pendingRemoteActions: new Map([
+    ['from-other', { requesterId: 'other', actionKind: 'tap', expiresAt: 5000 }],
+    ['from-device', { requesterId: 'device-a', actionKind: 'open_app', expiresAt: 5000 }],
+  ]) };
+  const peer = { pendingRemoteActions: new Map([
+    ['to-device', { requesterId: 'peer-requester', actionKind: 'tap', expiresAt: 5000 }],
+    ['to-other', { requesterId: 'other', actionKind: 'tap', expiresAt: 5000 }],
+  ]) };
+  const session = { devices: new Map([['device-a', target], ['peer-b', peer]]) };
+
+  assert.equal(clearPendingRemoteActionsForDevice(session, 'device-a'), 2);
+  assert.equal(target.pendingRemoteActions.size, 0);
+  assert.equal(peer.pendingRemoteActions.has('to-device'), false);
+  assert.equal(peer.pendingRemoteActions.has('to-other'), true);
+});
+
+test('only an owner can revoke a peer and revocation clears correlations', () => {
+  let closeArgs = null;
+  const owner = { role: 'owner' };
+  const member = { role: 'member' };
+  const target = {
+    controlGrants: new Map([['device-a', true]]),
+    pendingControlRequests: new Map([['request-1', true]]),
+    grants: new Map([['grant-1', true]]),
+    incomingTransfers: new Map([['transfer-1', true]]),
+    pendingTaskHandoffs: new Map([['task-1', true]]),
+    pendingRemoteActions: new Map([['action-1', { requesterId: 'owner', actionKind: 'tap', expiresAt: 5000 }]]),
+    socket: { close: (...args) => { closeArgs = args; } },
+  };
+  const session = { devices: new Map([['owner', owner], ['member', member], ['target', target]]) };
+
+  assert.equal(revokePairedDevice(session, 'target', 'member'), false);
+  assert.equal(session.devices.has('target'), true);
+  assert.equal(revokePairedDevice(session, 'target', 'owner'), true);
+  assert.equal(session.devices.has('target'), false);
+  assert.deepEqual(closeArgs, [4003, 'Device revoked by owner']);
+  assert.equal(target.pendingRemoteActions.size, 0);
 });
