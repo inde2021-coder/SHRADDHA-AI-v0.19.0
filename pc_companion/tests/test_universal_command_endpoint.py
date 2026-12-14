@@ -463,7 +463,9 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
         for invalid_android_action in (
             {"kind": "tap", "x": 2, "y": 0.5},
+            {"kind": "tap", "x": 10 ** 1000, "y": 0.5},
             {"kind": "swipe", "x1": 0.1, "y1": 0.2, "x2": float("nan"), "y2": 0.8},
+            {"kind": "scroll", "amount": 10 ** 1000},
             {"kind": "type", "text": "OTP 123456"},
             {"kind": "type", "text": "x" * 2001},
             {"kind": "click_text", "text": "x" * 121},
