@@ -182,8 +182,8 @@ class PasswordProtectedApiKeyVaultTest {
             .edit().putString("iv_OPENAI", "orphaned-iv").commit()
 
         assertTrue(runCatching {
-            PasswordProtectedApiKeyVault.changePassword(
-                context, "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
+            changeTestVaultPassword(
+                "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
             )
         }.isFailure)
         assertEquals("preserved-secret", getTestKey("GEMINI"))
@@ -200,8 +200,8 @@ class PasswordProtectedApiKeyVaultTest {
             .putString("iv_../escape", "malformed-iv").commit()
 
         assertTrue(runCatching {
-            PasswordProtectedApiKeyVault.changePassword(
-                context, "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
+            changeTestVaultPassword(
+                "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
             )
         }.isFailure)
         assertEquals("preserved-secret", getTestKey("GEMINI"))
