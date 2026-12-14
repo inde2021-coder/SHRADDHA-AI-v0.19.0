@@ -8,9 +8,12 @@ import org.json.JSONArray
  * Opt-in user-curated knowledge graph persisted in its own Android-Keystore encrypted slot.
  * It is local-only; no inferred sensitive traits and no automatic cloud upload.
  */
-class PersistentKnowledgeGraph(context: Context) {
+class PersistentKnowledgeGraph @JvmOverloads constructor(
+    context: Context,
+    private val vault: SecureMemoryVault = SecureMemoryVault(context.applicationContext),
+    private val legacyPreferenceName: String = "shraddha_knowledge_graph"
+) {
     private val appContext = context.applicationContext
-    private val vault = SecureMemoryVault(appContext)
     private val slot = "knowledge_graph_v1"
 
     fun save(graph: KnowledgeGraph): Result<Unit> = runCatching {
@@ -19,7 +22,7 @@ class PersistentKnowledgeGraph(context: Context) {
 
     fun load(): Result<KnowledgeGraph> = runCatching {
         val payload = vault.loadSlot(slot).getOrThrow()
-        val legacyPrefs = appContext.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val legacyPrefs = appContext.getSharedPreferences(legacyPreferenceName, Context.MODE_PRIVATE)
         if (payload.isNotBlank()) {
             val restored = KnowledgeGraphCodec.decode(payload)
             // A prior migration may have committed encrypted data but failed to purge its plaintext source.
@@ -49,7 +52,7 @@ class PersistentKnowledgeGraph(context: Context) {
 
     fun clear(): Boolean {
         val encryptedCleared = vault.clearSlot(slot)
-        val legacyCleared = appContext.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val legacyCleared = appContext.getSharedPreferences(legacyPreferenceName, Context.MODE_PRIVATE)
             .edit().remove("nodes").commit()
         return encryptedCleared && legacyCleared
     }
