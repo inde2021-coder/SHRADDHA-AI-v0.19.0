@@ -24,6 +24,18 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_create", "path" to "C:/Windows/x.txt", "content" to "x")))
     }
 
+    @Test fun workspaceCreateRespectsSharedEnvelopeByteLimit() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/new.txt", "content" to "x".repeat(3000)
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/new.txt", "content" to "x".repeat(3001)
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
+            "kind" to "workspace_create", "path" to "Documents/new.txt", "content" to "न".repeat(1001)
+        )))
+    }
+
     @Test fun acceptsReadOnlyBrowserPageInspection() {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read", "script" to "anything")))
