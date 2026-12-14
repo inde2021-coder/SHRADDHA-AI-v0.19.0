@@ -1,6 +1,8 @@
 package com.Lia.assistant.data
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONArray
@@ -16,11 +18,21 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PawariPhrasebookInstrumentedTest {
     private lateinit var context: Context
-    private val prefsName = "shraddha_pawari_phrasebook"
+    private val prefsName = "shraddha_test_pawari_phrasebook"
 
     @Before
     fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        // Redirect only this test's phrasebook preference to a separate namespace.
+        // Never clear real speaker corrections or the user's cloud-sharing choice.
+        context = object : ContextWrapper(appContext) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                appContext.getSharedPreferences(
+                    if (name == "shraddha_pawari_phrasebook") prefsName else name,
+                    mode
+                )
+        }
         context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
