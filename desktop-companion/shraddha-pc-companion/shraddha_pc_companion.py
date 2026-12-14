@@ -2973,10 +2973,6 @@ async def run_once(args) -> None:
                         clear_peer_key(peer_keys, peer_id)
                     print("Paired device", message.get("name"), "online" if message.get("online") else "offline")
         finally:
-            # Reconnect starts a fresh key epoch; wipe every derived peer key
-            # before this connection's local state becomes unreachable.
-            for peer_id in list(peer_keys):
-                clear_peer_key(peer_keys, peer_id)
             if proactive_task:
                 proactive_task.cancel()
                 try:
@@ -2989,6 +2985,10 @@ async def run_once(args) -> None:
                     await screen_task
                 except asyncio.CancelledError:
                     pass
+            # Stop every task that can use a peer key before wiping this
+            # connection's derived keys and starting a fresh reconnect epoch.
+            for peer_id in list(peer_keys):
+                clear_peer_key(peer_keys, peer_id)
             if args.view_phone_screen:
                 try:
                     import cv2
