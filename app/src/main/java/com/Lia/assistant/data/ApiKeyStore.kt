@@ -132,7 +132,7 @@ object ApiKeyStore {
             }
             return
         }
-        saveLegacyKey(context, key)
+        saveLegacyKey(context, key, storage)
     }
 
     @Synchronized
