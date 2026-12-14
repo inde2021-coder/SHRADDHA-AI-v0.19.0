@@ -32,9 +32,9 @@ object ChatPromptBuilder {
             LanguagePreference.AUTO -> {
                 val detection = currentUserMessage?.let(LanguageDetector::analyze)
                 buildString {
-                    append("Language Policy (AUTO): Detect the language of every new user message independently, across all languages the active model can understand and generate. Do not limit detection to Hindi, Hinglish, and English. ")
-                    append("If the user mixes languages, dialects, scripts, or transliterated forms in one sentence (code-switching), mirror that same mixture, approximate proportions, vocabulary, register, and script naturally in your reply. ")
-                    append("Do not translate the user's message, force one language, or switch to English/Hindi merely because a segment is unfamiliar. Preserve names and local expressions. ")
+                    append("Language Policy (AUTO): Detect each new user message only among the languages configured in this app: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Do not introduce or guess languages outside this configured set. ")
+                    append("If the user mixes two or more of these configured languages, dialects, or transliterated forms in one message, mirror that same mixture, approximate proportions, vocabulary, register, and script naturally in your reply. ")
+                    append("Do not translate the user's message or force it into one configured language when it is mixed. Preserve names and local expressions. If a phrase appears outside the configured set, keep it as written and ask for clarification when necessary rather than pretending it is a supported language. ")
                     append("If uncertain, use the clearest language pattern in the user's own message and ask a brief clarification in that same style only when needed.")
                     if (detection != null) append("\n").append(detection.promptHint())
                 }
