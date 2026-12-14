@@ -1333,8 +1333,8 @@ object DeviceLinkManager {
             val value = action.opt(key)
             actionFields[key] = if (value == JSONObject.NULL) null else value
         }
-        // Preserve the strict Android inbound allowlist while also accepting the
-        // richer, independently verified Windows adapter payload contract.
+        // Android inbound actions and Windows adapter payloads have separate schemas.
+        // Dispatch acknowledgements remain unverified until a PC postcondition is proven.
         if (!RemoteActionRequestPolicy.isValid(actionFields) &&
             !RemoteActionRequestPolicy.isValidWindowsAction(actionFields)
         ) return false
