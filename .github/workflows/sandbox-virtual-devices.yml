@@ -65,7 +65,9 @@ jobs:
           retention-days: 14
 
   android-api34:
-    if: inputs.run_api34
+    # Run API 34 only after API 35 finishes; avoid simultaneous emulator load.
+    needs: android-api35
+    if: ${{ always() && inputs.run_api34 }}
     name: Android virtual device — API 34
     runs-on: ubuntu-24.04
     timeout-minutes: 110
