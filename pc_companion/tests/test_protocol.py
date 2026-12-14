@@ -64,6 +64,53 @@ class ProtocolTests(unittest.TestCase):
         ))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", []))
 
+    def test_windows_remote_result_normalization_always_emits_strict_shared_v1(self):
+        from pc_companion.protocol import normalize_remote_action_result
+        rejected = normalize_remote_action_result(
+            "action_123456", "tap", {"ok": False, "reason": "No local approval"}
+        )
+        self.assertEqual(rejected["protocolVersion"], 1)
+        self.assertEqual(rejected["commandId"], "action_123456")
+        self.assertEqual(rejected["outcome"], "REJECTED")
+        self.assertFalse(rejected["ok"])
+        self.assertEqual(rejected["result"], "No local approval")
+        self.assertEqual(rejected["action_kind"], "tap")
+
+        uncertain = normalize_remote_action_result(
+            "action_123456", "tap",
+            {"ok": False, "outcome": "uncertain", "result": "Inspect before retry"}
+        )
+        self.assertEqual(uncertain["outcome"], "UNKNOWN")
+        self.assertFalse(uncertain["ok"])
+
+        unverified = normalize_remote_action_result(
+            "action_123456", "tap",
+            {"ok": True, "result": "Action dispatched"}
+        )
+        self.assertEqual(unverified["outcome"], "EXECUTED_UNVERIFIED")
+        self.assertFalse(unverified["ok"])
+
+        verified = normalize_remote_action_result(
+            "action_123456", "tap", {
+                "protocolVersion": 1, "commandId": "action_123456",
+                "outcome": "VERIFIED", "reason": "Target observed",
+                "evidence": [{
+                    "source": "windows_accessibility", "observedAtEpochMs": 1000,
+                    "packageOrOrigin": "windows.desktop",
+                    "postcondition": "expected target visible", "matched": True
+                }],
+                "ok": True, "result": "Verified"
+            }
+        )
+        self.assertEqual(verified["outcome"], "VERIFIED")
+        self.assertTrue(verified["ok"])
+        self.assertFalse(normalize_remote_action_result(
+            "action_123456", "tap",
+            {"protocolVersion": 1, "commandId": "action_other",
+             "outcome": "VERIFIED", "reason": "wrong id", "evidence": [],
+             "ok": True, "result": "bad"}
+        )["ok"])
+
     def test_android_phone_result_accepts_legacy_and_bound_shared_v1_payloads(self):
         from pc_companion.protocol import valid_phone_remote_action_result
         valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
