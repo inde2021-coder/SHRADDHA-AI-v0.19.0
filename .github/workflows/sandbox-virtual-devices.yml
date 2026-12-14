@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   android-api35:
-    if: inputs.run_api35
+    if: github.event_name == 'push' || inputs.run_api35
     name: Android virtual device — API 35
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -83,7 +83,7 @@ jobs:
           retention-days: 14
 
   android-api34:
-    if: inputs.run_api34
+    if: github.event_name == 'push' || inputs.run_api34
     name: Android virtual device — API 34
     runs-on: ubuntu-24.04
     timeout-minutes: 110
