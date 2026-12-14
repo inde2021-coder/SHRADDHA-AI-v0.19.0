@@ -340,6 +340,15 @@ class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
         self.assertTrue(merged_verified["ok"])
         self.assertEqual(merged_verified["outcome"], "VERIFIED")
 
+        unsubstantiated = CommandResponse(
+            "action_123456", "VERIFIED", "missing evidence", ()
+        ).to_wire()
+        downgraded = merge_remote_action_protocol_response(
+            base, unsubstantiated, "action_123456", "tap"
+        )
+        self.assertFalse(downgraded["ok"])
+        self.assertEqual(downgraded["outcome"], "EXECUTED_UNVERIFIED")
+
         with self.assertRaisesRegex(ValueError, "command_id_mismatch"):
             merge_remote_action_protocol_response(
                 base, {**unverified, "commandId": "action_other"},
