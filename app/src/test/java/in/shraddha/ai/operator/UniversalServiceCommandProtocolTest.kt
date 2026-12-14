@@ -275,7 +275,8 @@ class UniversalServiceCommandProtocolTest {
             "type" to "TYPE", "scroll" to "SCROLL", "back" to "BACK",
             "home" to "HOME", "swipe" to "SWIPE", "key_press" to "KEY_PRESS",
             "browser_read" to "READ", "browser_extract" to "READ",
-            "workspace_create" to "CREATE", "file_manage" to "DESKTOP_ACTION"
+            "workspace_create" to "CREATE", "file_manage" to "DESKTOP_ACTION",
+            "folder_open" to "OPEN", "open_folder" to "OPEN"
         )
         expected.forEach { (legacy, protocol) ->
             assertEquals(legacy, protocol,
