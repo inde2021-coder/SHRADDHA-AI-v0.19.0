@@ -507,6 +507,7 @@ object DeviceLinkManager {
                                     val reasonValue = payload.opt("reason") as? String
                                     val resultValue = payload.opt("result") as? String
                                     val payloadActionKind = payload.opt("action_kind") as? String
+                                    val operationValue = payload.opt("operation") as? String
                                     val allowedResultFields = setOf(
                                         "ok", "result", "action_kind", "protocolVersion", "commandId",
                                         "outcome", "reason", "evidence", "operation", "targetEvidence",
@@ -529,7 +530,11 @@ object DeviceLinkManager {
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         payload.opt("ok") !is Boolean || !payload.has("evidence") ||
                                         resultValue == null || resultValue.isBlank() || resultValue.length > 14000 ||
-                                        (payload.has("operation") && payload.opt("operation") !is String) ||
+                                        (payload.has("operation") &&
+                                            (operationValue == null || !RemoteActionEvidenceContract.isKnownOperation(operationValue))) ||
+                                        (actionKind == "akkps_workflow" &&
+                                            (operationValue == null || !RemoteActionEvidenceContract.isKnownOperation(operationValue))) ||
+                                        (actionKind != "akkps_workflow" && payload.has("operation")) ||
                                         (payload.has("targetEvidence") && payload.opt("targetEvidence") !is JSONObject) ||
                                         (payload.has("automatic_retry") && payload.opt("automatic_retry") !is Boolean) ||
                                         (payload.has("record_submitted") && payload.opt("record_submitted") !is Boolean) ||
@@ -604,7 +609,7 @@ object DeviceLinkManager {
                                     }
                                     val reportedSuccess = sharedResponse?.mayReportSuccess()
                                         ?: payload.optBoolean("ok", false)
-                                    val operation = payload.optString("operation").trim()
+                                    val operation = operationValue.orEmpty()
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
                                     val decision = RemoteActionResultPolicy.decide(
