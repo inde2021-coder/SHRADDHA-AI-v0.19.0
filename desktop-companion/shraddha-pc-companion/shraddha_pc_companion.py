@@ -85,6 +85,44 @@ def _validate_e2e_correlation(kind: str, correlation: str) -> None:
             not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", correlation)):
         raise ValueError("Invalid E2E message correlation")
 SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
+DESKTOP_ACTION_FIELDS = {
+    "tap": {"kind", "x", "y"},
+    "double_click": {"kind", "x", "y"},
+    "right_click": {"kind", "x", "y"},
+    "swipe": {"kind", "x1", "y1", "x2", "y2"},
+    "scroll": {"kind", "amount"},
+    "key_press": {"kind", "chord"},
+    "back": {"kind"},
+    "home": {"kind"},
+    "type": {"kind", "text"},
+    "click_text": {"kind", "label", "text"},
+    "ocr": {"kind"},
+    "ocr_click": {"kind", "label"},
+    "ocr_double_click": {"kind", "label"},
+    "ocr_right_click": {"kind", "label"},
+    "ocr_drag": {"kind", "source_label", "target_label"},
+    "file_list": {"kind", "path"},
+    "file_read": {"kind", "path"},
+    "file_search": {"kind", "path", "query", "limit"},
+    "file_write": {"kind", "path", "content", "overwrite"},
+    "file_open": {"kind", "path"},
+    "folder_create": {"kind", "path"},
+    "folder_open": {"kind", "path"},
+    "file_manage": {"kind", "operation", "path", "destination"},
+    "offline_chat": {"kind", "prompt"},
+    "code_assistant": {"kind", "prompt", "path"},
+    "open_app": {"kind", "name", "appName"},
+    "media_control": {"kind", "command"},
+    "system_control": {"kind", "command", "value"},
+    "screenshot": {"kind"},
+    "clipboard_transform": {"kind", "operation"},
+    "web_search": {"kind", "query"},
+    "browser_open": {"kind", "url"},
+    "browser_fill": {"kind", "label", "value"},
+    "browser_choice": {"kind", "label", "control", "choice"},
+    "hardware_status": {"kind"},
+}
+
 WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
 
 
@@ -406,7 +444,12 @@ def validate_public_https_url(value: str) -> bool:
 
 
 def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> bool:
+    if not isinstance(action, dict):
+        return False
     kind = action.get("kind")
+    allowed_fields = DESKTOP_ACTION_FIELDS.get(kind)
+    if allowed_fields is None or set(action) - allowed_fields:
+        return False
     if platform.system() != "Windows" and kind in WINDOWS_ONLY_ACTIONS:
         return False
     if kind not in SUPPORTED_ACTIONS:
