@@ -87,7 +87,7 @@ class ProjectPlanStore(context: Context) {
         validate(plan)
         // A project with an existing workflow journal must not be edited through the
         // plan-only path if that would desynchronize its durable checkpoints.
-        val existingWorkflow = ProjectWorkflowStore(appContext).load(plan.id).getOrThrow()
+        val existingWorkflow = workflowStore.load(plan.id).getOrThrow()
         if (existingWorkflow != null) {
             validateWorkflowsForPlans(listOf(plan), listOf(existingWorkflow))
         }
@@ -165,7 +165,7 @@ class ProjectPlanStore(context: Context) {
         val plans = loadAll().getOrThrow()
         val planIds = plans.map { it.id }.toSet()
         // Read the durable workflow journal, not a potentially stale UI snapshot.
-        val storedWorkflows = ProjectWorkflowStore(appContext).exportForBackup().getOrThrow()
+        val storedWorkflows = workflowStore.exportForBackup().getOrThrow()
         require(storedWorkflows.all { it.projectId in planIds }) {
             "An orphaned workflow checkpoint has no matching project plan; export stopped to avoid silently omitting recovery data."
         }
@@ -227,7 +227,7 @@ class ProjectPlanStore(context: Context) {
         plans: List<ProjectPlan>,
         workflows: List<ProjectWorkflowSnapshot>
     ) {
-        ProjectWorkflowStore(appContext).validateBackupSnapshots(workflows).getOrThrow()
+        workflowStore.validateBackupSnapshots(workflows).getOrThrow()
         val byProject = plans.associateBy { it.id }
         workflows.forEach { snapshot ->
             val plan = byProject[snapshot.projectId]
