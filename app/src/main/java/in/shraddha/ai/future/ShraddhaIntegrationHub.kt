@@ -14,9 +14,10 @@ import org.json.JSONObject
  */
 class ShraddhaIntegrationHub(
     private val workflowEngine: WorkflowEngine = WorkflowEngine(),
-    context: Context? = null
+    context: Context? = null,
+    persistenceStore: EncryptedFeatureStore? = null
 ) {
-    private val persistence = context?.applicationContext?.let(::EncryptedFeatureStore)
+    private val persistence = persistenceStore ?: context?.applicationContext?.let(::EncryptedFeatureStore)
     private val persistenceKey = "integration_hub_active_v1"
     private var active: Session? = persistence?.let { loadPersisted(it) }
 
