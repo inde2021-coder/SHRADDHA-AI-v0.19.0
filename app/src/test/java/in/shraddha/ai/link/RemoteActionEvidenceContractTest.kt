@@ -46,6 +46,21 @@ class RemoteActionEvidenceContractTest {
         assertEquals("boundary-456", evidence?.recordId)
     }
 
+    @Test fun acceptsMatchingFingerprintsOnlyForPostReloadEvidence() {
+        val matchingReload = RemoteActionEvidenceContract.parse(
+            payload(before = "a".repeat(64), after = "a".repeat(64),
+                evidenceKind = "POST_RELOAD_STATE_CONFIRMED"),
+            "0123456789abcdef01234567", "akkps_workflow"
+        )
+        val matchingMutation = RemoteActionEvidenceContract.parse(
+            payload(before = "a".repeat(64), after = "a".repeat(64),
+                evidenceKind = "VISIBLE_STATE_CHANGED"),
+            "0123456789abcdef01234567", "akkps_workflow"
+        )
+        assertNotNull(matchingReload)
+        assertNull(matchingMutation)
+    }
+
     @Test fun acceptsUploadAndVisibleStateEvidenceKinds() {
         val upload = RemoteActionEvidenceContract.parse(
             payload(evidenceKind = "UPLOAD_RESPONSE_CONFIRMED"),
