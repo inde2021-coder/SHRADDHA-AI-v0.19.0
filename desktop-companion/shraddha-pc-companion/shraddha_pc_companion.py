@@ -1190,7 +1190,8 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
     """Authenticate and decrypt the relay's source-prefixed visual-frame v2 envelope."""
     import struct
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    _validate_e2e_peer_binding(session_id, local_device_id, "a" * 24 if local_device_id != "a" * 24 else "b" * 24)
+    if not E2E_SESSION_ID.fullmatch(session_id) or not E2E_DEVICE_ID.fullmatch(local_device_id):
+        raise ValueError("Invalid visual-frame session or receiver identity")
     if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 24 + 1 + 8 + 12 + 16:
         raise ValueError("Invalid or truncated encrypted visual frame")
     source_length = packet[0]
