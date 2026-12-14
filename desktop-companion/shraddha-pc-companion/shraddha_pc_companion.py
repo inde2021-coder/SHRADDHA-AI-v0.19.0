@@ -269,8 +269,12 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
                            "action": legacy_action, "universalCommandRequest": payload,
                            "requiresPerActionApproval": True})
     elif kind == "remote_action_result":
-        if "protocolVersion" not in payload:
-            raise ValueError("Shared command response v1 is required")
+        allowed_result_fields = {
+            "ok", "result", "action_kind", "protocolVersion", "commandId",
+            "outcome", "reason", "evidence"
+        }
+        if (set(payload) - allowed_result_fields or "protocolVersion" not in payload):
+            raise ValueError("Shared command response v1 fields are invalid")
         response_wire = {
             key: payload.get(key) for key in
             ("protocolVersion", "commandId", "outcome", "reason", "evidence")
