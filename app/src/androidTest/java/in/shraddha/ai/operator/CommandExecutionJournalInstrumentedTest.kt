@@ -13,13 +13,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CommandExecutionJournalInstrumentedTest {
-    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     private lateinit var context: Context
     private lateinit var journal: CommandExecutionJournal
 
     private val journalKey = "command_execution_journal_plans_v1"
 
     @Before fun setUp() {
+        SandboxOnlyTestGuard.requireVirtualAndroidDevice()
         context = ApplicationProvider.getApplicationContext()
         EncryptedFeatureStore(context).remove(journalKey)
         journal = CommandExecutionJournal(context)
