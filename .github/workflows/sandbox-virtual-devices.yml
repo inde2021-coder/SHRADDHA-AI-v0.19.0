@@ -53,23 +53,47 @@ jobs:
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Boot clean Android API 35 virtual device and run tests
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 1200
-          cores: 2
-          ram-size: 4096M
-          disk-size: 8192M
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none
-          disable-animations: true
-          script: |
-            adb start-server
-            adb wait-for-device
-            ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
+      - name: Create Android API 35 virtual device
+        uses: android-actions/setup-android@v3
+      - name: Install API 35 emulator image
+        run: |
+          sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
+          echo "no" | avdmanager create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
+      - name: Boot emulator and wait for Android system services
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator -avd shraddha-api35 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 4096 > "$RUNNER_TEMP/emulator-api-35.log" 2>&1 &
+          adb start-server
+          adb wait-for-device
+          boot_deadline=$((SECONDS + 1200))
+          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+            if (( SECONDS >= boot_deadline )); then
+              cat "$RUNNER_TEMP/emulator-api-35.log"
+              echo "Android API 35 did not finish booting within 20 minutes" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "Android API 35 boot property is complete; waiting for input service."
+          service_deadline=$((SECONDS + 180))
+          until adb shell service check input 2>&1 | grep -qi "found"; do
+            if (( SECONDS >= service_deadline )); then
+              adb shell service list || true
+              cat "$RUNNER_TEMP/emulator-api-35.log"
+              echo "Android input service did not become ready within 3 minutes" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "Input service is ready; warming settings provider before changing animation scales."
+          adb shell settings get global animator_duration_scale >/dev/null
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+      - name: Run Android API 35 tests
+        run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
       - name: Upload API 35 reports and APK
         if: always()
         uses: actions/upload-artifact@v4
@@ -101,23 +125,47 @@ jobs:
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Boot clean Android API 34 virtual device and run tests
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 1200
-          cores: 2
-          ram-size: 4096M
-          disk-size: 8192M
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none
-          disable-animations: true
-          script: |
-            adb start-server
-            adb wait-for-device
-            ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
+      - name: Create Android API 34 virtual device
+        uses: android-actions/setup-android@v3
+      - name: Install API 34 emulator image
+        run: |
+          sdkmanager --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+          echo "no" | avdmanager create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
+      - name: Boot emulator and wait for Android system services
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator -avd shraddha-api34 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 4096 > "$RUNNER_TEMP/emulator-api-34.log" 2>&1 &
+          adb start-server
+          adb wait-for-device
+          boot_deadline=$((SECONDS + 1200))
+          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+            if (( SECONDS >= boot_deadline )); then
+              cat "$RUNNER_TEMP/emulator-api-34.log"
+              echo "Android API 34 did not finish booting within 20 minutes" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "Android API 34 boot property is complete; waiting for input service."
+          service_deadline=$((SECONDS + 180))
+          until adb shell service check input 2>&1 | grep -qi "found"; do
+            if (( SECONDS >= service_deadline )); then
+              adb shell service list || true
+              cat "$RUNNER_TEMP/emulator-api-34.log"
+              echo "Android input service did not become ready within 3 minutes" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "Input service is ready; warming settings provider before changing animation scales."
+          adb shell settings get global animator_duration_scale >/dev/null
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+      - name: Run Android API 34 tests
+        run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
       - name: Upload API 34 reports and APK
         if: always()
         uses: actions/upload-artifact@v4
