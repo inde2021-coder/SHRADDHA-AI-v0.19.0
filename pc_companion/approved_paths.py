@@ -90,26 +90,43 @@ def find_user_files(name, home=None, limit=30):
             continue
         if not root.is_dir():
             continue
-        for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
+
+        # Use incremental scandir traversal rather than os.walk: os.walk first
+        # materializes every child name in a directory, so a single directory
+        # with millions of entries could exhaust memory before our visit limit.
+        stack = [root]
+        while stack:
+            current = stack.pop()
             visited += 1
             if visited > 10000:
                 return found
-            dirs[:] = [d for d in dirs if not (Path(current) / d).is_symlink()]
-            for filename in files:
-                visited += 1
-                if visited > 10000:
-                    return found
-                if needle in filename.casefold():
-                    candidate = Path(current) / filename
-                    try:
-                        resolved = candidate.resolve(strict=True)
-                        resolved.relative_to(root)
-                        if resolved.is_file():
-                            found.append(str(resolved))
-                    except (OSError, ValueError):
-                        continue
-                    if len(found) >= limit:
-                        return found
+            try:
+                with os.scandir(current) as entries:
+                    for entry in entries:
+                        visited += 1
+                        if visited > 10000:
+                            return found
+                        try:
+                            if entry.is_symlink():
+                                continue
+                            if entry.is_dir(follow_symlinks=False):
+                                stack.append(Path(entry.path))
+                                continue
+                            if not entry.is_file(follow_symlinks=False):
+                                continue
+                            if needle not in entry.name.casefold():
+                                continue
+                            candidate = Path(entry.path)
+                            resolved = candidate.resolve(strict=True)
+                            resolved.relative_to(root)
+                            if resolved.is_file():
+                                found.append(str(resolved))
+                            if len(found) >= limit:
+                                return found
+                        except (OSError, ValueError):
+                            continue
+            except OSError:
+                continue
     return found
 
 
