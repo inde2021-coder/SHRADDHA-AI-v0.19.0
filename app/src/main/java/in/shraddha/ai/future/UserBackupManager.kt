@@ -230,7 +230,13 @@ class UserBackupManager(context: Context) {
 
     fun restore(envelope: String, passphrase: CharArray): Result<Unit> = try {
         runCatching {
-        val backup = JSONObject(SecureBackupCodec.decrypt(envelope, passphrase))
+        val decryptedPayload = if (envelope.trimStart().startsWith("{")) {
+            // Preserve authenticated v2 JSON envelopes created by older app releases.
+            EncryptedBackupCodec.decrypt(envelope, passphrase)
+        } else {
+            SecureBackupCodec.decrypt(envelope, passphrase)
+        }
+        val backup = JSONObject(decryptedPayload)
         val schema = backup.strictOptionalString("schema", "")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
         // Older v2/v3 exports remain readable; new exports carry an explicit statement
