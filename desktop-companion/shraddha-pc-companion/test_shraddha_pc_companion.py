@@ -626,7 +626,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
 
     def test_encrypted_visual_frame_uses_canonical_binding_and_replay_protection(self):
         from shraddha_pc_companion import encode_encrypted_screen_frame, decode_encrypted_screen_frame
-        jpeg = b"\\xff\\xd8test-frame\\xff\\xd9"
+        jpeg = b"\xff\xd8test-frame\xff\xd9"
         key = b"v" * 32
         sender_peers = {
             self.WINDOWS_DEVICE_ID: {
