@@ -640,8 +640,9 @@ def valid_phone_remote_action_result(payload, action_kind, command_id=None):
                 or not 1 <= len(item["postcondition"]) <= 256
                 or type(item.get("matched")) is not bool):
             return False
-    success_outcomes = {"VERIFIED", "EXECUTED_UNVERIFIED"}
-    if payload["ok"] != (payload["outcome"] in success_outcomes):
+    # Only independently evidenced VERIFIED results may advance a workflow.
+    # EXECUTED_UNVERIFIED is a terminal review state, not a success signal.
+    if payload["ok"] != (payload["outcome"] == "VERIFIED"):
         return False
     if payload["outcome"] == "VERIFIED" and (
             not evidence or not all(item["matched"] for item in evidence)):
