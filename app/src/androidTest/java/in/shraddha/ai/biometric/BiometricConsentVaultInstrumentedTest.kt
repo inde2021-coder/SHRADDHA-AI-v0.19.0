@@ -54,6 +54,31 @@ class BiometricConsentVaultInstrumentedTest {
         }
     }
 
+    @Test fun rejectedEnrollmentDoesNotInvalidateAnExistingCalibrationThreshold() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferenceName = "shraddha_test_biometric_threshold_$suffix"
+        val keyAlias = "shraddha_test_biometric_threshold_aes_$suffix"
+        val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(context, preferenceName, keyAlias)
+        val vault = BiometricConsentVault(store)
+        val embedding = FloatArray(128).also { it[0] = 1f }
+        try {
+            assertTrue(vault.saveThreshold("face", 0.82f).isSuccess)
+            assertTrue(vault.enroll("person_005", "Hidden\\u202Ename", "face", embedding, true).isFailure)
+            assertEquals(0.82f, vault.loadThreshold("face").getOrThrow()!!, 0.0001f)
+        } finally {
+            embedding.fill(0f)
+            vault.clear()
+            context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(keyAlias)
+                }
+            }
+        }
+    }
+
     @Test fun templatesFromBeforeRenewedConsentAreNotMatchedOrCounted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferenceName = "shraddha_test_biometric_epoch_store"
