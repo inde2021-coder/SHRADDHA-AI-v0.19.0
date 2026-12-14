@@ -46,7 +46,6 @@ E2E_MESSAGE_KINDS = {
     "translation_response", "presence_activity", "wellbeing_settings_proposal", "proactive_return",
     "voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy",
     "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end",
-    "remote_workflow_control", "remote_workflow_control_result",
 }
 E2E_SHARE_CATEGORIES = {
     "contacts", "media", "documents", "messages", "calendar", "location",
@@ -181,7 +180,7 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii").rstrip("=")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return", "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result", "voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy", "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end"}:
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response", "proactive_return", "wellbeing_settings_proposal", "voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy", "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end"}:
         envelope.update({"requestId": correlation})
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
