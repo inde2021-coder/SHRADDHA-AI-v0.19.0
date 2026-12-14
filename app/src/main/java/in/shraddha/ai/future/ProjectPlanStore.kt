@@ -291,6 +291,7 @@ class ProjectPlanStore @JvmOverloads constructor(
     private fun encodeWorkflow(snapshot: ProjectWorkflowSnapshot): String = encodeWorkflowJson(snapshot).toString()
 
     private fun encodeWorkflowJson(snapshot: ProjectWorkflowSnapshot): JSONObject = JSONObject()
+        .put("schema", 1)
         .put("projectId", snapshot.projectId)
         .put("state", snapshot.state.name)
         .put("currentMilestoneId", snapshot.currentMilestoneId ?: JSONObject.NULL)
