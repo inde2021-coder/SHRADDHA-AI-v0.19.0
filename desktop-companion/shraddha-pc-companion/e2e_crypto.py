@@ -6,7 +6,7 @@ opaque ciphertext envelopes.
 """
 import base64
 import hashlib
-import hmac
+import re
 import os
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -27,13 +27,18 @@ class DeviceE2ECrypto:
         return base64.b64encode(self._public_der).decode("ascii")
 
     def derive_peer_key(self, peer_public_key_base64, session_id, local_device_id, peer_device_id):
-        if not isinstance(session_id, str) or not 1 <= len(session_id) <= 128:
+        if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", session_id):
             raise ValueError("Invalid E2E session binding")
-        if not isinstance(local_device_id, str) or not isinstance(peer_device_id, str) or not 1 <= len(local_device_id) <= 64 or not 1 <= len(peer_device_id) <= 64 or local_device_id == peer_device_id:
-            raise ValueError("Invalid peer identity")
+        if (not isinstance(local_device_id, str) or not re.fullmatch(r"[a-f0-9]{24}", local_device_id) or
+                not isinstance(peer_device_id, str) or not re.fullmatch(r"[a-f0-9]{24}", peer_device_id) or
+                local_device_id == peer_device_id):
+            raise ValueError("Invalid canonical E2E peer identity")
+        if not isinstance(peer_public_key_base64, str) or not 108 <= len(peer_public_key_base64) <= 344:
+            raise ValueError("Invalid ECDH public key encoding size")
         peer_der = base64.b64decode(peer_public_key_base64, validate=True)
-        if not 80 <= len(peer_der) <= 256:
-            raise ValueError("Invalid ECDH public key size")
+        if (not 80 <= len(peer_der) <= 256 or
+                base64.b64encode(peer_der).decode("ascii") != peer_public_key_base64):
+            raise ValueError("Invalid or non-canonical ECDH public key")
         peer_public = serialization.load_der_public_key(peer_der)
         if not isinstance(peer_public, ec.EllipticCurvePublicKey) or not isinstance(peer_public.curve, ec.SECP256R1):
             raise ValueError("Unsupported ECDH curve")
@@ -48,19 +53,28 @@ class DeviceE2ECrypto:
 
     @staticmethod
     def encrypt(key, plaintext, associated_data):
-        if len(key) != 32 or len(plaintext) > 2_500_000:
+        if (not isinstance(key, (bytes, bytearray)) or len(key) != 32 or
+                not isinstance(plaintext, (bytes, bytearray)) or len(plaintext) > 2_500_000 or
+                not isinstance(associated_data, (bytes, bytearray)) or len(associated_data) > 1_024):
             raise ValueError("Invalid E2E payload bounds")
         nonce = os.urandom(12)
-        ciphertext = AESGCM(key).encrypt(nonce, plaintext, associated_data)
+        ciphertext = AESGCM(bytes(key)).encrypt(nonce, bytes(plaintext), bytes(associated_data))
         return {
-            "nonce": base64.b64encode(nonce).decode("ascii"),
-            "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
+            "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
+            "ciphertext": base64.b64encode(ciphertext).decode("ascii").rstrip("="),
         }
 
     @staticmethod
     def decrypt(key, nonce, ciphertext, associated_data):
-        raw_nonce = base64.b64decode(nonce, validate=True)
-        raw_ciphertext = base64.b64decode(ciphertext, validate=True)
-        if len(key) != 32 or len(raw_nonce) != 12 or not 16 <= len(raw_ciphertext) <= 2_500_016:
-            raise ValueError("Invalid E2E envelope")
-        return AESGCM(key).decrypt(raw_nonce, raw_ciphertext, associated_data)
+        if (not isinstance(key, (bytes, bytearray)) or len(key) != 32 or
+                not isinstance(associated_data, (bytes, bytearray)) or len(associated_data) > 1_024 or
+                not isinstance(nonce, str) or len(nonce) != 16 or
+                not isinstance(ciphertext, str) or not 22 <= len(ciphertext) <= 3_333_356):
+            raise ValueError("Invalid or oversized E2E envelope")
+        raw_nonce = base64.b64decode(nonce + ("=" * (-len(nonce) % 4)), validate=True)
+        raw_ciphertext = base64.b64decode(ciphertext + ("=" * (-len(ciphertext) % 4)), validate=True)
+        if (len(raw_nonce) != 12 or not 16 <= len(raw_ciphertext) <= 2_500_016 or
+                base64.b64encode(raw_nonce).decode("ascii").rstrip("=") != nonce or
+                base64.b64encode(raw_ciphertext).decode("ascii").rstrip("=") != ciphertext):
+            raise ValueError("Invalid or non-canonical E2E envelope")
+        return AESGCM(bytes(key)).decrypt(raw_nonce, raw_ciphertext, bytes(associated_data))
