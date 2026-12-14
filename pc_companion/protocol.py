@@ -7,6 +7,21 @@ import time
 import urllib.parse
 import unicodedata
 
+
+REMOTE_ACTION_APPROVAL_MAX_SECONDS = 40.0
+
+
+def remote_action_approval_is_fresh(started_at: float, now: float | None = None) -> bool:
+    """Reject a local approval returned after the caller's bounded result wait."""
+    current = time.monotonic() if now is None else now
+    if (not isinstance(started_at, (int, float)) or isinstance(started_at, bool) or
+            not isinstance(current, (int, float)) or isinstance(current, bool) or
+            not math.isfinite(float(started_at)) or not math.isfinite(float(current))):
+        return False
+    elapsed = float(current) - float(started_at)
+    return 0.0 <= elapsed <= REMOTE_ACTION_APPROVAL_MAX_SECONDS
+
+
 _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace", "find_file", "list_folder", "browser_read", "browser_extract", "browser_fill", "workspace_list", "workspace_read", "workspace_create", "copy_file", "move_file"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
