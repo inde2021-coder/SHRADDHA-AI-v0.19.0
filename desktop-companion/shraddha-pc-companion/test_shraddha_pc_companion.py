@@ -674,10 +674,23 @@ class DeviceE2ECryptoTests(unittest.TestCase):
     def test_e2e_rejects_invalid_peer_and_payload_bounds(self):
         from e2e_crypto import DeviceE2ECrypto
         alice = DeviceE2ECrypto()
+        peer = DeviceE2ECrypto()
         with self.assertRaises(ValueError):
-            alice.derive_peer_key("%%%invalid%%%", self.E2E_SESSION_ID, "a" * 24, "b" * 24)
+            alice.derive_peer_key("%%%invalid%%%", self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID)
+        with self.assertRaises(ValueError):
+            alice.derive_peer_key(peer.public_key_base64, "short", self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID)
+        with self.assertRaises(ValueError):
+            alice.derive_peer_key(peer.public_key_base64, self.E2E_SESSION_ID, "A" * 24, self.WINDOWS_DEVICE_ID)
         with self.assertRaises(ValueError):
             DeviceE2ECrypto.encrypt(b"x" * 31, b"hello", b"aad")
+        key = b"x" * 32
+        with self.assertRaises(ValueError):
+            DeviceE2ECrypto.encrypt(key, b"hello", b"a" * 1_025)
+        sealed = DeviceE2ECrypto.encrypt(key, b"hello", b"aad")
+        with self.assertRaises(ValueError):
+            DeviceE2ECrypto.decrypt(key, sealed["nonce"] + "=", sealed["ciphertext"], b"aad")
+        with self.assertRaises(ValueError):
+            DeviceE2ECrypto.decrypt(key, sealed["nonce"], "A" * 3_333_357, b"aad")
 
 
 class PcCompanionPolicyTests(WindowsHostValidationTestCase):
