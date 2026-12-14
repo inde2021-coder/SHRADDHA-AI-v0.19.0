@@ -1,10 +1,9 @@
 package `in`.shraddha.ai.operator
 
 /**
- * Windows adapter advertises only app launch, exact UIA text click, exact focused-field
- * text entry, and bounded scroll, each backed by an independent companion-side
- * postcondition verifier. Other desktop actions remain unsupported rather than being
- * marked successful from a transport acknowledgement.
+ * The current Desktop Companion verifier independently confirms only a fresh
+ * foreground app-open state. Do not advertise click/type/scroll/navigation until
+ * the Windows receiver emits action-specific postcondition evidence for them.
  */
 class WindowsCompanionCommandAdapter(
     private val executeVerified: (OperatorStep, Boolean) -> Boolean
@@ -75,10 +74,7 @@ class WindowsCompanionCommandAdapter(
     override val id: String = "windows_companion"
     override val platform: UniversalCommandPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
     override val supportedActions: Set<OperatorActionType> = setOf(
-        OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,
-        OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
-        OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
-        OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+        OperatorActionType.OPEN_APP
     )
 
     private val verifiedAppTargets = setOf(
