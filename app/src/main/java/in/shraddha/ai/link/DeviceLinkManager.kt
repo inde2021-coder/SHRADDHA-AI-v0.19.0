@@ -1346,7 +1346,6 @@ object DeviceLinkManager {
         // This callback has no independent target-app evidence. A locally
         // successful dispatch is therefore EXECUTED_UNVERIFIED, never VERIFIED.
         // Do not let a PC workflow interpret that as permission to advance.
-        val verified = false
         val safeResult = if (ok) {
             "EXECUTED_UNVERIFIED: $result".take(14000)
         } else result
@@ -1357,7 +1356,7 @@ object DeviceLinkManager {
             reason = safeResult.take(256),
             evidence = emptyList()
         )
-        val resultPayload = JSONObject().put("ok", verified).put("result", safeResult)
+        val resultPayload = JSONObject().put("ok", false).put("result", safeResult)
             .put("action_kind", actionKind)
         protocolResponse.toWire().forEach { (key, value) -> resultPayload.put(key, value) }
         return sendEncryptedPeerMessage(
