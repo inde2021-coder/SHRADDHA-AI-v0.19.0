@@ -27,6 +27,13 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun singleMarkerIsLowConfidenceButMultipleMarkersAreMediumConfidence() {
+        assertEquals("low", LanguageDetector.analyze("hello").confidence)
+        assertEquals("medium", LanguageDetector.analyze("what's the weather").confidence)
+        assertEquals("medium", LanguageDetector.analyze("मला पाणी पाहिजे").confidence)
+    }
+
+    @Test
     fun detectedLanguagesSelectMatchingVoiceModel() {
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("HINDI"))
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("hi-IN"))
