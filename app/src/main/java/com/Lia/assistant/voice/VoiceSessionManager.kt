@@ -103,6 +103,8 @@ object VoiceSessionManager {
         if (_isActive.value) return
         adultModePolicy.reset()
         latestUserTranscript = null
+        _detectedLanguage.value = "UNKNOWN"
+        _detectedLanguageHint.value = "UNKNOWN"
         offlineVoiceSession?.release()
         offlineVoiceSession = null
         val application = context.applicationContext
