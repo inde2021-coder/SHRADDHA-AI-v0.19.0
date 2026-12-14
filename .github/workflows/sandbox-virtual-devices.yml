@@ -33,8 +33,6 @@ jobs:
     name: Android virtual device — API 35
     runs-on: ubuntu-24.04
     timeout-minutes: 110
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout selected commit
         uses: actions/checkout@v6
@@ -47,92 +45,11 @@ jobs:
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Install Android API 35 emulator image and create virtual device
+      - name: Prepare Android API 35 virtual device
         shell: bash
         env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          set -euo pipefail
-          SDKMANAGER_PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -x "$SDKMANAGER_PATH" ]]; then
-            SDKMANAGER_PATH="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -n 1)"
-          fi
-          if [[ -z "$SDKMANAGER_PATH" || ! -x "$SDKMANAGER_PATH" ]]; then
-            echo "sdkmanager not found under $ANDROID_SDK_ROOT/cmdline-tools" >&2
-            find "$ANDROID_SDK_ROOT" -maxdepth 4 -type f \( -name sdkmanager -o -name avdmanager \) -print || true
-            exit 1
-          fi
-          CMDLINE_TOOLS_BIN="$(dirname "$SDKMANAGER_PATH")"
-          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_SDK_ROOT/emulator" >> "$GITHUB_PATH"
-          echo "$CMDLINE_TOOLS_BIN" >> "$GITHUB_PATH"
-          "$SDKMANAGER_PATH" --version
-          LICENSE_LOG="$RUNNER_TEMP/android-api-35-licenses.log"
-          set +e
-          set +o pipefail
-          yes | "$SDKMANAGER_PATH" --licenses >"$LICENSE_LOG" 2>&1
-          license_status=${PIPESTATUS[1]}
-          set -e
-          set -o pipefail
-          if [[ "$license_status" -ne 0 ]]; then
-            cat "$LICENSE_LOG"
-            echo "Android API 35 SDK license acceptance failed (exit $license_status)" >&2
-            exit "$license_status"
-          fi
-          INSTALL_LOG="$RUNNER_TEMP/android-api-35-sdk-install.log"
-          if ! "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64" >"$INSTALL_LOG" 2>&1; then
-            cat "$INSTALL_LOG"
-            echo "Android API 35 SDK package installation failed" >&2
-            exit 1
-          fi
-          cat "$INSTALL_LOG"
-          AVDMANAGER_PATH="$CMDLINE_TOOLS_BIN/avdmanager"
-          if [[ ! -x "$AVDMANAGER_PATH" ]]; then
-            echo "avdmanager not found at $AVDMANAGER_PATH" >&2
-            exit 1
-          fi
-          printf 'no\n' | "$AVDMANAGER_PATH" create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
-      - name: Boot emulator and wait for Android system services
-        shell: bash
-        env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          set -euo pipefail
-          emulator -avd shraddha-api35 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 2048 > "$RUNNER_TEMP/emulator-api-35.log" 2>&1 &
-          adb start-server
-          if ! timeout 120s adb wait-for-device; then
-            cat "$RUNNER_TEMP/emulator-api-35.log"
-            echo "ADB did not detect Android API 35 within 2 minutes" >&2
-            exit 1
-          fi
-          boot_deadline=$((SECONDS + 1200))
-          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
-            if (( SECONDS >= boot_deadline )); then
-              cat "$RUNNER_TEMP/emulator-api-35.log"
-              echo "Android API 35 did not finish booting within 20 minutes" >&2
-              exit 1
-            fi
-            sleep 5
-          done
-          echo "Android API 35 boot property is complete; waiting for input service."
-          service_deadline=$((SECONDS + 180))
-          until adb shell service check input 2>&1 | grep -qi "found"; do
-            if (( SECONDS >= service_deadline )); then
-              adb shell service list || true
-              cat "$RUNNER_TEMP/emulator-api-35.log"
-              echo "Android input service did not become ready within 3 minutes" >&2
-              exit 1
-            fi
-            sleep 2
-          done
-          echo "Input service is ready; warming settings provider before changing animation scales."
-          adb shell settings get global animator_duration_scale >/dev/null
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          adb shell input keyevent 82
+          SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
+        run: bash .github/scripts/prepare-android-emulator.sh 35 google_apis shraddha-api35 2048
       - name: Run Android API 35 tests
         run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
       - name: Upload API 35 reports and APK
@@ -152,8 +69,6 @@ jobs:
     name: Android virtual device — API 34
     runs-on: ubuntu-24.04
     timeout-minutes: 110
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout selected commit
         uses: actions/checkout@v6
@@ -166,92 +81,11 @@ jobs:
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Install Android API 34 emulator image and create virtual device
+      - name: Prepare Android API 34 virtual device
         shell: bash
         env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          set -euo pipefail
-          SDKMANAGER_PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -x "$SDKMANAGER_PATH" ]]; then
-            SDKMANAGER_PATH="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -n 1)"
-          fi
-          if [[ -z "$SDKMANAGER_PATH" || ! -x "$SDKMANAGER_PATH" ]]; then
-            echo "sdkmanager not found under $ANDROID_SDK_ROOT/cmdline-tools" >&2
-            find "$ANDROID_SDK_ROOT" -maxdepth 4 -type f \( -name sdkmanager -o -name avdmanager \) -print || true
-            exit 1
-          fi
-          CMDLINE_TOOLS_BIN="$(dirname "$SDKMANAGER_PATH")"
-          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_SDK_ROOT/emulator" >> "$GITHUB_PATH"
-          echo "$CMDLINE_TOOLS_BIN" >> "$GITHUB_PATH"
-          "$SDKMANAGER_PATH" --version
-          LICENSE_LOG="$RUNNER_TEMP/android-api-34-licenses.log"
-          set +e
-          set +o pipefail
-          yes | "$SDKMANAGER_PATH" --licenses >"$LICENSE_LOG" 2>&1
-          license_status=${PIPESTATUS[1]}
-          set -e
-          set -o pipefail
-          if [[ "$license_status" -ne 0 ]]; then
-            cat "$LICENSE_LOG"
-            echo "Android API 34 SDK license acceptance failed (exit $license_status)" >&2
-            exit "$license_status"
-          fi
-          INSTALL_LOG="$RUNNER_TEMP/android-api-34-sdk-install.log"
-          if ! "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64" >"$INSTALL_LOG" 2>&1; then
-            cat "$INSTALL_LOG"
-            echo "Android API 34 SDK package installation failed" >&2
-            exit 1
-          fi
-          cat "$INSTALL_LOG"
-          AVDMANAGER_PATH="$CMDLINE_TOOLS_BIN/avdmanager"
-          if [[ ! -x "$AVDMANAGER_PATH" ]]; then
-            echo "avdmanager not found at $AVDMANAGER_PATH" >&2
-            exit 1
-          fi
-          printf 'no\n' | "$AVDMANAGER_PATH" create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
-      - name: Boot emulator and wait for Android system services
-        shell: bash
-        env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          set -euo pipefail
-          emulator -avd shraddha-api34 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 2048 > "$RUNNER_TEMP/emulator-api-34.log" 2>&1 &
-          adb start-server
-          if ! timeout 120s adb wait-for-device; then
-            cat "$RUNNER_TEMP/emulator-api-34.log"
-            echo "ADB did not detect Android API 34 within 2 minutes" >&2
-            exit 1
-          fi
-          boot_deadline=$((SECONDS + 1200))
-          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
-            if (( SECONDS >= boot_deadline )); then
-              cat "$RUNNER_TEMP/emulator-api-34.log"
-              echo "Android API 34 did not finish booting within 20 minutes" >&2
-              exit 1
-            fi
-            sleep 5
-          done
-          echo "Android API 34 boot property is complete; waiting for input service."
-          service_deadline=$((SECONDS + 180))
-          until adb shell service check input 2>&1 | grep -qi "found"; do
-            if (( SECONDS >= service_deadline )); then
-              adb shell service list || true
-              cat "$RUNNER_TEMP/emulator-api-34.log"
-              echo "Android input service did not become ready within 3 minutes" >&2
-              exit 1
-            fi
-            sleep 2
-          done
-          echo "Input service is ready; warming settings provider before changing animation scales."
-          adb shell settings get global animator_duration_scale >/dev/null
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          adb shell input keyevent 82
+          SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
+        run: bash .github/scripts/prepare-android-emulator.sh 34 google_apis shraddha-api34 2048
       - name: Run Android API 34 tests
         run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
       - name: Upload API 34 reports and APK
