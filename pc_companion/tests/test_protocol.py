@@ -67,7 +67,8 @@ class ProtocolTests(unittest.TestCase):
     def test_android_phone_result_accepts_legacy_and_bound_shared_v1_payloads(self):
         from pc_companion.protocol import valid_phone_remote_action_result
         valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
-        self.assertTrue(valid_phone_remote_action_result(valid, "tap", "action_123456"))
+        self.assertTrue(valid_phone_remote_action_result(valid, "tap"))
+        self.assertFalse(valid_phone_remote_action_result(valid, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "extra": "ignored"}, "tap"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "ok": 1}, "tap"))
         self.assertFalse(valid_phone_remote_action_result({**valid, "result": ""}, "tap"))
@@ -84,6 +85,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_phone_remote_action_result(shared, "tap", "action_other"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "protocolVersion": True}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "REJECTED"}, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "UNKNOWN"}, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "ACCEPTED"}, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "ok": False}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "untrusted": True}, "tap", "action_123456"))
         verified = {
             **shared, "outcome": "VERIFIED",
