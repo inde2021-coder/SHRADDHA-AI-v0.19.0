@@ -18,7 +18,10 @@ import java.text.Normalizer
  * multilingual hashed n-gram vectors (offline semantic approximation; not a neural embedding model).
  * Imports are explicit and citations remain attached to every retrieved chunk.
  */
-class LocalKnowledgeDocumentStore(context: Context) {
+class LocalKnowledgeDocumentStore @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
+) {
     data class Document(
         val id: String,
         val title: String,
@@ -43,7 +46,6 @@ class LocalKnowledgeDocumentStore(context: Context) {
     private data class Chunk(val index: Int, val text: String)
 
     private val contextRef = context.applicationContext
-    private val store = EncryptedFeatureStore(contextRef)
 
     @Synchronized
     fun importText(
