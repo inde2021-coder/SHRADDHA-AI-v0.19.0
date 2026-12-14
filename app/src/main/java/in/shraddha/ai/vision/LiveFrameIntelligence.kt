@@ -44,9 +44,24 @@ object LiveFrameIntelligence {
         val frame = jpeg.copyOf()
         try {
             val image = InputImage.fromByteArray(frame, 0, frame.size, 0, ImageFormat.JPEG)
-            val latinTask = latin.process(image)
-            val devanagariTask = devanagari.process(image)
-            val objectTask = detector.process(image)
+            // Some Play-services-backed ML Kit implementations can throw synchronously
+            // while constructing a task (before returning a Task). Convert that failure
+            // into a failed task so the other independent on-device models still run.
+            val latinTask = try {
+                latin.process(image)
+            } catch (error: Exception) {
+                Tasks.forException<com.google.mlkit.vision.text.Text>(error)
+            }
+            val devanagariTask = try {
+                devanagari.process(image)
+            } catch (error: Exception) {
+                Tasks.forException<com.google.mlkit.vision.text.Text>(error)
+            }
+            val objectTask = try {
+                detector.process(image)
+            } catch (error: Exception) {
+                Tasks.forException<List<com.google.mlkit.vision.objects.DetectedObject>>(error)
+            }
             Tasks.whenAllComplete(latinTask, devanagariTask, objectTask)
                 .addOnSuccessListener {
                     val result = try {
@@ -112,7 +127,11 @@ object LiveFrameIntelligence {
         } catch (error: Exception) {
             frame.fill(0)
             inFlight.set(false)
-            runCatching { onResult(Result.failure(error)) }
+            val diagnostic = IllegalStateException(
+                "Live frame pipeline setup failed (${error::class.java.name}): $error",
+                error
+            )
+            runCatching { onResult(Result.failure(diagnostic)) }
         }
     }
 
