@@ -2,6 +2,7 @@ package com.Lia.assistant.data
 
 import android.content.Context
 import java.security.KeyStore
+import java.util.UUID
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -15,13 +16,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PasswordProtectedApiKeyVaultTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val storage = ApiKeyVaultStorageConfig(
-        passwordVaultPrefsName = "shraddha_test_password_api_vault",
-        geminiPrefsName = "shraddha_test_nova_prefs",
-        geminiKeyAlias = "shraddha_test_gemini_api_key_v1",
-        featureStorePrefsName = "shraddha_test_feature_store",
-        featureStoreKeyAlias = "shraddha_test_feature_store_aes_v1"
-    )
+    private lateinit var storage: ApiKeyVaultStorageConfig
 
     private fun cleanupTestVault() {
         ApiKeyVaultMigration.resetAndDeleteAll(context, storage)
@@ -54,6 +49,14 @@ class PasswordProtectedApiKeyVaultTest {
 
     @Before
     fun resetBeforeTest() {
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        storage = ApiKeyVaultStorageConfig(
+            passwordVaultPrefsName = "shraddha_test_password_api_vault_$suffix",
+            geminiPrefsName = "shraddha_test_nova_prefs_$suffix",
+            geminiKeyAlias = "shraddha_test_gemini_api_key_$suffix",
+            featureStorePrefsName = "shraddha_test_feature_store_$suffix",
+            featureStoreKeyAlias = "shraddha_test_feature_store_aes_$suffix"
+        )
         cleanupTestVault()
     }
 
