@@ -407,17 +407,28 @@ object DeviceLinkManager {
                                     )
                                 }
                                 "remote_workflow_control_result" -> {
-                                    val requestId = msg.optString("requestId")
-                                    val createdAt = payload.optLong("createdAt", 0L)
-                                    if (!requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
-                                        createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..120_000L ||
-                                        payload.optString("command") !in setOf("pause", "resume", "cancel", "retry") ||
-                                        payload.optString("status") !in setOf("accepted", "rejected")) {
+                                    val requestId = msg.opt("requestId") as? String
+                                    val createdAt = payload.opt("createdAt")
+                                    val command = payload.opt("command") as? String
+                                    val status = payload.opt("status") as? String
+                                    val controlMessageValue = payload.opt("message") as? String
+                                    val controlKeys = mutableSetOf<String>()
+                                    val controlKeyIterator = payload.keys()
+                                    while (controlKeyIterator.hasNext()) controlKeys += controlKeyIterator.next()
+                                    if (requestId == null ||
+                                        !requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        controlKeys != setOf("command", "status", "message", "createdAt") ||
+                                        (createdAt !is Int && createdAt !is Long) ||
+                                        (createdAt as Number).toLong() <= 0L ||
+                                        System.currentTimeMillis() - (createdAt as Number).toLong() !in -60_000L..120_000L ||
+                                        command !in setOf("pause", "resume", "cancel", "retry") ||
+                                        status !in setOf("accepted", "rejected") ||
+                                        controlMessageValue == null || controlMessageValue.length > 240) {
                                         onStatus?.invoke("Malformed or expired Windows workflow-control response blocked.")
                                         return
                                     }
-                                    val controlMessage = payload.optString("message").take(240)
-                                    onStatus?.invoke("Windows ${payload.optString("command")}: ${payload.optString("status")} — $controlMessage")
+                                    val controlMessage = controlMessageValue
+                                    onStatus?.invoke("Windows $command: $status — $controlMessage")
                                     onPeerMessage?.invoke(
                                         JSONObject().put("type", "remote_workflow_control_result")
                                             .put("fromDeviceId", peerId)
