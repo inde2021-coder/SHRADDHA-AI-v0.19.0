@@ -137,6 +137,7 @@ private fun SettingsScreenContent(
     var gatewayTestStatus by remember { mutableStateOf<String?>(null) }
     val settingsScope = rememberCoroutineScope()
     var pawariProfile by remember { mutableStateOf(PawariDialectProfile.SEONI_MP) }
+    var pawariProfileLoaded by remember { mutableStateOf(false) }
     var showPawariLocalityDialog by remember { mutableStateOf(false) }
     var pawariCloudSharing by remember { mutableStateOf(false) }
     var pawariEntryCount by remember { mutableStateOf(0) }
@@ -205,6 +206,7 @@ private fun SettingsScreenContent(
             )
         }
         pawariProfile = loaded.first
+        pawariProfileLoaded = true
         pawariCloudSharing = loaded.second
         pawariEntryCount = loaded.third
     }
@@ -680,7 +682,11 @@ private fun SettingsScreenContent(
                         subtitle = "JSON backup चुनें • locality मिलान अनिवार्य • imported approval हटेगा",
                         icon = Icons.Default.Security,
                         onClick = {
-                            pawariBackupImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                            if (pawariProfileLoaded) {
+                                pawariBackupImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                            } else {
+                                android.widget.Toast.makeText(context, "पहले Powari क्षेत्र की सेटिंग लोड होने दें।", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
                     NovaSettingsRow(
