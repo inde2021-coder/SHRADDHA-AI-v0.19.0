@@ -39,14 +39,16 @@ object PawariPhrasebook {
             buildList {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
+                    val source = clean(item.optString("sourceText")) ?: continue
+                    val local = clean(item.optString("pawariText")) ?: continue
+                    val safeNote = cleanNote(item.optString("note")) ?: continue
                     val entry = PawariPhrase(
                         localityId = item.optString("localityId"),
-                        sourceText = item.optString("sourceText").trim(),
-                        pawariText = item.optString("pawariText").trim(),
-                        note = item.optString("note").trim()
+                        sourceText = source,
+                        pawariText = local,
+                        note = safeNote
                     )
-                    if (entry.localityId == locality.id &&
-                        entry.sourceText.isNotBlank() && entry.pawariText.isNotBlank()) add(entry)
+                    if (entry.localityId == locality.id) add(entry)
                 }
             }
         }.getOrDefault(emptyList())
@@ -63,8 +65,7 @@ object PawariPhrasebook {
     ): Boolean {
         val source = clean(sourceText) ?: return false
         val local = clean(pawariText) ?: return false
-        val safeNote = note.filterNot { it.isISOControl() }.trim()
-        if (safeNote.length > MAX_TEXT) return false
+        val safeNote = cleanNote(note) ?: return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val array = storedEntries(prefs) ?: return false
         if ((0 until array.length()).any { array.optJSONObject(it) == null }) return false
@@ -128,8 +129,23 @@ object PawariPhrasebook {
             ?: "[]"
         return runCatching { JSONArray(raw) }.getOrNull()
     }
+    private fun hasUnsafeFormat(value: String): Boolean = value.any { character ->
+        Character.getType(character.code) == Character.FORMAT.toInt() &&
+            character.code != 0x200C && character.code != 0x200D
+    }
+
     private fun clean(value: String): String? {
-        val cleaned = value.filterNot { it.isISOControl() }.trim()
-        return cleaned.takeIf { it.isNotBlank() && it.length <= MAX_TEXT }
+        val cleaned = value.trim()
+        return cleaned.takeIf {
+            it.isNotBlank() && it.length <= MAX_TEXT &&
+                it.none(Char::isISOControl) && !hasUnsafeFormat(it)
+        }
+    }
+
+    private fun cleanNote(value: String): String? {
+        val cleaned = value.trim()
+        return cleaned.takeIf {
+            it.length <= MAX_TEXT && it.none(Char::isISOControl) && !hasUnsafeFormat(it)
+        }
     }
 }
