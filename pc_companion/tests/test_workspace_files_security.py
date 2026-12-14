@@ -1,8 +1,9 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from pc_companion.approved_paths import copy_or_move_user_file
+from pc_companion.approved_paths import copy_or_move_user_file, find_user_files
 from pc_companion.workspace_files import create_text_document, list_workspace, read_text_document
 
 
@@ -77,6 +78,14 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             secret_dir.mkdir()
             with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 list_workspace("Documents/bank-records", home=home)
+
+    def test_file_search_bounds_empty_directory_trees(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            root = home / "Documents"
+            fake_walk = ((str(root / f"empty-{index}"), [], []) for index in range(10_005))
+            with patch("pc_companion.approved_paths.os.walk", return_value=fake_walk):
+                self.assertEqual(find_user_files("missing", home=home), [])
 
     def test_file_transfer_accepts_single_windows_path_separators(self):
         with tempfile.TemporaryDirectory() as directory:
