@@ -501,39 +501,78 @@ object DeviceLinkManager {
                                 }
                                 "remote_action_result" -> {
                                     val actionKind = msg.optString("actionKind").trim()
-                                    if (!payload.has("protocolVersion") ||
+                                    val protocolVersionValue = payload.opt("protocolVersion") as? Number
+                                    val commandIdValue = payload.opt("commandId") as? String
+                                    val outcomeValue = payload.opt("outcome") as? String
+                                    val reasonValue = payload.opt("reason") as? String
+                                    val resultValue = payload.opt("result") as? String
+                                    val payloadActionKind = payload.opt("action_kind") as? String
+                                    if (protocolVersionValue == null || protocolVersionValue.toDouble() != 1.0 ||
+                                        commandIdValue != actionId || outcomeValue == null ||
+                                        reasonValue == null || reasonValue.length > 256 ||
                                         !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
-                                        !payload.has("ok") || !payload.has("result") ||
-                                        !RemoteActionResultPolicy.payloadKindMatches(actionKind, payload.optString("action_kind")) ||
-                                        payload.optString("result").length > 14000) {
+                                        payload.opt("ok") !is Boolean ||
+                                        resultValue.isNullOrBlank() || resultValue.length > 14000 ||
+                                        !RemoteActionResultPolicy.payloadKindMatches(actionKind, payloadActionKind.orEmpty())) {
                                         onStatus?.invoke("Malformed remote action result blocked.")
                                         return
                                     }
                                     val evidence = if (payload.has("evidence")) {
                                         RemoteActionEvidenceContract.parse(payload, actionId, actionKind)
                                     } else null
-                                    val sharedResponse = if (payload.has("protocolVersion")) {
-                                        val rawEvidence = payload.optJSONArray("evidence") ?: JSONArray()
+                                    val sharedResponse = run {
+                                        val rawEvidence = payload.optJSONArray("evidence")
+                                        if (payload.has("evidence") && rawEvidence == null) {
+                                            onStatus?.invoke("Malformed shared-protocol evidence blocked.")
+                                            return
+                                        }
+                                        val evidenceArray = rawEvidence ?: JSONArray()
                                         val evidenceItems = mutableListOf<Map<String, Any?>>()
-                                        for (index in 0 until rawEvidence.length()) {
-                                            val item = rawEvidence.optJSONObject(index) ?: continue
+                                        val evidenceKeys = setOf(
+                                            "source", "observedAtEpochMs", "packageOrOrigin",
+                                            "postcondition", "matched"
+                                        )
+                                        var malformedEvidence = false
+                                        for (index in 0 until evidenceArray.length()) {
+                                            val item = evidenceArray.optJSONObject(index)
+                                            if (item == null) {
+                                                malformedEvidence = true
+                                                break
+                                            }
+                                            val itemKeys = mutableSetOf<String>()
+                                            val keyIterator = item.keys()
+                                            while (keyIterator.hasNext()) itemKeys += keyIterator.next()
+                                            val observedAt = item.opt("observedAtEpochMs")
+                                            if (itemKeys != evidenceKeys ||
+                                                item.opt("source") !is String ||
+                                                observedAt !is Number ||
+                                                item.opt("packageOrOrigin") !is String ||
+                                                item.opt("postcondition") !is String ||
+                                                item.opt("matched") !is Boolean) {
+                                                malformedEvidence = true
+                                                break
+                                            }
                                             evidenceItems += mapOf(
-                                                "source" to item.optString("source"),
-                                                "observedAtEpochMs" to item.optLong("observedAtEpochMs", -1L),
-                                                "packageOrOrigin" to item.optString("packageOrOrigin"),
-                                                "postcondition" to item.optString("postcondition"),
-                                                "matched" to item.optBoolean("matched", false)
+                                                "source" to item.opt("source"),
+                                                "observedAtEpochMs" to observedAt.toLong(),
+                                                "packageOrOrigin" to item.opt("packageOrOrigin"),
+                                                "postcondition" to item.opt("postcondition"),
+                                                "matched" to item.opt("matched")
                                             )
                                         }
+                                        if (malformedEvidence) {
+                                            onStatus?.invoke("Malformed shared-protocol evidence item blocked.")
+                                            return
+                                        }
                                         UniversalCommandProtocol.Response.fromWire(mapOf(
-                                            "protocolVersion" to payload.optInt("protocolVersion", -1),
-                                            "commandId" to payload.optString("commandId"),
-                                            "outcome" to payload.optString("outcome"),
-                                            "reason" to payload.optString("reason"),
+                                            "protocolVersion" to protocolVersionValue.toInt(),
+                                            "commandId" to commandIdValue,
+                                            "outcome" to outcomeValue,
+                                            "reason" to reasonValue,
                                             "evidence" to evidenceItems
                                         ))
-                                    } else null
+                                    }
                                     if (payload.has("protocolVersion") &&
                                         (sharedResponse == null || sharedResponse.commandId != actionId ||
                                             payload.opt("ok") !is Boolean ||
