@@ -115,6 +115,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
+      - name: Set up Java 17 for Android SDK tools
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Enable KVM acceleration when available
         run: |
           if [ -e /dev/kvm ]; then
