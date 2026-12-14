@@ -18,6 +18,23 @@ def _closed_sqlite_connection(path):
 from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, _validated_window_rect, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, merge_remote_action_protocol_response, PcActionJournal, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
 
 
+class DesktopActionSchemaTests(unittest.TestCase):
+    def test_rejects_unknown_fields_before_action_validation(self):
+        self.assertTrue(validate_action({"kind": "hardware_status"}))
+        self.assertFalse(validate_action({"kind": "hardware_status", "shell": "whoami"}))
+        self.assertFalse(validate_action({"kind": "screenshot", "path": "C:/secret.txt"}))
+        self.assertFalse(validate_action({"kind": "browser_choice", "label": "Mode",
+                                          "control": "dropdown", "choice": "Safe",
+                                          "script": "arbitrary"}))
+
+    def test_accepts_exact_optional_desktop_action_fields(self):
+        self.assertTrue(validate_action({"kind": "open_app", "appName": "Notepad"}))
+        self.assertTrue(validate_action({"kind": "file_search", "path": "", "query": "invoice",
+                                         "limit": 10}, file_root="C:/Approved"))
+        self.assertTrue(validate_action({"kind": "system_control", "command": "set_volume",
+                                         "value": 50}))
+
+
 class PcStartupHealthTests(unittest.TestCase):
     def test_healthy_journals_and_approved_root_are_reported(self):
         with tempfile.TemporaryDirectory() as temp:
