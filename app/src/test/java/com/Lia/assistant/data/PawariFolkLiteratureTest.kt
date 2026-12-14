@@ -71,6 +71,52 @@ class PawariFolkLiteratureTest {
     }
 
     @Test
+    fun backupImportResetsConsentRightsAndApprovalFlags() {
+        val backup = """
+            {
+              "format": "shraddha-powari-folk-intake-v1",
+              "localityId": "pawari-balaghat-mp",
+              "records": [{
+                "recordId": "original-record-123",
+                "genre": "PROVERB",
+                "originalText": "speaker supplied saying",
+                "hindiMeaningOrAnswer": "अर्थ",
+                "contributorNote": "गाँव का संदर्भ",
+                "consentRecorded": true,
+                "rightsCleared": true,
+                "reviewState": "APPROVED_FOR_APP"
+              }]
+            }
+        """.trimIndent()
+        val restored = PawariFolkLiterature.decodeImportPayload(
+            PawariDialectProfile.BALAGHAT_MP,
+            backup
+        ).single()
+        assertEquals("speaker supplied saying", restored.originalText)
+        assertEquals("original-record-123", restored.sourceRecordId)
+        assertFalse(restored.consentRecorded)
+        assertFalse(restored.rightsCleared)
+        assertEquals(PawariFolkLiterature.ReviewState.CONTRIBUTOR_SUPPLIED, restored.reviewState)
+        assertFalse(PawariFolkLiterature.isEligibleForApp(restored))
+    }
+
+    @Test
+    fun backupImportRejectsDifferentLocalityAndUnknownFormat() {
+        val wrongLocality = """
+            {"format":"shraddha-powari-folk-intake-v1","localityId":"powari-gondia-mh","records":[]}
+        """.trimIndent()
+        val wrongFormat = """
+            {"format":"unknown","localityId":"pawari-balaghat-mp","records":[]}
+        """.trimIndent()
+        assertFalse(runCatching {
+            PawariFolkLiterature.decodeImportPayload(PawariDialectProfile.BALAGHAT_MP, wrongLocality)
+        }.isSuccess)
+        assertFalse(runCatching {
+            PawariFolkLiterature.decodeImportPayload(PawariDialectProfile.BALAGHAT_MP, wrongFormat)
+        }.isSuccess)
+    }
+
+    @Test
     fun intakeRejectsOversizedTextInsteadOfSilentlyTruncatingIt() {
         val valid = PawariFolkLiterature.IntakeRecord(
             genre = PawariFolkLiterature.Genre.PROVERB,
