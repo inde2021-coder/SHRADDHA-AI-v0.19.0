@@ -45,7 +45,7 @@ class LiveFrameIntelligenceInstrumentedTest {
             assertTrue("Local vision pipeline did not finish within 30 seconds", completed.await(30, TimeUnit.SECONDS))
             val result = resultRef.get()
             assertTrue("Local vision pipeline returned no result", result != null)
-            assertTrue("All on-device vision tasks failed", result!!.isSuccess)
+            assertTrue("On-device vision failed: ${result!!.exceptionOrNull()?.message ?: "unknown error"}", result.isSuccess)
             val observation = result.getOrThrow()
             assertTrue(
                 "Synthetic frame OCR did not detect its visible marker",
