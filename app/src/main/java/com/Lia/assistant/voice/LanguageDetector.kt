@@ -88,7 +88,7 @@ object LanguageDetector {
 
         val scriptLanguages = scriptCounts.keys.mapNotNull { script ->
             when (script) {
-                "DEVANAGARI" -> "HINDI_OR_MARATHI_OR_SANSKRIT_OR_POWARI"
+                "DEVANAGARI" -> "HINDI"
                 "BENGALI" -> "BENGALI_OR_ASSAMESE"
                 "GUJARATI" -> "GUJARATI"
                 "GURMUKHI" -> "PUNJABI"
