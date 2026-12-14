@@ -3,34 +3,44 @@ package `in`.shraddha.ai.brain
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import java.security.KeyStore
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EncryptedFeatureStoreInstrumentedTest {
-    private val testPreferenceName = "shraddha_test_feature_store"
-    private val testKeyAlias = "shraddha_test_feature_store_aes_v1"
-
-    private fun testStore(context: Context) = EncryptedFeatureStore(
-        context,
-        preferenceName = testPreferenceName,
-        keyAlias = testKeyAlias
+    private data class IsolatedStore(
+        val store: EncryptedFeatureStore,
+        val preferenceName: String,
+        val keyAlias: String
     )
 
-    private fun cleanup(context: Context) {
-        context.getSharedPreferences(testPreferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+    private fun testStore(context: Context): IsolatedStore {
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferenceName = "shraddha_test_feature_store_$suffix"
+        val keyAlias = "shraddha_test_feature_store_aes_$suffix"
+        return IsolatedStore(
+            EncryptedFeatureStore(context, preferenceName, keyAlias),
+            preferenceName,
+            keyAlias
+        )
+    }
+
+    private fun cleanup(context: Context, isolated: IsolatedStore) {
+        context.getSharedPreferences(isolated.preferenceName, Context.MODE_PRIVATE).edit().clear().commit()
         runCatching {
             KeyStore.getInstance("AndroidKeyStore").apply {
                 load(null)
-                deleteEntry(testKeyAlias)
+                deleteEntry(isolated.keyAlias)
             }
         }
     }
 
     @Test fun relatedEncryptedWritesAndDeletesAreAtomic() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = testStore(context)
+        val isolated = testStore(context)
+        val store = isolated.store
         val first = "test_atomic_first"
         val second = "test_atomic_second"
         val third = "test_atomic_third"
@@ -55,7 +65,7 @@ class EncryptedFeatureStoreInstrumentedTest {
             store.remove(first)
             store.remove(second)
             store.remove(third)
-            cleanup(context)
+            cleanup(context, isolated)
         }
     }
     @Test fun notificationHistoryIsEncryptedAndCanBeDeleted() {
@@ -66,7 +76,7 @@ class EncryptedFeatureStoreInstrumentedTest {
         try {
             assertTrue(store.put(key, sample).isSuccess)
             assertEquals(sample, store.get(key).getOrThrow())
-            val raw = context.getSharedPreferences(testPreferenceName, Context.MODE_PRIVATE).getString(key, null)
+            val raw = context.getSharedPreferences(isolated.preferenceName, Context.MODE_PRIVATE).getString(key, null)
             assertTrue(raw != null)
             assertFalse(raw!!.contains("example.app"))
             assertTrue(store.remove(key))
