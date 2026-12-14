@@ -134,11 +134,11 @@ class PersistentChatMemoryConsentInstrumentedTest {
         assertTrue(PersistentChatMemory.record(context, "User", "saved encrypted context", storage).isSuccess)
         assertEquals(
             "User: saved encrypted context",
-            PersistentChatMemory.promptRecap(context, "current session only")
+            PersistentChatMemory.promptRecap(context, "current session only", storage)
         )
 
         PersistentChatMemory.setEnabled(context, false, storage)
-        assertEquals("current session only", PersistentChatMemory.promptRecap(context, "current session only"))
+        assertEquals("current session only", PersistentChatMemory.promptRecap(context, "current session only", storage))
     }
 
     @Test fun explicitClearDeletesRecapWithoutRevokingConsent() = withIsolatedMemory { context, storage ->
