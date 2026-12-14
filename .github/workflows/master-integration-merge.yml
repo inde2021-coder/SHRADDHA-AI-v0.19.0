@@ -20,9 +20,7 @@ concurrency:
 jobs:
   merge-and-test:
     runs-on: ubuntu-24.04
-    # Hosted runners may not expose KVM. Explicitly permit QEMU TCG when the action disables hardware acceleration.
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
+    # The shared emulator bootstrap uses hardware acceleration when available and QEMU TCG otherwise.
     timeout-minutes: 120
     steps:
       - name: Checkout full history
