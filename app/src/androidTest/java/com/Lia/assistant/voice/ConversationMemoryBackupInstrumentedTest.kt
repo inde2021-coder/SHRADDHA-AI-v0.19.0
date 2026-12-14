@@ -1,15 +1,19 @@
 package com.Lia.assistant.voice
 
+import `in`.shraddha.ai.test.SandboxOnlyTestGuard
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
+
 class ConversationMemoryBackupInstrumentedTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
