@@ -177,24 +177,20 @@ class RemoteActionRequestPolicyTest {
     }
     @Test fun rejectsHiddenControlsAndKeepsWorkspaceActionsUnsupported() {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
-            "kind" to "open_app", "appName" to "Chrome\\u202E"
+            "kind" to "open_app", "appName" to ("Chrome" + 0x202E.toChar())
         )))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
-            "kind" to "open_app", "appName" to "Chrome\\u0000"
+            "kind" to "type", "text" to ("safe" + 0x202E.toChar() + "hidden")
         )))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
-            "kind" to "type", "text" to "safe\\u202Ehidden"
-        )))
-        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
-            "kind" to "type", "text" to "bad\\u0000text"
+            "kind" to "type", "text" to ("bad" + 0.toChar() + "text")
         )))
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf(
             "kind" to "type", "text" to "ordinary safe text"
         )))
         // Workspace actions remain rejected until Android has a real receiver.
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
-            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "line one\\nline two"
+            "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "line one line two"
         )))
     }
-
 }
