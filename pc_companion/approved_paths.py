@@ -2,6 +2,7 @@
 import os
 import re
 import hashlib
+import heapq
 from pathlib import Path
 
 APPROVED_ROOTS = ("Documents", "Downloads", "Desktop")
@@ -61,7 +62,7 @@ def list_user_folder(folder, home=None, limit=100):
     if not root.is_dir():
         raise ValueError("Approved folder is unavailable.")
     entries = []
-    for item in sorted(root.iterdir(), key=lambda value: value.name.casefold()):
+    for item in heapq.nsmallest(limit, root.iterdir(), key=lambda value: value.name.casefold()):
         try:
             if item.is_symlink():
                 continue
