@@ -522,6 +522,26 @@ class DeviceE2ECryptoTests(unittest.TestCase):
                 self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
             )
 
+        false_verified_payload = {
+            **payload, "outcome": "VERIFIED", "ok": False, "evidence": []
+        }
+        false_verified_nonce = b"x" * 12
+        false_verified_ciphertext = AESGCM(key).encrypt(
+            false_verified_nonce,
+            json.dumps(false_verified_payload, separators=(",", ":")).encode(), aad
+        )
+        false_verified_envelope = {
+            **envelope,
+            "nonce": base64.b64encode(false_verified_nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(false_verified_ciphertext).decode().rstrip("="),
+        }
+        with self.assertRaisesRegex(ValueError, "success contract mismatch"):
+            decrypt_e2e_message(
+                false_verified_envelope,
+                {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
+            )
+
         malformed_payload = {**payload, "outcome": "INVALID"}
         malformed_nonce = b"v" * 12
         malformed_ciphertext = AESGCM(key).encrypt(
