@@ -50,40 +50,50 @@ object LiveFrameIntelligence {
             Tasks.whenAllComplete(latinTask, devanagariTask, objectTask)
                 .addOnSuccessListener {
                     val result = try {
-                        val latinText = if (latinTask.isSuccessful) latinTask.result?.text else null
-                        val devanagariText = if (devanagariTask.isSuccessful) devanagariTask.result?.text else null
-                        val detectedObjects = if (objectTask.isSuccessful) objectTask.result.orEmpty() else emptyList()
-                        val objects = detectedObjects.mapNotNull { item ->
-                            val label = item.labels.maxByOrNull { it.confidence }?.text
-                                ?: item.labels.firstOrNull()?.text
-                            label?.let { sanitizeVisionText(it, 80) }?.takeIf { it.isNotBlank() }?.let { name ->
-                                val id = item.trackingId
-                                if (id == null) name else "$name#$id"
-                            }
-                        }.distinct().take(20)
-                        val ids = detectedObjects.mapNotNull { it.trackingId }.distinct().take(20)
-                        val taskFailures = listOf(
-                            "latin OCR" to latinTask,
-                            "Devanagari OCR" to devanagariTask,
-                            "object detection" to objectTask
-                        ).filterNot { (_, task) -> task.isSuccessful }
-                        val failure = if (taskFailures.isEmpty()) null else {
+                        // Isolate each ML Kit task: one model's result-conversion failure must
+                        // not discard valid OCR/object results produced by the other models.
+                        val latinResult = runCatching {
+                            check(latinTask.isSuccessful) { latinTask.exception ?: IllegalStateException("Latin OCR task failed without a cause.") }
+                            latinTask.result?.text.orEmpty()
+                        }
+                        val devanagariResult = runCatching {
+                            check(devanagariTask.isSuccessful) { devanagariTask.exception ?: IllegalStateException("Devanagari OCR task failed without a cause.") }
+                            devanagariTask.result?.text.orEmpty()
+                        }
+                        val objectResult = runCatching {
+                            check(objectTask.isSuccessful) { objectTask.exception ?: IllegalStateException("Object detection task failed without a cause.") }
+                            objectTask.result.orEmpty().mapNotNull { item ->
+                                val label = item.labels.orEmpty()
+                                    .maxByOrNull { it.confidence }?.text
+                                    ?: item.labels.orEmpty().firstOrNull()?.text
+                                label?.let { sanitizeVisionText(it, 80) }?.takeIf { it.isNotBlank() }?.let { name ->
+                                    val id = item.trackingId
+                                    if (id == null) name else "$name#$id"
+                                }
+                            }.distinct().take(20) to objectTask.result.orEmpty().mapNotNull { it.trackingId }.distinct().take(20)
+                        }
+                        val failures = listOf(
+                            "Latin OCR" to latinResult.exceptionOrNull(),
+                            "Devanagari OCR" to devanagariResult.exceptionOrNull(),
+                            "Object detection" to objectResult.exceptionOrNull()
+                        ).filter { it.second != null }
+                        val aggregateFailure = failures.takeIf { it.isNotEmpty() }?.let { taskFailures ->
                             IllegalStateException(
-                                "On-device vision tasks failed: " + taskFailures.joinToString("; ") { (name, task) ->
-                                    val cause = task.exception
-                                    "$name: ${cause?.javaClass?.simpleName ?: "unknown"}: ${cause?.message ?: "no error detail"}"
+                                "On-device vision task failures: " + taskFailures.joinToString("; ") { (name, cause) ->
+                                    "$name: ${cause!!::class.java.simpleName}: $cause"
                                 }
                             ).also { aggregate ->
-                                taskFailures.mapNotNull { it.second.exception }.forEach(aggregate::addSuppressed)
+                                taskFailures.mapNotNull { it.second }.forEach(aggregate::addSuppressed)
                             }
                         }
+                        val detected = objectResult.getOrNull()
                         combineLiveFrameTaskResults(
-                            latinText = latinText,
-                            devanagariText = devanagariText,
-                            objects = objects,
-                            trackingIds = ids,
-                            successfulTaskCount = listOf(latinTask, devanagariTask, objectTask).count { it.isSuccessful },
-                            failure = failure
+                            latinText = latinResult.getOrNull(),
+                            devanagariText = devanagariResult.getOrNull(),
+                            objects = detected?.first.orEmpty(),
+                            trackingIds = detected?.second.orEmpty(),
+                            successfulTaskCount = listOf(latinResult, devanagariResult, objectResult).count { it.isSuccess },
+                            failure = aggregateFailure
                         )
                     } catch (error: Exception) {
                         Result.failure(error)
