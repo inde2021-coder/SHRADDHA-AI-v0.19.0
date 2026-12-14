@@ -28,9 +28,13 @@ class DeviceE2ECrypto private constructor(private val pair: KeyPair) {
         localDeviceId: String,
         peerDeviceId: String
     ): Pair<ByteArray, String> {
-        require(sessionId.isNotBlank() && sessionId.length <= 128) { "Invalid E2E session binding" }
-        require(localDeviceId.length in 1..64 && peerDeviceId.length in 1..64 && localDeviceId != peerDeviceId) {
-            "Invalid E2E peer identity"
+        require(sessionId.matches(Regex("[A-Za-z0-9_-]{16,64}"))) {
+            "Invalid E2E session binding"
+        }
+        require(localDeviceId.matches(Regex("[a-f0-9]{24}")) &&
+            peerDeviceId.matches(Regex("[a-f0-9]{24}")) &&
+            localDeviceId != peerDeviceId) {
+            "Invalid canonical E2E peer identity"
         }
         require(peerPublicKeyBase64.length in 108..344) { "Invalid ECDH public key encoding size" }
         val encoded = Base64.getDecoder().decode(peerPublicKeyBase64)
@@ -91,8 +95,10 @@ class DeviceE2ECrypto private constructor(private val pair: KeyPair) {
             frameType: Int,
             sequence: Long
         ): ByteArray {
-            require(sessionId.isNotBlank() && sessionId.length <= 128)
-            require(sourceDeviceId.length in 1..64 && targetDeviceId.length in 1..64 && sourceDeviceId != targetDeviceId)
+            require(sessionId.matches(Regex("[A-Za-z0-9_-]{16,64}")))
+            require(sourceDeviceId.matches(Regex("[a-f0-9]{24}")) &&
+                targetDeviceId.matches(Regex("[a-f0-9]{24}")) &&
+                sourceDeviceId != targetDeviceId)
             require(frameType in 1..2 && sequence > 0L)
             return "$sessionId|$sourceDeviceId|$targetDeviceId|visual_frame|$frameType|$sequence".toByteArray(Charsets.UTF_8)
         }
@@ -104,7 +110,7 @@ class DeviceE2ECrypto private constructor(private val pair: KeyPair) {
         }
 
         fun encrypt(key: ByteArray, plaintext: ByteArray, associatedData: ByteArray): Sealed {
-            require(key.size == 32 && plaintext.size <= 2_500_000)
+            require(key.size == 32 && plaintext.size <= 2_500_000 && associatedData.size <= 1_024)
             val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
@@ -114,10 +120,16 @@ class DeviceE2ECrypto private constructor(private val pair: KeyPair) {
         }
 
         fun decrypt(key: ByteArray, nonceBase64: String, ciphertextBase64: String, associatedData: ByteArray): ByteArray {
-            require(key.size == 32)
+            require(key.size == 32 && associatedData.size <= 1_024)
+            require(nonceBase64.length == 16 &&
+                ciphertextBase64.length in 22..3_333_356) {
+                "AES-GCM encoded payload exceeds the allowed frame size"
+            }
             val nonce = Base64.getDecoder().decode(nonceBase64)
             val ciphertext = Base64.getDecoder().decode(ciphertextBase64)
-            require(nonce.size == 12 && ciphertext.size in 16..2_500_016)
+            require(nonce.size == 12 && ciphertext.size in 16..2_500_016 &&
+                Base64.getEncoder().withoutPadding().encodeToString(nonce) == nonceBase64 &&
+                Base64.getEncoder().withoutPadding().encodeToString(ciphertext) == ciphertextBase64)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
             cipher.updateAAD(associatedData)
