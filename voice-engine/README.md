@@ -23,7 +23,7 @@ docker run --rm -p 8000:8000 -v "$PWD/models:/models:ro" \
 Expose only behind a trusted HTTPS reverse proxy. Set backend environment `SHRADDHA_TTS_URL=https://your-voice-host.example/synthesize`, `SHRADDHA_TTS_TOKEN` to the same secret, and `SHRADDHA_TTS_VOICE=shraddha`.
 
 ## API
-POST `/synthesize` with Bearer token and JSON:
+POST `/synthesize` with Bearer token and JSON. The `language` field is required (`hi` or `en`); missing or unsupported languages are rejected rather than defaulted:
 
 ```json
 {"text":"नमस्ते","language":"hi","voice":"shraddha","format":"pcm_s16le","sample_rate":24000,"channels":1}
