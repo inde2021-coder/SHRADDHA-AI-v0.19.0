@@ -152,8 +152,11 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                            category: str = ""):
     import base64, json, secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    if not isinstance(correlation, str) or (kind != "presence_activity" and not 1 <= len(correlation) <= 128):
-        raise ValueError("Invalid E2E message correlation")
+    _validate_e2e_peer_binding(session_id, sender_id, target_id)
+    _validate_e2e_correlation(kind, "" if kind == "presence_activity" else (
+        f"{correlation}:{index}" if kind == "file_transfer_chunk" else
+        f"{correlation}|{category}" if kind == "data_share_payload" else correlation
+    ))
     if not isinstance(action_kind, str) or len(action_kind) > 32:
         raise ValueError("Invalid E2E action kind")
     state = peer_keys.get(target_id)
