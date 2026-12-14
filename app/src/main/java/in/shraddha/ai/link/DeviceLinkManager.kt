@@ -1333,11 +1333,9 @@ object DeviceLinkManager {
             val value = action.opt(key)
             actionFields[key] = if (value == JSONObject.NULL) null else value
         }
-        // Android inbound actions and Windows adapter payloads have separate schemas.
-        // Dispatch acknowledgements remain unverified until a PC postcondition is proven.
-        if (!RemoteActionRequestPolicy.isValid(actionFields) &&
-            !RemoteActionRequestPolicy.isValidWindowsAction(actionFields)
-        ) return false
+        // This sender targets Windows only; never accept the broader Android
+        // accessibility schema as a fallback for a Windows command.
+        if (!RemoteActionRequestPolicy.isValidWindowsAction(actionFields)) return false
         val protocolAction = UniversalCommandActionMapping.fromLegacyKind(kind) ?: return false
         val request = UniversalCommandProtocol.Request(
             commandId = actionId,
