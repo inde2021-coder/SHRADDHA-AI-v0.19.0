@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.plugins
 
 import java.net.URI
+import java.util.Locale
 
 /** Allowlist for official library pages and their known release/CDN hosts. */
 object OfficialLibraryDownloadPolicy {
@@ -25,7 +26,7 @@ object OfficialLibraryDownloadPolicy {
                     Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
             }) return@runCatching false
         val uri = URI(raw)
-        val host = uri.host?.lowercase() ?: return@runCatching false
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return@runCatching false
         val authority = uri.rawAuthority.orEmpty()
         uri.scheme.equals("https", true) &&
             host in allowedHosts &&
