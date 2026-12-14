@@ -57,6 +57,7 @@ object ApiKeyStore {
     }
 
     @Synchronized
+    @JvmOverloads
     fun getKey(
         context: Context,
         storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
@@ -118,6 +119,7 @@ object ApiKeyStore {
     }
 
     @Synchronized
+    @JvmOverloads
     fun saveKey(
         context: Context,
         key: String,
@@ -170,6 +172,7 @@ object ApiKeyStore {
         }
     }
 
+    @JvmOverloads
     fun hasKey(
         context: Context,
         storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
