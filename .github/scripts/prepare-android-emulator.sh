@@ -77,10 +77,7 @@ if [[ "$license_status" -ne 0 ]]; then
 fi
 
 IMAGE="system-images;android-$API_LEVEL;$IMAGE_FLAVOR;x86_64"
-SDK_PACKAGES=("platform-tools" "emulator" "platforms;android-35" "$IMAGE")
-if [[ "$API_LEVEL" != "35" ]]; then
-  SDK_PACKAGES+=("platforms;android-$API_LEVEL")
-fi
+SDK_PACKAGES=("platform-tools" "emulator" "platforms;android-$API_LEVEL" "$IMAGE")
 INSTALL_LOG="${RUNNER_TEMP:-/tmp}/android-api-$API_LEVEL-sdk-install.log"
 set +e
 timeout --signal=TERM --kill-after=30s 35m \
