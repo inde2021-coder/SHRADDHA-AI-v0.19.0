@@ -16,14 +16,14 @@ test('does not silently map unsupported Indic languages to English', () => {
   for (const language of ['mr', 'sa', 'fr', '']) {
     assert.throws(
       () => normalizeVoiceRequest({ text: 'नमस्ते', language }),
-      /language must be hi or en/
+      /language must be explicitly set to hi or en/
     );
   }
   assert.throws(() => normalizeVoiceRequest({ text: 'Hello' }), /language must be explicitly set to hi or en/);
 });
 
 test('does not silently use a provider when custom voice is missing', async () => {
-  await assert.rejects(() => synthesizeShraddhaPcm({ text: 'hello' }, {}, async () => {
+  await assert.rejects(() => synthesizeShraddhaPcm({ text: 'hello', language: 'en' }, {}, async () => {
     throw new Error('must not call upstream');
   }), /SHRADDHA_TTS_URL is not configured/);
 });
