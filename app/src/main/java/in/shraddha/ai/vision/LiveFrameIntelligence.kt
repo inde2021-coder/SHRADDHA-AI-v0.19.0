@@ -36,6 +36,32 @@ object LiveFrameIntelligence {
         }.take(1800)
     }
 
+    /** Combine whichever on-device recognizers completed successfully; one model failure must not discard the others. */
+    internal fun combineTaskResults(
+        latinText: String?,
+        devanagariText: String?,
+        objects: List<String>?,
+        trackingIds: List<Int>?,
+        successfulTaskCount: Int,
+        failure: Throwable? = null
+    ): Result<Observation> {
+        if (successfulTaskCount <= 0) {
+            return Result.failure(failure ?: IllegalStateException("All on-device vision tasks failed."))
+        }
+        val combinedText = listOfNotNull(latinText, devanagariText)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString("\n")
+            .let { sanitizeVisionText(it, MAX_TEXT_CHARS) }
+        val safeObjects = objects.orEmpty()
+            .map { sanitizeVisionText(it, 80) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(20)
+        val safeIds = trackingIds.orEmpty().distinct().take(20)
+        return Result.success(Observation(combinedText, safeObjects, safeIds))
+    }
+
     private val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
     private val detector = ObjectDetection.getClient(
@@ -71,12 +97,10 @@ object LiveFrameIntelligence {
             Tasks.whenAllComplete(latinTask, devanagariTask, objectTask)
                 .addOnSuccessListener {
                     val result = try {
-                        val latinText = latinTask.result?.text.orEmpty()
-                        val devanagariText = devanagariTask.result?.text.orEmpty()
-                        val combinedText = listOf(latinText, devanagariText)
-                            .filter { it.isNotBlank() }.distinct().joinToString("\n")
-                            .let { sanitizeVisionText(it, MAX_TEXT_CHARS) }
-                        val objects = objectTask.result.orEmpty().mapNotNull { item ->
+                        val latinText = if (latinTask.isSuccessful) latinTask.result?.text else null
+                        val devanagariText = if (devanagariTask.isSuccessful) devanagariTask.result?.text else null
+                        val detectedObjects = if (objectTask.isSuccessful) objectTask.result.orEmpty() else emptyList()
+                        val objects = detectedObjects.mapNotNull { item ->
                             val label = item.labels.maxByOrNull { it.confidence }?.text
                                 ?: item.labels.firstOrNull()?.text
                             label?.let { sanitizeVisionText(it, 80) }?.takeIf { it.isNotBlank() }?.let { name ->
@@ -84,8 +108,18 @@ object LiveFrameIntelligence {
                                 if (id == null) name else "$name#$id"
                             }
                         }.distinct().take(20)
-                        val ids = objectTask.result.orEmpty().mapNotNull { it.trackingId }.distinct().take(20)
-                        Result.success(Observation(combinedText, objects, ids))
+                        val ids = detectedObjects.mapNotNull { it.trackingId }.distinct().take(20)
+                        val failures = listOf(latinTask, devanagariTask, objectTask)
+                            .filterNot { it.isSuccessful }
+                            .mapNotNull { it.exception }
+                        combineTaskResults(
+                            latinText = latinText,
+                            devanagariText = devanagariText,
+                            objects = objects,
+                            trackingIds = ids,
+                            successfulTaskCount = listOf(latinTask, devanagariTask, objectTask).count { it.isSuccessful },
+                            failure = failures.firstOrNull()
+                        )
                     } catch (error: Exception) {
                         Result.failure(error)
                     } finally {
