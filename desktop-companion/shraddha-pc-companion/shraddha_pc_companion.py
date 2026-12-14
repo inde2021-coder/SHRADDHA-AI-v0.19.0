@@ -450,6 +450,10 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     allowed_fields = DESKTOP_ACTION_FIELDS.get(kind)
     if allowed_fields is None or set(action) - allowed_fields:
         return False
+    if kind == "open_app" and (("name" in action) == ("appName" in action)):
+        return False
+    if kind == "click_text" and (("label" in action) == ("text" in action)):
+        return False
     if platform.system() != "Windows" and kind in WINDOWS_ONLY_ACTIONS:
         return False
     if kind not in SUPPORTED_ACTIONS:
