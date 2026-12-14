@@ -55,10 +55,16 @@ class LanguageDetectorTest {
     }
 
     @Test
-    fun doesNotAddForeignLanguageLabelsOutsideTheConfiguredSet() {
-        assertEquals("ENGLISH", LanguageDetector.detect("hola gracias por favor"))
-        assertEquals("ENGLISH", LanguageDetector.detect("bonjour merci vous"))
-        assertEquals("ENGLISH", LanguageDetector.detect("hallo danke bitte"))
+    fun doesNotMislabelOtherLatinLanguagesAsEnglish() {
+        assertEquals("UNKNOWN", LanguageDetector.detect("hola gracias por favor"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("bonjour merci vous"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("hallo danke bitte"))
+    }
+
+    @Test
+    fun detectsMarathiRomanizedSpeechWithoutCallingItEnglish() {
+        assertEquals("MARATHI", LanguageDetector.detect("mala pani pahije"))
+        assertEquals("MARATHI", LanguageDetector.detect("majha ghar ithe ahe"))
     }
 
     @Test
