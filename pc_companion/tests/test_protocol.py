@@ -466,6 +466,8 @@ class ProtocolTests(unittest.TestCase):
                          {"kind": "open_file", "path": "Reports/summary.pdf"})
         self.assertEqual(validate_remote_action({"kind": "open_folder", "path": "Projects"}),
                          {"kind": "open_folder", "path": "Projects"})
+        self.assertEqual(validate_remote_action({"kind": "folder_open", "path": "Projects"}),
+                         {"kind": "folder_open", "path": "Projects"})
         for path in ("../secret.txt", "/etc/passwd", "C:/Windows/win.ini", "Reports/../../secret"):
             self.assertIsNone(validate_remote_action({"kind": "open_file", "path": path}))
         self.assertIsNone(validate_remote_action({"kind": "open_folder", "path": "Projects", "command": "cmd.exe"}))
