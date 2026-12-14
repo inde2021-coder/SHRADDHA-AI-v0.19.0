@@ -74,10 +74,17 @@ object RemoteActionRequestPolicy {
         fun exact(vararg fields: String) = action.keys == fields.toSet()
         fun visibleText(): Boolean = safeText(action["expectedVisibleText"], 120, rejectSensitive = true)
         return when (kind) {
-            "open_app" -> isValid(action)
+            "open_app" -> {
+                if (!isValid(action)) return false
+                val appName = (action["appName"] as? String)?.trim()?.lowercase(Locale.ROOT) ?: return false
+                appName in setOf(
+                    "notepad", "calculator", "paint", "file explorer", "explorer",
+                    "task manager", "settings", "edge", "chrome", "powershell", "terminal"
+                )
+            }
             "type" -> exact("kind", "target", "text") &&
                 safeText(action["target"], 120, rejectSensitive = true) &&
-                safeText(action["text"], 2_000, rejectSensitive = true) &&
+                safeText(action["text"], 500, rejectSensitive = true) &&
                 OperatorSafetyPolicy.assess("type_text", target = action["target"] as String, value = action["text"] as String).risk == OperatorSafetyPolicy.Risk.LOW
             "click_text" -> exact(
                 "kind", "text", "expectedVisibleText", "requiredContextText",
