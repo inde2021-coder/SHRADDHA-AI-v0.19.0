@@ -9,12 +9,44 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.security.KeyStore
 
 class CouncilEvidenceStoreInstrumentedTest {
+    private data class IsolatedCouncilStore(
+        val evidence: CouncilEvidenceStore,
+        val encrypted: EncryptedFeatureStore,
+        val preferenceName: String,
+        val keyAlias: String
+    )
+
+    private fun isolatedStore(context: Context): IsolatedCouncilStore {
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferenceName = "shraddha_test_council_evidence_$suffix"
+        val keyAlias = "shraddha_test_council_evidence_aes_$suffix"
+        val encrypted = EncryptedFeatureStore(context, preferenceName, keyAlias)
+        return IsolatedCouncilStore(
+            CouncilEvidenceStore(context, encrypted),
+            encrypted,
+            preferenceName,
+            keyAlias
+        )
+    }
+
+    private fun cleanup(context: Context, isolated: IsolatedCouncilStore) {
+        context.getSharedPreferences(isolated.preferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(isolated.keyAlias)
+            }
+        }
+    }
+
     @Test fun verificationGateCanPersistNeedsReviewWithoutMarkingCompletion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val isolated = isolatedStore(context)
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
-        val evidence = CouncilEvidenceStore(context)
+        val evidence = isolated.evidence
         try {
             assertTrue(evidence.saveStatus(
                 taskId = taskId,
@@ -28,13 +60,15 @@ class CouncilEvidenceStoreInstrumentedTest {
             assertEquals("The result requires manual review.", status.getString("finalAnswer"))
         } finally {
             evidence.removeTask(taskId)
+            cleanup(context, isolated)
         }
     }
 
     @Test fun concurrentProgressUpdatesCannotEraseProviderUsageEvidence() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
-        val evidence = CouncilEvidenceStore(context)
+        val isolated = isolatedStore(context)
+        val evidence = isolated.evidence
         val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
         try {
             val usage = """{"calls":"GEMINI:4","tokens":[{"provider":"GEMINI","model":"gemini-test","inputTokens":400,"outputTokens":120}]}"""
@@ -65,13 +99,15 @@ class CouncilEvidenceStoreInstrumentedTest {
         } finally {
             executor.shutdownNow()
             evidence.removeTask(taskId)
+            cleanup(context, isolated)
         }
     }
 
     @Test fun rejectsHiddenControlEvidenceWithoutOverwritingPriorStatus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
-        val evidence = CouncilEvidenceStore(context)
+        val isolated = isolatedStore(context)
+        val evidence = isolated.evidence
         try {
             assertTrue(evidence.saveStatus(
                 taskId, "RUNNING", "Safe stage progress", attempt = 1
@@ -93,14 +129,16 @@ class CouncilEvidenceStoreInstrumentedTest {
             assertFalse(evidence.validateBackupRecords(mapOf(statusKey to badBackupStatus.toString())).isSuccess)
         } finally {
             evidence.removeTask(taskId)
+            cleanup(context, isolated)
         }
     }
 
     @Test fun stageOutputsAndProviderUsageArePersistedEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
-        val evidence = CouncilEvidenceStore(context)
-        val rawStore = EncryptedFeatureStore(context)
+        val isolated = isolatedStore(context)
+        val evidence = isolated.evidence
+        val rawStore = isolated.encrypted
         val sensitiveOutput = "private council output for encrypted evidence test"
         try {
             assertTrue(evidence.saveStage(
@@ -145,7 +183,7 @@ class CouncilEvidenceStoreInstrumentedTest {
             // SharedPreferences payload to verify ciphertext-at-rest instead.
             val prefix = "council_${taskId}_"
             val encryptedValues = context.getSharedPreferences(
-                "shraddha_feature_store", Context.MODE_PRIVATE
+                isolated.preferenceName, Context.MODE_PRIVATE
             ).all.filterKeys { it.startsWith(prefix) }.values.mapNotNull { it as? String }
             assertTrue(encryptedValues.isNotEmpty())
             assertFalse(encryptedValues.any { it.contains(sensitiveOutput) })
@@ -155,6 +193,7 @@ class CouncilEvidenceStoreInstrumentedTest {
             assertTrue(evidence.readTask(taskId).getOrThrow().isEmpty())
         } finally {
             evidence.removeTask(taskId)
+            cleanup(context, isolated)
         }
     }
 }
