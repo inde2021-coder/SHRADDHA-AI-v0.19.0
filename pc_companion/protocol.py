@@ -650,6 +650,69 @@ def valid_phone_remote_action_result(payload, action_kind, command_id=None):
     return True
 
 
+
+def normalize_remote_action_result(action_id, action_kind, payload):
+    """Emit one strict shared-v1 result shape for every Windows result path."""
+    if (not isinstance(action_id, str) or
+            not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
+            not isinstance(action_kind, str) or not 1 <= len(action_kind) <= 32):
+        raise ValueError("invalid_remote_result_correlation")
+    raw = payload if isinstance(payload, dict) else {}
+    result_text = raw.get("result")
+    if not isinstance(result_text, str) or not result_text.strip():
+        result_text = raw.get("reason")
+    if not isinstance(result_text, str) or not result_text.strip():
+        result_text = "Remote action did not complete successfully."
+    result_text = result_text[:14000]
+
+    response = None
+    try:
+        from universal_command_protocol import CommandResponse
+        response = CommandResponse.from_wire({
+            "protocolVersion": raw.get("protocolVersion"),
+            "commandId": raw.get("commandId"),
+            "outcome": raw.get("outcome"),
+            "reason": raw.get("reason"),
+            "evidence": raw.get("evidence"),
+        })
+        if response.commandId != action_id:
+            response = None
+    except (ImportError, TypeError, ValueError):
+        response = None
+
+    if response is not None:
+        outcome = response.outcome
+        evidence = [item.__dict__.copy() for item in response.evidence]
+        if outcome == "VERIFIED" and not response.may_report_success():
+            outcome = "EXECUTED_UNVERIFIED"
+        reason = response.reason
+    else:
+        raw_outcome = raw.get("outcome")
+        if raw_outcome in {"uncertain", "UNKNOWN"}:
+            outcome = "UNKNOWN"
+        elif raw.get("ok") is True:
+            outcome = "EXECUTED_UNVERIFIED"
+        else:
+            outcome = "REJECTED"
+        evidence = []
+        reason_value = raw.get("reason")
+        reason = reason_value if isinstance(reason_value, str) else result_text
+    normalized = {
+        "protocolVersion": 1,
+        "commandId": action_id,
+        "outcome": outcome,
+        "reason": reason[:256],
+        "evidence": evidence,
+        "ok": outcome == "VERIFIED",
+        "result": result_text,
+        "action_kind": action_kind,
+    }
+    for key in ("operation", "targetEvidence", "automatic_retry", "record_submitted"):
+        if key in raw and isinstance(raw[key], (str, bool, dict, list)):
+            normalized[key] = raw[key]
+    return normalized
+
+
 def remote_workflow_result_matches(plan_state, peer_id, action_kind, result):
     """Bind an authenticated phone result to its exact pending workflow step."""
     if not isinstance(plan_state, dict) or plan_state.get("peer_id") != peer_id:
