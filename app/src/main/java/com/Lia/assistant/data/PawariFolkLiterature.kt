@@ -288,8 +288,9 @@ object PawariFolkLiterature {
     ): ImportResult {
         val importedRecords = decodeImportPayload(locality, json)
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val existing = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
-            .getOrDefault(JSONArray())
+        val existingRaw = prefs.getString(KEY_RECORDS, "[]") ?: "[]"
+        val existing = runCatching { JSONArray(existingRaw) }
+            .getOrElse { error("Existing local Powari records could not be read; backup restore was not applied") }
         val merged = JSONArray()
         val fingerprints = mutableSetOf<String>()
         for (index in 0 until existing.length()) {
@@ -328,10 +329,10 @@ object PawariFolkLiterature {
                 imported++
             }
         }
-        val bounded = JSONArray()
-        val start = (merged.length() - MAX_RECORDS).coerceAtLeast(0)
-        for (index in start until merged.length()) bounded.put(merged.getJSONObject(index))
-        check(prefs.edit().putString(KEY_RECORDS, bounded.toString()).commit()) {
+        require(merged.length() <= MAX_RECORDS) {
+            "Restore would exceed the local record limit; no existing records were changed"
+        }
+        check(prefs.edit().putString(KEY_RECORDS, merged.toString()).commit()) {
             "Could not save the restored Powari backup"
         }
         return ImportResult(imported, duplicates)
