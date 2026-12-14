@@ -1,0 +1,79 @@
+name: PC companion validation
+
+on:
+  push:
+    branches:
+      - fix/phone-remote-result-validation-2026-12-14
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-companion-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-pc:
+    name: Windows PC — desktop and hardware companion validation
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact validation commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify Windows host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) { throw "Windows runner required" }
+          if (-not (Test-Path ".git")) { throw "Repository checkout missing" }
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install both PC companion dependency sets
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r desktop-companion/shraddha-pc-companion/requirements-all.txt -r pc_companion/requirements.txt
+      - name: Run desktop companion policy and protocol tests
+        working-directory: desktop-companion/shraddha-pc-companion
+        run: python -m unittest discover -s . -p "test_*.py" -v
+      - name: Run complete PC hardware-agent tests
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "."
+          python -m unittest discover -s pc_companion/tests -t . -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify direct file-transfer test invocation
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "."
+          python pc_companion/tests/test_file_transfer.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Pawari dataset consent validation
+        run: python tests/test_pawari_dataset_validator.py -v
+      - name: Compile both companion source trees
+        run: |
+          python -m py_compile pc_companion/agent.py pc_companion/actions.py pc_companion/protocol.py pc_companion/command_parser.py pc_companion/e2e_crypto.py pc_companion/windows_hardware.py pc_companion/reconnect.py pc_companion/akkps_browser_operator.py pc_companion/akkps_browser_ui.py pc_companion/language_lab.py pc_companion/language_runtime.py tools/pawari_dataset_validator.py
+          python -m py_compile desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+      - name: Build PC hardware-agent executable
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-PC-Companion --paths pc_companion --collect-all keyring --collect-all cryptography --collect-all playwright --collect-all greenlet --collect-all pyee --hidden-import akkps_browser_operator --hidden-import akkps_browser_ui --hidden-import language_lab --hidden-import language_runtime --hidden-import playwright.sync_api --hidden-import screen_brightness_control --hidden-import pycaw --hidden-import comtypes pc_companion/agent.py
+      - name: Build desktop companion executable
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+      - name: Upload PC hardware-agent executable
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-ai-pc-companion-windows
+          path: dist/ShraddhaAI-PC-Companion.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload desktop companion executable
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-ai-desktop-companion-windows
+          path: dist/ShraddhaAI-Desktop-Companion.exe
+          if-no-files-found: error
+          retention-days: 14

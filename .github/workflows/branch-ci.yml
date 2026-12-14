@@ -11,6 +11,7 @@ on:
       - main
       - integration/master-feature-consolidation-2026-11
       - feature/complete-pending-shraddha-features
+      - fix/phone-remote-result-validation-2026-12-14
   workflow_dispatch:
 
 permissions:

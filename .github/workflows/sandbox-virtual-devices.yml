@@ -1,10 +1,7 @@
 name: Sandbox virtual devices
 
 on:
-  # Run the full virtual-device matrix once the consolidated source-fix branch is pushed.
-  push:
-    branches:
-      - fix/phone-remote-result-validation-2026-12-14
+  # Manual-only after the one-time consolidated source-fix validation run.
   workflow_dispatch:
     inputs:
       run_api35:
