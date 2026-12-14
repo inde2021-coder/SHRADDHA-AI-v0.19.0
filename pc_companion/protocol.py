@@ -519,7 +519,7 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
             return False
     except ValueError:
         return False
-    if kind not in {
+    if not isinstance(kind, str) or kind not in {
         "VISIBLE_STATE_CHANGED", "MESSAGE_VISIBLE_IN_TARGET", "SENT_ITEM_VISIBLE",
         "FORM_SUBMISSION_CONFIRMED", "RECORD_ID_CONFIRMED", "UPLOAD_RESPONSE_CONFIRMED",
         "POST_RELOAD_STATE_CONFIRMED"
