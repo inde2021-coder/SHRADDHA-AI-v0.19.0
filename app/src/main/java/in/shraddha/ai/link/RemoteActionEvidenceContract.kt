@@ -36,6 +36,15 @@ object RemoteActionEvidenceContract {
         val parentRecordId: String = ""
     )
 
+    private val allowedOperations = setOf(
+        "inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row",
+        "autocomplete", "activate_map_tool", "attach_document", "upload_document",
+        "attach_boundary_kml", "upload_boundary_kml", "reopen_plot_after_boundary_upload"
+    )
+
+    fun isKnownOperation(operation: String): Boolean =
+        operation.length in 1..64 && operation in allowedOperations
+
     fun requiresTargetEvidence(operation: String): Boolean =
         operation in setOf(
             "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
