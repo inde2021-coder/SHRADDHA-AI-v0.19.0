@@ -72,7 +72,7 @@ def _validate_e2e_correlation(kind: str, correlation: str) -> None:
         if not match or int(match.group(2)) > 1_000_000:
             raise ValueError("Invalid file-transfer chunk binding")
     elif kind == "data_share_payload":
-        match = re.fullmatch(r"([A-Za-z0-9_-]{8,64})\\|([a-z_]{2,32})", correlation)
+        match = re.fullmatch(r"([A-Za-z0-9_-]{8,64})\|([a-z_]{2,32})", correlation)
         if not match or match.group(2) not in E2E_SHARE_CATEGORIES:
             raise ValueError("Invalid data-share request binding")
     elif not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", correlation):
@@ -147,6 +147,10 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                            category: str = ""):
     import base64, json, secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    if not isinstance(correlation, str) or not 1 <= len(correlation) <= 128:
+        raise ValueError("Invalid E2E message correlation")
+    if not isinstance(action_kind, str) or len(action_kind) > 32:
+        raise ValueError("Invalid E2E action kind")
     state = peer_keys.get(target_id)
     if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
         raise RuntimeError("E2E peer fingerprint is not mutually verified")
