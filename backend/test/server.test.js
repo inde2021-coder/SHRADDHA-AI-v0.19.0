@@ -797,9 +797,9 @@ test('end-to-end remote actions require a live control grant and relay opaque ci
   });
   const ownerSocket = connect(owner);
   const memberSocket = connect(member);
-  const waitType = (socket, type) => nextWsMessage(socket, data => {
-    try { return JSON.parse(data.toString()).type === type; } catch { return false; }
-  });
+  const waitType = (socket, type, predicate = () => true, timeoutMs = 5_000) => nextWsMessage(socket, data => {
+    try { const message = JSON.parse(data.toString()); return message.type === type && predicate(message); } catch { return false; }
+  }, timeoutMs);
   try {
     await Promise.all([once(ownerSocket, 'open'), once(memberSocket, 'open')]);
     const permission = waitType(ownerSocket, 'permission_status');
@@ -842,6 +842,22 @@ test('end-to-end remote actions require a live control grant and relay opaque ci
     }));
     const [resultMessage] = await resultPromise;
     assert.equal(JSON.parse(resultMessage.toString()).fromDeviceId, member.deviceId);
+
+    let replayForwarded = false;
+    const onReplay = data => {
+      try {
+        const message = JSON.parse(data.toString());
+        if (message.type === 'e2e_message' && message.messageKind === 'remote_action_result' && message.actionId === actionId) replayForwarded = true;
+      } catch {}
+    };
+    ownerSocket.on('message', onReplay);
+    memberSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
+      actionId, actionKind: 'tap', nonce, ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    ownerSocket.off('message', onReplay);
+    assert.equal(replayForwarded, false, 'a delivered remote-action result must not be forwarded twice');
   } finally {
     const closes = [ownerSocket, memberSocket].map(socket => socket.readyState === WebSocket.CLOSED ? Promise.resolve() : new Promise(resolve => { socket.once('close', resolve); socket.close(); }));
     await Promise.all(closes);
