@@ -524,9 +524,9 @@ object VoiceSessionManager {
                         _statusText.value = "Encrypted conversation memory is unavailable; this turn was not saved."
                     }
                 }
-                val detected = LanguageDetector.detect(cleanTranscript)
-                if (detected != "UNKNOWN") {
-                    _detectedLanguage.value = detected
+                val detection = LanguageDetector.analyze(cleanTranscript)
+                if (detection.primaryLanguage != "UNKNOWN") {
+                    _detectedLanguage.value = detection.promptHint()
                 }
             }
 
