@@ -87,8 +87,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Validate custom voice engine Python syntax
-        run: python -m py_compile voice-engine/app.py
+      - name: Validate custom voice engine schema and Python source
+        run: |
+          python -m pip install --disable-pip-version-check "pydantic>=2.7,<3"
+          python -m py_compile voice-engine/app.py voice-engine/request_schema.py voice-engine/test_request_schema.py
+          python -m unittest -v test_request_schema
+        working-directory: voice-engine
       - name: Test satellite model pack manifest and download safety
         run: python -m unittest discover -s pc_companion/tests -p 'test_satellite_model_pack.py' -v
 
