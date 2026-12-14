@@ -52,7 +52,10 @@ class ProtocolTests(unittest.TestCase):
             "in_flight_action_id": "action_123456",
             "actions": [{"kind": "browser_read"}, {"kind": "copy_file"}],
         }
-        result = {"ok": True, "result": "Copied", "action_kind": "copy_file"}
+        result = {
+            "ok": True, "result": "Copied", "action_kind": "copy_file",
+            "commandId": "action_123456"
+        }
         self.assertTrue(remote_workflow_result_matches(
             plan, "phone-1", "copy_file", result, "action_123456"
         ))
