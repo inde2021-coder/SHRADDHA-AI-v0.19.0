@@ -34,6 +34,8 @@ object PawariFolkLiterature {
         APPROVED_FOR_APP("स्थानीय पुष्टि और उपयोग-अधिकार दोनों पूरे")
     }
 
+    data class ImportResult(val imported: Int, val duplicates: Int)
+
     data class IntakeRecord(
         val genre: Genre,
         val localityId: String,
@@ -76,6 +78,7 @@ object PawariFolkLiterature {
     private const val KEY_RECORDS = "contributor_records"
     private const val MAX_RECORDS = 500
     private const val MAX_TEXT_CHARS = 2_000
+    private const val MAX_IMPORT_CHARS = 1_100_000
 
     /** Store contributor-supplied text locally on this device; no cloud upload. */
     @Synchronized
@@ -187,6 +190,111 @@ object PawariFolkLiterature {
             })
         }
         return root.toString(2)
+    }
+
+    /**
+     * Decode a backup as untrusted input. Imported approval, consent and rights flags
+     * are deliberately discarded; each restored item must be reconfirmed locally.
+     */
+    fun decodeImportPayload(
+        expectedLocality: PawariDialectProfile,
+        json: String
+    ): List<IntakeRecord> {
+        require(json.length in 1..MAX_IMPORT_CHARS) { "Backup file is empty or too large" }
+        val root = JSONObject(json)
+        require(root.optString("format") == "shraddha-powari-folk-intake-v1") {
+            "Unsupported Powari backup format"
+        }
+        require(root.optString("localityId") == expectedLocality.id) {
+            "Backup locality does not match the selected locality"
+        }
+        val records = root.optJSONArray("records") ?: error("Backup records are missing")
+        require(records.length() <= MAX_RECORDS) { "Backup contains too many records" }
+        return buildList {
+            for (index in 0 until records.length()) {
+                val item = records.optJSONObject(index) ?: error("Invalid record at position ${index + 1}")
+                val genre = runCatching { Genre.valueOf(item.optString("genre")) }
+                    .getOrElse { error("Unknown genre at position ${index + 1}") }
+                val original = clean(item.optString("originalText"))
+                    ?: error("Original text is missing at position ${index + 1}")
+                require(original.length <= MAX_TEXT_CHARS) { "Record text is too long at position ${index + 1}" }
+                val meaning = item.optString("hindiMeaningOrAnswer")
+                val note = item.optString("contributorNote")
+                require(meaning.length <= MAX_TEXT_CHARS && note.length <= 500) {
+                    "Record metadata is too long at position ${index + 1}"
+                }
+                add(IntakeRecord(
+                    genre = genre,
+                    localityId = expectedLocality.id,
+                    originalText = original,
+                    recordId = UUID.randomUUID().toString(),
+                    createdAtEpochMs = System.currentTimeMillis(),
+                    HindiMeaningOrAnswer = cleanOptional(meaning),
+                    contributorNote = cleanOptional(note),
+                    consentRecorded = false,
+                    rightsCleared = false,
+                    reviewState = ReviewState.CONTRIBUTOR_SUPPLIED
+                ))
+            }
+        }
+    }
+
+    /** Restore validated records as unapproved private intake; duplicates are skipped. */
+    @Synchronized
+    fun importContributionsJson(
+        context: Context,
+        locality: PawariDialectProfile,
+        json: String
+    ): ImportResult {
+        val importedRecords = decodeImportPayload(locality, json)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val existing = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        val merged = JSONArray()
+        val fingerprints = mutableSetOf<String>()
+        for (index in 0 until existing.length()) {
+            val item = existing.optJSONObject(index) ?: continue
+            merged.put(item)
+            fingerprints += listOf(
+                item.optString("localityId"),
+                item.optString("genre"),
+                item.optString("originalText").trim().lowercase()
+            ).joinToString("|")
+        }
+        var imported = 0
+        var duplicates = 0
+        importedRecords.forEach { record ->
+            val fingerprint = listOf(
+                record.localityId,
+                record.genre.name,
+                record.originalText.trim().lowercase()
+            ).joinToString("|")
+            if (!fingerprints.add(fingerprint)) {
+                duplicates++
+            } else {
+                merged.put(JSONObject().apply {
+                    put("recordId", record.recordId)
+                    put("createdAtEpochMs", record.createdAtEpochMs)
+                    put("genre", record.genre.name)
+                    put("localityId", record.localityId)
+                    put("originalText", record.originalText)
+                    put("hindiMeaningOrAnswer", record.HindiMeaningOrAnswer)
+                    put("contributorNote", record.contributorNote)
+                    put("consentRecorded", false)
+                    put("rightsCleared", false)
+                    put("reviewState", ReviewState.CONTRIBUTOR_SUPPLIED.name)
+                    put("importedFromRecordId", record.recordId)
+                })
+                imported++
+            }
+        }
+        val bounded = JSONArray()
+        val start = (merged.length() - MAX_RECORDS).coerceAtLeast(0)
+        for (index in start until merged.length()) bounded.put(merged.getJSONObject(index))
+        check(prefs.edit().putString(KEY_RECORDS, bounded.toString()).commit()) {
+            "Could not save the restored Powari backup"
+        }
+        return ImportResult(imported, duplicates)
     }
 
     /** Only fully approved entries may become runtime examples. */
