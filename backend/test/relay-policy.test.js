@@ -34,6 +34,29 @@ test('invalid budget inputs fail closed', () => {
 });
 
 
+test('pending action results remain valid after the original control grant expires', () => {
+  const pending = {
+    requesterId: 'requester-device',
+    actionKind: 'open_app',
+    expiresAt: 5000,
+  };
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester-device', 'action_123456', 'open_app', 4999
+  ), true);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester-device', 'action_123456', 'open_app', 5000
+  ), false);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'other-requester', 'action_123456', 'open_app', 4999
+  ), false);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester-device', 'action_123456', 'tap', 4999
+  ), false);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester-device', 'bad-id', 'open_app', 4999
+  ), false);
+});
+
 test('disconnect cleanup removes pending remote actions in both directions', () => {
   const target = { pendingRemoteActions: new Map([
     ['from-other', { requesterId: 'other', actionKind: 'tap', expiresAt: 5000 }],
