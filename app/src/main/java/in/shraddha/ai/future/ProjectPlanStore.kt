@@ -6,9 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Encrypted local-first storage for Project Lab milestone plans. */
-class ProjectPlanStore(context: Context) {
-    private val appContext = context.applicationContext
-    private val store = EncryptedFeatureStore(appContext)
+class ProjectPlanStore @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext),
+    private val workflowStore: ProjectWorkflowStore = ProjectWorkflowStore(context.applicationContext, store)
+) {
 
     @Synchronized
     fun loadAll(): Result<List<ProjectPlan>> = runCatching {
