@@ -224,3 +224,8 @@ Tests were added for genre coverage, the approval gate and the four distinct loc
 ## 27. Runtime integration and cloud-sharing privacy gate
 
 The context-aware Powari prompt path is now wired into both typed Chat and the live Voice prompt builder. Approved local folk examples are included only for the selected locality. An additional privacy gate checks the existing separate Pawari cloud-sharing preference before appending any stored contribution to a cloud prompt. Local device-storage consent is not treated as cloud-sharing consent. The default legacy prompt path remains available for callers without Android Context and includes no locally stored contributor material.
+
+
+## 28. Intake validation and user-controlled backup
+
+The local folk-literature intake API now enforces consent itself, accepts only one of the four configured locality IDs, rejects oversized original text rather than silently truncating it, and forces new records to remain in the contributor-supplied review state with rights clearance unset. The public intake path cannot self-approve a record. A manual JSON export action is available for the currently selected locality; it is user-triggered through Android sharing and does not upload automatically. Exported records retain their consent, rights and review metadata. No import or review-authority mechanism is implied by this backup feature.
