@@ -843,21 +843,14 @@ test('end-to-end remote actions require a live control grant and relay opaque ci
     const [resultMessage] = await resultPromise;
     assert.equal(JSON.parse(resultMessage.toString()).fromDeviceId, member.deviceId);
 
-    let replayForwarded = false;
-    const onReplay = data => {
-      try {
-        const message = JSON.parse(data.toString());
-        if (message.type === 'e2e_message' && message.messageKind === 'remote_action_result' && message.actionId === actionId) replayForwarded = true;
-      } catch {}
-    };
-    ownerSocket.on('message', onReplay);
+    const replayResult = waitType(ownerSocket, 'e2e_message',
+      message => message.messageKind === 'remote_action_result' && message.actionId === actionId, 250);
     memberSocket.send(JSON.stringify({
       type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
       actionId, actionKind: 'tap', nonce, ciphertext
     }));
-    await new Promise(resolve => setTimeout(resolve, 150));
-    ownerSocket.off('message', onReplay);
-    assert.equal(replayForwarded, false, 'a delivered remote-action result must not be forwarded twice');
+    await assert.rejects(replayResult, /Timed out waiting for WebSocket message/,
+      'a delivered remote-action result must not be forwarded twice');
   } finally {
     const closes = [ownerSocket, memberSocket].map(socket => socket.readyState === WebSocket.CLOSED ? Promise.resolve() : new Promise(resolve => { socket.once('close', resolve); socket.close(); }));
     await Promise.all(closes);
