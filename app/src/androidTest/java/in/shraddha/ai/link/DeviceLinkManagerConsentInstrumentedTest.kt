@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.link
 
+import `in`.shraddha.ai.test.SandboxOnlyTestGuard
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.future.OnlineAiConsent
@@ -7,9 +8,11 @@ import `in`.shraddha.ai.future.ProactiveReturnConsent
 import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class DeviceLinkManagerConsentInstrumentedTest {
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     @Test
     fun proactiveReturnConsentDefaultsOffAndCanBeRevoked() {
         val context = ApplicationProvider.getApplicationContext<Context>()
