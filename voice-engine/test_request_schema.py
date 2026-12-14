@@ -18,10 +18,13 @@ class SpeechRequestSchemaTests(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     SpeechRequest(text="hello", language=language)
 
-    def test_bounds_text_and_preserves_audio_contract(self):
+    def test_bounds_and_normalizes_text_and_preserves_audio_contract(self):
         with self.assertRaises(ValidationError):
             SpeechRequest(text="x" * 6001, language="en")
+        with self.assertRaises(ValidationError):
+            SpeechRequest(text="   ", language="en")
         request = SpeechRequest(text=" hello ", language="en")
+        self.assertEqual(request.text, "hello")
         self.assertEqual(request.format, "pcm_s16le")
         self.assertEqual(request.sample_rate, 24000)
         self.assertEqual(request.channels, 1)
