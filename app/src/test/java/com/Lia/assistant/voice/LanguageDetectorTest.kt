@@ -1,6 +1,7 @@
 package com.Lia.assistant.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,10 @@ class LanguageDetectorTest {
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("hi-IN"))
         assertEquals("en", LanguageDetector.toVoiceModelLanguage("HINGLISH"))
         assertEquals("en", LanguageDetector.toVoiceModelLanguage("ENGLISH"))
+        assertNull(LanguageDetector.toVoiceModelLanguage("MARATHI"))
+        assertNull(LanguageDetector.toVoiceModelLanguage("SANSKRIT"))
+        assertNull(LanguageDetector.toVoiceModelLanguage("POWARI"))
+        assertNull(LanguageDetector.toVoiceModelLanguage("UNKNOWN"))
     }
 
     @Test
@@ -54,6 +59,25 @@ class LanguageDetectorTest {
         assertEquals("ENGLISH", LanguageDetector.detect("hola gracias por favor"))
         assertEquals("ENGLISH", LanguageDetector.detect("bonjour merci vous"))
         assertEquals("ENGLISH", LanguageDetector.detect("hallo danke bitte"))
+    }
+
+    @Test
+    fun detectsMarathiDevanagariUsingLanguageMarkers() {
+        assertEquals("MARATHI", LanguageDetector.detect("मला पाणी पाहिजे नाही"))
+        assertEquals("MARATHI", LanguageDetector.detect("तुम्ही कुठे आहात"))
+    }
+
+    @Test
+    fun detectsSanskritUsingDistinctLanguageMarkers() {
+        assertEquals("SANSKRIT", LanguageDetector.detect("अहम् विद्यालयं गच्छामि"))
+        assertEquals("SANSKRIT", LanguageDetector.detect("तत् अस्ति"))
+    }
+
+    @Test
+    fun ambiguousPowariDevanagariIsNotAutomaticallyMislabelledHindi() {
+        val detection = LanguageDetector.analyze("मी सोताहा टिकट आनुन")
+        assertEquals("UNKNOWN", detection.primaryLanguage)
+        assertTrue(detection.promptHint().contains("may be Hindi, Marathi, Sanskrit, or Powari"))
     }
 
     @Test
