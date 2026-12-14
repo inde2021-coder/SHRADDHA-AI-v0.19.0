@@ -203,7 +203,9 @@ class ProtocolTests(unittest.TestCase):
         )
         for path in ("../secret.txt", "C:/Windows/win.ini", "Network/share", "Documents/../outside.txt", "Documents/..\\outside.txt", "Documents\\..\\outside.txt"):
             self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
-        self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
+        self.assertIsNotNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 3000}))
+        self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 3001}))
+        self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "न" * 1001}))
 
     def test_copy_move_paths_are_confined_to_approved_roots(self):
         action = {"kind": "copy_file", "source": "Downloads/a.pdf", "destination": "Documents/a.pdf"}
