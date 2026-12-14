@@ -69,6 +69,7 @@ class BiometricModelSmokeTest {
             try {
                 assertEquals(3, antiSpoofScores.size)
                 assertTrue("MiniFASNet probabilities are invalid", LocalBiometricModelEngine.validMiniFasNetProbabilities(antiSpoofScores))
+                assertTrue("MiniFASNet inference timing was not recorded", engine.lastAntiSpoofInferenceMs > 0L)
             } finally {
                 antiSpoofScores.fill(0f)
             }
