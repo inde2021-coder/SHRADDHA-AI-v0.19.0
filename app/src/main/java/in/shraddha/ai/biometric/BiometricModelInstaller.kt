@@ -31,6 +31,7 @@ object BiometricModelInstaller {
     // Pins are aligned with docs/BIOMETRIC-MODEL-CATALOG.md and the inference contracts.
     private val allowedDownloadHosts = setOf(
         "huggingface.co",
+        "cdn-lfs.huggingface.co",
         "cdn-lfs-us-1.hf.co",
         "cdn-lfs-eu-1.hf.co",
         "cdn-lfs.hf.co",
