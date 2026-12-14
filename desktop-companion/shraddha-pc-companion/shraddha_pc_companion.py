@@ -69,14 +69,14 @@ def _validate_e2e_correlation(kind: str, correlation: str) -> None:
         if correlation != "":
             raise ValueError("Presence heartbeat must not carry a request correlation")
         return
-    if not isinstance(correlation, str) or not 1 <= len(correlation) <= 128:
+    if not isinstance(correlation, str) or not 12 <= len(correlation) <= 64:
         raise ValueError("Invalid E2E message correlation")
     if kind == "file_transfer_chunk":
         match = re.fullmatch(r"([A-Za-z0-9_-]{12,64}):([0-9]{1,7})", correlation)
         if not match or int(match.group(2)) > 1_000_000:
             raise ValueError("Invalid file-transfer chunk binding")
     elif kind == "data_share_payload":
-        match = re.fullmatch(r"([A-Za-z0-9_-]{8,64})\|([a-z_]{2,32})", correlation)
+        match = re.fullmatch(r"([A-Za-z0-9_-]{12,64})\|([a-z_]{2,32})", correlation)
         if not match or match.group(2) not in E2E_SHARE_CATEGORIES:
             raise ValueError("Invalid data-share request binding")
     elif not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", correlation):
