@@ -57,6 +57,20 @@ class PawariFolkLiteratureTest {
     }
 
     @Test
+    fun intakeRequiresStableProvenanceMetadata() {
+        val valid = PawariFolkLiterature.IntakeRecord(
+            genre = PawariFolkLiterature.Genre.IDIOM,
+            localityId = PawariDialectProfile.GONDIA_MH.id,
+            originalText = "speaker supplied idiom",
+            consentRecorded = true
+        )
+        assertTrue(valid.recordId.isNotBlank())
+        assertTrue(valid.createdAtEpochMs > 0L)
+        assertFalse(PawariFolkLiterature.isValidContribution(valid.copy(recordId = "")))
+        assertFalse(PawariFolkLiterature.isValidContribution(valid.copy(createdAtEpochMs = 0L)))
+    }
+
+    @Test
     fun intakeRejectsOversizedTextInsteadOfSilentlyTruncatingIt() {
         val valid = PawariFolkLiterature.IntakeRecord(
             genre = PawariFolkLiterature.Genre.PROVERB,
