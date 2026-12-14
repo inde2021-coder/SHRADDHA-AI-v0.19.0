@@ -71,6 +71,7 @@ class LanguageDetectorTest {
         val detection = LanguageDetector.analyze("hello नमस्ते привет")
         assertEquals("UNKNOWN", detection.primaryLanguage)
         assertEquals("low", detection.confidence)
+        assertTrue(detection.promptHint().contains("script outside the app's supported automatic language markers"))
     }
 
     @Test
