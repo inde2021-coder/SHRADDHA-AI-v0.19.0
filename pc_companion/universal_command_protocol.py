@@ -225,7 +225,7 @@ class CommandResponse:
             raise ValueError("unsupported_protocol_version")
         if not isinstance(command_id, str) or not _ID.fullmatch(command_id):
             raise ValueError("invalid_command_id")
-        if outcome not in OUTCOMES:
+        if not isinstance(outcome, str) or outcome not in OUTCOMES:
             raise ValueError("invalid_outcome")
         if not isinstance(reason, str) or len(reason) > 256:
             raise ValueError("invalid_reason")
