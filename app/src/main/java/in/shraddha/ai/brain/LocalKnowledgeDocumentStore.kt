@@ -45,7 +45,6 @@ class LocalKnowledgeDocumentStore @JvmOverloads constructor(
 
     private data class Chunk(val index: Int, val text: String)
 
-    private val contextRef = context.applicationContext
 
     @Synchronized
     fun importText(
