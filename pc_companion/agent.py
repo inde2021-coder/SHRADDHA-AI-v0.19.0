@@ -929,11 +929,11 @@ class PcCompanionApp:
         elif kind == "e2e_key_offer":
             peer_id = str(msg.get("fromDeviceId", ""))
             try:
-                key, fingerprint = self.e2e_crypto.derive_peer_key(
-                    msg.get("publicKey", ""), self.config.get("sessionId", ""),
-                    self.config.get("deviceId", ""), peer_id
-                )
                 with self.e2e_lock:
+                    key, fingerprint = self.e2e_crypto.derive_peer_key(
+                        msg.get("publicKey", ""), self.config.get("sessionId", ""),
+                        self.config.get("deviceId", ""), peer_id
+                    )
                     previous = self.peer_keys.pop(peer_id, None)
                     if previous:
                         previous["key"][:] = b"\x00" * len(previous["key"])
@@ -1967,9 +1967,11 @@ class PcCompanionApp:
     def _send_e2e_key_offer(self, peer_id):
         if not peer_id or peer_id == self.config.get("deviceId"):
             return False
+        with self.e2e_lock:
+            public_key = self.e2e_crypto.public_key_base64()
         return self._send_json({
             "type": "e2e_key_offer", "targetDeviceId": peer_id,
-            "publicKey": self.e2e_crypto.public_key_base64()
+            "publicKey": public_key
         })
 
     def is_e2e_trusted(self, peer_id):
@@ -1982,6 +1984,9 @@ class PcCompanionApp:
             for state in self.peer_keys.values():
                 state["key"][:] = b"\x00" * len(state["key"])
             self.peer_keys.clear()
+            # A fresh private key ensures reconnect cannot derive the same
+            # session key after per-peer sequence/replay state is reset.
+            self.e2e_crypto = DeviceE2ECrypto()
 
     def _send_e2e_message(self, peer_id, kind, payload, action_id, action_kind=""):
         with self.e2e_lock:
