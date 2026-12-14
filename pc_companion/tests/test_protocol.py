@@ -550,6 +550,35 @@ class AkkpsProtocolTests(unittest.TestCase):
         self.assertFalse(valid_remote_action_evidence(evidence, "1123456789abcdef01234567", "akkps_workflow"))
         self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "other"))
 
+    def test_remote_action_evidence_rejects_extra_fields_coercions_and_unsafe_urls(self):
+        base = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow",
+            "target_application": "https://www.akkps.ngo/runner/plots/123",
+            "target_window": "AKKPS Runner Plot 123",
+            "source": "windows_browser_dom", "kind": "POST_RELOAD_STATE_CONFIRMED",
+            "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "a" * 64,
+            "state_summary": "Same Plot route reopened; matching visible geometry fingerprint.",
+            "record_id": "boundary-456", "parent_record_id": "123"
+        }
+        self.assertTrue(valid_remote_action_evidence(base, base["action_id"], "akkps_workflow"))
+        cases = [
+            base | {"trusted": True},
+            base | {"contract_version": True},
+            base | {"observed_at_epoch_ms": float(base["observed_at_epoch_ms"])},
+            base | {"target_application": "https://www.akkps.ngo/runner/plots/123?token=x"},
+            base | {"target_application": "https://www.akkps.ngo/runner/plots/123#fragment"},
+            base | {"target_application": "https://www.akkps.ngo@evil.example/runner/plots/123"},
+            base | {"target_application": "https://www.akkps.ngo/runner/%2e%2e/plots/123"},
+            base | {"target_application": "https://www.akkps.ngo/runner/"},
+        ]
+        for evidence in cases:
+            with self.subTest(evidence=evidence):
+                self.assertFalse(valid_remote_action_evidence(
+                    evidence, base["action_id"], "akkps_workflow"
+                ))
+
     def test_remote_action_evidence_rejects_relay_ack_and_bad_state_hashes(self):
         evidence = {
             "contract_version": 1, "action_id": "0123456789abcdef01234567",
