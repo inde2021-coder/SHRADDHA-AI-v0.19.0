@@ -279,6 +279,12 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
                            "requestId": str(message.get("requestId", ""))})
     elif kind in {"task_handoff", "task_handoff_response"}:
         normalized.update({"type": kind, "requestId": str(message.get("requestId", ""))})
+    elif kind == "presence_activity":
+        observed_at = payload.get("observedAt")
+        if (not isinstance(observed_at, int) or isinstance(observed_at, bool) or
+                observed_at <= 0 or observed_at > int(time.time() * 1000) + 60_000):
+            raise ValueError("Invalid encrypted presence heartbeat timestamp")
+        normalized.update({"type": kind, "observedAt": observed_at})
     else:
         raise ValueError("Unsupported encrypted message kind")
     return normalized
