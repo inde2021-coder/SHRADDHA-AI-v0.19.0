@@ -19,10 +19,14 @@ def _b64encode(value):
 
 
 def _b64decode(value, minimum, maximum):
-    if not isinstance(value, str) or not minimum <= len(value) <= maximum:
-        raise ValueError("Invalid base64 payload size")
+    if (not isinstance(value, str) or not minimum <= len(value) <= maximum or
+            "=" in value):
+        raise ValueError("Invalid or non-canonical base64 payload size")
     try:
-        return base64.b64decode(value + "=" * ((4 - len(value) % 4) % 4), validate=True)
+        decoded = base64.b64decode(value + "=" * ((4 - len(value) % 4) % 4), validate=True)
+        if _b64encode(decoded) != value:
+            raise ValueError("Base64 payload is not canonical")
+        return decoded
     except Exception as exc:
         raise ValueError("Invalid base64 payload") from exc
 
@@ -111,6 +115,9 @@ def visual_frame_aad(session_id, source_device_id, target_device_id, frame_type,
             not isinstance(target_device_id, str) or re.fullmatch(r"[a-f0-9]{24}", target_device_id) is None or
             source_device_id == target_device_id or
             not isinstance(frame_type, int) or isinstance(frame_type, bool) or frame_type not in (1, 2) or
-            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence <= 0):
+            not isinstance(sequence, int) or isinstance(sequence, bool) or not 1 <= sequence <= 0xFFFFFFFFFFFFFFFF):
         raise ValueError("Invalid visual-frame AAD fields")
-    return f"{session_id}|{source_device_id}|{target_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
+    aad = f"{session_id}|{source_device_id}|{target_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
+    if len(aad) > MAX_AAD_BYTES:
+        raise ValueError("Visual-frame AAD exceeds the supported size")
+    return aad
