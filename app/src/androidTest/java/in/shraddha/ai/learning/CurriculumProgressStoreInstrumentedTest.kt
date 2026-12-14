@@ -2,42 +2,66 @@ package `in`.shraddha.ai.learning
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.security.KeyStore
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CurriculumProgressStoreInstrumentedTest {
-    @Test fun activeStudyTimeIsCountedAndAbandonedSessionIsRecovered() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
-        store.startSession()
-        Thread.sleep(1_100L)
-        assertTrue("Active study time must appear in the live snapshot.", store.snapshot().usedTodayMinutes >= 1)
-        store.endSession()
-        val afterPause = store.snapshot().usedTodayMinutes
-        assertTrue(afterPause >= 1)
+    private data class TestStorage(val preferenceName: String, val keyAlias: String)
 
-        // Simulate a new Activity/process starting while an old session marker remains.
-        store.startSession()
-        Thread.sleep(1_100L)
-        store.startSession()
-        assertTrue("Starting a new session must first recover the previous one.", store.snapshot().usedTodayMinutes >= afterPause + 1)
-        store.endSession()
+    private fun withIsolatedStore(block: (Context, TestStorage) -> Unit) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val storage = TestStorage(
+            "shraddha_test_curriculum_progress_$suffix",
+            "shraddha_test_curriculum_progress_aes_$suffix"
+        )
+        try {
+            block(context, storage)
+        } finally {
+            context.getSharedPreferences(storage.preferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(storage.keyAlias)
+                }
+            }
+        }
     }
 
-    @Test fun recoveredCommitDoesNotDoubleCountWhenProcessDiesBeforeMarkerClear() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
-        store.endSession()
-        val before = store.snapshot().usedTodayMinutes
-        store.startSession()
+    private fun store(context: Context, storage: TestStorage) =
+        CurriculumProgressStore(context, storage.preferenceName, storage.keyAlias)
+
+    @Test fun activeStudyTimeIsCountedAndAbandonedSessionIsRecovered() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
+        progress.startSession()
+        Thread.sleep(1_100L)
+        assertTrue("Active study time must appear in the live snapshot.", progress.snapshot().usedTodayMinutes >= 1)
+        progress.endSession()
+        val afterPause = progress.snapshot().usedTodayMinutes
+        assertTrue(afterPause >= 1)
+
+        progress.startSession()
+        Thread.sleep(1_100L)
+        progress.startSession()
+        assertTrue("Starting a new session must first recover the previous one.",
+            progress.snapshot().usedTodayMinutes >= afterPause + 1)
+        progress.endSession()
+    }
+
+    @Test fun recoveredCommitDoesNotDoubleCountWhenProcessDiesBeforeMarkerClear() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
+        progress.endSession()
+        val before = progress.snapshot().usedTodayMinutes
+        progress.startSession()
         Thread.sleep(1_100L)
 
-        // Simulate a crash after encrypted usage was committed but before the recovery marker cleared.
-        store.endSessionAt(System.currentTimeMillis(), clearSessionMarker = false)
-        val duringRecoveryWindow = store.snapshot().usedTodayMinutes
-        val restarted = CurriculumProgressStore(context)
+        progress.endSessionAt(System.currentTimeMillis(), clearSessionMarker = false)
+        val duringRecoveryWindow = progress.snapshot().usedTodayMinutes
+        val restarted = store(context, storage)
         restarted.endSession()
         val afterRecovery = restarted.snapshot().usedTodayMinutes
 
@@ -47,84 +71,75 @@ class CurriculumProgressStoreInstrumentedTest {
         assertTrue("Restart recovery must not count the same session twice.", afterRecovery <= before + 1)
     }
 
-    @Test fun guardianPinRateLimitsRepeatedFailuresAndUnlocksAfterCooldown() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
-        store.setGuardianPin("5831".toCharArray())
+    @Test fun guardianPinRateLimitsRepeatedFailuresAndUnlocksAfterCooldown() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
+        progress.setGuardianPin("5831".toCharArray())
         val start = System.currentTimeMillis()
         repeat(5) {
-            assertFalse(store.verifyGuardianPinAt("0000".toCharArray(), start + it))
+            assertFalse(progress.verifyGuardianPinAt("0000".toCharArray(), start + it))
         }
         assertFalse("Correct PIN must be blocked during cooldown",
-            store.verifyGuardianPinAt("5831".toCharArray(), start + 10_000L))
+            progress.verifyGuardianPinAt("5831".toCharArray(), start + 10_000L))
         assertTrue("Correct PIN is accepted after cooldown",
-            store.verifyGuardianPinAt("5831".toCharArray(), start + 61_000L))
+            progress.verifyGuardianPinAt("5831".toCharArray(), start + 61_000L))
     }
 
-    @Test fun guardianPinAndProgressPersistLocallyWithEncryptedState() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
-        store.setGuardianPin("5831".toCharArray())
-        assertTrue(store.hasGuardianPin())
-        assertTrue(store.verifyGuardianPin("5831".toCharArray()))
-        assertFalse(store.verifyGuardianPin("1111".toCharArray()))
+    @Test fun guardianPinAndProgressPersistLocallyWithEncryptedState() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
+        progress.setGuardianPin("5831".toCharArray())
+        assertTrue(progress.hasGuardianPin())
+        assertTrue(progress.verifyGuardianPin("5831".toCharArray()))
+        assertFalse(progress.verifyGuardianPin("1111".toCharArray()))
 
-        store.setGuardianMode(true)
-        store.setDailyLimit(45)
-        store.markVerseComplete("18.78")
-        store.markPackComplete("curriculum_baby_care_0_2_v1")
-        val snapshot = store.snapshot()
+        progress.setGuardianMode(true)
+        progress.setDailyLimit(45)
+        progress.markVerseComplete("18.78")
+        progress.markPackComplete("curriculum_baby_care_0_2_v1")
+        val snapshot = progress.snapshot()
         assertTrue(snapshot.guardianMode)
         assertTrue(snapshot.completedVerses.contains("18.78"))
         assertTrue(snapshot.completedPacks.contains("curriculum_baby_care_0_2_v1"))
         assertTrue(snapshot.dailyLimitMinutes == 45)
 
-        store.setGuardianMode(false)
+        progress.setGuardianMode(false)
     }
-    @Test fun tamperedEncryptedProgressFailsClosedInsteadOfResettingProgress() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
-        val prefs = context.getSharedPreferences("shraddha_curriculum_progress_v1", Context.MODE_PRIVATE)
-        val previous = prefs.getString("encrypted_state", null)
-        store.setDailyLimit(60)
+
+    @Test fun tamperedEncryptedProgressFailsClosedInsteadOfResettingProgress() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
+        val prefs = context.getSharedPreferences(storage.preferenceName, Context.MODE_PRIVATE)
+        progress.setDailyLimit(60)
         assertTrue(prefs.contains("encrypted_state"))
 
+        val corrupt = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        assertTrue(prefs.edit().putString("encrypted_state", corrupt).commit())
+        var rejected = false
         try {
-            // Valid Base64 length, but not a valid AES-GCM record.
-            assertTrue(prefs.edit().putString("encrypted_state", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").commit())
-            var rejected = false
-            try {
-                store.snapshot()
-            } catch (_: Exception) {
-                rejected = true
-            }
-            assertTrue("Tampered progress must not be treated as a fresh empty profile.", rejected)
-            assertEquals("Corrupted data remains available for diagnosis; it is not silently overwritten.",
-                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", prefs.getString("encrypted_state", null))
-        } finally {
-            check(prefs.edit().putString("encrypted_state", previous).commit())
+            progress.snapshot()
+        } catch (_: Exception) {
+            rejected = true
         }
+        assertTrue("Tampered progress must not be treated as a fresh empty profile.", rejected)
+        assertEquals("Corrupted data remains available for diagnosis; it is not silently overwritten.",
+            corrupt, prefs.getString("encrypted_state", null))
     }
 
-    @Test fun curriculumBackupRejectsGuardianAndUnknownFields() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
+    @Test fun curriculumBackupRejectsGuardianAndUnknownFields() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
         val valid = """{"completedVerses":["1.1"],"completedPacks":["curriculum_baby_care_0_2_v1"]}"""
-        assertTrue(store.validateProgressBackup(valid).isSuccess)
+        assertTrue(progress.validateProgressBackup(valid).isSuccess)
 
         val forbiddenGuardianState = """{"completedVerses":[],"completedPacks":[],"guardianMode":true,"dailyLimitMinutes":5}"""
-        assertFalse(store.validateProgressBackup(forbiddenGuardianState).isSuccess)
-        assertFalse(store.validateProgressBackup("""{"completedVerses":{},"completedPacks":[]}""").isSuccess)
-        assertFalse(store.validateProgressBackup("""{"completedVerses":[],"completedPacks":[],"futureField":true}""").isSuccess)
+        assertFalse(progress.validateProgressBackup(forbiddenGuardianState).isSuccess)
+        assertFalse(progress.validateProgressBackup("""{"completedVerses":{},"completedPacks":[]}""").isSuccess)
+        assertFalse(progress.validateProgressBackup("""{"completedVerses":[],"completedPacks":[],"futureField":true}""").isSuccess)
     }
 
-    @Test fun verseProgressRejectsReferencesOutsideActualChapterCounts() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
+    @Test fun verseProgressRejectsReferencesOutsideActualChapterCounts() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
         listOf("1.48", "18.79", "0.1", "2.0", "abc", "1.1.1").forEach { reference ->
             var rejected = false
             try {
-                store.markVerseComplete(reference)
+                progress.markVerseComplete(reference)
             } catch (_: IllegalArgumentException) {
                 rejected = true
             }
@@ -132,17 +147,15 @@ class CurriculumProgressStoreInstrumentedTest {
         }
     }
 
-    @Test fun guardianApprovalGrantsOnlyATimeLimitedLearningExtension() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = CurriculumProgressStore(context)
-        store.setGuardianPin("5831".toCharArray())
-        store.setGuardianMode(true)
+    @Test fun guardianApprovalGrantsOnlyATimeLimitedLearningExtension() = withIsolatedStore { context, storage ->
+        val progress = store(context, storage)
+        progress.setGuardianPin("5831".toCharArray())
+        progress.setGuardianMode(true)
         val now = System.currentTimeMillis()
-        store.grantGuardianOverrideAt(now, 15)
-        assertTrue(store.hasGuardianOverrideAt(now + 1L))
-        assertTrue(store.hasGuardianOverrideAt(now + 14 * 60_000L))
-        assertFalse(store.hasGuardianOverrideAt(now + 15 * 60_000L))
-        store.setGuardianMode(false)
+        progress.grantGuardianOverrideAt(now, 15)
+        assertTrue(progress.hasGuardianOverrideAt(now + 1L))
+        assertTrue(progress.hasGuardianOverrideAt(now + 14 * 60_000L))
+        assertFalse(progress.hasGuardianOverrideAt(now + 15 * 60_000L))
+        progress.setGuardianMode(false)
     }
-
 }
