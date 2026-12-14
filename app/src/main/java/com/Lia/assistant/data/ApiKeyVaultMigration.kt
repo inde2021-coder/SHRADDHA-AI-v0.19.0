@@ -11,6 +11,7 @@ object ApiKeyVaultMigration {
     private val providers = listOf("OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
 
     @Synchronized
+    @JvmOverloads
     fun enable(
         context: Context,
         password: CharArray,
@@ -54,6 +55,7 @@ object ApiKeyVaultMigration {
     }
 
     @Synchronized
+    @JvmOverloads
     fun resetAndDeleteAll(
         context: Context,
         storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
