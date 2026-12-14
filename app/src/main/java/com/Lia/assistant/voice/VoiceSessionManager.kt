@@ -528,10 +528,11 @@ object VoiceSessionManager {
                     }
                 }
                 val detection = LanguageDetector.analyze(cleanTranscript)
-                if (detection.primaryLanguage != "UNKNOWN") {
-                    _detectedLanguage.value = detection.primaryLanguage
-                    _detectedLanguageHint.value = detection.promptHint()
-                }
+                // Replace the prior turn's language even when this turn is ambiguous.
+                // Keeping a stale Hindi/English label can silently misroute Powari or
+                // another unresolved Devanagari turn to the wrong speech model.
+                _detectedLanguage.value = detection.primaryLanguage
+                _detectedLanguageHint.value = detection.promptHint()
             }
 
             override fun onOutputTranscript(text: String) {
@@ -768,19 +769,34 @@ object VoiceSessionManager {
     }
 
     private fun speakWithShraddha(context: Context, epoch: Long, assistantName: String, text: String) {
-        if (_currentLanguage.value == LanguagePreference.PAWARI) {
+        val requestedLanguage = when (_currentLanguage.value) {
+            LanguagePreference.HINDI -> "HINDI"
+            LanguagePreference.HINGLISH -> "HINGLISH"
+            LanguagePreference.ENGLISH -> "ENGLISH"
+            LanguagePreference.MARATHI -> "MARATHI"
+            LanguagePreference.SANSKRIT -> "SANSKRIT"
+            LanguagePreference.PAWARI -> "POWARI"
+            LanguagePreference.AUTO -> _detectedLanguage.value
+        }
+        val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(requestedLanguage)
+        if (voiceModelLanguage == null) {
             if (isTurnActive) {
                 isTurnActive = false
                 EchoGuard.notifyPlaybackStopped()
             }
             _state.value = NovaOrbState.LISTENING
-            _statusText.value = "Pawari response is experimental; dedicated verified Pawari TTS is not installed. Hindi/Marathi voice substitution is disabled."
+            _statusText.value = when (requestedLanguage) {
+                "POWARI" -> "Powari text response is experimental; verified Powari voice output is not installed. No Hindi/Marathi substitution."
+                "MARATHI" -> "Marathi text response is available; a verified Marathi voice model is not installed. No English substitution."
+                "SANSKRIT" -> "Sanskrit text response is available; a verified Sanskrit voice model is not installed. No English substitution."
+                else -> "Voice output for this detected language is not verified. No Hindi/English substitution; text response is available."
+            }
             _amplitude.value = 0f
             return
         }
         _state.value = NovaOrbState.THINKING
         _statusText.value = "Preparing $assistantName's voice..."
-        ShraddhaSpeechClient.synthesize(context, text, _detectedLanguage.value) { result ->
+        ShraddhaSpeechClient.synthesize(context, text, voiceModelLanguage) { result ->
             if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
             result.onSuccess { pcm ->
                 scope.launch {
