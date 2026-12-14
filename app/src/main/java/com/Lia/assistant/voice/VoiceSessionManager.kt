@@ -425,6 +425,7 @@ object VoiceSessionManager {
         val prompt = PersonalityPromptBuilder.build(
             personality = personality,
             language = language,
+            detectedLanguage = _detectedLanguage.value,
             recap = combinedRecap,
             assistantName = assistantName,
             adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON,
