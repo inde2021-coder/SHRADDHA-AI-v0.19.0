@@ -36,6 +36,19 @@ class RemoteActionResultPolicyTest {
         assertFalse(missingEvidence.automaticRetry)
     }
 
+    @Test fun acceptedAndroidDispatchRemainsUnverifiedAndNeverAutoRetries() {
+        val decision = RemoteActionResultPolicy.decide(
+            reportedSuccess = false,
+            evidenceRequired = false,
+            evidenceAccepted = false,
+            companionResult = "EXECUTED_UNVERIFIED: Accessibility dispatch accepted.",
+            reportedOutcome = "EXECUTED_UNVERIFIED",
+        )
+        assertFalse(decision.success)
+        assertEquals("EXECUTED_UNVERIFIED", decision.outcome)
+        assertFalse(decision.automaticRetry)
+    }
+
     @Test fun timeoutIsUncertainAndNeverRequestsAutomaticRetry() {
         val decision = RemoteActionResultPolicy.uncertainTimeout()
         assertFalse(decision.success)
