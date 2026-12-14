@@ -90,6 +90,9 @@ def find_user_files(name, home=None, limit=30):
         if not root.is_dir():
             continue
         for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
+            visited += 1
+            if visited > 10000:
+                return found
             dirs[:] = [d for d in dirs if not (Path(current) / d).is_symlink()]
             for filename in files:
                 visited += 1
