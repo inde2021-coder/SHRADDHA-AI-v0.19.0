@@ -3,7 +3,7 @@ package com.Lia.assistant.data
 enum class LanguagePreference(val displayName: String, val description: String) {
     AUTO("Auto-detect", "Automatically follows the app languages: Hindi, Hinglish, English, Marathi, Sanskrit and Powari"),
     HINDI("Hindi", "Always responds in natural Hindi"),
-    HINGLISH("Hinglish", "Conversational blend of Hindi and English"),
+    HINGLISH("Hinglish", "Conversational blend of Hindi and English; verified bilingual voice model not installed"),
     ENGLISH("English", "Clear and natural English"),
     MARATHI("Marathi", "Marathi text responses; verified Marathi voice model not installed"),
     SANSKRIT("Sanskrit", "Sanskrit text responses; verified Sanskrit voice model not installed"),
