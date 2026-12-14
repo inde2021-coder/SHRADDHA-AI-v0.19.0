@@ -22,7 +22,7 @@ def remote_action_approval_is_fresh(started_at: float, now: float | None = None)
     return 0.0 <= elapsed <= REMOTE_ACTION_APPROVAL_MAX_SECONDS
 
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace", "find_file", "list_folder", "browser_read", "browser_extract", "browser_fill", "workspace_list", "workspace_read", "workspace_create", "copy_file", "move_file"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "folder_open", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace", "find_file", "list_folder", "browser_read", "browser_extract", "browser_fill", "workspace_list", "workspace_read", "workspace_create", "copy_file", "move_file"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -133,6 +133,7 @@ def validate_remote_action(action):
         "move_file": {"kind", "source", "destination"},
         "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
+        "folder_open": {"kind", "path"},
         "home": {"kind", "expectedVisibleText"},
         "back": {"kind", "expectedVisibleText"},
         "scroll": {"kind", "amount", "expectedVisibleText"},
@@ -241,7 +242,7 @@ def validate_remote_action(action):
         if folder not in {"Documents", "Downloads", "Desktop"}:
             return None
         clean["folder"] = folder
-    elif kind in {"open_file", "open_folder"}:
+    elif kind in {"open_file", "open_folder", "folder_open"}:
         path = action.get("path")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
             return None
