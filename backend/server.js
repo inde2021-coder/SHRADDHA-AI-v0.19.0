@@ -1556,7 +1556,7 @@ wss.on('connection', (ws, ctx) => {
   const { session, deviceId } = ctx; const device = session.devices.get(deviceId);
   if (device.socket && device.socket.readyState === WebSocket.OPEN) device.socket.close(4001, 'Reconnected elsewhere');
   device.socket = ws;
-  const send = (target, payload, binary = false) => {
+  const send = (target, payload, binary = false, onDelivered = null) => {
     const peerSocket = session.devices.get(target)?.socket;
     if (peerSocket?.readyState !== WebSocket.OPEN) return false;
     const payloadBytes = typeof payload === 'string' ? Buffer.byteLength(payload) : payload.byteLength;
@@ -1566,7 +1566,8 @@ wss.on('connection', (ws, ctx) => {
     }
     try {
       peerSocket.send(payload, { binary }, error => {
-        if (error) { try { peerSocket.terminate(); } catch {} }
+        if (error) { try { peerSocket.terminate(); } catch {} return; }
+        if (typeof onDelivered === 'function') onDelivered();
       });
       return true;
     } catch {
@@ -1619,6 +1620,7 @@ wss.on('connection', (ws, ctx) => {
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
       let pendingRemoteActionResultId = null;
+      let pendingRemoteActionResult = null;
       if (!target || targetId === deviceId || !ALLOWED_E2E_MESSAGE_KINDS.has(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
@@ -1660,6 +1662,7 @@ wss.on('connection', (ws, ctx) => {
           pending, targetId, actionId, returnedActionKind, now
         )) return;
         pendingRemoteActionResultId = actionId;
+        pendingRemoteActionResult = pending;
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
         const index = Number(msg.index);
@@ -1708,10 +1711,12 @@ wss.on('connection', (ws, ctx) => {
       const forwarded = send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
         actionKind: String(msg.actionKind || '').slice(0,32), transferId: String(msg.transferId || '').slice(0,64),
         category: String(msg.category || '').slice(0,32),
-        index: Number.isSafeInteger(Number(msg.index)) ? Number(msg.index) : -1, requestId: String(msg.requestId || '').slice(0,64), nonce, ciphertext }));
-      if (forwarded && pendingRemoteActionResultId) {
-        device.pendingRemoteActions.delete(pendingRemoteActionResultId);
-      }
+        index: Number.isSafeInteger(Number(msg.index)) ? Number(msg.index) : -1, requestId: String(msg.requestId || '').slice(0,64), nonce, ciphertext }), false,
+      pendingRemoteActionResultId && pendingRemoteActionResult ? () => {
+        if (device.pendingRemoteActions?.get(pendingRemoteActionResultId) === pendingRemoteActionResult) {
+          device.pendingRemoteActions.delete(pendingRemoteActionResultId);
+        }
+      } : null);
     } else if (msg.type === 'control_revoke') {
       const requestedId = String(msg.requesterDeviceId || '');
       const revokeIds = requestedId ? [requestedId] : [...new Set([
