@@ -225,7 +225,9 @@ object UniversalCommandProtocol {
             fun fromWire(value: Map<String, Any?>): Response? {
                 if (value.keys.any { it !in setOf("protocolVersion", "commandId", "outcome", "reason", "evidence") }) return null
                 val outcome = (value["outcome"] as? String)?.let { runCatching { Outcome.valueOf(it) }.getOrNull() } ?: return null
-                val rawEvidence = value["evidence"] as? List<*> ?: emptyList<Any?>()
+                val rawEvidence = if ("evidence" in value) {
+                    value["evidence"] as? List<*> ?: return null
+                } else emptyList<Any?>()
                 if (rawEvidence.size > MAX_EVIDENCE_ITEMS) return null
                 val evidence = rawEvidence.map { raw ->
                     val item = raw as? Map<*, *> ?: return null
