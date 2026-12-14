@@ -8,14 +8,12 @@ import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
-
 class CommandExecutionJournalInstrumentedTest {
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     private lateinit var context: Context
     private lateinit var journal: CommandExecutionJournal
 
