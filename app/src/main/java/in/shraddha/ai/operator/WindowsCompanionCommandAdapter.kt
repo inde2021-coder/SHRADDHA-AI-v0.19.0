@@ -47,16 +47,7 @@ class WindowsCompanionCommandAdapter(
 
     override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
         if (step.action !in supportedActions) return false
-        if (step.action == OperatorActionType.OPEN_APP &&
-            step.target.trim().lowercase(java.util.Locale.ROOT) !in verifiedAppTargets) return false
-        if (step.action == OperatorActionType.CLICK_TEXT &&
-            (step.target.isBlank() || step.expectedVisibleText.isBlank())) return false
-        if (step.action == OperatorActionType.TYPE_TEXT &&
-            (step.target.isBlank() || step.value.isBlank())) return false
-        if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD, OperatorActionType.BACK,
-            OperatorActionType.HOME, OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
-            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT) &&
-            step.expectedVisibleText.isBlank()) return false
+        if (step.target.trim().lowercase(java.util.Locale.ROOT) !in verifiedAppTargets) return false
         return runCatching { executeVerified(step, confirmed) }.getOrDefault(false)
     }
 }
