@@ -49,7 +49,7 @@ object BiometricModelInstaller {
         uri.scheme.equals("https", ignoreCase = true) &&
             uri.userInfo == null &&
             (uri.port == -1 || uri.port == 443) &&
-            uri.host?.lowercase(java.util.Locale.ROOT) in allowedDownloadHosts
+            uri.host?.lowercase(java.util.Locale.ROOT)?.let { it in allowedDownloadHosts } == true
     }.getOrDefault(false)
 
     private fun openModelConnection(model: ModelSpec): HttpsURLConnection {
