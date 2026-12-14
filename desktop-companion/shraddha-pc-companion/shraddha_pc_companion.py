@@ -152,12 +152,17 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
     import base64, json, secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     _validate_e2e_peer_binding(session_id, sender_id, target_id)
+    if kind == "file_transfer_chunk" and (
+            not isinstance(index, int) or isinstance(index, bool) or not 0 <= index <= 1_000_000):
+        raise ValueError("Invalid file-transfer chunk index")
     _validate_e2e_correlation(kind, "" if kind == "presence_activity" else (
         f"{correlation}:{index}" if kind == "file_transfer_chunk" else
         f"{correlation}|{category}" if kind == "data_share_payload" else correlation
     ))
     if not isinstance(action_kind, str) or len(action_kind) > 32:
         raise ValueError("Invalid E2E action kind")
+    if kind == "remote_action" and action_kind not in SUPPORTED_ACTIONS:
+        raise ValueError("Unsupported remote action kind")
     state = peer_keys.get(target_id)
     if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
         raise RuntimeError("E2E peer fingerprint is not mutually verified")
@@ -216,6 +221,8 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             correlation = f"{correlation}|{message.get('category', '')}"
     else:
         correlation = action_id
+    if kind == "remote_action" and message.get("actionKind") not in SUPPORTED_ACTIONS:
+        raise ValueError("Unsupported remote action kind")
     aad = e2e_associated_data(session_id, peer_id, local_id, kind, correlation)
     nonce_text = message.get("nonce", "")
     ciphertext_text = message.get("ciphertext", "")
