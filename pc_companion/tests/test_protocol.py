@@ -49,10 +49,16 @@ class ProtocolTests(unittest.TestCase):
         plan = {
             "peer_id": "phone-1",
             "next_index": 1,
+            "in_flight_action_id": "action_123456",
             "actions": [{"kind": "browser_read"}, {"kind": "copy_file"}],
         }
         result = {"ok": True, "result": "Copied", "action_kind": "copy_file"}
-        self.assertTrue(remote_workflow_result_matches(plan, "phone-1", "copy_file", result))
+        self.assertTrue(remote_workflow_result_matches(
+            plan, "phone-1", "copy_file", result, "action_123456"
+        ))
+        self.assertFalse(remote_workflow_result_matches(
+            plan, "phone-1", "copy_file", result, "action_other"
+        ))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-2", "copy_file", result))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "move_file", result))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", {
