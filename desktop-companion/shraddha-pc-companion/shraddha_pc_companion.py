@@ -287,7 +287,8 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
                 payload.get("action_kind") != action_kind or
                 type(payload.get("ok")) is not bool or
                 not isinstance(result_text, str) or not 1 <= len(result_text) <= 14000 or
-                payload["ok"] != response.may_report_success()):
+                (response.outcome == "VERIFIED" and not response.may_report_success()) or
+                payload["ok"] != (response.outcome == "VERIFIED")):
             raise ValueError("Shared command response correlation or success contract mismatch")
         normalized["universalCommandResponse"] = response.to_wire()
         normalized.update({"type": "remote_action_result", "actionId": action_id,
