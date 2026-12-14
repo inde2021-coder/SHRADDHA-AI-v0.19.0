@@ -618,7 +618,8 @@ def valid_phone_remote_action_result(payload, action_kind, command_id=None):
             or not isinstance(payload.get("commandId"), str)
             or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", payload["commandId"])
             or (command_id is not None and payload["commandId"] != command_id)
-            or payload.get("outcome") not in {
+            or not isinstance(payload.get("outcome"), str)
+            or payload["outcome"] not in {
                 "ACCEPTED", "EXECUTED_UNVERIFIED", "VERIFIED", "REJECTED", "UNKNOWN"
             }
             or not isinstance(payload.get("reason"), str)
