@@ -110,23 +110,41 @@ object PersistentChatMemory {
     }
 
     /** Cloud AI receives saved conversation memory only after a separate, explicit opt-in. */
-    fun isCloudPromptSharingEnabled(context: Context): Boolean = synchronized(lock) {
-        isEnabled(context) && preferences(context).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)
+    @JvmOverloads
+    fun isCloudPromptSharingEnabled(
+        context: Context,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): Boolean = synchronized(lock) {
+        isEnabled(context, storage) && preferences(context, storage).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)
     }
 
     /** Return saved recap only while both local-memory and cloud-prompt consent remain active. */
-    fun cloudPromptRecap(context: Context): String? = synchronized(lock) {
-        if (!isEnabled(context) || !preferences(context).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)) {
+    @JvmOverloads
+    fun cloudPromptRecap(
+        context: Context,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): String? = synchronized(lock) {
+        if (!isEnabled(context, storage) ||
+            !preferences(context, storage).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)) {
             return@synchronized null
         }
-        SecureMemoryVault(context.applicationContext).load().getOrNull()?.takeIf { it.isNotBlank() }
+        SecureMemoryVault(
+            context.applicationContext,
+            storage.secureVaultPreferenceName,
+            storage.secureVaultKeyAlias
+        ).load().getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    fun setCloudPromptSharingEnabled(context: Context, enabled: Boolean): Boolean = synchronized(lock) {
-        require(!enabled || isEnabled(context)) {
+    @JvmOverloads
+    fun setCloudPromptSharingEnabled(
+        context: Context,
+        enabled: Boolean,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): Boolean = synchronized(lock) {
+        require(!enabled || isEnabled(context, storage)) {
             "Enable encrypted conversation memory before allowing it in cloud AI prompts."
         }
-        preferences(context).edit()
+        preferences(context, storage).edit()
             .putBoolean(CLOUD_PROMPT_SHARING_KEY, enabled)
             .commit()
     }
