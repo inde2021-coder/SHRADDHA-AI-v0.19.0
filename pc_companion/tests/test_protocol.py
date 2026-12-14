@@ -62,6 +62,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(remote_workflow_result_matches(
             plan, "phone-1", "copy_file", result, "action_other"
         ))
+        self.assertFalse(remote_workflow_result_matches(
+            plan, "phone-1", "copy_file",
+            {**result, "commandId": "action_other"}, "action_123456"
+        ))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-2", "copy_file", result))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "move_file", result))
         self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", {
