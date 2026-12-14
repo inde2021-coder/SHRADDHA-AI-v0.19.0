@@ -14,15 +14,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class PawariPhrasebookInstrumentedTest {
     private lateinit var context: Context
-    private val prefsName = "shraddha_test_pawari_phrasebook"
+    private lateinit var prefsName: String
 
     @Before
     fun setUp() {
         val appContext = ApplicationProvider.getApplicationContext<Context>()
+        prefsName = "shraddha_test_pawari_phrasebook_" + UUID.randomUUID().toString().replace("-", "")
         // Redirect only this test's phrasebook preference to a separate namespace.
         // Never clear real speaker corrections or the user's cloud-sharing choice.
         context = object : ContextWrapper(appContext) {
