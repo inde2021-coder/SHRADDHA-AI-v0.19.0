@@ -1646,10 +1646,14 @@ wss.on('connection', (ws, ctx) => {
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
         target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + 60_000 });
       } else if (messageKind === 'remote_action_result') {
-        const pending = device.pendingRemoteActions?.get(String(msg.actionId || ''));
-        if (!pending || pending.requesterId !== targetId || pending.expiresAt < Date.now() ||
-            !canUseRemoteControl(session, targetId, deviceId, Date.now())) return;
-        device.pendingRemoteActions.delete(String(msg.actionId));
+        const actionId = String(msg.actionId || '');
+        const pending = device.pendingRemoteActions?.get(actionId);
+        const returnedActionKind = String(msg.actionKind || '');
+        const now = Date.now();
+        if (!pending || pending.requesterId !== targetId ||
+            pending.expiresAt <= now || returnedActionKind !== pending.actionKind ||
+            !canUseRemoteControl(session, targetId, deviceId, now)) return;
+        device.pendingRemoteActions.delete(actionId);
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
         const index = Number(msg.index);
