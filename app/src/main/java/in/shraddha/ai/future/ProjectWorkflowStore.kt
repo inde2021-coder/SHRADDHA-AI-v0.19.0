@@ -17,8 +17,10 @@ data class ProjectWorkflowSnapshot(
 )
 
 /** Durable encrypted workflow journal. Recovery pauses interrupted work; it never replays side effects. */
-class ProjectWorkflowStore(context: Context) {
-    private val store = EncryptedFeatureStore(context.applicationContext)
+class ProjectWorkflowStore @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
+) {
 
     @Synchronized fun load(projectId: String): Result<ProjectWorkflowSnapshot?> = runCatching {
         validateId(projectId)
