@@ -80,16 +80,20 @@ class CameraXVirtualCameraSmokeTest {
             assertTrue("CameraX did not write a JPEG file", output.isFile)
             assertTrue("CameraX wrote an empty JPEG file", output.length() > 0L)
         } finally {
-            instrumentation.runOnMainSync {
-                provider?.let { activeProvider -> runCatching { activeProvider.unbindAll() } }
-                if (ownerStarted) owner.stop()
+            runCatching {
+                instrumentation.runOnMainSync {
+                    provider?.let { activeProvider -> runCatching { activeProvider.unbindAll() } }
+                    if (ownerStarted) runCatching { owner.stop() }
+                }
             }
             output.delete()
             if (!hadCameraPermission) {
-                instrumentation.uiAutomation.revokeRuntimePermission(
-                    context.packageName,
-                    Manifest.permission.CAMERA
-                )
+                runCatching {
+                    instrumentation.uiAutomation.revokeRuntimePermission(
+                        context.packageName,
+                        Manifest.permission.CAMERA
+                    )
+                }
             }
         }
     }
