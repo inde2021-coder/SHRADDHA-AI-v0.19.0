@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumeVisualFrameBudget, clearPendingRemoteActionsForDevice, revokePairedDevice, matchesPendingRemoteActionResult } from '../relay-policy.js';
+import { canShareVisualFrame, consumeVisualFrameBudget, clearPendingRemoteActionsForDevice, revokePairedDevice, matchesPendingRemoteActionResult, ALLOWED_E2E_MESSAGE_KINDS } from '../relay-policy.js';
+
+test('relay permits both authenticated remote workflow control message kinds', () => {
+  assert.equal(ALLOWED_E2E_MESSAGE_KINDS.has('remote_workflow_control'), true);
+  assert.equal(ALLOWED_E2E_MESSAGE_KINDS.has('remote_workflow_control_result'), true);
+  assert.equal(ALLOWED_E2E_MESSAGE_KINDS.has('remote_workflow_control_unlisted'), false);
+});
 
 test('visual frame permission is opt-in and fails closed', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
