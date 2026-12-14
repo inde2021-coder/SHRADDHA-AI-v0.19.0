@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice } from './relay-policy.js';
+import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice } from './relay-policy.js';
 
 test('screen frames require explicit screen permission', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -86,6 +86,21 @@ test('Android and Windows companion actions are relayed only from the explicit s
     assert.equal(ALLOWED_REMOTE_ACTION_KINDS.has(kind), false, kind);
     assert.equal(validRemoteActionEnvelope('action_12345678', { kind }), false, kind);
   }
+});
+
+test('pending remote action correlations are cleared when either peer leaves', () => {
+  const target = { pendingRemoteActions: new Map([
+    ['target-action', { requesterId: 'requester', actionKind: 'tap', expiresAt: 200 }]
+  ]) };
+  const requester = { pendingRemoteActions: new Map([
+    ['requester-action', { requesterId: 'leaver', actionKind: 'tap', expiresAt: 200 }],
+    ['other-action', { requesterId: 'other', actionKind: 'tap', expiresAt: 200 }]
+  ]) };
+  const session = { devices: new Map([['leaver', target], ['peer', requester]]) };
+  assert.equal(clearPendingRemoteActionsForDevice(session, 'leaver'), 2);
+  assert.equal(target.pendingRemoteActions.size, 0);
+  assert.deepEqual([...requester.pendingRemoteActions.keys()], ['other-action']);
+  assert.equal(clearPendingRemoteActionsForDevice(session, 'missing'), 0);
 });
 
 test('only the owner can revoke another paired device and revocation clears grants and remote actions', () => {
