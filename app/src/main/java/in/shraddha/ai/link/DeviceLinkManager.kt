@@ -1343,14 +1343,21 @@ object DeviceLinkManager {
     ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
+        // This callback has no independent target-app evidence. A locally
+        // successful dispatch is therefore EXECUTED_UNVERIFIED, never VERIFIED.
+        // Do not let a PC workflow interpret that as permission to advance.
+        val verified = false
+        val safeResult = if (ok) {
+            "EXECUTED_UNVERIFIED: $result".take(14000)
+        } else result
         val protocolResponse = UniversalCommandProtocol.Response(
             commandId = actionId,
             outcome = if (ok) UniversalCommandProtocol.Outcome.EXECUTED_UNVERIFIED
                 else UniversalCommandProtocol.Outcome.REJECTED,
-            reason = result.take(256),
+            reason = safeResult.take(256),
             evidence = emptyList()
         )
-        val resultPayload = JSONObject().put("ok", ok).put("result", result)
+        val resultPayload = JSONObject().put("ok", verified).put("result", safeResult)
             .put("action_kind", actionKind)
         protocolResponse.toWire().forEach { (key, value) -> resultPayload.put(key, value) }
         return sendEncryptedPeerMessage(
