@@ -62,17 +62,20 @@ object PasswordProtectedApiKeyVault {
         sessionKeys[storage]
 
     @Synchronized
+    @JvmOverloads
     fun isConfigured(
         context: Context,
         storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
     ): Boolean = prefs(context, storage).contains(SALT)
 
     @Synchronized
+    @JvmOverloads
     fun isUnlocked(storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT): Boolean =
         sessionKey(storage) != null
 
     /** Reports whether encrypted key material exists without decrypting or unlocking it. */
     @Synchronized
+    @JvmOverloads
     fun has(
         context: Context,
         provider: String,
@@ -91,6 +94,7 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
+    @JvmOverloads
     fun create(
         context: Context,
         password: CharArray,
@@ -132,6 +136,7 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
+    @JvmOverloads
     fun unlock(
         context: Context,
         password: CharArray,
@@ -185,11 +190,13 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
+    @JvmOverloads
     fun lock(storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT) {
         sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
     }
 
     @Synchronized
+    @JvmOverloads
     fun save(
         context: Context,
         provider: String,
@@ -239,6 +246,7 @@ object PasswordProtectedApiKeyVault {
 
     /** Persist a set of migrated keys in one preferences transaction. */
     @Synchronized
+    @JvmOverloads
     fun saveAll(
         context: Context,
         values: Map<String, String>,
@@ -276,6 +284,7 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
+    @JvmOverloads
     fun get(
         context: Context,
         provider: String,
@@ -303,6 +312,7 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
+    @JvmOverloads
     fun changePassword(
         context: Context,
         currentPassword: CharArray,
@@ -378,6 +388,7 @@ object PasswordProtectedApiKeyVault {
 
     /** Forgotten passwords cannot be recovered; reset permanently deletes every stored key. */
     @Synchronized
+    @JvmOverloads
     fun resetAndDeleteAllKeys(
         context: Context,
         storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
