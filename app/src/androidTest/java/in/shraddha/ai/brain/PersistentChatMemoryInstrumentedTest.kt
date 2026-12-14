@@ -2,70 +2,66 @@ package `in`.shraddha.ai.brain
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.security.KeyStore
+import java.util.UUID
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersistentChatMemoryInstrumentedTest {
-    private fun withSavedMemoryState(block: (Context) -> Unit) {
+    private fun withIsolatedMemory(block: (Context, PersistentChatMemoryStorageConfig) -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
-        val vaultPrefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
-        val previousConsent = prefs.getBoolean("remember_conversations", false)
-        val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
-        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
-        val previousPayload = vaultPrefs.getString("slot_memory", null)
-        val previousLegacyPayload = vaultPrefs.getString("memory", null)
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val storage = PersistentChatMemoryStorageConfig(
+            preferenceName = "shraddha_test_chat_memory_$suffix",
+            secureVaultPreferenceName = "shraddha_test_secure_memory_$suffix",
+            secureVaultKeyAlias = "shraddha_test_chat_memory_aes_$suffix"
+        )
         try {
-            block(context)
+            block(context, storage)
         } finally {
-            if (previousPayload == null) vaultPrefs.edit().remove("slot_memory").commit()
-            else vaultPrefs.edit().putString("slot_memory", previousPayload).commit()
-            if (previousLegacyPayload == null) vaultPrefs.edit().remove("memory").commit()
-            else vaultPrefs.edit().putString("memory", previousLegacyPayload).commit()
-            prefs.edit()
-                .putBoolean("remember_conversations", previousConsent)
-                .putBoolean("conversation_memory_clear_pending", previousPending)
-                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
-                .commit()
+            runCatching { PersistentChatMemory.setEnabled(context, false, storage) }
+            context.getSharedPreferences(storage.preferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences(storage.secureVaultPreferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(storage.secureVaultKeyAlias)
+                }
+            }
         }
     }
 
     @Test
-    fun credentialAndLongNumberTurnsAreNotPersisted() = withSavedMemoryState { context ->
-        PersistentChatMemory.setEnabled(context, false)
-        PersistentChatMemory.setEnabled(context, true)
-        PersistentChatMemory.record(context, "User", "My password is secret123").getOrThrow()
-        PersistentChatMemory.record(context, "User", "My phone number is 9876543210").getOrThrow()
-        assertNull(PersistentChatMemory.recap(context))
+    fun credentialAndLongNumberTurnsAreNotPersisted() = withIsolatedMemory { context, storage ->
+        PersistentChatMemory.setEnabled(context, false, storage)
+        PersistentChatMemory.setEnabled(context, true, storage)
+        PersistentChatMemory.record(context, "User", "My password is secret123", storage).getOrThrow()
+        PersistentChatMemory.record(context, "User", "My phone number is 9876543210", storage).getOrThrow()
+        assertNull(PersistentChatMemory.recap(context, storage))
     }
 
     @Test
-    fun disablingMemoryDeletesTheEncryptedRecapInsteadOfOnlyHidingIt() = withSavedMemoryState { context ->
-        PersistentChatMemory.setEnabled(context, false)
-        PersistentChatMemory.setEnabled(context, true)
-        PersistentChatMemory.record(context, "User", "Remember this temporary test turn").getOrThrow()
-        assertNotNull(PersistentChatMemory.recap(context))
-        PersistentChatMemory.setEnabled(context, false)
-        assertNull(PersistentChatMemory.recap(context))
-        PersistentChatMemory.setEnabled(context, true)
-        assertNull(PersistentChatMemory.recap(context))
+    fun disablingMemoryDeletesTheEncryptedRecapInsteadOfOnlyHidingIt() = withIsolatedMemory { context, storage ->
+        PersistentChatMemory.setEnabled(context, false, storage)
+        PersistentChatMemory.setEnabled(context, true, storage)
+        PersistentChatMemory.record(context, "User", "Remember this temporary test turn", storage).getOrThrow()
+        assertNotNull(PersistentChatMemory.recap(context, storage))
+        PersistentChatMemory.setEnabled(context, false, storage)
+        assertNull(PersistentChatMemory.recap(context, storage))
+        PersistentChatMemory.setEnabled(context, true, storage)
+        assertNull(PersistentChatMemory.recap(context, storage))
     }
 
     @Test
-    fun marathiFinancialDataIsNotPersistedAndCannotBeRestored() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        try {
-            PersistentChatMemory.setEnabled(context, false)
-            PersistentChatMemory.setEnabled(context, true)
-            PersistentChatMemory.record(context, "User", "बँक खाते 123456789012").getOrThrow()
-            PersistentChatMemory.record(context, "User", "पेमेंट PIN 1234").getOrThrow()
-            assertNull(PersistentChatMemory.recap(context))
-            assertTrue(PersistentChatMemory.restore(context, "User: बँक खाते 123456789012").isFailure)
-            assertNull(PersistentChatMemory.recap(context))
-        } finally {
-            PersistentChatMemory.setEnabled(context, false)
-        }
+    fun marathiFinancialDataIsNotPersistedAndCannotBeRestored() = withIsolatedMemory { context, storage ->
+        PersistentChatMemory.setEnabled(context, false, storage)
+        PersistentChatMemory.setEnabled(context, true, storage)
+        PersistentChatMemory.record(context, "User", "बँक खाते 123456789012", storage).getOrThrow()
+        PersistentChatMemory.record(context, "User", "पेमेंट PIN 1234", storage).getOrThrow()
+        assertNull(PersistentChatMemory.recap(context, storage))
+        assertTrue(PersistentChatMemory.restore(context, "User: बँक खाते 123456789012", storage).isFailure)
+        assertNull(PersistentChatMemory.recap(context, storage))
     }
 }
