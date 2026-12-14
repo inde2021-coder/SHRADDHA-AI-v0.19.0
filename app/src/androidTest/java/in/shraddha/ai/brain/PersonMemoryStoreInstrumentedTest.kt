@@ -1,18 +1,51 @@
 package `in`.shraddha.ai.brain
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import java.security.KeyStore
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonMemoryStoreInstrumentedTest {
-    @Test fun onlineAiContextRedactsFinancialSecretsAndLongIdentifiers() {
+    private data class IsolatedStore(
+        val store: PersonMemoryStore,
+        val preferences: SharedPreferences,
+        val keyAlias: String
+    )
+
+    private fun isolatedStore(context: Context): IsolatedStore {
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferenceName = "shraddha_test_people_memory_$suffix"
+        val keyAlias = "shraddha_test_people_memory_aes_$suffix"
+        val encrypted = EncryptedFeatureStore(context, preferenceName, keyAlias)
+        return IsolatedStore(
+            store = PersonMemoryStore(context, encrypted),
+            preferences = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE),
+            keyAlias = keyAlias
+        )
+    }
+
+    private fun cleanup(context: Context, isolated: IsolatedStore) {
+        runCatching { isolated.store.clear() }
+        isolated.preferences.edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(isolated.keyAlias)
+            }
+        }
+    }
+
+    @Test
+    fun onlineAiContextRedactsFinancialSecretsAndLongIdentifiers() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = PersonMemoryStore(context)
+        val isolated = isolatedStore(context)
+        val store = isolated.store
         try {
-            store.clear().getOrThrow()
             store.save(
                 name = "Asha",
                 relationship = "Friend",
@@ -28,15 +61,16 @@ class PersonMemoryStoreInstrumentedTest {
             assertFalse(summary.contains("123456789012"))
             assertTrue(summary.contains("\"notes\":\"\""))
         } finally {
-            store.clear().getOrThrow()
+            cleanup(context, isolated)
         }
     }
 
-    @Test fun onlineAiContextDoesNotExposeEmailOrPrivateNumberStoredAsName() {
+    @Test
+    fun onlineAiContextDoesNotExposeEmailOrPrivateNumberStoredAsName() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = PersonMemoryStore(context)
+        val isolated = isolatedStore(context)
+        val store = isolated.store
         try {
-            store.clear().getOrThrow()
             store.save(
                 name = "asha.private@example.com",
                 relationship = "Friend",
@@ -59,15 +93,16 @@ class PersonMemoryStoreInstrumentedTest {
             assertFalse(summary.contains("123456789012"))
             assertFalse(summary.contains("Normal family note"))
         } finally {
-            store.clear().getOrThrow()
+            cleanup(context, isolated)
         }
     }
 
-    @Test fun requiresConsentEncryptsRecordsAndSupportsDeletion() {
+    @Test
+    fun requiresConsentEncryptsRecordsAndSupportsDeletion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val preferences = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
-        val before = preferences.all.toMap()
-        val store = PersonMemoryStore(context)
+        val isolated = isolatedStore(context)
+        val store = isolated.store
+        val preferences = isolated.preferences
         try {
             assertTrue(store.save("Asha", "Friend", "Met at the workshop", explicitConsent = false).isFailure)
             assertTrue(store.save("Bad\nName", explicitConsent = true).isFailure)
@@ -85,13 +120,12 @@ class PersonMemoryStoreInstrumentedTest {
             assertEquals("Met at the workshop", store.findById(saved.id).getOrThrow()?.notes)
             assertEquals(1, store.list().getOrThrow().size)
 
-            // Third-party notes must not enter online prompts without a separate opt-in.
             assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
             assertEquals("", store.onlineAiContextSummary().getOrThrow())
             store.setOnlineAiContextConsent(true).getOrThrow()
             assertTrue(store.isOnlineAiContextAllowed().getOrThrow())
             assertTrue(store.onlineAiContextSummary().getOrThrow().contains("Asha"))
-            // Adding another person invalidates the global approval until all records are reviewed.
+
             store.save("Ravi", "Colleague", "New record", explicitConsent = true,
                 id = "person-test-0002", now = 1_800_000_100_000L).getOrThrow()
             assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
@@ -115,19 +149,9 @@ class PersonMemoryStoreInstrumentedTest {
             store.clear().getOrThrow()
             assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
             assertTrue(store.list().getOrThrow().isEmpty())
+            assertTrue(preferences.all.isNotEmpty())
         } finally {
-            val editor = preferences.edit().clear()
-            before.forEach { (key, value) ->
-                when (value) {
-                    is String -> editor.putString(key, value)
-                    is Boolean -> editor.putBoolean(key, value)
-                    is Int -> editor.putInt(key, value)
-                    is Long -> editor.putLong(key, value)
-                    is Float -> editor.putFloat(key, value)
-                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
-                }
-            }
-            check(editor.commit())
+            cleanup(context, isolated)
         }
     }
 }
