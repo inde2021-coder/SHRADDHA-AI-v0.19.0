@@ -28,7 +28,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified, windows_send_context_preflight
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, normalize_remote_action_result
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, normalize_remote_action_result, remote_action_approval_is_fresh
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -1129,15 +1129,25 @@ class PcCompanionApp:
                 action, wire_request.requiresUserConfirmation
             )
             approved = True
+            approval_fresh = True
             if local_approval_required:
+                approval_started_at = time.monotonic()
                 approved = messagebox.askyesno(
                     "Shraddha AI • Approve this exact PC action",
                     approval_summary + "\\n\\nApprove only this single action?"
                 )
-            if not approved:
-                self.status_var.set("Remote action rejected by the local Windows user.")
+                approval_fresh = remote_action_approval_is_fresh(approval_started_at)
+            if not approved or not approval_fresh:
+                expired = approved and not approval_fresh
+                self.status_var.set(
+                    "Remote action approval expired; no action was executed."
+                    if expired else "Remote action rejected by the local Windows user."
+                )
                 self._send_e2e_message(peer_id, "remote_action_result",
-                                       {"ok": False, "result": "Rejected by local Windows user."},
+                                       {"ok": False, "result": (
+                                           "Local approval expired; no action was executed."
+                                           if expired else "Rejected by local Windows user."
+                                       )},
                                        action_id, action_kind)
                 return
             self._execute(
@@ -2052,15 +2062,22 @@ class PcCompanionApp:
 
     def _approve_and_execute_akkps_remote(self, action, peer_id, action_id, action_kind, approval_summary):
         """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
+        approval_started_at = time.monotonic()
         approved = messagebox.askyesno(
             "Shraddha AI - Approve this exact AKKPS action",
             approval_summary + "\\n\\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
             parent=self.root
         )
-        if not approved:
-            self.status_var.set("AKKPS remote action rejected by the local Windows user.")
+        approval_fresh = remote_action_approval_is_fresh(approval_started_at)
+        if not approved or not approval_fresh:
+            result_text = (
+                "Local approval expired; no action was executed."
+                if approved and not approval_fresh else "Rejected by local Windows user."
+            )
+            self.status_var.set("AKKPS remote action approval expired." if approved and not approval_fresh
+                                else "AKKPS remote action rejected by the local Windows user.")
             self._send_e2e_message(peer_id, "remote_action_result",
-                                   {"ok": False, "result": "Rejected by local Windows user."},
+                                   {"ok": False, "result": result_text},
                                    action_id, action_kind)
             return
         self._execute(action, peer_id, action_id, requires_confirmation=True, user_confirmed=True)
