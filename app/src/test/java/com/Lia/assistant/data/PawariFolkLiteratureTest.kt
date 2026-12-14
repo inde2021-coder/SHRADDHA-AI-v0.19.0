@@ -40,6 +40,34 @@ class PawariFolkLiteratureTest {
     }
 
     @Test
+    fun intakeRequiresConsentAndCannotSelfApproveOrClaimRightsClearance() {
+        val valid = PawariFolkLiterature.IntakeRecord(
+            genre = PawariFolkLiterature.Genre.FOLK_SONG,
+            localityId = PawariDialectProfile.BALAGHAT_MP.id,
+            originalText = "speaker supplied words",
+            consentRecorded = true
+        )
+        assertTrue(PawariFolkLiterature.isValidContribution(valid))
+        assertFalse(PawariFolkLiterature.isValidContribution(valid.copy(consentRecorded = false)))
+        assertFalse(PawariFolkLiterature.isValidContribution(valid.copy(rightsCleared = true)))
+        assertFalse(PawariFolkLiterature.isValidContribution(valid.copy(
+            reviewState = PawariFolkLiterature.ReviewState.APPROVED_FOR_APP
+        )))
+        assertFalse(PawariFolkLiterature.isValidContribution(valid.copy(localityId = "unknown-area")))
+    }
+
+    @Test
+    fun intakeRejectsOversizedTextInsteadOfSilentlyTruncatingIt() {
+        val valid = PawariFolkLiterature.IntakeRecord(
+            genre = PawariFolkLiterature.Genre.PROVERB,
+            localityId = PawariDialectProfile.SEONI_MP.id,
+            originalText = "x".repeat(2_001),
+            consentRecorded = true
+        )
+        assertFalse(PawariFolkLiterature.isValidContribution(valid))
+    }
+
+    @Test
     fun allFourLocalityPartitionsAreSupportedAndDistinct() {
         val ids = PawariDialectProfile.values().map { it.id }
         assertEquals(4, ids.distinct().size)
