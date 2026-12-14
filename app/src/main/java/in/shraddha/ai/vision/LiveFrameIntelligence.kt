@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.vision
 
-import android.graphics.ImageFormat
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.ObjectDetection
@@ -42,8 +43,18 @@ object LiveFrameIntelligence {
             return
         }
         val frame = jpeg.copyOf()
+        val decodedBitmap = java.util.concurrent.atomic.AtomicReference<Bitmap?>(null)
+        fun releaseDecodedBitmap() {
+            decodedBitmap.getAndSet(null)?.let { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
         try {
-            val image = InputImage.fromByteArray(frame, 0, frame.size, 0, ImageFormat.JPEG)
+            // InputImage.fromByteArray accepts raw NV21/YV12 planes, not JPEG bytes.
+            // Decode the JPEG first and keep the Bitmap alive until all ML Kit tasks finish.
+            val bitmap = decodeJpegForMlKit(frame)
+            decodedBitmap.set(bitmap)
+            val image = InputImage.fromBitmap(bitmap, 0)
             // Some Play-services-backed ML Kit implementations can throw synchronously
             // while constructing a task (before returning a Task). Convert that failure
             // into a failed task so the other independent on-device models still run.
@@ -118,6 +129,7 @@ object LiveFrameIntelligence {
                             )
                         )
                     } finally {
+                        releaseDecodedBitmap()
                         frame.fill(0)
                         inFlight.set(false)
                     }
@@ -125,6 +137,7 @@ object LiveFrameIntelligence {
                     runCatching { onResult(result) }
                 }
                 .addOnFailureListener { error ->
+                    releaseDecodedBitmap()
                     frame.fill(0)
                     inFlight.set(false)
                     val diagnostic = IllegalStateException(
@@ -134,6 +147,7 @@ object LiveFrameIntelligence {
                     runCatching { onResult(Result.failure(diagnostic)) }
                 }
         } catch (error: Exception) {
+            releaseDecodedBitmap()
             frame.fill(0)
             inFlight.set(false)
             val diagnostic = IllegalStateException(
@@ -144,6 +158,24 @@ object LiveFrameIntelligence {
         }
     }
 
+    private fun decodeJpegForMlKit(frame: ByteArray): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(frame, 0, frame.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "Live vision frame is not a decodable JPEG image."
+        }
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > MAX_INFERENCE_DIMENSION) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(frame, 0, frame.size, options)
+            ?: throw IllegalArgumentException("Live vision JPEG could not be decoded for on-device inference.")
+    }
+
     fun close() {
         runCatching { latin.close() }
         runCatching { devanagari.close() }
@@ -151,4 +183,5 @@ object LiveFrameIntelligence {
     }
 
     private const val MAX_FRAME_BYTES = 2_500_000
+    private const val MAX_INFERENCE_DIMENSION = 1_280
 }
