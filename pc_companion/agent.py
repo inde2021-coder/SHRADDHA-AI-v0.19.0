@@ -28,7 +28,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified, windows_send_context_preflight
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, normalize_remote_action_result
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -1998,8 +1998,7 @@ class PcCompanionApp:
         session_id = str(self.config.get("sessionId", ""))
         aad = f"{session_id}|{source_id}|{target_id}|{kind}|{action_id}".encode("utf-8")
         if kind == "remote_action_result":
-            payload = dict(payload)
-            payload["action_kind"] = action_kind
+            payload = normalize_remote_action_result(action_id, action_kind, payload)
         nonce, ciphertext = DeviceE2ECrypto.encrypt(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), aad)
         envelope = {
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
