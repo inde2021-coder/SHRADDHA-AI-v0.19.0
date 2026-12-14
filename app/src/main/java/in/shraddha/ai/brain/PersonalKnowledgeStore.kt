@@ -9,7 +9,10 @@ import org.json.JSONObject
  * examples and routine proposals. This store does not ingest sensors, record conversations,
  * execute routines or sync to cloud. Those require separate consented adapters.
  */
-class PersonalKnowledgeStore(context: Context) {
+class PersonalKnowledgeStore @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
+) {
     data class TimelineEvent(
         val id: String,
         val title: String,
@@ -38,7 +41,6 @@ class PersonalKnowledgeStore(context: Context) {
 
     data class RoutineProposal(val routineId: String, val summary: String, val requiresApproval: Boolean)
 
-    private val store = EncryptedFeatureStore(context.applicationContext)
 
     init {
         migrateLegacyRecords()
