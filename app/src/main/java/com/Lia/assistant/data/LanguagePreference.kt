@@ -11,7 +11,17 @@ enum class LanguagePreference(val displayName: String, val description: String) 
 
     companion object {
         fun fromString(value: String): LanguagePreference {
-            return entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: AUTO
+            val normalized = value.trim().lowercase(java.util.Locale.ROOT)
+            return when (normalized) {
+                "auto", "auto-detect" -> AUTO
+                "hindi", "hi", "hi-in" -> HINDI
+                "hinglish", "hi-en" -> HINGLISH
+                "english", "en", "en-in" -> ENGLISH
+                "marathi", "mr", "mr-in" -> MARATHI
+                "sanskrit", "sa", "sa-in" -> SANSKRIT
+                "pawari", "powari", "pav", "pwr", "पोवारी" -> PAWARI
+                else -> entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) } ?: AUTO
+            }
         }
     }
 }
