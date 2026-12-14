@@ -40,6 +40,14 @@ class MobileSpeechOutputLanguagePolicyTest {
             OfflineShraddhaVoiceRuntime.Language.ENGLISH,
             MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "ENGLISH")
         )
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.MARATHI,
+            MobileSpeechOutput.resolveVoiceLanguage(null, "MARATHI")
+        )
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.SANSKRIT,
+            MobileSpeechOutput.resolveVoiceLanguage(null, "SANSKRIT")
+        )
         assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "UNKNOWN"))
         assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "MARATHI"))
         assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "SANSKRIT"))
