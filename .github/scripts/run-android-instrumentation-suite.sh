@@ -30,6 +30,12 @@ if [[ ! "$SERIAL" =~ ^emulator-[0-9]+$ ]] ||
 fi
 export ANDROID_SERIAL="$SERIAL"
 
+CONNECTED_API_LEVEL="$("$ADB" -s "$SERIAL" shell getprop ro.build.version.sdk | tr -d '\\r')"
+if [[ "$CONNECTED_API_LEVEL" != "$API_LEVEL" ]]; then
+  echo "Requested Android API $API_LEVEL but connected emulator reports API $CONNECTED_API_LEVEL." >&2
+  exit 1
+fi
+
 APP_APK="app/build/outputs/apk/debug/app-debug.apk"
 TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 for apk in "$APP_APK" "$TEST_APK"; do
