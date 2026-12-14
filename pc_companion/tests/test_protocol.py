@@ -143,6 +143,14 @@ class ProtocolTests(unittest.TestCase):
              "ok": True, "result": "bad"}
         )["ok"])
 
+    def test_remote_action_approval_expires_before_android_result_timeout(self):
+        from pc_companion.protocol import remote_action_approval_is_fresh
+        self.assertTrue(remote_action_approval_is_fresh(10.0, 49.9))
+        self.assertTrue(remote_action_approval_is_fresh(10.0, 50.0))
+        self.assertFalse(remote_action_approval_is_fresh(10.0, 50.1))
+        self.assertFalse(remote_action_approval_is_fresh(10.0, 9.9))
+        self.assertFalse(remote_action_approval_is_fresh(float("nan"), 20.0))
+
     def test_android_phone_result_accepts_legacy_and_bound_shared_v1_payloads(self):
         from pc_companion.protocol import valid_phone_remote_action_result
         valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
