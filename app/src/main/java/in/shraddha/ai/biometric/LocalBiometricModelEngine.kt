@@ -16,7 +16,8 @@ import kotlin.math.min
 
 /**
  * On-device ONNX inference for the checksum-verified downloaded models:
- * OpenCV SFace (data -> fc1) and ECAPA-TDNN (waveform -> embedding).
+ * OpenCV SFace (data -> fc1), ECAPA-TDNN (waveform -> embedding), and
+ * MiniFASNet-V2 passive PAD (input -> output).
  *
  * The engine never uploads biometric samples or embeddings. Review model licensing
  * and provenance before redistribution or deployment.
