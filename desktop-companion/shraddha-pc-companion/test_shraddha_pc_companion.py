@@ -696,6 +696,15 @@ class DeviceE2ECryptoTests(unittest.TestCase):
                 jpeg, self.WINDOWS_DEVICE_ID, sender_peers, "short",
                 self.ANDROID_DEVICE_ID, 2, frame_type=1
             )
+        oversized_packet = (
+            bytes([24]) + self.ANDROID_DEVICE_ID.encode("ascii") + bytes([0x81]) +
+            bytes(8 + 12 + 2_500_017)
+        )
+        with self.assertRaises(ValueError):
+            decode_encrypted_screen_frame(
+                oversized_packet, receiver_peers, self.E2E_SESSION_ID,
+                self.WINDOWS_DEVICE_ID, {}
+            )
 
     def test_p256_key_agreement_and_aes_gcm_roundtrip(self):
         from e2e_crypto import DeviceE2ECrypto
