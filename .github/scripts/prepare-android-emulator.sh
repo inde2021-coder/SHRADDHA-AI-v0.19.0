@@ -113,7 +113,7 @@ fi
 if [[ ! -s "$AVD_HOME/$AVD_NAME.ini" || ! -s "$AVD_HOME/$AVD_NAME.avd/config.ini" ]]; then
   cat "$AVD_CREATE_LOG"
   echo "Android API $API_LEVEL AVD metadata is missing from $AVD_HOME." >&2
-  find "$HOME/.android" "$SDK_ROOT" -maxdepth 5 \\( -name "$AVD_NAME.ini" -o -name config.ini \\) -print 2>/dev/null | head -n 40 || true
+  find "$HOME/.android" "$SDK_ROOT" -maxdepth 5 \( -name "$AVD_NAME.ini" -o -name config.ini \) -print 2>/dev/null | head -n 40 || true
   exit 1
 fi
 cat "$AVD_CREATE_LOG"
