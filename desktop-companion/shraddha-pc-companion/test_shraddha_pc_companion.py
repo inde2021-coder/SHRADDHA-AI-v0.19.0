@@ -29,9 +29,9 @@ class DesktopActionSchemaTests(unittest.TestCase):
         self.assertFalse(validate_action(malformed))
 
     def test_accepts_exact_optional_desktop_action_fields(self):
-        self.assertTrue(validate_action({"kind": "open_app", "appName": "Notepad"}))
-        self.assertFalse(validate_action({"kind": "open_app", "name": "Notepad", "appName": "Calculator"}))
-        self.assertFalse(validate_action({"kind": "click_text", "label": "Save", "text": "Cancel"}))
+        self.assertTrue(has_valid_desktop_action_shape({"kind": "open_app", "appName": "Notepad"}))
+        self.assertFalse(has_valid_desktop_action_shape({"kind": "open_app", "name": "Notepad", "appName": "Calculator"}))
+        self.assertFalse(has_valid_desktop_action_shape({"kind": "click_text", "label": "Save", "text": "Cancel"}))
         self.assertTrue(validate_action({"kind": "file_search", "path": "", "query": "invoice",
                                          "limit": 10}, file_root="C:/Approved"))
         self.assertTrue(validate_action({"kind": "browser_open", "url": "https://example.com"}))
