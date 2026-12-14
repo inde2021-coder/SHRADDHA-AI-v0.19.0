@@ -28,6 +28,7 @@ class DownloadUrlPolicyTest {
             "https://0x7f000001/file",
             "https://0177.0.0.1/file",
             "https://0x7f.0.0.1/file",
+            "https://example.com../file",
             "https://metadata.google.internal/file",
             "https://host.docker.internal/file",
             "https://router.home/file",
