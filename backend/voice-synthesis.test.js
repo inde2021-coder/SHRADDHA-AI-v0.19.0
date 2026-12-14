@@ -19,7 +19,7 @@ test('does not silently map unsupported Indic languages to English', () => {
       /language must be hi or en/
     );
   }
-  assert.deepEqual(normalizeVoiceRequest({ text: 'Hello' }), { text: 'Hello', language: 'en' });
+  assert.throws(() => normalizeVoiceRequest({ text: 'Hello' }), /language must be explicitly set to hi or en/);
 });
 
 test('does not silently use a provider when custom voice is missing', async () => {
