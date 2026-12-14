@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumeVisualFrameBudget, clearPendingRemoteActionsForDevice, revokePairedDevice } from '../relay-policy.js';
+import { canShareVisualFrame, consumeVisualFrameBudget, clearPendingRemoteActionsForDevice, revokePairedDevice, matchesPendingRemoteActionResult } from '../relay-policy.js';
 
 test('visual frame permission is opt-in and fails closed', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
