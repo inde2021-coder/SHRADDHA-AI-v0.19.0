@@ -401,6 +401,37 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 )
                 self.assertEqual(request["action"], action)
 
+    def test_android_accessibility_target_rejects_pc_only_and_mismatched_action_schemas(self):
+        tap = {"kind": "tap", "x": 0.25, "y": 0.75}
+        request = legacy_pc_action_to_request(
+            "remote_action_0005", tap, target="android.accessibility"
+        )
+        self.assertEqual(request["action"], "CLICK")
+        self.assertEqual(request["target"], "android.accessibility")
+
+        for unsupported in (
+            {"kind": "folder_open", "path": "Documents"},
+            {"kind": "open_folder", "path": "Documents"},
+            {"kind": "power", "operation": "shutdown"},
+            {"kind": "type", "target": "Message", "text": "hello"},
+            {"kind": "click_text", "text": "Continue", "expectedVisibleText": "Done"},
+        ):
+            with self.subTest(action=unsupported):
+                with self.assertRaises(ValueError):
+                    legacy_pc_action_to_request(
+                        "remote_action_0006", unsupported,
+                        target="android.accessibility"
+                    )
+
+        # These names remain valid for the Windows companion, whose receiver
+        # implements a different protocol surface.
+        self.assertEqual(
+            legacy_pc_action_to_request(
+                "remote_action_0007", {"kind": "folder_open", "path": "Documents"}
+            )["action"],
+            "OPEN",
+        )
+
     def test_async_live_transport_endpoint_awaits_dispatch_and_verification(self):
         async def scenario():
             order = []
