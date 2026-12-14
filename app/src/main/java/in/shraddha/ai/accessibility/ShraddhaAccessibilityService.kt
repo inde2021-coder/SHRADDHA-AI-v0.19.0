@@ -964,7 +964,10 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 "open_app" -> service.openInstalledApp(action.optString("appName").take(80))
                 "home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
                 "back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
-                "scroll" -> service.performObservedScroll(forward = true)
+                "scroll" -> {
+                    val amount = action.optDouble("amount", -1.0)
+                    service.performObservedScroll(forward = amount < 0.0)
+                }
                 else -> false
             }
         }
