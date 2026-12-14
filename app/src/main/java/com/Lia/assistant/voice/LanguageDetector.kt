@@ -82,7 +82,7 @@ object LanguageDetector {
     /** Only languages with configured, verified voice models may reach the TTS gateway. */
     fun toVoiceModelLanguage(language: String): String? = when (language.trim().uppercase(Locale.ROOT)) {
         "HI", "HINDI", "HI-IN" -> "hi"
-        "HINGLISH", "EN", "ENGLISH" -> "en"
+        "EN", "ENGLISH" -> "en"
         else -> null
     }
 
