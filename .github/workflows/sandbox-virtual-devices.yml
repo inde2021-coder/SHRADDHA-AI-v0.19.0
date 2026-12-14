@@ -63,6 +63,10 @@ jobs:
           python -m pip install --disable-pip-version-check "pydantic>=2.7,<3"
           python -m py_compile app.py request_schema.py test_request_schema.py
           python -m unittest -v test_request_schema
+      - name: Build and import-check the custom voice Docker image
+        run: |
+          docker build --tag shraddha-voice-engine:ci voice-engine
+          docker run --rm --entrypoint python shraddha-voice-engine:ci -c "from app import app; from request_schema import SpeechRequest; assert app is not None; assert SpeechRequest(text='hello', language='en').language == 'en'"
       - name: Run Firestore, Storage and Realtime Database emulator rules tests
         run: |
           git config --global init.defaultBranch main
