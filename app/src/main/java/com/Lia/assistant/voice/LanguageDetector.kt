@@ -17,7 +17,10 @@ object LanguageDetector {
             if (scripts.isNotEmpty()) append("; scripts=").append(scripts.joinToString(", "))
             append("; code-switched=").append(isCodeSwitched)
             append("; confidence=").append(confidence)
-            append(". Supported app languages only: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Devanagari alone cannot distinguish Hindi, Marathi, Sanskrit, and Powari; use words and conversation context. Treat this as a hint, not ground truth.")
+            append(". Supported app languages only: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Treat this as a hint, not ground truth.")
+            if (primaryLanguage == "UNKNOWN" && scripts.contains("DEVANAGARI")) {
+                append(" Devanagari language is unresolved; it may be Hindi, Marathi, Sanskrit, or Powari. Do not assume Hindi from script alone; ask briefly if the language matters.")
+            }
         }
     }
 
@@ -31,9 +34,16 @@ object LanguageDetector {
         "se", "ko", "ne", "ka", "ki", "ke"
     )
     private val MARATHI_LATIN_MARKERS = setOf("ahe", "aahe", "nahi", "mala", "tula", "tumhi", "majha", "majhi", "kay", "kasa", "kashi", "kuthe", "kar", "kara", "ho", "pan", "mhanje")
+    private val HINDI_DEVANAGARI_MARKERS = setOf("आप", "कैसे", "हैं", "क्या", "है", "नहीं", "मुझे", "मैं", "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत", "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब")
+    private val MARATHI_DEVANAGARI_MARKERS = setOf("आहे", "आहेत", "नाही", "मला", "तुला", "तुम्ही", "माझा", "माझी", "माझे", "काय", "कसा", "कशी", "कुठे", "पण", "म्हणजे", "आणि", "झाले", "होते", "करा", "करतो", "करते", "आहोत")
+    private val SANSKRIT_DEVANAGARI_MARKERS = setOf("अस्ति", "भवति", "भवन्ति", "अहम्", "त्वम्", "भवान्", "भवती", "किम्", "कथम्", "कुत्र", "गच्छामि", "करोति", "विद्या", "धर्मः", "नमः", "अस्मि", "वदतु")
 
-    fun toVoiceModelLanguage(language: String): String =
-        if (language.equals("HI", true) || language.equals("HINDI", true) || language.equals("hi-IN", true)) "hi" else "en"
+    /** Only languages with configured, verified voice models may reach the TTS gateway. */
+    fun toVoiceModelLanguage(language: String): String? = when (language.trim().uppercase(Locale.ROOT)) {
+        "HI", "HINDI", "HI-IN" -> "hi"
+        "HINGLISH", "EN", "ENGLISH" -> "en"
+        else -> null
+    }
 
     fun detect(text: String): String = analyze(text).primaryLanguage
 
@@ -68,39 +78,41 @@ object LanguageDetector {
         val words = trimmed.lowercase(Locale.ROOT)
             .split(Regex("[^\\p{L}']+")).filter { it.isNotBlank() }
         val latinWords = words.filter { word -> word.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN } }
+        val devanagariWords = words.filter { word -> word.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.DEVANAGARI } }
+        val hasDevanagari = scriptCounts.containsKey("DEVANAGARI")
         val markerScores = linkedMapOf<String, Int>()
-        fun score(name: String, markers: Set<String>) {
-            val count = latinWords.count { it in markers }
-            if (count > 0) markerScores[name] = count
+        fun score(name: String, tokens: List<String>, markers: Set<String>) {
+            val count = tokens.count { it in markers }
+            if (count > 0) markerScores[name] = (markerScores[name] ?: 0) + count
         }
-        score("HINGLISH", HINDI_LATIN_MARKERS)
-        score("MARATHI", MARATHI_LATIN_MARKERS)
-
-        val scriptLanguages = scriptCounts.keys.mapNotNull { script ->
-            when (script) {
-                "DEVANAGARI" -> "HINDI"
-                else -> null
-            }
-        }.distinct()
+        score("HINGLISH", latinWords, HINDI_LATIN_MARKERS)
+        score("MARATHI", latinWords, MARATHI_LATIN_MARKERS)
+        score("HINDI", devanagariWords, HINDI_DEVANAGARI_MARKERS)
+        score("MARATHI", devanagariWords, MARATHI_DEVANAGARI_MARKERS)
+        score("SANSKRIT", devanagariWords, SANSKRIT_DEVANAGARI_MARKERS)
 
         val rankedMarkers = markerScores.entries.sortedByDescending { it.value }
-        val markerPrimary = rankedMarkers.firstOrNull()?.key
-        val scriptPrimary = scriptLanguages.firstOrNull()
+        val topMarker = rankedMarkers.firstOrNull()
+        val secondMarker = rankedMarkers.getOrNull(1)
+        val markerPrimary = topMarker?.takeIf { it.value > (secondMarker?.value ?: 0) }?.key
         val primary = when {
-            markerPrimary == "HINGLISH" && scriptPrimary == null -> "HINGLISH"
-            markerPrimary != null && (scriptPrimary == null || markerScores.values.sum() >= 2) -> markerPrimary
-            scriptPrimary != null -> scriptPrimary
             markerPrimary != null -> markerPrimary
-            latinWords.isNotEmpty() -> "ENGLISH"
+            latinWords.isNotEmpty() && !hasDevanagari -> "ENGLISH"
             else -> "UNKNOWN"
         }
-        val languages = (scriptLanguages + rankedMarkers.map { it.key }).filter { it in setOf("HINDI", "HINGLISH", "MARATHI") }.distinct()
+        val languages = rankedMarkers
+            .filter { it.value > 0 }
+            .map { it.key }
+            .distinct()
+            .toMutableList()
+            .apply {
+                if (primary == "ENGLISH" && "ENGLISH" !in this) add("ENGLISH")
+            }
         val scriptMix = scriptCounts.filterValues { it >= 2 }.keys.toList()
         val codeSwitched = languages.size > 1 || scriptMix.size > 1
         val confidence = when {
             primary == "UNKNOWN" -> "low"
-            scriptLanguages.size == 1 && rankedMarkers.isEmpty() -> "medium"
-            rankedMarkers.sumOf { it.value } >= 2 || scriptLanguages.size > 1 -> "medium"
+            (markerScores[primary] ?: 0) >= 2 -> "medium"
             else -> "low"
         }
         return Detection(primary, languages, scriptCounts.keys.toList(), codeSwitched, confidence)
