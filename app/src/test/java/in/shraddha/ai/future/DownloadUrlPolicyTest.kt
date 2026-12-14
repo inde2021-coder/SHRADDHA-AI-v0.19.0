@@ -21,6 +21,22 @@ class DownloadUrlPolicyTest {
         assertNull(DownloadUrlPolicy.validate("https://printer.local/file", "file.txt"))
     }
 
+    @Test fun rejectsAlternateNumericIpFormsAndInternalDnsZones() {
+        listOf(
+            "https://127.1/file",
+            "https://2130706433/file",
+            "https://0x7f000001/file",
+            "https://0177.0.0.1/file",
+            "https://0x7f.0.0.1/file",
+            "https://metadata.google.internal/file",
+            "https://host.docker.internal/file",
+            "https://router.home/file",
+            "https://example.com:8443/file"
+        ).forEach { url ->
+            assertNull("Must reject internal or non-standard host: $url", DownloadUrlPolicy.validate(url, "file.txt"))
+        }
+    }
+
     @Test fun rejectsEmbeddedCredentialsAndUnsafeNames() {
         assertNull(DownloadUrlPolicy.validate("https://user:pass@example.com/file", "file.txt"))
         assertNull(DownloadUrlPolicy.validate("https://example.com/file", "../file.txt"))
