@@ -554,6 +554,10 @@ object DeviceLinkManager {
                                             return
                                         }
                                         val evidenceArray = rawEvidence ?: JSONArray()
+                                        if (evidenceArray.length() > 64) {
+                                            onStatus?.invoke("Oversized shared-protocol evidence list blocked.")
+                                            return
+                                        }
                                         val evidenceItems = mutableListOf<Map<String, Any?>>()
                                         val evidenceKeys = setOf(
                                             "source", "observedAtEpochMs", "packageOrOrigin",
@@ -570,21 +574,27 @@ object DeviceLinkManager {
                                             val keyIterator = item.keys()
                                             while (keyIterator.hasNext()) itemKeys += keyIterator.next()
                                             val observedAt = item.opt("observedAtEpochMs")
+                                            val sourceValue = item.opt("source") as? String
+                                            val packageValue = item.opt("packageOrOrigin") as? String
+                                            val postconditionValue = item.opt("postcondition") as? String
+                                            val matchedValue = item.opt("matched") as? Boolean
                                             if (itemKeys != evidenceKeys ||
-                                                item.opt("source") !is String ||
+                                                sourceValue.isNullOrBlank() || sourceValue.length > 80 ||
                                                 (observedAt !is Int && observedAt !is Long) ||
-                                                item.opt("packageOrOrigin") !is String ||
-                                                item.opt("postcondition") !is String ||
-                                                item.opt("matched") !is Boolean) {
+                                                (observedAt as Number).toLong() <= 0L ||
+                                                (observedAt as Number).toLong() > System.currentTimeMillis() + 5_000L ||
+                                                packageValue.isNullOrBlank() || packageValue.length > 512 ||
+                                                postconditionValue.isNullOrBlank() || postconditionValue.length > 256 ||
+                                                matchedValue == null) {
                                                 malformedEvidence = true
                                                 break
                                             }
                                             evidenceItems += mapOf(
-                                                "source" to item.opt("source"),
+                                                "source" to sourceValue,
                                                 "observedAtEpochMs" to (observedAt as Number).toLong(),
-                                                "packageOrOrigin" to item.opt("packageOrOrigin"),
-                                                "postcondition" to item.opt("postcondition"),
-                                                "matched" to item.opt("matched")
+                                                "packageOrOrigin" to packageValue,
+                                                "postcondition" to postconditionValue,
+                                                "matched" to matchedValue
                                             )
                                         }
                                         if (malformedEvidence) {
