@@ -36,7 +36,10 @@ object PersistentChatMemory {
 
     private val lock = Any()
 
-    private fun preferences(context: Context, storage: PersistentChatMemoryStorageConfig) =
+    private fun preferences(
+        context: Context,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ) =
         context.applicationContext.getSharedPreferences(storage.preferenceName, Context.MODE_PRIVATE)
 
     fun isEnabled(
