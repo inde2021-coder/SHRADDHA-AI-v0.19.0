@@ -22,6 +22,7 @@ class DesktopActionSchemaTests(unittest.TestCase):
     def test_rejects_unknown_fields_before_action_validation(self):
         self.assertTrue(validate_action({"kind": "hardware_status"}))
         self.assertFalse(validate_action({"kind": "hardware_status", "shell": "whoami"}))
+        self.assertFalse(has_valid_desktop_action_shape({"kind": ["hardware_status"]}))
         self.assertFalse(validate_action({"kind": "screenshot", "path": "C:/secret.txt"}))
         malformed = {"kind": "browser_choice", "label": "Mode",
                      "control": "dropdown", "choice": "Safe", "script": "arbitrary"}
