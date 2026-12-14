@@ -78,7 +78,7 @@ object PersistentChatMemory {
                     .putBoolean(ENABLED_KEY, false)
                     .putBoolean(CLEAR_PENDING_KEY, true)
                     .commit()) { "Could not prepare a fresh conversation-memory consent period." }
-                check(SecureMemoryVault(app).clear()) { "Could not clear old encrypted conversation memory." }
+                check(SecureMemoryVault(app, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias).clear()) { "Could not clear old encrypted conversation memory." }
             }
             check(prefs.edit()
                 .putBoolean(ENABLED_KEY, true)
@@ -161,10 +161,15 @@ object PersistentChatMemory {
         return safe
     }
 
-    fun restore(context: Context, recap: String): Result<Unit> = runCatching {
+    fun restore(
+        context: Context,
+        recap: String,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): Result<Unit> = runCatching {
         synchronized(lock) {
-            require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
-            SecureMemoryVault(context.applicationContext).save(validateRestoredRecap(recap)).getOrThrow()
+            require(isEnabled(context, storage)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
+            SecureMemoryVault(context.applicationContext, storage.secureVaultPreferenceName, storage.secureVaultKeyAlias)
+                .save(validateRestoredRecap(recap)).getOrThrow()
         }
     }
 
