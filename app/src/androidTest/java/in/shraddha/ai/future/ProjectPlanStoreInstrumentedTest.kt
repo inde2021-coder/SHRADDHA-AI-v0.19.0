@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import java.security.KeyStore
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +39,21 @@ class ProjectPlanStoreInstrumentedTest {
                 load(null)
                 deleteEntry(isolated.keyAlias)
             }
+        }
+    }
+
+    @Test fun fullUserBackupAllowsAnEmptyProjectLibrary() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val isolated = isolatedProjectStore(context)
+        val backup = JSONObject()
+            .put("format", "shraddha-project-backup")
+            .put("version", 1)
+            .put("plans", JSONArray())
+            .put("workflows", JSONArray())
+        try {
+            assertTrue(isolated.store.validateJsonBackup(backup.toString()).isSuccess)
+        } finally {
+            cleanup(isolated)
         }
     }
 
