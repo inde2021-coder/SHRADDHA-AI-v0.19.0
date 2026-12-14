@@ -53,12 +53,15 @@ jobs:
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Create Android API 35 virtual device
-        uses: android-actions/setup-android@v3
-      - name: Install API 35 emulator image
+      - name: Install Android API 35 emulator image and create virtual device
+        shell: bash
         run: |
-          sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
-          echo "no" | avdmanager create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
+          set -euo pipefail
+          SDKMANAGER_PATH="$(command -v sdkmanager)"
+          CMDLINE_TOOLS_BIN="$(dirname "$SDKMANAGER_PATH")"
+          yes | "$SDKMANAGER_PATH" --licenses >/dev/null
+          "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
+          echo "no" | "$CMDLINE_TOOLS_BIN/avdmanager" create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
       - name: Boot emulator and wait for Android system services
         shell: bash
         run: |
@@ -125,12 +128,15 @@ jobs:
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Create Android API 34 virtual device
-        uses: android-actions/setup-android@v3
-      - name: Install API 34 emulator image
+      - name: Install Android API 34 emulator image and create virtual device
+        shell: bash
         run: |
-          sdkmanager --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
-          echo "no" | avdmanager create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
+          set -euo pipefail
+          SDKMANAGER_PATH="$(command -v sdkmanager)"
+          CMDLINE_TOOLS_BIN="$(dirname "$SDKMANAGER_PATH")"
+          yes | "$SDKMANAGER_PATH" --licenses >/dev/null
+          "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+          echo "no" | "$CMDLINE_TOOLS_BIN/avdmanager" create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
       - name: Boot emulator and wait for Android system services
         shell: bash
         run: |
