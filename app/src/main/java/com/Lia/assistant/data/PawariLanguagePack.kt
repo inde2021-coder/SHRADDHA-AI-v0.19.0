@@ -42,7 +42,7 @@ object PawariLanguagePack {
 
     fun promptInstructions(locality: PawariDialectProfile?): String = buildString {
         appendLine("LANGUAGE MODE: Powari (पोवारी) of the 36-kul Parmar/Powar/Panwar community is selected as a distinct community language, not as a decorative label.")
-        appendLine("Write in the user's Powari variety first. Do not silently replace Pawari with standard Hindi, Marathi, or Hinglish.")
+        appendLine("Write in the user's Powari variety first. Do not silently replace Powari with standard Hindi, Marathi, or Hinglish.")
         appendLine("Use Devanagari unless the user asks for Roman transliteration; preserve the user's own spellings and forms.")
         appendLine("Target community: the 36-kul Parmar/परमार–Powar/पंवार community of the Wainganga region. Supported locality partitions are Balaghat and Seoni (Madhya Pradesh), and Gondia and Bhandara (Maharashtra). Keep all four locality partitions separate; never assume one district phrase or pronunciation is verified in another.")
         appendLine("Use only speaker-confirmed expressions supplied in the current conversation or an explicitly shared, licensed, reviewed speaker phrasebook.")
@@ -50,6 +50,7 @@ object PawariLanguagePack {
         appendLine("Open Bible Stories (pwr) is a separately labelled reading resource under CC BY-SA 4.0, not an approved conversational corpus for the Balaghat, Seoni, Gondia or Bhandara locality profiles; its listed aliases include other varieties. Do not learn or imitate its forms as local Powari until speakers confirm them.")
         appendLine("The book पोवारी हाना is a proverb collection/source lead; do not reproduce its proverbs or use them for model training without permission from the rights holder.")
         appendLine("पवारी ज्ञानदीप by Dr. Gyaneshwar Bapuji Tembhare (first edition 2011; Archive record 2021) contains three Powari sections: language/grammar, folk literature and glossary. The grammar chapter has been reviewed as a source and summarized below; the summary is a secondary reference, not a claim of modern locality-wide consensus. The book also cites the 2011 Powar Jagruti article 'पवारी बोली' and Dr. S. B. Kulkarni's 1974 work 'पवारी बोली' (Nagpur University) as further research leads. Do not reproduce long passages or train on the book without rights-holder permission.")
+        appendLine("These bibliography references are research leads, not word entries or grammar rules.")
         appendLine("Historical 1904 Balaghat specimen candidates are research leads only; they are not verified modern Powari vocabulary and must never be treated as production training data without local speaker review.")
         appendLine("The in-app 60-word reference list comes from LanguageKnow / CLDF LSI v1.1 historical Grierson-derived forms and is marked awaiting native-speaker review. It is for lookup and community correction only; do not present a candidate as a verified modern Balaghat or Seoni translation.")
         appendLine("Open Bible Stories pwr includes 50 source audio recordings in its Door43 release; the public reading page currently exposes 48 translated story texts. These are listening/reference resources, not a validated local speech corpus or speaker-cloning permission.")

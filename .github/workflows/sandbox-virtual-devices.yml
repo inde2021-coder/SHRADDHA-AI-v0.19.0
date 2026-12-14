@@ -1,8 +1,9 @@
 name: Sandbox virtual devices
 
 on:
-  # The consolidated Main verification boots the required Android emulator once.
-  # Keep the multi-API sandbox available for explicit diagnostics.
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -10,15 +11,15 @@ permissions:
 
 concurrency:
   group: sandbox-virtual-devices-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-emulator:
-    name: Android API ${{ matrix.api }} emulator
+    name: Android virtual device — API ${{ matrix.api }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 100
     env:
-      # Emulator 37.3+ requires explicit opt-in when this hosted runner has no KVM.
+      # Emulator 37.3+ requires explicit opt-in when hosted runners have no KVM.
       ANDROID_I_WANT_MY_TCG: "yes"
     strategy:
       fail-fast: false
@@ -30,44 +31,53 @@ jobs:
           - api: 34
             profile: pixel_2
     steps:
-      - name: Checkout
+      - name: Checkout exact main commit
         uses: actions/checkout@v4
-      - name: Set up Java
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Boot Android virtual device and run unit tests
+      - name: Boot Android virtual device and run full app test suites
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: ${{ matrix.profile }}
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
+          emulator-boot-timeout: 900
+          cores: 2
+          ram-size: 2048M
+          disk-size: 4096M
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
           disable-animations: true
-          script: ./gradlew --no-daemon :app:testDebugUnitTest
-      - name: Upload emulator diagnostics
+          script: ./gradlew --no-daemon --console=plain --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
+      - name: Upload Android API ${{ matrix.api }} test reports and APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-emulator-api-${{ matrix.api }}-diagnostics
+          name: shraddha-android-api-${{ matrix.api }}-sandbox-results
           path: |
-            **/build/reports/tests/**
-            **/build/test-results/**
+            app/build/reports/**
+            app/build/test-results/**
+            app/build/outputs/apk/debug/*.apk
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
 
-  windows-virtual-runner:
-    name: Windows virtual runner smoke check
+  windows-pc-virtual-device:
+    name: Windows PC virtual device — companion tests and package
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
-      - name: Checkout
+      - name: Checkout exact main commit
         uses: actions/checkout@v4
-      - name: Verify Windows runner environment
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify Windows virtual device
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -75,3 +85,27 @@ jobs:
           Write-Host "Architecture: $env:PROCESSOR_ARCHITECTURE"
           Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
           if (-not (Test-Path ".git")) { throw "Repository checkout missing" }
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.12"
+      - name: Install PC companion test and packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r desktop-companion/shraddha-pc-companion/requirements.txt pyinstaller
+      - name: Run PC companion policy and protocol test suite
+        working-directory: desktop-companion/shraddha-pc-companion
+        run: python -m unittest discover -s . -p "test_*.py" -v
+      - name: Compile and package PC companion
+        run: |
+          python -m py_compile desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+          if (-not (Test-Path "dist/ShraddhaAI-Desktop-Companion.exe")) { throw "PC companion executable was not created" }
+      - name: Upload PC virtual device package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shraddha-ai-pc-virtual-device-package
+          path: dist/ShraddhaAI-Desktop-Companion.exe
+          if-no-files-found: ignore
+          retention-days: 14

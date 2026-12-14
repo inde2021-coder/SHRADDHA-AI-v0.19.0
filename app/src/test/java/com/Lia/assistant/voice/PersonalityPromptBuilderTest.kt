@@ -96,9 +96,9 @@ class PersonalityPromptBuilderTest {
             assistantName = "Shraddha AI",
             currentUserMessage = "नमस्ते hello, kaise ho?"
         )
-        assertTrue(prompt.contains("across all languages the active model can understand"))
-        assertTrue(prompt.contains("mirror that same mixture"))
-        assertTrue(prompt.contains("code-switched=true"))
+        assertTrue(prompt.contains("only among the languages configured in this app"))
+        assertTrue(prompt.contains("genuinely contains two or more configured languages"))
+        assertTrue(prompt.contains("Never introduce a language that the user did not use"))
     }
 
     @Test
@@ -107,8 +107,9 @@ class PersonalityPromptBuilderTest {
             Personality.NORMAL, LanguagePreference.AUTO,
             LanguageDetector.analyze("नमस्ते hello").promptHint(), null, "Shraddha AI"
         )
-        assertTrue(prompt.contains("mirror that code-switching naturally"))
-        assertTrue(prompt.contains("approximate mix, register, and script"))
+        assertTrue(prompt.contains("First decide whether this user turn genuinely contains more than one configured language"))
+        assertTrue(prompt.contains("mirror only the languages the user used"))
+        assertTrue(prompt.contains("Never introduce a language absent from the user's turn"))
     }
 
     @Test

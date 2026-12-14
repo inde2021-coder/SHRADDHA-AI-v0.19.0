@@ -128,7 +128,7 @@ class PawariCorpusRegistryTest {
             assertEquals(PawariCorpusRegistry.AccessState.REVIEW_LOCALITY_AND_LICENCE, source?.accessState)
         }
         assertTrue(district?.description?.contains("not a modern") == true)
-        assertTrue(sppel?.description?.contains("not yet submitted or accepted") == true)
+        assertTrue(sppel?.locality?.contains("not yet submitted or accepted") == true)
         assertTrue(adivaani?.description?.contains("not an existing Powari corpus") == true)
     }
 }
