@@ -238,6 +238,30 @@ def legacy_pc_action_to_request(
     protocol_action = mapping.get(kind)
     if protocol_action is None:
         raise ValueError("unsupported_pc_action_for_shared_protocol")
+    if target == "android.accessibility":
+        # Android's paired-device receiver has a deliberately smaller exact
+        # action schema than the Windows companion. Do not send PC-only actions
+        # or aliases that Android cannot execute and validate.
+        android_fields = {
+            "tap": {"kind", "x", "y"},
+            "swipe": {"kind", "x1", "y1", "x2", "y2"},
+            "type": {"kind", "text"},
+            "click_text": {"kind", "text"},
+            "open_app": {"kind", "appName"},
+            "browser_workspace": {"kind", "url"},
+            "browser_read": {"kind"},
+            "browser_extract": {"kind", "topics"},
+            "browser_fill": {"kind", "label", "value"},
+            "workspace_list": {"kind", "path"},
+            "workspace_read": {"kind", "path"},
+            "workspace_create": {"kind", "path", "content"},
+            "home": {"kind"},
+            "back": {"kind"},
+            "scroll": {"kind"},
+        }
+        expected_fields = android_fields.get(kind)
+        if expected_fields is None or set(action) != expected_fields:
+            raise ValueError("unsupported_android_accessibility_action_schema")
     payload = json.dumps(action, ensure_ascii=False, separators=(",", ":"))
     request = {
         "protocolVersion": 1,
