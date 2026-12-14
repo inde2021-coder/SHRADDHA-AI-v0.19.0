@@ -334,6 +334,9 @@ class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
 
 
 class DeviceE2ECryptoTests(unittest.TestCase):
+    E2E_SESSION_ID = "session_123456789012"
+    ANDROID_DEVICE_ID = "a" * 24
+    WINDOWS_DEVICE_ID = "b" * 24
 
     def test_shared_v1_remote_command_roundtrips_through_e2e_decrypt(self):
         import base64, json
@@ -347,17 +350,17 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             action_id, {"kind": "click_text", "text": "Open"}, target="windows.desktop"
         )
         nonce = b"r" * 12
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "remote_action", action_id)
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps(request, separators=(",", ":")).encode(), aad)
         envelope = {
-            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "remote_action",
             "actionId": action_id, "actionKind": "click_text",
-            "nonce": base64.b64encode(nonce).decode(),
-            "ciphertext": base64.b64encode(ciphertext).decode(),
+            "nonce": base64.b64encode(nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(ciphertext).decode().rstrip("="),
         }
         decoded = decrypt_e2e_message(
-            envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
-            "session-1", "windows-1"
+            envelope, {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID
         )
         self.assertEqual(decoded["action"], {"kind": "click_text", "text": "Open"})
         self.assertEqual(decoded["universalCommandRequest"], request)
@@ -377,18 +380,18 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         )
         request["action"] = "CLICK"
         nonce = b"n" * 12
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "remote_action", action_id)
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps(request).encode(), aad)
         envelope = {
-            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "remote_action",
             "actionId": action_id, "actionKind": "swipe",
-            "nonce": base64.b64encode(nonce).decode(),
-            "ciphertext": base64.b64encode(ciphertext).decode(),
+            "nonce": base64.b64encode(nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(ciphertext).decode().rstrip("="),
         }
         with self.assertRaises(ValueError):
             decrypt_e2e_message(
-                envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
-                "session-1", "windows-1"
+                envelope, {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID
             )
 
     def test_legacy_remote_action_payload_without_shared_protocol_is_rejected(self):
@@ -399,18 +402,18 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         key = b"u" * 32
         action_id = "legacy_action_123456"
         nonce = b"v" * 12
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "remote_action", action_id)
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps({"kind": "back"}).encode(), aad)
         envelope = {
-            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "remote_action",
             "actionId": action_id, "actionKind": "back",
-            "nonce": base64.b64encode(nonce).decode(),
-            "ciphertext": base64.b64encode(ciphertext).decode(),
+            "nonce": base64.b64encode(nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(ciphertext).decode().rstrip("="),
         }
         with self.assertRaises(ValueError):
             decrypt_e2e_message(
-                envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
-                "session-1", "windows-1"
+                envelope, {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID
             )
 
     def test_shared_v1_remote_result_is_validated_after_e2e_decrypt(self):
@@ -426,17 +429,17 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         ).to_wire()
         payload = {"ok": False, "result": "UI action dispatched", "action_kind": "click_text", **response}
         nonce = b"t" * 12
-        aad = e2e_associated_data("session-1", "windows-1", "android-1", "remote_action_result", action_id)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, self.ANDROID_DEVICE_ID, "remote_action_result", action_id)
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
         envelope = {
-            "fromDeviceId": "windows-1", "messageKind": "remote_action_result",
+            "fromDeviceId": self.WINDOWS_DEVICE_ID, "messageKind": "remote_action_result",
             "actionId": action_id, "actionKind": "click_text",
-            "nonce": base64.b64encode(nonce).decode(),
-            "ciphertext": base64.b64encode(ciphertext).decode(),
+            "nonce": base64.b64encode(nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(ciphertext).decode().rstrip("="),
         }
         decoded = decrypt_e2e_message(
-            envelope, {"windows-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
-            "session-1", "android-1"
+            envelope, {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
         )
         self.assertEqual(decoded["universalCommandResponse"]["outcome"], "EXECUTED_UNVERIFIED")
 
@@ -447,8 +450,8 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         from pc_companion.universal_command_endpoint import legacy_pc_action_to_request
         android_private, android_public = create_e2e_identity()
         windows_private, windows_public = create_e2e_identity()
-        android_key, android_fp = derive_e2e_peer_key(android_private, windows_public, "session-1", "android-1", "windows-1")
-        windows_key, windows_fp = derive_e2e_peer_key(windows_private, android_public, "session-1", "windows-1", "android-1")
+        android_key, android_fp = derive_e2e_peer_key(android_private, windows_public, self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID)
+        windows_key, windows_fp = derive_e2e_peer_key(windows_private, android_public, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, self.ANDROID_DEVICE_ID)
         self.assertEqual(android_key, windows_key)
         self.assertEqual(android_fp, windows_fp)
         self.assertRegex(android_fp, r"^(?:[A-F0-9]{4}-){7}[A-F0-9]{4}$")
@@ -456,27 +459,27 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         shared_request = legacy_pc_action_to_request(
             action_id, {"kind": "back"}, target="windows.desktop"
         )
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "remote_action", action_id)
         nonce = bytes([1]) * 12
         encrypted = AESGCM(android_key).encrypt(
             nonce, json.dumps(shared_request, separators=(",", ":")).encode(), aad
         )
         self.assertEqual(json.loads(AESGCM(windows_key).decrypt(nonce, encrypted, aad)), shared_request)
-        envelope = {"fromDeviceId": "android-1", "messageKind": "remote_action", "actionId": "action1234567890",
+        envelope = {"fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "remote_action", "actionId": "action1234567890",
                     "actionKind": "back", "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
                     "ciphertext": base64.b64encode(encrypted).decode("ascii").rstrip("=")}
-        decoded = decrypt_e2e_message(envelope, {"android-1": {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
-                                     "session-1", "windows-1")
+        decoded = decrypt_e2e_message(envelope, {self.ANDROID_DEVICE_ID: {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
+                                     self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
         self.assertEqual(decoded["action"]["kind"], "back")
-        clipboard_aad = e2e_associated_data("session-1", "android-1", "windows-1", "clipboard_payload", "request123456789")
+        clipboard_aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "clipboard_payload", "request123456789")
         clipboard_bytes = b'{"payload":"YWJj","sizeBytes":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","contentType":"clipboard_text"}'
         clipboard_cipher = AESGCM(android_key).encrypt(nonce, clipboard_bytes, clipboard_aad)
-        clipboard_message = {"fromDeviceId": "android-1", "messageKind": "clipboard_payload",
+        clipboard_message = {"fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "clipboard_payload",
                              "requestId": "request123456789", "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
                              "ciphertext": base64.b64encode(clipboard_cipher).decode("ascii").rstrip("=")}
         clipboard_decoded = decrypt_e2e_message(clipboard_message,
-            {"android-1": {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
-            "session-1", "windows-1")
+            {self.ANDROID_DEVICE_ID: {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
+            self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
         self.assertEqual(clipboard_decoded["type"], "data_share_payload")
         self.assertEqual(clipboard_decoded["category"], "clipboard")
         with self.assertRaises(Exception):
@@ -492,27 +495,27 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         payload = {"task": {"id": task_id, "title": "Review report", "description": "Check the report"},
                    "expiresAt": 1_900_000_000_000}
         nonce = bytes([9]) * 12
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "task_handoff", task_id)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "task_handoff", task_id)
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
-        envelope = {"fromDeviceId": "android-1", "messageKind": "task_handoff", "requestId": task_id,
-                    "nonce": base64.b64encode(nonce).decode().rstrip("="),
-                    "ciphertext": base64.b64encode(ciphertext).decode().rstrip("=")}
-        peer = {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}}
-        decoded = decrypt_e2e_message(envelope, peer, "session-1", "windows-1")
+        envelope = {"fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "task_handoff", "requestId": task_id,
+                    "nonce": base64.b64encode(nonce).decode().rstrip("=").rstrip("="),
+                    "ciphertext": base64.b64encode(ciphertext).decode().rstrip("=").rstrip("=")}
+        peer = {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}}
+        decoded = decrypt_e2e_message(envelope, peer, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
         self.assertEqual(decoded["type"], "task_handoff")
         self.assertEqual(decoded["task"]["id"], task_id)
         self.assertEqual(decoded["expiresAt"], payload["expiresAt"])
 
         response_payload = {"accepted": True, "note": "Reviewed"}
-        response_aad = e2e_associated_data("session-1", "windows-1", "android-1", "task_handoff_response", task_id)
+        response_aad = e2e_associated_data(self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, self.ANDROID_DEVICE_ID, "task_handoff_response", task_id)
         response_nonce = bytes([10]) * 12
         response_cipher = AESGCM(key).encrypt(response_nonce, json.dumps(response_payload, separators=(",", ":")).encode(), response_aad)
-        response_envelope = {"fromDeviceId": "windows-1", "messageKind": "task_handoff_response",
+        response_envelope = {"fromDeviceId": self.WINDOWS_DEVICE_ID, "messageKind": "task_handoff_response",
                              "requestId": task_id, "nonce": base64.b64encode(response_nonce).decode().rstrip("="),
                              "ciphertext": base64.b64encode(response_cipher).decode().rstrip("=")}
         response = decrypt_e2e_message(response_envelope,
-            {"windows-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
-            "session-1", "android-1")
+            {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID)
         self.assertEqual(response["type"], "task_handoff_response")
         self.assertTrue(response["accepted"])
 
@@ -530,13 +533,13 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         alice_private, alice_public = create_e2e_identity()
         bob_private, bob_public = create_e2e_identity()
         alice_key, alice_fingerprint = derive_e2e_peer_key(
-            alice_private, bob_public, "session-one-123456", "alice-device", "bob-device"
+            alice_private, bob_public, "session_one_123456", "c" * 24, "d" * 24
         )
         bob_key, bob_fingerprint = derive_e2e_peer_key(
-            bob_private, alice_public, "session-one-123456", "bob-device", "alice-device"
+            bob_private, alice_public, "session_one_123456", "d" * 24, "c" * 24
         )
         other_session_key, other_fingerprint = derive_e2e_peer_key(
-            alice_private, bob_public, "session-two-123456", "alice-device", "bob-device"
+            alice_private, bob_public, "session_two_123456", "c" * 24, "d" * 24
         )
         self.assertEqual(alice_key, bob_key)
         self.assertEqual(alice_fingerprint, bob_fingerprint)
@@ -549,35 +552,35 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         from shraddha_pc_companion import create_e2e_identity, derive_e2e_peer_key, e2e_associated_data, decrypt_e2e_message
         android_private, android_public = create_e2e_identity()
         windows_private, windows_public = create_e2e_identity()
-        android_key, _ = derive_e2e_peer_key(android_private, windows_public, "session-1", "android-1", "windows-1")
-        windows_key, _ = derive_e2e_peer_key(windows_private, android_public, "session-1", "windows-1", "android-1")
+        android_key, _ = derive_e2e_peer_key(android_private, windows_public, self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID)
+        windows_key, _ = derive_e2e_peer_key(windows_private, android_public, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, self.ANDROID_DEVICE_ID)
         request_id = "shareRequest123456"
         category = "media"
         payload = {"fileName": "photo.jpg", "mimeType": "image/jpeg", "contentType": "file",
                    "sizeBytes": 4, "sha256": "a" * 64, "payload": "/////w=="}
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "data_share_payload", request_id + "|" + category)
+        aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "data_share_payload", request_id + "|" + category)
         nonce = bytes([7]) * 12
         encrypted = AESGCM(android_key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
-        message = {"fromDeviceId": "android-1", "messageKind": "data_share_payload", "requestId": request_id,
-                   "category": category, "nonce": base64.b64encode(nonce).decode().rstrip("="),
+        message = {"fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "data_share_payload", "requestId": request_id,
+                   "category": category, "nonce": base64.b64encode(nonce).decode().rstrip("=").rstrip("="),
                    "ciphertext": base64.b64encode(encrypted).decode().rstrip("=")}
-        decoded = decrypt_e2e_message(message, {"android-1": {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
-                                     "session-1", "windows-1")
+        decoded = decrypt_e2e_message(message, {self.ANDROID_DEVICE_ID: {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
+                                     self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
         self.assertEqual(decoded["type"], "data_share_payload")
         self.assertEqual(decoded["category"], "media")
         self.assertEqual(decoded["requestId"], request_id)
         self.assertEqual(decoded["fileName"], "photo.jpg")
         tampered = dict(message, category="documents")
         with self.assertRaises(Exception):
-            decrypt_e2e_message(tampered, {"android-1": {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
-                                "session-1", "windows-1")
+            decrypt_e2e_message(tampered, {self.ANDROID_DEVICE_ID: {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
+                                self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
 
     def test_p256_key_agreement_and_aes_gcm_roundtrip(self):
         from e2e_crypto import DeviceE2ECrypto
         alice = DeviceE2ECrypto()
         bob = DeviceE2ECrypto()
-        alice_key, alice_fingerprint = alice.derive_peer_key(bob.public_key_base64, "session-1", "android-device", "windows-device")
-        bob_key, bob_fingerprint = bob.derive_peer_key(alice.public_key_base64, "session-1", "windows-device", "android-device")
+        alice_key, alice_fingerprint = alice.derive_peer_key(bob.public_key_base64, self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID)
+        bob_key, bob_fingerprint = bob.derive_peer_key(alice.public_key_base64, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, self.ANDROID_DEVICE_ID)
         self.assertEqual(alice_key, bob_key)
         self.assertEqual(alice_fingerprint, bob_fingerprint)
         sealed = DeviceE2ECrypto.encrypt(alice_key, b"approved remote command", b"android-device|windows-device|remote_action")
@@ -590,7 +593,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         from e2e_crypto import DeviceE2ECrypto
         alice = DeviceE2ECrypto()
         with self.assertRaises(ValueError):
-            alice.derive_peer_key("%%%invalid%%%", "session-1", "a", "b")
+            alice.derive_peer_key("%%%invalid%%%", self.E2E_SESSION_ID, "a" * 24, "b" * 24)
         with self.assertRaises(ValueError):
             DeviceE2ECrypto.encrypt(b"x" * 31, b"hello", b"aad")
 
