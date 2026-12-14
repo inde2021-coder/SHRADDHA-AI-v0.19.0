@@ -52,6 +52,35 @@ class BiometricConsentVaultInstrumentedTest {
         }
     }
 
+    @Test fun templatesFromBeforeRenewedConsentAreNotMatchedOrCounted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferenceName = "shraddha_test_biometric_epoch_store"
+        val keyAlias = "shraddha_test_biometric_epoch_aes"
+        val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(context, preferenceName, keyAlias)
+        val vault = BiometricConsentVault(store)
+        val embedding = FloatArray(128).also { it[0] = 1f }
+        try {
+            assertTrue(vault.enroll("person_004", "Epoch test", "face", embedding, true).isSuccess)
+            val profileKey = "biometric_person_person_004"
+            val profile = JSONObject(store.get(profileKey).getOrThrow())
+            profile.put("consentAt", System.currentTimeMillis() + 10_000L)
+            assertTrue(store.put(profileKey, profile.toString()).isSuccess)
+
+            assertEquals(0, vault.templateCounts("person_004").getOrThrow().face)
+            assertNull(vault.match("face", embedding, 0.5f, "person_004"))
+        } finally {
+            embedding.fill(0f)
+            vault.clear()
+            context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(keyAlias)
+                }
+            }
+        }
+    }
+
     @Test fun consentCalibrationSelectedProfileAndWithdrawalWorkEndToEnd() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val testPreferenceName = "shraddha_test_biometric_feature_store"
