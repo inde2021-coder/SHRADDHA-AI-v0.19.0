@@ -2,7 +2,7 @@ package `in`.shraddha.ai.biometric
 
 import kotlin.math.abs
 
-/** Active challenge-response heuristic only. This is NOT certified presentation-attack detection. */
+/** Active blink/head-turn challenge. MiniFASNet passive PAD is also required by face capture; neither is certified presentation-attack detection. */
 class BiometricLivenessGate(
     sequence: List<Step> = listOf(
         listOf(Step.BLINK, Step.TURN_SIDE, Step.TURN_OPPOSITE),
