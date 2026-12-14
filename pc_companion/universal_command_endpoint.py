@@ -257,10 +257,11 @@ def legacy_pc_action_to_request(
             "workspace_create": {"kind", "path", "content"},
             "home": {"kind"},
             "back": {"kind"},
-            "scroll": {"kind"},
+            "scroll": {"kind", "amount"},
         }
         expected_fields = android_fields.get(kind)
-        if expected_fields is None or set(action) != expected_fields:
+        valid_scroll_shape = kind == "scroll" and set(action) == {"kind"}
+        if expected_fields is None or (set(action) != expected_fields and not valid_scroll_shape):
             raise ValueError("unsupported_android_accessibility_action_schema")
     payload = json.dumps(action, ensure_ascii=False, separators=(",", ":"))
     request = {
