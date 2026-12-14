@@ -64,7 +64,7 @@ class BiometricConsentVaultInstrumentedTest {
         val embedding = FloatArray(128).also { it[0] = 1f }
         try {
             assertTrue(vault.saveThreshold("face", 0.82f).isSuccess)
-            assertTrue(vault.enroll("person_005", "Hidden\\u202Ename", "face", embedding, true).isFailure)
+            assertTrue(vault.enroll("person_005", "Hidden\u202Ename", "face", embedding, true).isFailure)
             assertEquals(0.82f, vault.loadThreshold("face").getOrThrow()!!, 0.0001f)
         } finally {
             embedding.fill(0f)
