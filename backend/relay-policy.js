@@ -79,6 +79,29 @@ export function validRemoteActionEnvelope(actionId, action, now = Date.now()) {
     Number.isFinite(now);
 }
 
+export function clearPendingRemoteActionsForDevice(session, deviceId) {
+  if (!session?.devices || !(session.devices instanceof Map) ||
+      typeof deviceId !== 'string' || !deviceId) return 0;
+  let removed = 0;
+  const target = session.devices.get(deviceId);
+  if (target?.pendingRemoteActions instanceof Map) {
+    removed += target.pendingRemoteActions.size;
+    target.pendingRemoteActions.clear();
+  }
+  // A disconnected/revoked device may also be the requester for work stored
+  // on peers. Remove those correlations so no late result can be relayed.
+  for (const peer of session.devices.values()) {
+    if (peer === target || !(peer.pendingRemoteActions instanceof Map)) continue;
+    for (const [actionId, pending] of peer.pendingRemoteActions) {
+      if (pending?.requesterId === deviceId) {
+        peer.pendingRemoteActions.delete(actionId);
+        removed += 1;
+      }
+    }
+  }
+  return removed;
+}
+
 export function revokePairedDevice(session, deviceId, actorId) {
   if (!session?.devices || typeof deviceId !== 'string' || !deviceId || deviceId === actorId) return false;
   const actor = session.devices.get(actorId);
@@ -86,15 +109,7 @@ export function revokePairedDevice(session, deviceId, actorId) {
   if (!actor || !target || actor.role !== 'owner') return false;
   target.controlGrants?.clear(); target.pendingControlRequests?.clear(); target.grants?.clear();
   target.incomingTransfers?.clear(); target.pendingTaskHandoffs?.clear();
-  target.pendingRemoteActions?.clear();
-  // A revoked device may also be the requester for actions pending on peers.
-  // Remove those correlations before closing it so no late result is relayed.
-  for (const peer of session.devices.values()) {
-    if (peer === target || !(peer.pendingRemoteActions instanceof Map)) continue;
-    for (const [actionId, pending] of peer.pendingRemoteActions) {
-      if (pending?.requesterId === deviceId) peer.pendingRemoteActions.delete(actionId);
-    }
-  }
+  clearPendingRemoteActionsForDevice(session, deviceId);
   try { target.socket?.close(4003, 'Device revoked by owner'); } catch {}
   session.devices.delete(deviceId);
   return true;
