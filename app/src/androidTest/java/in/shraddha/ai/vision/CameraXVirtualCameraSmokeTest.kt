@@ -29,15 +29,17 @@ class CameraXVirtualCameraSmokeTest {
     fun virtualBackCameraBindsAndCapturesAFrame() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val hadCameraPermission =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!hadCameraPermission) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
             instrumentation.uiAutomation.grantRuntimePermission(
                 context.packageName,
                 Manifest.permission.CAMERA
             )
         }
+        // Keep the grant for the remainder of this disposable emulator run. Revoking a
+        // runtime permission here force-stops the target app and kills the instrumentation
+        // process, interrupting the next test class in the same test suite.
 
         val owner = TestCameraLifecycleOwner()
         val capture = ImageCapture.Builder()
@@ -87,14 +89,6 @@ class CameraXVirtualCameraSmokeTest {
                 }
             }
             output.delete()
-            if (!hadCameraPermission) {
-                runCatching {
-                    instrumentation.uiAutomation.revokeRuntimePermission(
-                        context.packageName,
-                        Manifest.permission.CAMERA
-                    )
-                }
-            }
         }
     }
 
