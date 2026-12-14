@@ -21,6 +21,9 @@ object LanguageDetector {
             if (primaryLanguage == "UNKNOWN" && scripts.contains("DEVANAGARI")) {
                 append(" Devanagari language is unresolved; it may be Hindi, Marathi, Sanskrit, or Powari. Do not assume Hindi from script alone; ask briefly if the language matters.")
             }
+            if (primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
+                append(" Latin-script language is unresolved; it may be English, Hinglish, Marathi/Powari transliteration, or another language. Do not assume English from script alone; ask briefly if the language matters.")
+            }
         }
     }
 
