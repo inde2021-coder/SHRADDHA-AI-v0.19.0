@@ -51,7 +51,8 @@ internal object DeviceFrameValidation {
 
     /** Receiver-side packet after the relay prepends the source ID and removes the target ID. */
     fun decodeFromRelay(packet: ByteArray): RelayedFrame? = runCatching {
-        require(packet.size >= 1 + 1 + SEQUENCE_BYTES + NONCE_BYTES + GCM_TAG_BYTES)
+        require(packet.size in
+            (1 + 1 + SEQUENCE_BYTES + NONCE_BYTES + GCM_TAG_BYTES)..(1 + MAX_DEVICE_ID_BYTES + 1 + SEQUENCE_BYTES + NONCE_BYTES + MAX_JPEG_BYTES + GCM_TAG_BYTES))
         val buffer = ByteBuffer.wrap(packet).order(ByteOrder.BIG_ENDIAN)
         val sourceLength = buffer.get().toInt() and 0xff
         require(sourceLength in 1..MAX_DEVICE_ID_BYTES && buffer.remaining() >= sourceLength + 1 + SEQUENCE_BYTES + NONCE_BYTES + GCM_TAG_BYTES)
