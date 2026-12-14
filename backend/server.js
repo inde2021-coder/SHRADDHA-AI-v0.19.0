@@ -4,7 +4,7 @@ import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionResult } from './relay-policy.js';
+import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionResult, ALLOWED_E2E_MESSAGE_KINDS } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 
@@ -1619,7 +1619,7 @@ wss.on('connection', (ws, ctx) => {
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
       let pendingRemoteActionResultId = null;
-      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response','presence_activity','wellbeing_settings_proposal','proactive_return','voice_call_invite','voice_call_accept','voice_call_reject','voice_call_busy','voice_call_offer','voice_call_answer','voice_call_ice','voice_call_end'].includes(messageKind) ||
+      if (!target || targetId === deviceId || !ALLOWED_E2E_MESSAGE_KINDS.has(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
       if (messageKind.startsWith('voice_call_')) {
