@@ -1190,10 +1190,11 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
     """Authenticate and decrypt the relay's source-prefixed visual-frame v2 envelope."""
     import struct
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 1 + 8 + 12 + 16:
+    _validate_e2e_peer_binding(session_id, local_device_id, "a" * 24 if local_device_id != "a" * 24 else "b" * 24)
+    if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 24 + 1 + 8 + 12 + 16:
         raise ValueError("Invalid or truncated encrypted visual frame")
     source_length = packet[0]
-    if source_length < 1 or source_length > 64 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
+    if source_length != 24 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
         raise ValueError("Invalid visual-frame source ID length")
     try:
         source_id = bytes(packet[1:1 + source_length]).decode("utf-8")
@@ -1206,8 +1207,10 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
     frame_type = encoded_type & 0x7f
     sequence_offset = type_offset + 1
     sequence = struct.unpack_from(">Q", packet, sequence_offset)[0]
-    if sequence < 1:
+    if sequence < 1 or sequence > 0xffffffffffffffff:
         raise ValueError("Invalid visual-frame sequence")
+    if not E2E_DEVICE_ID.fullmatch(source_id) or source_id == local_device_id:
+        raise ValueError("Invalid visual-frame source identity")
     nonce_offset = sequence_offset + 8
     nonce = bytes(packet[nonce_offset:nonce_offset + 12])
     ciphertext = bytes(packet[nonce_offset + 12:])
@@ -1219,7 +1222,11 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
     sequence_key = (source_id, frame_type)
     if sequence <= seen_sequences.get(sequence_key, 0):
         raise ValueError("Replayed visual frame rejected")
+    if not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
+        raise ValueError("Invalid visual-frame peer key")
     aad = f"{session_id}|{source_id}|{local_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
+    if len(aad) > 1_024:
+        raise ValueError("Visual-frame associated data exceeds the supported size")
     jpeg = AESGCM(bytes(state["key"])).decrypt(nonce, ciphertext, aad)
     if len(jpeg) < 4 or len(jpeg) > 2_500_000 or jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9":
         raise ValueError("Decrypted visual frame is not a bounded JPEG")
@@ -1252,18 +1259,22 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     """Create the relay's encrypted sender packet; the server only forwards opaque ciphertext."""
     import secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    target = target_device_id.encode("utf-8")
-    if (not jpeg or len(jpeg) > 2_500_000 or jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
-            not 1 <= len(target) <= 64 or not 1 <= len(session_id) <= 128 or
-            not 1 <= len(sender_device_id) <= 64 or sender_device_id == target_device_id or
-            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1 or
-            frame_type not in (1, 2)):
+    target = target_device_id.encode("utf-8") if isinstance(target_device_id, str) else b""
+    if (not isinstance(jpeg, (bytes, bytearray)) or not jpeg or len(jpeg) > 2_500_000 or
+            jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
+            not E2E_DEVICE_ID.fullmatch(target_device_id) or
+            not E2E_SESSION_ID.fullmatch(session_id) or
+            not E2E_DEVICE_ID.fullmatch(sender_device_id) or sender_device_id == target_device_id or
+            not isinstance(sequence, int) or isinstance(sequence, bool) or not 1 <= sequence <= 0xffffffffffffffff or
+            not isinstance(frame_type, int) or isinstance(frame_type, bool) or frame_type not in (1, 2)):
         raise ValueError("Invalid encrypted visual-frame fields")
     state = peer_keys.get(target_device_id)
     if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
         raise RuntimeError("Visual sharing requires a mutually verified E2E peer")
     nonce = secrets.token_bytes(12)
     aad = f"{session_id}|{sender_device_id}|{target_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
+    if len(aad) > 1_024 or not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
+        raise ValueError("Invalid visual-frame AAD or peer key")
     ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
     return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
 
