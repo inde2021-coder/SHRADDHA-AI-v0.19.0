@@ -1,0 +1,148 @@
+name: Android virtual-device validation
+
+on:
+  push:
+    branches:
+      - fix/phone-remote-result-validation-2026-12-14
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-virtual-device-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-source-build:
+    name: Android unit tests and shared APK build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout exact validation commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: Run Android unit tests and build both APKs once
+        run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Upload shared Android APKs
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-android-instrumentation-apks-targeted
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Android JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-android-unit-test-reports-targeted
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-api35:
+    needs: android-source-build
+    if: needs.android-source-build.result == 'success'
+    name: Android virtual device — API 35
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Checkout exact validation commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Java 17 for Android SDK tools
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Enable KVM acceleration when available
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo "KVM acceleration enabled."; else echo "KVM unavailable; emulator will use software acceleration."; fi
+          else
+            echo "KVM is not exposed; emulator will use software acceleration."
+          fi
+      - name: Prepare Android API 35 virtual device
+        shell: bash
+        env:
+          SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
+        run: bash .github/scripts/prepare-android-emulator.sh 35 google_apis shraddha-api35 2048
+      - name: Download shared Android APKs
+        uses: actions/download-artifact@v6
+        with:
+          name: shraddha-android-instrumentation-apks-targeted
+          path: app/build/outputs/apk
+      - name: Run complete Android API 35 instrumentation suite and app launch check
+        run: bash .github/scripts/run-android-instrumentation-suite.sh 35
+      - name: Upload API 35 instrumentation and emulator logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-android-api-35-targeted-results
+          path: |
+            ${{ runner.temp }}/android-api-35-instrumentation.log
+            ${{ runner.temp }}/android-api-35-logcat.log
+            ${{ runner.temp }}/emulator-api-35.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-api34:
+    needs: [android-source-build, android-api35]
+    if: ${{ always() && needs.android-source-build.result == 'success' }}
+    name: Android virtual device — API 34
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Checkout exact validation commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: Enable KVM acceleration when available
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo "KVM acceleration enabled."; else echo "KVM unavailable; emulator will use software acceleration."; fi
+          else
+            echo "KVM is not exposed; emulator will use software acceleration."
+          fi
+      - name: Prepare Android API 34 virtual device
+        shell: bash
+        env:
+          SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
+        run: bash .github/scripts/prepare-android-emulator.sh 34 google_apis shraddha-api34 2048
+      - name: Download shared Android APKs
+        uses: actions/download-artifact@v6
+        with:
+          name: shraddha-android-instrumentation-apks-targeted
+          path: app/build/outputs/apk
+      - name: Run complete Android API 34 instrumentation suite and app launch check
+        run: bash .github/scripts/run-android-instrumentation-suite.sh 34
+      - name: Upload API 34 instrumentation and emulator logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-android-api-34-targeted-results
+          path: |
+            ${{ runner.temp }}/android-api-34-instrumentation.log
+            ${{ runner.temp }}/android-api-34-logcat.log
+            ${{ runner.temp }}/emulator-api-34.log
+          if-no-files-found: ignore
+          retention-days: 14
