@@ -271,7 +271,7 @@ def validate_remote_action(action):
         clean["path"] = normalized
         if kind == "workspace_create":
             content = action.get("content")
-            if not isinstance(content, str) or len(content.encode("utf-8")) > 128_000 or _contains_secret_text(content):
+            if not isinstance(content, str) or len(content.encode("utf-8")) > 3_000 or _contains_secret_text(content):
                 return None
             clean["content"] = content
     elif kind == "browser_workspace":
