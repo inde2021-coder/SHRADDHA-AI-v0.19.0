@@ -89,7 +89,8 @@ object PawariFolkLiterature {
         val original = clean(record.originalText) ?: return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
-            .getOrDefault(JSONArray())
+            .getOrElse { return false }
+        if (existing.length() >= MAX_RECORDS) return false
         val updated = JSONArray()
         for (i in 0 until existing.length()) {
             val item = existing.optJSONObject(i) ?: continue
@@ -111,10 +112,7 @@ object PawariFolkLiterature {
             put("rightsCleared", record.rightsCleared)
             put("reviewState", record.reviewState.name)
         })
-        val bounded = JSONArray()
-        val start = (updated.length() - MAX_RECORDS).coerceAtLeast(0)
-        for (i in start until updated.length()) bounded.put(updated.getJSONObject(i))
-        return prefs.edit().putString(KEY_RECORDS, bounded.toString()).commit()
+        return prefs.edit().putString(KEY_RECORDS, updated.toString()).commit()
     }
 
     /** Delete every locally stored contribution for a selected locality. */
@@ -122,7 +120,7 @@ object PawariFolkLiterature {
     fun clearContributions(context: Context, locality: PawariDialectProfile): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stored = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
-            .getOrDefault(JSONArray())
+            .getOrElse { return false }
         val retained = JSONArray()
         var removed = false
         for (i in 0 until stored.length()) {
@@ -181,7 +179,7 @@ object PawariFolkLiterature {
         if (!confirmed || recordId.isBlank()) return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stored = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
-            .getOrDefault(JSONArray())
+            .getOrElse { return false }
         val updated = JSONArray()
         var changed = false
         for (index in 0 until stored.length()) {
