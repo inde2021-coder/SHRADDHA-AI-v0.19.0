@@ -67,6 +67,7 @@ object PawariPhrasebook {
         if (safeNote.length > MAX_TEXT) return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val array = storedEntries(prefs) ?: return false
+        if ((0 until array.length()).any { array.optJSONObject(it) == null }) return false
         val retained = JSONArray()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
@@ -93,7 +94,8 @@ object PawariPhrasebook {
     ): Boolean {
         val source = clean(sourceText) ?: return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val array = storedEntries(prefs)
+        val array = storedEntries(prefs) ?: return false
+        if ((0 until array.length()).any { array.optJSONObject(it) == null }) return false
         val retained = JSONArray()
         var removed = false
         for (index in 0 until array.length()) {
