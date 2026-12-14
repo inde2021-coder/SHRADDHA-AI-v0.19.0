@@ -280,8 +280,13 @@ def legacy_pc_action_to_request(
             coordinate_fields = ("x", "y") if kind == "tap" else ("x1", "y1", "x2", "y2")
             for field in coordinate_fields:
                 value = action.get(field)
-                if (not isinstance(value, (int, float)) or isinstance(value, bool) or
-                        not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0):
+                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    raise ValueError("invalid_android_accessibility_coordinate")
+                try:
+                    coordinate = float(value)
+                except (OverflowError, ValueError):
+                    raise ValueError("invalid_android_accessibility_coordinate") from None
+                if not math.isfinite(coordinate) or not 0.0 <= coordinate <= 1.0:
                     raise ValueError("invalid_android_accessibility_coordinate")
         if kind in {"type", "click_text"}:
             try:
@@ -304,9 +309,14 @@ def legacy_pc_action_to_request(
                 raise ValueError("invalid_android_accessibility_app_name")
         if kind == "scroll" and "amount" in action:
             amount = action["amount"]
-            if (not isinstance(amount, (int, float)) or isinstance(amount, bool) or
-                    not math.isfinite(float(amount)) or not -5.0 <= float(amount) <= 5.0 or
-                    float(amount) == 0.0 or float(amount) % 1.0 != 0.0):
+            if not isinstance(amount, (int, float)) or isinstance(amount, bool):
+                raise ValueError("invalid_android_accessibility_scroll_amount")
+            try:
+                numeric_amount = float(amount)
+            except (OverflowError, ValueError):
+                raise ValueError("invalid_android_accessibility_scroll_amount") from None
+            if (not math.isfinite(numeric_amount) or not -5.0 <= numeric_amount <= 5.0 or
+                    numeric_amount == 0.0 or numeric_amount % 1.0 != 0.0):
                 raise ValueError("invalid_android_accessibility_scroll_amount")
     payload = json.dumps(action, ensure_ascii=False, separators=(",", ":"))
     request = {
