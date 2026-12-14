@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.operator
 
+import `in`.shraddha.ai.test.SandboxOnlyTestGuard
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
@@ -7,10 +8,13 @@ import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
+
 class CommandExecutionJournalInstrumentedTest {
     private lateinit var context: Context
     private lateinit var journal: CommandExecutionJournal
