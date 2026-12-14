@@ -278,7 +278,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
         response = CommandResponse.from_wire(response_wire)
         action_kind = message.get("actionKind")
         result_text = payload.get("result")
-        if (response.commandId != action_id or
+        if (response is None or response.commandId != action_id or
                 not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS or
                 payload.get("action_kind") != action_kind or
                 type(payload.get("ok")) is not bool or
