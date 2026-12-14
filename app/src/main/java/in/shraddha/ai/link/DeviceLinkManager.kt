@@ -421,8 +421,8 @@ object DeviceLinkManager {
                                         (createdAt !is Int && createdAt !is Long) ||
                                         (createdAt as Number).toLong() <= 0L ||
                                         System.currentTimeMillis() - (createdAt as Number).toLong() !in -60_000L..120_000L ||
-                                        command !in setOf("pause", "resume", "cancel", "retry") ||
-                                        status !in setOf("accepted", "rejected") ||
+                                        command == null || command !in setOf("pause", "resume", "cancel", "retry") ||
+                                        status == null || status !in setOf("accepted", "rejected") ||
                                         controlMessageValue == null || controlMessageValue.length > 240) {
                                         onStatus?.invoke("Malformed or expired Windows workflow-control response blocked.")
                                         return
