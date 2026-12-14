@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 import asyncio
@@ -408,6 +409,16 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         )
         self.assertEqual(request["action"], "CLICK")
         self.assertEqual(request["target"], "android.accessibility")
+        scroll_up = legacy_pc_action_to_request(
+            "remote_action_0008", {"kind": "scroll", "amount": 5},
+            target="android.accessibility"
+        )
+        self.assertEqual(json.loads(scroll_up["payload"])["amount"], 5)
+        scroll_down = legacy_pc_action_to_request(
+            "remote_action_0009", {"kind": "scroll", "amount": -5},
+            target="android.accessibility"
+        )
+        self.assertEqual(json.loads(scroll_down["payload"])["amount"], -5)
 
         for unsupported in (
             {"kind": "folder_open", "path": "Documents"},
