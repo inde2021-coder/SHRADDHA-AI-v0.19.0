@@ -79,13 +79,41 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 list_workspace("Documents/bank-records", home=home)
 
-    def test_file_search_bounds_empty_directory_trees(self):
+    def test_file_search_bounds_single_directory_before_materializing_all_entries(self):
         with tempfile.TemporaryDirectory() as directory:
             home = self._home(directory)
             root = home / "Documents"
-            fake_walk = ((str(root / f"empty-{index}"), [], []) for index in range(10_005))
-            with patch("pc_companion.approved_paths.os.walk", return_value=fake_walk):
+            visited_entries = []
+
+            class FakeEntry:
+                def __init__(self, index):
+                    self.name = f"empty-{index}"
+                    self.path = str(root / self.name)
+
+                def is_symlink(self):
+                    return False
+
+                def is_dir(self, follow_symlinks=False):
+                    return False
+
+                def is_file(self, follow_symlinks=False):
+                    return False
+
+            class FakeScandir:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+                def __iter__(self):
+                    for index in range(20_000):
+                        visited_entries.append(index)
+                        yield FakeEntry(index)
+
+            with patch("pc_companion.approved_paths.os.scandir", return_value=FakeScandir()):
                 self.assertEqual(find_user_files("missing", home=home), [])
+            self.assertLessEqual(len(visited_entries), 10_000)
 
     def test_file_transfer_accepts_single_windows_path_separators(self):
         with tempfile.TemporaryDirectory() as directory:
