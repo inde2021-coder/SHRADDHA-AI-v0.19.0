@@ -3,6 +3,8 @@ package `in`.shraddha.ai.biometric
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import java.security.KeyStore
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -10,6 +12,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BiometricConsentVaultInstrumentedTest {
+    @Test fun legacyProfilesWithoutVersionedConsentCannotBeMatchedOrExtended() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testPreferenceName = "shraddha_test_biometric_feature_store"
+        val testKeyAlias = "shraddha_test_biometric_feature_aes_v1"
+        val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(
+            context,
+            preferenceName = testPreferenceName,
+            keyAlias = testKeyAlias
+        )
+        val vault = BiometricConsentVault(store)
+        val legacyId = "legacy_01"
+        val probe = FloatArray(128).also { it[0] = 1f }
+        try {
+            assertTrue(store.putAll(mapOf(
+                "biometric_person_index_v1" to JSONArray().put(legacyId).toString(),
+                "biometric_person_$legacyId" to JSONObject()
+                    .put("id", legacyId)
+                    .put("name", "Legacy profile")
+                    .put("consent", true)
+                    .put("face", JSONArray())
+                    .put("speaker", JSONArray())
+                    .toString()
+            )).isSuccess)
+
+            assertEquals(0, vault.templateCounts(legacyId).getOrThrow().face)
+            assertNull(vault.match("face", probe, 0.5f))
+            assertTrue(vault.enroll(legacyId, "Legacy profile", "face", probe, true).isFailure)
+        } finally {
+            probe.fill(0f)
+            vault.clear()
+            context.getSharedPreferences(testPreferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(testKeyAlias)
+                }
+            }
+        }
+    }
+
     @Test fun consentCalibrationSelectedProfileAndWithdrawalWorkEndToEnd() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val testPreferenceName = "shraddha_test_biometric_feature_store"
