@@ -135,6 +135,10 @@ class RemoteActionEvidenceContractTest {
             "0123456789abcdef01234567", "akkps_workflow"
         ))
         assertNull(RemoteActionEvidenceContract.parse(
+            JSONObject().put("targetEvidence", JSONObject(base.toString()).put("contract_version", 4_294_967_297L)),
+            "0123456789abcdef01234567", "akkps_workflow"
+        ))
+        assertNull(RemoteActionEvidenceContract.parse(
             JSONObject().put("targetEvidence", JSONObject(base.toString()).put("observed_at_epoch_ms", "1764650000000")),
             "0123456789abcdef01234567", "akkps_workflow"
         ))
