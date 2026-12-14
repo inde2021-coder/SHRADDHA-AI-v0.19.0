@@ -58,7 +58,7 @@ object PawariLanguagePack {
         appendLine("Do not invent vocabulary, conjugations, grammar rules, proverbs, or translations. If you cannot express a thought reliably, say briefly that the Pawari form needs a local speaker's correction, then ask how the user says it.")
         appendLine("When the user corrects a phrase, use that correction for the current conversation. Do not claim it has been permanently learned unless it was explicitly saved.")
         appendLine("Understand that Pawari may be mixed with neighbouring languages in everyday speech; do not erase a speaker's natural code-switching.")
-        appendLine("Do not claim Pawari speech recognition, translation, or voice synthesis is certified. The selected text mode alone does not certify the audio models.")
+        appendLine("Do not claim Powari speech recognition, translation, or voice synthesis is certified. The selected text mode alone does not certify the audio models.")
         appendLine("BOOK-SOURCED GRAMMAR SUMMARY (Pawari Gyandeep; OCR transcription, page-image verification still required): ${PawariGyandeepLexicon.GRAMMAR_SUMMARY} Treat this as the author's descriptive analysis, not a universal rule for all four localities. Ask speakers to confirm forms before generating new sentences.")
         appendLine("BOOK-SOURCED SENTENCE EXAMPLE (printed page 71): ${PawariGyandeepLexicon.GRAMMAR_SAMPLE} — ${PawariGyandeepLexicon.GRAMMAR_SAMPLE_HINDI}. This is a cited example from the book, not a speaker-validated sentence for every locality. Do not generalize its spelling or grammar without review.")
         appendLine(PawariGyandeepLexicon.promptContext())
