@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice } from './relay-policy.js';
+import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionResult } from './relay-policy.js';
 
 test('screen frames require explicit screen permission', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -86,6 +86,29 @@ test('Android and Windows companion actions are relayed only from the explicit s
     assert.equal(ALLOWED_REMOTE_ACTION_KINDS.has(kind), false, kind);
     assert.equal(validRemoteActionEnvelope('action_12345678', { kind }), false, kind);
   }
+});
+
+test('remote action results require the matching live requester, action kind and TTL', () => {
+  const pending = {
+    requesterId: 'requester_device_1',
+    actionKind: 'folder_open',
+    expiresAt: 600
+  };
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester_device_1', 'action_12345678', 'folder_open', 599
+  ), true);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'other_requester', 'action_12345678', 'folder_open', 599
+  ), false);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester_device_1', 'action_12345678', 'open_folder', 599
+  ), false);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester_device_1', 'bad id', 'folder_open', 599
+  ), false);
+  assert.equal(matchesPendingRemoteActionResult(
+    pending, 'requester_device_1', 'action_12345678', 'folder_open', 600
+  ), false);
 });
 
 test('pending remote action correlations are cleared when either peer leaves', () => {
