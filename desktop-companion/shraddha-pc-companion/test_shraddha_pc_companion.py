@@ -505,6 +505,23 @@ class DeviceE2ECryptoTests(unittest.TestCase):
                 self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
             )
 
+        malformed_payload = {**payload, "outcome": "INVALID"}
+        malformed_nonce = b"v" * 12
+        malformed_ciphertext = AESGCM(key).encrypt(
+            malformed_nonce, json.dumps(malformed_payload, separators=(",", ":")).encode(), aad
+        )
+        malformed_envelope = {
+            **envelope,
+            "nonce": base64.b64encode(malformed_nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(malformed_ciphertext).decode().rstrip("="),
+        }
+        with self.assertRaisesRegex(ValueError, "correlation or success contract mismatch"):
+            decrypt_e2e_message(
+                malformed_envelope,
+                {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
+            )
+
     def test_live_relay_transport_matches_android_kdf_and_aad(self):
         import base64, json
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
