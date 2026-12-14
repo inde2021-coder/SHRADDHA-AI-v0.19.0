@@ -1245,17 +1245,15 @@ object DeviceLinkManager {
         return sendActionWithId(targetDeviceId, actionId, action)
     }
 
-    /** Send a control request for the active Windows workflow over the mutually trusted E2E channel. */
+    /**
+     * Remote workflow control is deliberately disabled until the Windows companion and relay
+     * implement the matching authenticated request/response protocol. Never send a message kind
+     * that the relay does not route or the PC cannot safely execute.
+     */
+    @Deprecated("Windows remote workflow control is not implemented end-to-end yet.")
     fun sendRemoteWorkflowControl(targetDeviceId: String, command: String, workflowId: String = ""): String? {
-        val allowed = setOf("pause", "resume", "cancel", "retry")
-        if (targetDeviceId.isBlank() || command !in allowed || !isE2ETrusted(targetDeviceId)) return null
-        if (workflowId.isNotBlank() && !workflowId.matches(Regex("[A-Za-z0-9_-]{8,80}"))) return null
-        val requestId = UUID.randomUUID().toString().replace("-", "")
-        val payload = JSONObject()
-            .put("command", command)
-            .put("workflowId", workflowId)
-            .put("createdAt", System.currentTimeMillis())
-        return if (sendEncryptedPeerMessage(targetDeviceId, "remote_workflow_control", payload, requestId)) requestId else null
+        onStatus?.invoke("Windows workflow control is unavailable in this companion build; no command was sent.")
+        return null
     }
 
     /** Send a restricted remote action with a caller-owned correlation ID. Register the
