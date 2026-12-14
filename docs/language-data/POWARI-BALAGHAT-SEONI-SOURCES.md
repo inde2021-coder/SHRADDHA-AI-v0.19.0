@@ -258,3 +258,8 @@ Speaker phrase corrections now reject over-limit source text, Powari text or not
 ## 32. Local contribution-store integrity
 
 The folk-literature intake now rejects a new record when its 500-record store is full and never trims older records to make room. If the existing local JSON is malformed, add, clear and imported-consent-confirmation operations fail closed instead of replacing it with an empty list. The phrase-correction store likewise refuses mutating writes when its saved JSON cannot be parsed; read-only views may show no entries, but they do not repair or overwrite the original data. This is local-device data-integrity protection, not a secure backup or reviewer authorization system.
+
+
+## 33. Malformed-record protection
+
+Mutating operations now also reject a parseable JSON array if any member is not a JSON object. This prevents add, clear, consent-confirmation, restore, phrase-correction add and phrase-correction removal from silently dropping malformed array members while rewriting the store. Read-only listing remains tolerant so one bad row does not crash Settings; it does not rewrite the stored source data.
