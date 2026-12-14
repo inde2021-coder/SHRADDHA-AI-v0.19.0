@@ -1618,6 +1618,7 @@ wss.on('connection', (ws, ctx) => {
       const messageKind = String(msg.messageKind || '');
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
+      let pendingRemoteActionResultId = null;
       if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response','presence_activity','wellbeing_settings_proposal','proactive_return','voice_call_invite','voice_call_accept','voice_call_reject','voice_call_busy','voice_call_offer','voice_call_answer','voice_call_ice','voice_call_end'].includes(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
@@ -1658,7 +1659,7 @@ wss.on('connection', (ws, ctx) => {
         if (!matchesPendingRemoteActionResult(
           pending, targetId, actionId, returnedActionKind, now
         )) return;
-        device.pendingRemoteActions.delete(actionId);
+        pendingRemoteActionResultId = actionId;
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
         const index = Number(msg.index);
@@ -1704,10 +1705,13 @@ wss.on('connection', (ws, ctx) => {
             pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
         device.pendingTranslationRequests.delete(requestId);
       }
-      send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
+      const forwarded = send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
         actionKind: String(msg.actionKind || '').slice(0,32), transferId: String(msg.transferId || '').slice(0,64),
         category: String(msg.category || '').slice(0,32),
         index: Number.isSafeInteger(Number(msg.index)) ? Number(msg.index) : -1, requestId: String(msg.requestId || '').slice(0,64), nonce, ciphertext }));
+      if (forwarded && pendingRemoteActionResultId) {
+        device.pendingRemoteActions.delete(pendingRemoteActionResultId);
+      }
     } else if (msg.type === 'control_revoke') {
       const requestedId = String(msg.requesterDeviceId || '');
       const revokeIds = requestedId ? [requestedId] : [...new Set([
