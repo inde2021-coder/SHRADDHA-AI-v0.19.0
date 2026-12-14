@@ -61,7 +61,7 @@ class UserBackupManagerInstrumentedTest {
                 totalSteps = 1,
                 state = "EXECUTING",
                 expectedText = "Saved successfully",
-                beforeScreenFingerprint = "before-screen",
+                beforeScreenFingerprint = "b".repeat(64),
                 expectedTextAbsentBefore = true
             )))
             val envelope = UserBackupManager(context).export("correct horse battery".toCharArray())
