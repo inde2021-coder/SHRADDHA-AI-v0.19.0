@@ -56,6 +56,12 @@ class DeviceFrameValidationTest {
     }
 
 
+    @Test fun relayedVisualFrameRejectsOversizedPacketBeforeCiphertextCopy() {
+        val oversized = ByteArray(1 + 64 + 1 + 8 + 12 + DeviceFrameValidation.MAX_JPEG_BYTES + 17)
+        oversized[0] = 64
+        assertEquals(null, DeviceFrameValidation.decodeFromRelay(oversized))
+    }
+
     @Test fun endToEndVisualFrameCanBeEncryptedRelayedAndAuthenticated() {
         val senderCrypto = DeviceE2ECrypto.create()
         val receiverCrypto = DeviceE2ECrypto.create()
