@@ -33,7 +33,22 @@ object LanguageDetector {
         "namaste", "dost", "kaun", "kab", "kahan", "bhi", "toh", "aur", "pe",
         "se", "ko", "ne", "ka", "ki", "ke"
     )
-    private val MARATHI_LATIN_MARKERS = setOf("ahe", "aahe", "nahi", "mala", "tula", "tumhi", "majha", "majhi", "kay", "kasa", "kashi", "kuthe", "kar", "kara", "ho", "pan", "mhanje")
+    private val ENGLISH_LATIN_MARKERS = setOf(
+        "hello", "hi", "hey", "what", "what's", "when", "where", "why", "how", "who", "which",
+        "the", "is", "are", "am", "was", "were", "be", "been", "being", "can", "could",
+        "would", "should", "will", "please", "thanks", "thank", "you", "your", "we", "they",
+        "he", "she", "this", "that", "these", "those", "have", "has", "had", "do", "does",
+        "did", "open", "show", "tell", "find", "help", "need", "want", "like", "weather",
+        "today", "tomorrow", "yesterday", "good", "great", "bad", "time", "name", "app",
+        "for", "with", "from", "about", "because", "and", "but", "or"
+    )
+    private val MARATHI_LATIN_MARKERS = setOf(
+        "ahe", "aahe", "aahes", "aahat", "aahot", "nahi", "mala", "tula", "tumhi",
+        "majha", "majhi", "majhe", "majhya", "tumhala", "aapan", "kay", "kaay",
+        "kasa", "kashi", "kuthe", "kiti", "ithe", "tithe", "ata", "udya", "pahije",
+        "nako", "zala", "zali", "zale", "kar", "kara", "pan", "mhanje", "mhanun",
+        "chhan", "bara", "kas", "ahe"
+    )
     private val HINDI_DEVANAGARI_MARKERS = setOf("आप", "कैसे", "हैं", "क्या", "है", "नहीं", "मुझे", "मैं", "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत", "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब")
     private val MARATHI_DEVANAGARI_MARKERS = setOf("आहे", "आहेत", "नाही", "मला", "तुला", "तुम्ही", "माझा", "माझी", "माझे", "काय", "कसा", "कशी", "कुठे", "पण", "म्हणजे", "आणि", "झाले", "होते", "करा", "करतो", "करते", "आहोत")
     private val SANSKRIT_DEVANAGARI_MARKERS = setOf("अस्ति", "भवति", "भवन्ति", "अहम्", "त्वम्", "भवान्", "भवती", "किम्", "कथम्", "कुत्र", "गच्छामि", "करोति", "विद्या", "धर्मः", "नमः", "अस्मि", "वदतु")
@@ -87,6 +102,7 @@ object LanguageDetector {
         }
         score("HINGLISH", latinWords, HINDI_LATIN_MARKERS)
         score("MARATHI", latinWords, MARATHI_LATIN_MARKERS)
+        score("ENGLISH", latinWords, ENGLISH_LATIN_MARKERS)
         score("HINDI", devanagariWords, HINDI_DEVANAGARI_MARKERS)
         score("MARATHI", devanagariWords, MARATHI_DEVANAGARI_MARKERS)
         score("SANSKRIT", devanagariWords, SANSKRIT_DEVANAGARI_MARKERS)
@@ -97,7 +113,7 @@ object LanguageDetector {
         val markerPrimary = topMarker?.takeIf { it.value > (secondMarker?.value ?: 0) }?.key
         val primary = when {
             markerPrimary != null -> markerPrimary
-            latinWords.isNotEmpty() && !hasDevanagari && rankedMarkers.isEmpty() -> "ENGLISH"
+            latinWords.isNotEmpty() && !hasDevanagari && markerScores["ENGLISH"] != null -> "ENGLISH"
             else -> "UNKNOWN"
         }
         val languages = rankedMarkers
