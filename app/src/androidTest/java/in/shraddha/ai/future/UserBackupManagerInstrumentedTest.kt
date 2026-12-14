@@ -26,9 +26,8 @@ import `in`.shraddha.ai.operator.website.AkkpsGeoPoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 
-    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
-
 class UserBackupManagerInstrumentedTest {
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     @Test
     fun encryptedBackupRoundTripsAndNeverRestoresActiveMicrophoneFlags() {
         val context = ApplicationProvider.getApplicationContext<Context>()
