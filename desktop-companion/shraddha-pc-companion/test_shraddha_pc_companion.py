@@ -354,6 +354,11 @@ class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
                 base, {**unverified, "commandId": "action_other"},
                 "action_123456", "tap"
             )
+        with self.assertRaisesRegex(ValueError, "command_id_mismatch"):
+            merge_remote_action_protocol_response(
+                base, {**unverified, "outcome": "INVALID"},
+                "action_123456", "tap"
+            )
 
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
