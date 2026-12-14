@@ -32,8 +32,8 @@ class PersistentChatMemoryTest {
     @Test fun recapRejectsEmailAddressesAndDeceptiveUnicodeControls() {
         listOf(
             "User: contact asha@example.com",
-            "User: hidden\\u202Etext",
-            "User: hidden\\u0000text"
+            "User: hidden\u202Etext",
+            "User: hidden\u0000text"
         ).forEach { value ->
             try {
                 PersistentChatMemory.validateRestoredRecap(value)
