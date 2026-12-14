@@ -723,9 +723,11 @@ def normalize_remote_action_result(action_id, action_kind, payload):
     return normalized
 
 
-def remote_workflow_result_matches(plan_state, peer_id, action_kind, result):
-    """Bind an authenticated phone result to its exact pending workflow step."""
+def remote_workflow_result_matches(plan_state, peer_id, action_kind, result, command_id=None):
+    """Bind an authenticated phone result to its exact peer, action ID, and workflow step."""
     if not isinstance(plan_state, dict) or plan_state.get("peer_id") != peer_id:
+        return False
+    if command_id is not None and plan_state.get("in_flight_action_id") != command_id:
         return False
     actions = plan_state.get("actions")
     index = plan_state.get("next_index")
