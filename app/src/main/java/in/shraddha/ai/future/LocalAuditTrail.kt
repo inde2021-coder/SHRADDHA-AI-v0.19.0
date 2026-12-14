@@ -10,10 +10,13 @@ import `in`.shraddha.ai.brain.EncryptedFeatureStore
  * Never records passwords, tokens, screen frames, raw biometrics or message bodies.
  * If encryption fails, append fails closed and no plaintext fallback is written.
  */
-class LocalAuditTrail(context: Context) {
-    private val store = EncryptedFeatureStore(context.applicationContext)
+class LocalAuditTrail @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext),
+    legacyPreferenceName: String = "shraddha_audit_trail"
+) {
     private val key = "security_audit_v2"
-    private val legacyPrefs = context.applicationContext.getSharedPreferences("shraddha_audit_trail", Context.MODE_PRIVATE)
+    private val legacyPrefs = context.applicationContext.getSharedPreferences(legacyPreferenceName, Context.MODE_PRIVATE)
 
     @Synchronized
     fun append(event: String, outcome: String, detail: String = ""): Result<Unit> = runCatching {
