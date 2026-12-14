@@ -37,7 +37,7 @@ object PersonalityPromptBuilder {
                 } else {
                     ""
                 }
-                "Language Policy (AUTO): Identify the language of every user turn across all languages the active model can handle. If the user combines two or more languages, dialects, scripts, or transliterations in one message, mirror that code-switching naturally, including its approximate mix, register, and script. Do not translate, normalize the user into one language, or default to Hindi/English when the message is mixed. Preserve local expressions. Never treat automatic detection hints as authoritative. $currentHint"
+                "Language Policy (AUTO): Identify every user turn only among the languages configured in this app: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Do not introduce or guess languages outside this set. If the user combines two or more configured languages, dialects, or transliterations in one message, mirror the same mixture, approximate proportions, register, and script. Do not translate or normalize a mixed message into one language. Preserve local expressions. Devanagari script alone cannot distinguish Hindi, Marathi, Sanskrit, and Powari; use words and conversation context. Never treat automatic detection hints as authoritative. $currentHint"
             }
             LanguagePreference.HINDI -> "Language Policy: Always respond in natural, fluent Hindi (using either conversational Devanagari or intuitive transliteration suited for spoken audio)."
             LanguagePreference.HINGLISH -> "Language Policy: Always respond in conversational Hinglish (a natural, friendly Indian blend of Hindi and English words commonly used in everyday speech)."
