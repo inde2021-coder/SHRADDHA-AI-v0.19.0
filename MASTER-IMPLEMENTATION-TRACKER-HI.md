@@ -853,3 +853,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - कोई Gradle, JVM, instrumentation, emulator या PC test इस सुधार के दौरान नहीं चलाया गया।
 - Backup migration audit में legacy `EncryptedBackupCodec` (authenticated JSON v2 envelope) restore path में कहीं call नहीं हो रहा था; नया `SBA1` decoder ही हर file पर चलता था। अब restore envelope format पहचानकर पुराने authenticated v2 और नए SBA1 दोनों decode करता है; legacy restore instrumentation case जोड़ा गया। Run नहीं किया।
 - Biometric ONNX instrumentation test पहले `filesDir/biometric-models` को delete करके मॉडल डाउनलोड करता था; किसी real device पर यह user के पहले से installed biometric models मिटा सकता था। अब test-only `ContextWrapper` के isolated `filesDir` में models install होते हैं, temporary test directory और embeddings/crops cleanup किए जाते हैं। कोई test run नहीं किया।
+
+## 2026-12-14 — Instrumentation data-safety audit (tests नहीं चलाए)
+
+- Instrumentation review में कई tests वास्तविक app preferences/Keystore namespace को साफ या अस्थायी रूप से overwrite कर रहे थे: biometric profiles, People Memory, Pawari speaker phrasebook, encrypted local notes, conversation recap और API-key vault।
+- `EncryptedFeatureStore`, `SecureMemoryVault`, `PersonMemoryStore`, `LocalAiMemoryStore` और `PersistentChatMemory` में configurable storage namespace/key-alias support जोड़ा; production defaults पुराने नाम/aliases ही रखते हैं।
+- Biometric, People Memory, encrypted memory, conversation memory, Pawari phrasebook और API-key vault instrumentation अब test-only preference names और अलग test-only Keystore aliases इस्तेमाल करते हैं; teardown केवल test namespace हटाता है।
+- Biometric model-download test भी isolated `filesDir` में काम करता है, इसलिए real app के ONNX models नहीं हटाता।
+- यह physical-device data-loss risk कम करने के लिए किया गया source-level hardening है; अभी कोई instrumentation/build/emulator test run नहीं किया गया।
