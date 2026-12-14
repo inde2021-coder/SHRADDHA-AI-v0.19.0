@@ -99,6 +99,7 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
                 val templates = person.optJSONArray(kind) ?: continue
                 for (j in 0 until templates.length()) {
                     val template = templates.optJSONObject(j) ?: continue
+                    if (!hasCurrentTemplateConsent(template, person)) continue
                     if (template.optInt("dimension") != normalized.size) continue
                     val vector = decode(template.optString("vector"), normalized.size)
                     val score = try {
@@ -127,6 +128,18 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
             require(seen.add(id)) { "Biometric person index contains a duplicate ID" }
         }
         return ids
+    }
+
+    private fun hasCurrentTemplateConsent(template: JSONObject, person: JSONObject): Boolean =
+        template.optInt("consentVersion", -1) == CONSENT_VERSION &&
+            template.optLong("consentAt", 0L) >= person.optLong("consentAt", Long.MAX_VALUE) &&
+            template.optLong("createdAt", 0L) >= person.optLong("consentAt", Long.MAX_VALUE)
+
+    private fun validTemplateCount(person: JSONObject, kind: String): Int {
+        val templates = person.optJSONArray(kind) ?: return 0
+        return (0 until templates.length()).count { index ->
+            templates.optJSONObject(index)?.let { hasCurrentTemplateConsent(it, person) } == true
+        }
     }
 
     private fun cleanDisplayName(value: String): String? {
@@ -215,8 +228,8 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
         val person = readPerson(personId) ?: return@runCatching TemplateCounts(0, 0)
         if (!hasCurrentConsent(person)) return@runCatching TemplateCounts(0, 0)
         TemplateCounts(
-            person.optJSONArray("face")?.length() ?: 0,
-            person.optJSONArray("speaker")?.length() ?: 0
+            validTemplateCount(person, "face"),
+            validTemplateCount(person, "speaker")
         )
     }
 
@@ -236,6 +249,7 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
                 try {
                     for (index in 0 until templates.length()) {
                         val item = templates.getJSONObject(index)
+                        if (!hasCurrentTemplateConsent(item, person)) continue
                         val dimension = item.getInt("dimension")
                         vectors.add(decode(item.getString("vector"), dimension))
                     }
