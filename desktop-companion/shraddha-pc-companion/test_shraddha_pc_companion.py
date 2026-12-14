@@ -593,6 +593,14 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             "presence_activity", ""
         )
         self.assertTrue(valid_presence_aad)
+        self.assertTrue(e2e_associated_data(
+            self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
+            "file_transfer_chunk", "t" * 64 + ":1000000"
+        ))
+        self.assertTrue(e2e_associated_data(
+            self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
+            "data_share_payload", "r" * 64 + "|device_status"
+        ))
         with self.assertRaises(ValueError):
             e2e_associated_data(
                 self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
