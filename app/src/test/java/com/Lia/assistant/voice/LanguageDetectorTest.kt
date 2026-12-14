@@ -33,6 +33,29 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun detectsMultipleScriptsAndFlagsCodeSwitching() {
+        val mixed = LanguageDetector.analyze("नमस्ते hello")
+        assertTrue(mixed.isCodeSwitched)
+        assertTrue(mixed.scripts.contains("DEVANAGARI"))
+        assertTrue(mixed.scripts.contains("LATIN"))
+    }
+
+    @Test
+    fun identifiesIndicScriptsWithoutTreatingEveryScriptAsHindi() {
+        assertEquals("GUJARATI", LanguageDetector.detect("નમસ્તે તમે કેમ છો"))
+        assertEquals("PUNJABI", LanguageDetector.detect("ਸਤ ਸ੍ਰੀ ਅਕਾਲ"))
+        assertEquals("TAMIL", LanguageDetector.detect("வணக்கம் எப்படி இருக்கிறீர்கள்"))
+        assertEquals("TELUGU", LanguageDetector.detect("నమస్కారం మీరు ఎలా ఉన్నారు"))
+    }
+
+    @Test
+    fun detectsCommonLatinLanguageMarkers() {
+        assertEquals("SPANISH", LanguageDetector.detect("hola gracias por favor"))
+        assertEquals("FRENCH", LanguageDetector.detect("bonjour merci vous"))
+        assertEquals("GERMAN", LanguageDetector.detect("hallo danke bitte"))
+    }
+
+    @Test
     fun testEnglish() {
         assertEquals("ENGLISH", LanguageDetector.detect("what's the weather"))
         assertEquals("ENGLISH", LanguageDetector.detect("Can you open YouTube for me please?"))
