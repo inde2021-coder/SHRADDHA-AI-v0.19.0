@@ -38,8 +38,8 @@ class PawariCorpusRegistryTest {
 
     @Test
     fun powariUsesStableInternalIdAndCorrectIsoCode() {
-        assertEquals("pwr", PawariLanguagePack.LANGUAGE_ID)
-        assertEquals(PawariLanguagePack.LANGUAGE_ID, PawariLanguagePack.ISO_639_3)
+        assertEquals("pav", PawariLanguagePack.LANGUAGE_ID)
+        assertEquals("pwr", PawariLanguagePack.ISO_639_3)
     }
 
     @Test
