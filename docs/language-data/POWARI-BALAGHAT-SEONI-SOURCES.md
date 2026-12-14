@@ -253,3 +253,8 @@ The restore picker is also held until the saved locality profile has loaded from
 ## 31. Phrasebook data-retention safeguards
 
 Speaker phrase corrections now reject over-limit source text, Powari text or notes instead of silently truncating them. Adding a new correction at the 300-entry limit is rejected instead of evicting older saved entries; replacing a correction for the same locality/source phrase remains supported. This keeps the speaker-correction store bounded without silent data loss.
+
+
+## 32. Local contribution-store integrity
+
+The folk-literature intake now rejects a new record when its 500-record store is full and never trims older records to make room. If the existing local JSON is malformed, add, clear and imported-consent-confirmation operations fail closed instead of replacing it with an empty list. The phrase-correction store likewise refuses mutating writes when its saved JSON cannot be parsed; read-only views may show no entries, but they do not repair or overwrite the original data. This is local-device data-integrity protection, not a secure backup or reviewer authorization system.
