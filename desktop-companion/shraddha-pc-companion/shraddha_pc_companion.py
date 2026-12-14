@@ -1257,7 +1257,8 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
     """Authenticate and decrypt the relay's source-prefixed visual-frame v2 envelope."""
     import struct
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    if not E2E_SESSION_ID.fullmatch(session_id) or not E2E_DEVICE_ID.fullmatch(local_device_id):
+    if (not isinstance(session_id, str) or not E2E_SESSION_ID.fullmatch(session_id) or
+            not isinstance(local_device_id, str) or not E2E_DEVICE_ID.fullmatch(local_device_id)):
         raise ValueError("Invalid visual-frame session or receiver identity")
     if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 24 + 1 + 8 + 12 + 16:
         raise ValueError("Invalid or truncated encrypted visual frame")
@@ -1330,9 +1331,9 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     target = target_device_id.encode("utf-8") if isinstance(target_device_id, str) else b""
     if (not isinstance(jpeg, (bytes, bytearray)) or not jpeg or len(jpeg) > 2_500_000 or
             jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
-            not E2E_DEVICE_ID.fullmatch(target_device_id) or
-            not E2E_SESSION_ID.fullmatch(session_id) or
-            not E2E_DEVICE_ID.fullmatch(sender_device_id) or sender_device_id == target_device_id or
+            not isinstance(target_device_id, str) or not E2E_DEVICE_ID.fullmatch(target_device_id) or
+            not isinstance(session_id, str) or not E2E_SESSION_ID.fullmatch(session_id) or
+            not isinstance(sender_device_id, str) or not E2E_DEVICE_ID.fullmatch(sender_device_id) or sender_device_id == target_device_id or
             not isinstance(sequence, int) or isinstance(sequence, bool) or not 1 <= sequence <= 0xffffffffffffffff or
             not isinstance(frame_type, int) or isinstance(frame_type, bool) or frame_type not in (1, 2)):
         raise ValueError("Invalid encrypted visual-frame fields")
