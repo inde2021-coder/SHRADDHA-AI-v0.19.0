@@ -118,6 +118,15 @@ class RemoteActionRequestPolicyTest {
         assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "type", "target" to "Search", "text" to "weather"
         )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "type", "target" to "Search", "text" to "x".repeat(501)
+        )))
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "open_app", "appName" to "Chrome"
+        )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "open_app", "appName" to "Word"
+        )))
         assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "scroll", "amount" to -3, "expectedVisibleText" to "Next results"
         )))
