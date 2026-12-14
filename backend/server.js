@@ -4,7 +4,7 @@ import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice } from './relay-policy.js';
+import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionResult } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 
@@ -1654,9 +1654,9 @@ wss.on('connection', (ws, ctx) => {
         const pending = device.pendingRemoteActions?.get(actionId);
         const returnedActionKind = String(msg.actionKind || '');
         const now = Date.now();
-        if (!pending || pending.requesterId !== targetId ||
-            pending.expiresAt <= now || returnedActionKind !== pending.actionKind ||
-            !canUseRemoteControl(session, targetId, deviceId, now)) return;
+        if (!matchesPendingRemoteActionResult(
+          pending, targetId, actionId, returnedActionKind, now
+        )) return;
         device.pendingRemoteActions.delete(actionId);
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
