@@ -290,6 +290,17 @@ class UniversalServiceCommandProtocolTest {
         ))
     }
 
+    @Test fun androidWireResponseRejectsNonArrayEvidence() {
+        val malformed = mapOf(
+            "protocolVersion" to 1,
+            "commandId" to "shared_cmd_4",
+            "outcome" to "EXECUTED_UNVERIFIED",
+            "reason" to "dispatch accepted",
+            "evidence" to mapOf("source" to "windows_accessibility")
+        )
+        assertNull(UniversalCommandProtocol.Response.fromWire(malformed))
+    }
+
     @Test fun androidWireResponseRoundTripsEvidenceAndRejectsUnknownFields() {
         val response = UniversalCommandProtocol.Response(
             commandId = "shared_cmd_2", outcome = UniversalCommandProtocol.Outcome.VERIFIED,
