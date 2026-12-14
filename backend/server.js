@@ -4,7 +4,7 @@ import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice } from './relay-policy.js';
+import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 import { resolveProviderOrder, configuredProviderMap } from './provider-routing.js';
@@ -1780,6 +1780,7 @@ wss.on('connection', (ws, ctx) => {
       if (device.role === 'owner') return;
       for (const [id] of session.devices) if (id !== deviceId) send(id, JSON.stringify({ type: 'peer_status', deviceId, name: device.name, online: false, revoked: true }));
       device.controlGrants?.clear(); device.grants?.clear(); device.pendingControlRequests?.clear(); device.pendingTaskHandoffs?.clear(); device.incomingTransfers?.clear();
+      clearPendingRemoteActionsForDevice(session, deviceId);
       clearVoiceCallsForDevice(session, deviceId);
       try { ws.close(1000, 'Device left session'); } catch {}
       session.devices.delete(deviceId);
@@ -2020,7 +2021,7 @@ wss.on('connection', (ws, ctx) => {
     device.grants.clear();
     device.controlGrants.clear();
     device.pendingControlRequests.clear();
-    device.pendingRemoteActions.clear();
+    clearPendingRemoteActionsForDevice(session, deviceId);
     device.pendingDataShares.clear();
     for (const [id, peer] of session.devices) {
       if (id === deviceId) continue;
