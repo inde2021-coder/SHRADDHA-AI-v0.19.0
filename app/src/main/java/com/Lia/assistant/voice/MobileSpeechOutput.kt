@@ -42,9 +42,16 @@ object MobileSpeechOutput {
         LanguagePreference.MARATHI -> OfflineShraddhaVoiceRuntime.Language.MARATHI
         LanguagePreference.SANSKRIT -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
         LanguagePreference.PAWARI -> null
-        LanguagePreference.AUTO, null -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
+        LanguagePreference.AUTO -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
             "HINDI", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.HINDI
             "ENGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+            else -> null
+        }
+        null -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
+            "HINDI", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+            "ENGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+            "MARATHI" -> OfflineShraddhaVoiceRuntime.Language.MARATHI
+            "SANSKRIT" -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
             else -> null
         }
     }
