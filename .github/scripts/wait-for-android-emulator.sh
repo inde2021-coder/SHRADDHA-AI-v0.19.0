@@ -18,7 +18,12 @@ echo "Waiting for an online Android emulator; no shell probes will run until ADB
 
 # A missing emulator must not trigger repeated failing shell/getprop calls.
 # Discover the actual emulator serial from ADB instead of assuming 5554.
-deadline=$((SECONDS + 600))
+READY_TIMEOUT="${SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS:-1200}"
+if [[ ! "$READY_TIMEOUT" =~ ^[0-9]{2,5}$ ]]; then
+  echo "SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS must be a positive number of seconds." >&2
+  exit 2
+fi
+deadline=$((SECONDS + READY_TIMEOUT))
 last_state=""
 last_report=0
 ready_streak=0
@@ -94,7 +99,7 @@ while (( SECONDS < deadline )); do
   sleep 2
 done
 
-echo "ERROR: no fully ready Android emulator became available within 10 minutes."
+echo "ERROR: no fully ready Android emulator became available within $((READY_TIMEOUT / 60)) minutes."
 "$ADB" devices -l || true
 if [[ -n "$SERIAL" ]] && "$ADB" -s "$SERIAL" get-state >/dev/null 2>&1; then
   "$ADB" -s "$SERIAL" logcat -d -t 1200 || true
