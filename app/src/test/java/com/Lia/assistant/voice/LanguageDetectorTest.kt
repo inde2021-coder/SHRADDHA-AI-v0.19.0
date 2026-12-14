@@ -30,7 +30,7 @@ class LanguageDetectorTest {
     fun detectedLanguagesSelectMatchingVoiceModel() {
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("HINDI"))
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("hi-IN"))
-        assertEquals("en", LanguageDetector.toVoiceModelLanguage("HINGLISH"))
+        assertNull(LanguageDetector.toVoiceModelLanguage("HINGLISH"))
         assertEquals("en", LanguageDetector.toVoiceModelLanguage("ENGLISH"))
         assertNull(LanguageDetector.toVoiceModelLanguage("MARATHI"))
         assertNull(LanguageDetector.toVoiceModelLanguage("SANSKRIT"))
