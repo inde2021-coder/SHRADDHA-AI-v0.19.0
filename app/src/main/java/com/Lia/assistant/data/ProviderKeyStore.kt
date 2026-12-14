@@ -12,31 +12,57 @@ object ProviderKeyStore {
         return "ai_provider_api_key_$id"
     }
 
-    fun get(context: Context, provider: String): String =
-        if (PasswordProtectedApiKeyVault.isConfigured(context)) PasswordProtectedApiKeyVault.get(context, provider)
-        else getLegacy(context, provider)
+    fun get(
+        context: Context,
+        provider: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): String =
+        if (PasswordProtectedApiKeyVault.isConfigured(context, storage)) PasswordProtectedApiKeyVault.get(context, provider, storage)
+        else getLegacy(context, provider, storage)
 
-    internal fun getLegacy(context: Context, provider: String): String =
-        EncryptedFeatureStore(context.applicationContext).get(key(provider)).getOrThrow().trim().also {
+    internal fun getLegacy(
+        context: Context,
+        provider: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): String =
+        EncryptedFeatureStore(
+            context.applicationContext,
+            preferenceName = storage.featureStorePrefsName,
+            keyAlias = storage.featureStoreKeyAlias
+        ).get(key(provider)).getOrThrow().trim().also {
             require(it.length <= 512 && it.all { character -> character.code in 0x21..0x7e }) {
                 "Saved $provider API key contains invalid characters; encrypted data was preserved."
             }
         }
 
-    fun save(context: Context, provider: String, value: String) {
-        if (PasswordProtectedApiKeyVault.isConfigured(context)) {
-            PasswordProtectedApiKeyVault.save(context, provider, value)
+    fun save(
+        context: Context,
+        provider: String,
+        value: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
+        if (PasswordProtectedApiKeyVault.isConfigured(context, storage)) {
+            PasswordProtectedApiKeyVault.save(context, provider, value, storage)
             return
         }
-        saveLegacy(context, provider, value)
+        saveLegacy(context, provider, value, storage)
     }
 
-    internal fun saveLegacy(context: Context, provider: String, value: String) {
+    internal fun saveLegacy(
+        context: Context,
+        provider: String,
+        value: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) {
         val clean = value.trim()
         require(clean.length <= 512 && clean.all { it.code in 0x21..0x7e }) {
             "API keys must contain at most 512 printable ASCII characters without whitespace or hidden controls."
         }
-        val store = EncryptedFeatureStore(context.applicationContext)
+        val store = EncryptedFeatureStore(
+            context.applicationContext,
+            preferenceName = storage.featureStorePrefsName,
+            keyAlias = storage.featureStoreKeyAlias
+        )
         if (clean.isEmpty()) {
             check(store.remove(key(provider))) { "Could not remove the encrypted $provider API key." }
         } else {
@@ -44,9 +70,17 @@ object ProviderKeyStore {
         }
     }
 
-    fun has(context: Context, provider: String): Boolean =
-        if (PasswordProtectedApiKeyVault.isConfigured(context)) PasswordProtectedApiKeyVault.has(context, provider)
-        else getLegacy(context, provider).isNotEmpty()
+    fun has(
+        context: Context,
+        provider: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ): Boolean =
+        if (PasswordProtectedApiKeyVault.isConfigured(context, storage)) PasswordProtectedApiKeyVault.has(context, provider, storage)
+        else getLegacy(context, provider, storage).isNotEmpty()
 
-    internal fun clearLegacy(context: Context, provider: String) = saveLegacy(context, provider, "")
+    internal fun clearLegacy(
+        context: Context,
+        provider: String,
+        storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
+    ) = saveLegacy(context, provider, "", storage)
 }
