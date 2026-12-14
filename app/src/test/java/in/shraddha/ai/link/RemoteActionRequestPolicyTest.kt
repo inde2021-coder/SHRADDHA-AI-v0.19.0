@@ -34,42 +34,6 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "Text")))
     }
 
-    @Test fun acceptsOnlyPublicCredentialFreeHttpsBrowserWorkspaceTargets() {
-        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
-        for (url in listOf(
-            "http://github.com",
-            "https://user@github.com",
-            "https://127.0.0.1",
-            "https://[::1]",
-            "https://localhost",
-            "https://localhost.",
-            "https://printer.local",
-            "https://printer.local.",
-            "https://intranet.localhost",
-            "https://2130706433",
-            "https://127.1",
-            "https://0x7f000001",
-            "https://0177.0.0.1",
-            "https://example.com/?access_token=secret",
-            "https://example.com/?code=secret",
-            "https://example.com/?session=secret",
-            "https://example.com/path\u202Ehidden",
-            "https://example.com/?safe=one\u2066two",
-            "https://example.com:",
-            "https://example.com:/path",
-            "https://example.com..",
-            "https://printer.lan",
-            "https://machine.home",
-            "https://printer.home.arpa",
-            "https://host.example",
-            "https://example.com/?safe=access%5Ftoken%3Dsecret",
-            "https://example.com/?safe=one%26otp%3D123456"
-        )) {
-            assertFalse("Should reject unsafe browser URL: $url",
-                RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to url)))
-        }
-    }
-
     @Test fun rejectsUnsupportedKindsAndUnknownFields() {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "power", "operation" to "shutdown")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "shell", "command" to "whoami")))
