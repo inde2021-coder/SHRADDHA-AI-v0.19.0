@@ -39,10 +39,6 @@ class CameraXVirtualCameraSmokeTest {
             )
         }
 
-        val provider = ProcessCameraProvider.getInstance(context).get(30, TimeUnit.SECONDS)
-        val selector = CameraSelector.DEFAULT_BACK_CAMERA
-        assertTrue("Android emulator virtual back camera is unavailable", provider.hasCamera(selector))
-
         val owner = TestCameraLifecycleOwner()
         val capture = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
@@ -50,11 +46,19 @@ class CameraXVirtualCameraSmokeTest {
         val output = File(context.cacheDir, "camera-x-smoke-${System.nanoTime()}.jpg")
         val completed = CountDownLatch(1)
         val failure = AtomicReference<Throwable?>(null)
+        var provider: ProcessCameraProvider? = null
+        var ownerStarted = false
 
         try {
+            val activeProvider = ProcessCameraProvider.getInstance(context).get(30, TimeUnit.SECONDS)
+            provider = activeProvider
+            val selector = CameraSelector.DEFAULT_BACK_CAMERA
+            assertTrue("Android emulator virtual back camera is unavailable", activeProvider.hasCamera(selector))
+
             instrumentation.runOnMainSync {
                 owner.start()
-                provider.bindToLifecycle(owner, selector, capture)
+                ownerStarted = true
+                activeProvider.bindToLifecycle(owner, selector, capture)
                 capture.takePicture(
                     OutputFileOptions.Builder(output).build(),
                     ContextCompat.getMainExecutor(context),
@@ -77,8 +81,8 @@ class CameraXVirtualCameraSmokeTest {
             assertTrue("CameraX wrote an empty JPEG file", output.length() > 0L)
         } finally {
             instrumentation.runOnMainSync {
-                runCatching { provider.unbindAll() }
-                owner.stop()
+                provider?.let { activeProvider -> runCatching { activeProvider.unbindAll() } }
+                if (ownerStarted) owner.stop()
             }
             output.delete()
             if (!hadCameraPermission) {
