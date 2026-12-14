@@ -193,7 +193,16 @@ class BiometricCaptureActivity : AppCompatActivity() {
                 val modelDirectory = File(filesDir, "biometric-models")
                 val model = File(modelDirectory, if (kind == "face") "sface.onnx" else "ecapa-any-length.onnx")
                 check(model.isFile) { "Verified biometric model is not available in private storage." }
-                if (kind == "face") engine.loadFaceModel(model.absolutePath) else engine.loadSpeakerModel(model.absolutePath)
+                if (kind == "face") {
+                    // Passive MiniFASNet PAD is an additional fail-closed gate; the
+                    // active blink/head-turn challenge remains required as well.
+                    val antiSpoof = BiometricModelInstaller.ensureInstalled(applicationContext, "anti_spoof")
+                    check(antiSpoof.isFile) { "Verified passive anti-spoof model is unavailable." }
+                    engine.loadAntiSpoofModel(antiSpoof.absolutePath)
+                    engine.loadFaceModel(model.absolutePath)
+                } else {
+                    engine.loadSpeakerModel(model.absolutePath)
+                }
                 runOnUiThread { if (!isFinishing) { if (kind == "speaker") buildSpeakerScreen(mode, id, name, threshold) else buildFaceScreen(mode, id, name, threshold) } }
             } catch (error: Exception) { finishWith("Biometric model installation/loading failed: " + error.message) }
         }, "BiometricModelLoad").apply { start() }
@@ -222,7 +231,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
         val root = baseLayout(
             when (mode) { "enroll" -> "Face enrollment • $name"; "identify" -> "Identify consented person"; else -> "Live face match • $name" },
             if (mode == "identify") "Search all separately consented profiles • current subject must consent • fresh capture within 8 seconds"
-            else "Selected consented profile • front camera • randomized blink/head-turn challenge • on-device processing"
+            else "Selected consented profile • front camera • randomized blink/head-turn challenge + MiniFASNet passive anti-spoof • on-device processing"
         )
         previewView = PreviewView(this).also { root.addView(it, LinearLayout.LayoutParams(-1, 0, 1f)) }
         activeMode = mode
@@ -390,7 +399,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
         }
         busy = true
         action.isEnabled = false
-        message.text = "Capturing one live frame and checking face quality…"
+        message.text = "Capturing one frame for face quality and passive anti-spoof checks…"
         val file = File(cacheDir, "biometric-frame-${System.nanoTime()}.jpg")
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
         capture.takePicture(options, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
@@ -407,10 +416,10 @@ class BiometricCaptureActivity : AppCompatActivity() {
                     try {
                         if (mode == "enroll") {
                             vault.enroll(id, name, "face", embedding, true).getOrThrow()
-                            finishWith("Face template encrypted and saved for $name. SFace inference ${engine.lastFaceInferenceMs} ms • model load ${engine.faceModelLoadMs} ms • original camera frame discarded.")
+                            finishWith("Face template encrypted and saved for $name. MiniFASNet passive PAD ${engine.lastAntiSpoofInferenceMs} ms + SFace inference ${engine.lastFaceInferenceMs} ms • model loads ${engine.antiSpoofModelLoadMs}/${engine.faceModelLoadMs} ms • original camera frame discarded.")
                         } else {
                             val match = vault.match("face", embedding, threshold, if (mode == "identify") null else id.takeIf { it.isNotBlank() })
-                            finishWith(match?.let { "${if (mode == "identify") "Identified among consented profiles" else "Face match"}: ${it.name} • similarity %.3f / threshold %.3f • SFace inference ${engine.lastFaceInferenceMs} ms. This is not proof of identity.".format(it.similarity, threshold) } ?: "Unknown person. No consented face template passed threshold %.3f • SFace inference ${engine.lastFaceInferenceMs} ms.".format(threshold))
+                            finishWith(match?.let { "${if (mode == "identify") "Identified among consented profiles" else "Face match"}: ${it.name} • similarity %.3f / threshold %.3f • MiniFASNet passive PAD ${engine.lastAntiSpoofInferenceMs} ms + SFace inference ${engine.lastFaceInferenceMs} ms. This is not certified PAD or proof of identity.".format(it.similarity, threshold) } ?: "Unknown person. No consented face template passed threshold %.3f • MiniFASNet passive PAD ${engine.lastAntiSpoofInferenceMs} ms + SFace inference ${engine.lastFaceInferenceMs} ms.".format(threshold))
                         }
                     } finally {
                         embedding.fill(0f)
@@ -466,6 +475,19 @@ class BiometricCaptureActivity : AppCompatActivity() {
             require(faces.size == 1) { "एक ही स्पष्ट चेहरा चाहिए; group/ambiguous frame स्वीकार नहीं है" }
             val face = faces.first()
             require(face.boundingBox.width() >= 120 && face.boundingBox.height() >= 120) { "चेहरा camera में और पास लाएँ" }
+            val antiSpoofBgr = LocalBiometricModelEngine.miniFasNetBgrCrop(bitmap, face.boundingBox)
+            try {
+                val antiSpoofScores = engine.antiSpoofScores(antiSpoofBgr)
+                try {
+                    require(LocalBiometricModelEngine.isLiveFace(antiSpoofScores)) {
+                        "Passive anti-spoof check rejected this frame. Use a real face, natural lighting and a fresh camera capture."
+                    }
+                } finally {
+                    antiSpoofScores.fill(0f)
+                }
+            } finally {
+                antiSpoofBgr.fill(0)
+            }
             require(kotlin.math.abs(face.headEulerAngleY) <= 12f && kotlin.math.abs(face.headEulerAngleX) <= 12f) { "चेहरा सीधा camera की ओर रखें; head pose center में होना चाहिए" }
             require((face.leftEyeOpenProbability ?: 0f) > 0.45f && (face.rightEyeOpenProbability ?: 0f) > 0.45f) { "आँखें साफ दिखाई देनी चाहिए" }
             val landmarks = listOf(FaceLandmark.RIGHT_EYE, FaceLandmark.LEFT_EYE, FaceLandmark.NOSE_BASE, FaceLandmark.MOUTH_RIGHT, FaceLandmark.MOUTH_LEFT)
