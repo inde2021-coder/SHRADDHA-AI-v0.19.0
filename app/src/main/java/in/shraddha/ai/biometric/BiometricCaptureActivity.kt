@@ -347,7 +347,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
             if (complete) {
                 livenessPassed.set(true)
                 livenessPassedAtMs = SystemClock.elapsedRealtime()
-                runOnUiThread { message.text = "Basic active challenge passed (not certified anti-spoofing). सीधे camera की ओर वापस आएँ, फिर capture करें."; action.text = "Capture and continue"; action.isEnabled = true }
+                runOnUiThread { message.text = "Active blink/head-turn challenge passed. MiniFASNet passive anti-spoof runs on the next fresh capture; neither check is certified PAD. सीधे camera की ओर वापस आएँ, फिर capture करें."; action.text = "Capture and continue"; action.isEnabled = true }
                 imageAnalysis?.clearAnalyzer()
             } else if (livenessGate.isExpired) {
                 showChallengeRestart("Live challenge expired. Restart it to continue.")
