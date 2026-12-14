@@ -12,6 +12,7 @@ object ProviderKeyStore {
         return "ai_provider_api_key_$id"
     }
 
+    @JvmOverloads
     fun get(
         context: Context,
         provider: String,
@@ -35,6 +36,7 @@ object ProviderKeyStore {
             }
         }
 
+    @JvmOverloads
     fun save(
         context: Context,
         provider: String,
@@ -70,6 +72,7 @@ object ProviderKeyStore {
         }
     }
 
+    @JvmOverloads
     fun has(
         context: Context,
         provider: String,
