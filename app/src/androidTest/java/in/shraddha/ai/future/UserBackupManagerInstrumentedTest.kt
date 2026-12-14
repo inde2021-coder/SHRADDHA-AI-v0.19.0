@@ -96,6 +96,28 @@ class UserBackupManagerInstrumentedTest {
     }
 
     @Test
+    fun restoresLegacyAuthenticatedV2JsonEnvelope() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val payload = JSONObject()
+            .put("schema", "shraddha-backup-v2")
+            .put("knowledgeGraph", JSONObject()
+                .put("nodes", JSONArray())
+                .put("edges", JSONArray()))
+            .put("activeProject", "")
+            .put("tasks", "[]")
+        val envelope = EncryptedBackupCodec.encrypt(
+            payload.toString(),
+            "correct horse battery".toCharArray()
+        )
+        val passphrase = "correct horse battery".toCharArray()
+
+        val restored = UserBackupManager(context).restore(envelope, passphrase)
+
+        assertTrue("Legacy authenticated v2 backup should remain restorable", restored.isSuccess)
+        assertTrue("Legacy restore passphrase must be zeroed", passphrase.all { it == '\\u0000' })
+    }
+
+    @Test
     fun restoreAlwaysClearsPassphraseOnFailure() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val passphrase = "incorrect-or-invalid".toCharArray()
