@@ -99,6 +99,15 @@ class ProtocolTests(unittest.TestCase):
             {"ok": False, "outcome": ["UNKNOWN"], "result": "Malformed status"}
         )
         self.assertEqual(malformed_outcome["outcome"], "REJECTED")
+        malformed_shared = normalize_remote_action_result(
+            "action_123456", "tap", {
+                "ok": True, "result": "Dispatched",
+                "protocolVersion": 1, "commandId": "action_123456",
+                "outcome": "NOT_A_REAL_OUTCOME", "reason": "bad", "evidence": []
+            }
+        )
+        self.assertEqual(malformed_shared["outcome"], "EXECUTED_UNVERIFIED")
+        self.assertFalse(malformed_shared["ok"])
         uncertain = normalize_remote_action_result(
             "action_123456", "tap",
             {"ok": False, "outcome": "uncertain", "result": "Inspect before retry"}
