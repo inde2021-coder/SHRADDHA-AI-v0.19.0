@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SpeechRequest(BaseModel):
@@ -10,3 +10,11 @@ class SpeechRequest(BaseModel):
     format: str = "pcm_s16le"
     sample_rate: int = 24000
     channels: int = 1
+
+    @field_validator("text")
+    @classmethod
+    def require_non_blank_text(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean:
+            raise ValueError("text must contain at least one non-whitespace character")
+        return clean
