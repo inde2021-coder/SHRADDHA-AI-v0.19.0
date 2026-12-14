@@ -1,8 +1,13 @@
 name: Sandbox virtual devices
 
 on:
-  # Run only the device(s) selected manually. A code push must not rerun
-  # successful device suites or consume the Windows job again.
+  # Run the two previously failed Android API targets on this workflow-only fix.
+  # Windows PC remains opt-in and is not rerun.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sandbox-virtual-devices.yml'
+  # Manual runs can still select individual device suites.
   workflow_dispatch:
     inputs:
       run_api35:
