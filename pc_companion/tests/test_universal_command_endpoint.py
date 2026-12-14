@@ -434,6 +434,22 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                         target="android.accessibility"
                     )
 
+        for unsupported_android_action in (
+            {"kind": "browser_workspace", "url": "https://example.com"},
+            {"kind": "browser_read"},
+            {"kind": "browser_extract", "topics": ["summary"]},
+            {"kind": "browser_fill", "label": "Title", "value": "Text"},
+            {"kind": "workspace_list", "path": "Downloads"},
+            {"kind": "workspace_read", "path": "Documents/a.txt"},
+            {"kind": "workspace_create", "path": "Documents/a.txt", "content": "text"},
+        ):
+            with self.subTest(action=unsupported_android_action):
+                with self.assertRaises(ValueError):
+                    legacy_pc_action_to_request(
+                        "remote_action_0010", unsupported_android_action,
+                        target="android.accessibility"
+                    )
+
         # These names remain valid for the Windows companion, whose receiver
         # implements a different protocol surface.
         self.assertEqual(
