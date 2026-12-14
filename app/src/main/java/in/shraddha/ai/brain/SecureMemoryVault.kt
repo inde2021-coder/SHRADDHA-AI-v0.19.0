@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Device-local AES-256-GCM memory. The key is non-exportable in Android Keystore. */
-class SecureMemoryVault(
+class SecureMemoryVault @JvmOverloads constructor(
     context: Context,
     preferenceName: String = "shraddha_secure_vault",
     keyAlias: String = "shraddha_memory_aes_v1"
