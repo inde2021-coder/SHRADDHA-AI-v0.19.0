@@ -50,6 +50,7 @@ class BiometricModelSmokeTest {
         BiometricModelInstaller.ensureInstalled(isolatedContext, "face")
         assertTrue("SFace model was not downloaded and verified", faceFile.isFile && faceFile.length() > 1_000_000L)
         assertFalse("Speaker model should remain on-demand until selected", speakerFile.exists())
+        assertFalse("Passive PAD model should remain on-demand until face capture is selected", antiSpoofFile.exists())
         BiometricModelInstaller.ensureInstalled(isolatedContext, "speaker")
         assertTrue("ECAPA model was not downloaded and verified", speakerFile.isFile && speakerFile.length() > 1_000_000L)
         BiometricModelInstaller.ensureInstalled(isolatedContext, "anti_spoof")
