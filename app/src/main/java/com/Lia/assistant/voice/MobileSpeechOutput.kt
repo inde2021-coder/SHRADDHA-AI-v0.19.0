@@ -32,6 +32,23 @@ object MobileSpeechOutput {
     private val activeTts = AtomicReference<TextToSpeech?>(null)
     private val activeCompletion = AtomicReference<PendingSpeech?>(null)
 
+    /** Explicit selection wins; AUTO speaks only when the detector uniquely identifies Hindi or English. */
+    internal fun resolveVoiceLanguage(
+        preferredLanguage: LanguagePreference?,
+        detectedLanguage: String
+    ): OfflineShraddhaVoiceRuntime.Language? = when (preferredLanguage) {
+        LanguagePreference.HINDI, LanguagePreference.HINGLISH -> OfflineShraddhaVoiceRuntime.Language.HINDI
+        LanguagePreference.ENGLISH -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+        LanguagePreference.MARATHI -> OfflineShraddhaVoiceRuntime.Language.MARATHI
+        LanguagePreference.SANSKRIT -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
+        LanguagePreference.PAWARI -> null
+        LanguagePreference.AUTO, null -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
+            "HINDI", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+            "ENGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+            else -> null
+        }
+    }
+
     private fun complete(request: PendingSpeech, result: Result<Unit>) {
         if (!request.completed.compareAndSet(false, true)) return
         activeCompletion.compareAndSet(request, null)
@@ -95,13 +112,14 @@ object MobileSpeechOutput {
             return
         }
 
-        val appContext = context.applicationContext
-        val language = when {
-            detectedLanguage.equals("MARATHI", true) -> OfflineShraddhaVoiceRuntime.Language.MARATHI
-            detectedLanguage.equals("SANSKRIT", true) -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
-            detectedLanguage.equals("ENGLISH", true) -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
-            else -> OfflineShraddhaVoiceRuntime.Language.HINDI
+        val language = resolveVoiceLanguage(preferredLanguage, detectedLanguage)
+        if (language == null) {
+            complete(request, Result.failure(IllegalStateException(
+                "Automatic voice language is ambiguous or not verified. Select Hindi, English, Marathi or Sanskrit; the text reply remains available."
+            )))
+            return
         }
+        val appContext = context.applicationContext
         scope.launch {
             if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
             val localReady = runCatching {
