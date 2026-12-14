@@ -26,6 +26,7 @@ concurrency:
 # Run one shared JVM/unit-test and APK build before the two sequential emulator suites.
 # Keep API 34 and API 35 on the exact same APKs to isolate platform-specific failures.
 # [validate] Run one full matrix after source-level ML Kit diagnostics were added.
+# [validate] Final consolidated API 34/35 validation after correcting JPEG InputImage construction.
 jobs:
   android-source-build:
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate]') }}
