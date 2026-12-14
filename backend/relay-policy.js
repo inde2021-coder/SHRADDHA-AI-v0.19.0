@@ -55,6 +55,15 @@ export function validFileTransferChunk(index, chunkCount, byteLength, totalBytes
   return expected > 0 && byteLength === expected;
 }
 
+export const ALLOWED_E2E_MESSAGE_KINDS = new Set([
+  'remote_action','remote_action_result','file_transfer_chunk','clipboard_payload',
+  'data_share_payload','task_handoff','task_handoff_response','translation_request',
+  'translation_response','presence_activity','wellbeing_settings_proposal',
+  'remote_workflow_control','remote_workflow_control_result','proactive_return',
+  'voice_call_invite','voice_call_accept','voice_call_reject','voice_call_busy',
+  'voice_call_offer','voice_call_answer','voice_call_ice','voice_call_end'
+]);
+
 export const ALLOWED_REMOTE_ACTION_KINDS = new Set([
   // Shared relay vocabulary is the union of the explicit Android, PC Hardware
   // Agent, and Desktop Companion receiver allowlists. Payload validation and
