@@ -42,7 +42,7 @@ class PawariLanguagePackTest {
             assertTrue(instructions.contains("Gondia and Bhandara"))
         }
         assertEquals("pwr", PawariLanguagePack.ISO_639_3)
-        assertEquals(PawariLanguagePack.ISO_639_3, PawariLanguagePack.LANGUAGE_ID)
+        assertEquals("pav", PawariLanguagePack.LANGUAGE_ID)
     }
     @Test
     fun unsupportedAudioCapabilitiesAreNeverAdvertisedAsReady() {
