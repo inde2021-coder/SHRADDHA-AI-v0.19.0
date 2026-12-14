@@ -68,15 +68,15 @@ object LiveFrameIntelligence {
                         // Isolate each ML Kit task: one model's result-conversion failure must
                         // not discard valid OCR/object results produced by the other models.
                         val latinResult = runCatching {
-                            check(latinTask.isSuccessful) { latinTask.exception ?: IllegalStateException("Latin OCR task failed without a cause.") }
+                            if (!latinTask.isSuccessful) throw (latinTask.exception ?: IllegalStateException("Latin OCR task failed without a cause."))
                             latinTask.result?.text.orEmpty()
                         }
                         val devanagariResult = runCatching {
-                            check(devanagariTask.isSuccessful) { devanagariTask.exception ?: IllegalStateException("Devanagari OCR task failed without a cause.") }
+                            if (!devanagariTask.isSuccessful) throw (devanagariTask.exception ?: IllegalStateException("Devanagari OCR task failed without a cause."))
                             devanagariTask.result?.text.orEmpty()
                         }
                         val objectResult = runCatching {
-                            check(objectTask.isSuccessful) { objectTask.exception ?: IllegalStateException("Object detection task failed without a cause.") }
+                            if (!objectTask.isSuccessful) throw (objectTask.exception ?: IllegalStateException("Object detection task failed without a cause."))
                             objectTask.result.orEmpty().mapNotNull { item ->
                                 val label = item.labels.orEmpty()
                                     .maxByOrNull { it.confidence }?.text
