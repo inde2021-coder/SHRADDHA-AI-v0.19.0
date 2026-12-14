@@ -276,11 +276,18 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             ("protocolVersion", "commandId", "outcome", "reason", "evidence")
         }
         response = CommandResponse.from_wire(response_wire)
-        if response.commandId != action_id:
-            raise ValueError("Shared command response correlation mismatch")
+        action_kind = message.get("actionKind")
+        result_text = payload.get("result")
+        if (response.commandId != action_id or
+                not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS or
+                payload.get("action_kind") != action_kind or
+                type(payload.get("ok")) is not bool or
+                not isinstance(result_text, str) or not 1 <= len(result_text) <= 14000 or
+                payload["ok"] != response.may_report_success()):
+            raise ValueError("Shared command response correlation or success contract mismatch")
         normalized["universalCommandResponse"] = response.to_wire()
         normalized.update({"type": "remote_action_result", "actionId": action_id,
-                           "actionKind": str(message.get("actionKind", ""))})
+                           "actionKind": action_kind})
     elif kind == "file_transfer_chunk":
         normalized.update({"type": "file_transfer_chunk", "transferId": transfer_id, "index": index})
     elif kind == "clipboard_payload":
