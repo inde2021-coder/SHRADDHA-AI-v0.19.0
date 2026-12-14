@@ -72,8 +72,6 @@ object VoiceSessionManager {
 
     private val _detectedLanguage = MutableStateFlow("UNKNOWN")
     val detectedLanguage: StateFlow<String> = _detectedLanguage.asStateFlow()
-    private val _detectedLanguageConfidence = MutableStateFlow("low")
-    private val _detectedLanguageHint = MutableStateFlow("UNKNOWN")
 
     private val _vadActive = MutableStateFlow(false)
     val vadActive: StateFlow<Boolean> = _vadActive.asStateFlow()
@@ -105,8 +103,6 @@ object VoiceSessionManager {
         adultModePolicy.reset()
         latestUserTranscript = null
         _detectedLanguage.value = "UNKNOWN"
-        _detectedLanguageConfidence.value = "low"
-        _detectedLanguageHint.value = "UNKNOWN"
         offlineVoiceSession?.release()
         offlineVoiceSession = null
         val application = context.applicationContext
@@ -429,7 +425,6 @@ object VoiceSessionManager {
         val prompt = PersonalityPromptBuilder.build(
             personality = personality,
             language = language,
-            detectedLanguage = _detectedLanguageHint.value,
             recap = combinedRecap,
             assistantName = assistantName,
             adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON,
@@ -534,8 +529,6 @@ object VoiceSessionManager {
                 // Keeping a stale Hindi/English label can silently misroute Powari or
                 // another unresolved Devanagari turn to the wrong speech model.
                 _detectedLanguage.value = detection.primaryLanguage
-                _detectedLanguageConfidence.value = detection.confidence
-                _detectedLanguageHint.value = detection.promptHint()
             }
 
             override fun onOutputTranscript(text: String) {
