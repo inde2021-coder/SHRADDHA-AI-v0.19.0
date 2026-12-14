@@ -16,7 +16,7 @@ app = FastAPI(title="Shraddha Custom Voice Engine", docs_url=None, redoc_url=Non
 
 class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=6000)
-    language: str = Field(default="hi", pattern="^(hi|en)$")
+    language: str = Field(pattern="^(hi|en)$")
     voice: str = Field(default="shraddha", max_length=80)
     format: str = "pcm_s16le"
     sample_rate: int = 24000
