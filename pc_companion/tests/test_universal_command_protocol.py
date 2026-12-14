@@ -261,6 +261,8 @@ class UniversalCommandProtocolTests(unittest.TestCase):
             CommandResponse.from_wire(response.to_wire() | {"extra": True})
         with self.assertRaises(ValueError):
             CommandResponse.from_wire(response.to_wire() | {"outcome": "SUCCESS"})
+        with self.assertRaises(ValueError):
+            CommandResponse.from_wire(response.to_wire() | {"outcome": ["VERIFIED"]})
 
     def test_idempotency_key_cannot_be_reused_for_a_different_command_id(self):
         client = self.client()
