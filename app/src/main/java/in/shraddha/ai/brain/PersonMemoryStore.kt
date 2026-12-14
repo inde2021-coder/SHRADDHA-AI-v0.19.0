@@ -28,6 +28,11 @@ class PersonMemoryStore @JvmOverloads constructor(
     private val longNumericIdentifier = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
     private val emailAddress = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
 
+    private fun hasUnsafeFormat(value: String): Boolean = value.any { character ->
+        Character.getType(character.code) == Character.FORMAT.toInt() &&
+            character.code != 0x200C && character.code != 0x200D
+    }
+
     private fun safeOnlineContextField(value: String, limit: Int): String {
         val bounded = value.take(limit)
         return if (SensitiveFieldDetector.isSensitive(false, listOf(bounded)) ||
@@ -48,13 +53,13 @@ class PersonMemoryStore @JvmOverloads constructor(
         val cleanName = name.trim()
         val cleanRelationship = relationship.trim()
         val cleanNotes = notes.trim()
-        require(cleanName.length in 1..100 && cleanName.none { it.isISOControl() }) {
+        require(cleanName.length in 1..100 && cleanName.none { it.isISOControl() } && !hasUnsafeFormat(cleanName)) {
             "Name must contain 1-100 safe characters."
         }
-        require(cleanRelationship.length <= 60 && cleanRelationship.none { it.isISOControl() }) {
+        require(cleanRelationship.length <= 60 && cleanRelationship.none { it.isISOControl() } && !hasUnsafeFormat(cleanRelationship)) {
             "Relationship must contain at most 60 safe characters."
         }
-        require(cleanNotes.length <= 1_000 && cleanNotes.none { it.isISOControl() }) {
+        require(cleanNotes.length <= 1_000 && cleanNotes.none { it.isISOControl() } && !hasUnsafeFormat(cleanNotes)) {
             "Notes are limited to 1,000 safe characters."
         }
         require(id.matches(Regex("[A-Za-z0-9_-]{8,64}"))) { "Invalid person record ID." }
@@ -176,10 +181,11 @@ class PersonMemoryStore @JvmOverloads constructor(
         records.forEach { person ->
             require(person.id.matches(Regex("[A-Za-z0-9_-]{8,64}"))) { "Backup contains an invalid People Memory ID." }
             require(person.name == person.name.trim() && person.name.length in 1..100 &&
-                person.name.none { it.isISOControl() }) { "Backup contains an invalid People Memory name." }
+                person.name.none { it.isISOControl() } && !hasUnsafeFormat(person.name)) { "Backup contains an invalid People Memory name." }
             require(person.relationship == person.relationship.trim() && person.notes == person.notes.trim() &&
                 person.relationship.length <= 60 && person.notes.length <= 1_000 &&
-                person.relationship.none { it.isISOControl() } && person.notes.none { it.isISOControl() }) {
+                person.relationship.none { it.isISOControl() } && person.notes.none { it.isISOControl() } &&
+                !hasUnsafeFormat(person.relationship) && !hasUnsafeFormat(person.notes)) {
                 "Backup contains invalid or oversized People Memory fields."
             }
             require(person.consentedAt > 0L && person.updatedAt >= person.consentedAt) { "Backup contains invalid People Memory consent timestamps." }
@@ -210,7 +216,8 @@ class PersonMemoryStore @JvmOverloads constructor(
                 updatedAt = item.getLong("updatedAt")
             )
             require(person.id.matches(Regex("[A-Za-z0-9_-]{8,64}")))
-            require(person.name.length in 1..100 && person.relationship.length <= 60 && person.notes.length <= 1_000)
+            require(person.name.length in 1..100 && person.relationship.length <= 60 && person.notes.length <= 1_000 &&
+                !hasUnsafeFormat(person.name) && !hasUnsafeFormat(person.relationship) && !hasUnsafeFormat(person.notes))
             person
         }.also { records ->
             require(records.map { it.id }.distinct().size == records.size) { "People Memory contains duplicate IDs." }
