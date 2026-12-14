@@ -498,8 +498,8 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         aad = e2e_associated_data(self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID, "task_handoff", task_id)
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
         envelope = {"fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "task_handoff", "requestId": task_id,
-                    "nonce": base64.b64encode(nonce).decode().rstrip("=").rstrip("="),
-                    "ciphertext": base64.b64encode(ciphertext).decode().rstrip("=").rstrip("=")}
+                    "nonce": base64.b64encode(nonce).decode().rstrip("="),
+                    "ciphertext": base64.b64encode(ciphertext).decode().rstrip("=")}
         peer = {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}}
         decoded = decrypt_e2e_message(envelope, peer, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
         self.assertEqual(decoded["type"], "task_handoff")
@@ -562,7 +562,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         nonce = bytes([7]) * 12
         encrypted = AESGCM(android_key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
         message = {"fromDeviceId": self.ANDROID_DEVICE_ID, "messageKind": "data_share_payload", "requestId": request_id,
-                   "category": category, "nonce": base64.b64encode(nonce).decode().rstrip("=").rstrip("="),
+                   "category": category, "nonce": base64.b64encode(nonce).decode().rstrip("="),
                    "ciphertext": base64.b64encode(encrypted).decode().rstrip("=")}
         decoded = decrypt_e2e_message(message, {self.ANDROID_DEVICE_ID: {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
                                      self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
@@ -574,6 +574,88 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         with self.assertRaises(Exception):
             decrypt_e2e_message(tampered, {self.ANDROID_DEVICE_ID: {"key": windows_key, "local_confirmed": True, "remote_confirmed": True}},
                                 self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
+
+    def test_canonical_session_peer_and_correlation_binding_rejects_injection(self):
+        from shraddha_pc_companion import create_e2e_identity, derive_e2e_peer_key, e2e_associated_data
+        private, public = create_e2e_identity()
+        valid_peer = create_e2e_identity()[1]
+        for session, local_id, peer_id in (
+            ("short", self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID),
+            ("session_123456789012|other", self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID),
+            (self.E2E_SESSION_ID, "A" * 24, self.WINDOWS_DEVICE_ID),
+            (self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.ANDROID_DEVICE_ID),
+        ):
+            with self.subTest(session=session, local_id=local_id, peer_id=peer_id), self.assertRaises(ValueError):
+                derive_e2e_peer_key(private, valid_peer, session, local_id, peer_id)
+
+        valid_presence_aad = e2e_associated_data(
+            self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
+            "presence_activity", ""
+        )
+        self.assertTrue(valid_presence_aad)
+        with self.assertRaises(ValueError):
+            e2e_associated_data(
+                self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
+                "remote_action", "action123456|injected"
+            )
+        with self.assertRaises(ValueError):
+            e2e_associated_data(
+                self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
+                "data_share_payload", "request123456|unknown_category"
+            )
+
+    def test_e2e_rejects_oversized_encoded_ciphertext_before_base64_decode(self):
+        from shraddha_pc_companion import decrypt_e2e_message
+        action_id = "0123456789abcdef0123456789abcdef"
+        message = {
+            "fromDeviceId": self.ANDROID_DEVICE_ID,
+            "messageKind": "remote_action",
+            "actionId": action_id,
+            "nonce": "A" * 16,
+            "ciphertext": "A" * 3_333_357,
+        }
+        peers = {
+            self.ANDROID_DEVICE_ID: {
+                "key": b"k" * 32,
+                "local_confirmed": True,
+                "remote_confirmed": True,
+            }
+        }
+        with self.assertRaises(ValueError):
+            decrypt_e2e_message(message, peers, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID)
+
+    def test_encrypted_visual_frame_uses_canonical_binding_and_replay_protection(self):
+        from shraddha_pc_companion import encode_encrypted_screen_frame, decode_encrypted_screen_frame
+        jpeg = b"\\xff\\xd8test-frame\\xff\\xd9"
+        key = b"v" * 32
+        sender_peers = {
+            self.WINDOWS_DEVICE_ID: {
+                "key": key, "local_confirmed": True, "remote_confirmed": True
+            }
+        }
+        receiver_peers = {
+            self.ANDROID_DEVICE_ID: {
+                "key": key, "local_confirmed": True, "remote_confirmed": True
+            }
+        }
+        packet = encode_encrypted_screen_frame(
+            jpeg, self.WINDOWS_DEVICE_ID, sender_peers, self.E2E_SESSION_ID,
+            self.ANDROID_DEVICE_ID, 1, frame_type=1
+        )
+        seen = {}
+        source, frame_type, decoded = decode_encrypted_screen_frame(
+            packet, receiver_peers, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, seen
+        )
+        self.assertEqual((source, frame_type, decoded), (self.ANDROID_DEVICE_ID, 1, jpeg))
+        with self.assertRaises(ValueError):
+            decode_encrypted_screen_frame(
+                packet, receiver_peers, self.E2E_SESSION_ID, self.WINDOWS_DEVICE_ID, seen
+            )
+        with self.assertRaises(ValueError):
+            encode_encrypted_screen_frame(
+                jpeg, self.WINDOWS_DEVICE_ID, sender_peers, "short",
+                self.ANDROID_DEVICE_ID, 2, frame_type=1
+            )
 
     def test_p256_key_agreement_and_aes_gcm_roundtrip(self):
         from e2e_crypto import DeviceE2ECrypto
