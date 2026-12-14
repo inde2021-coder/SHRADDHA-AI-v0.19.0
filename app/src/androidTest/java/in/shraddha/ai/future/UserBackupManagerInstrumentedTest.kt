@@ -114,7 +114,7 @@ class UserBackupManagerInstrumentedTest {
         val restored = UserBackupManager(context).restore(envelope, passphrase)
 
         assertTrue("Legacy authenticated v2 backup should remain restorable", restored.isSuccess)
-        assertTrue("Legacy restore passphrase must be zeroed", passphrase.all { it == '\\u0000' })
+        assertTrue("Legacy restore passphrase must be zeroed", passphrase.all { it == '\u0000' })
     }
 
     @Test
