@@ -2730,7 +2730,11 @@ async def run_once(args) -> None:
                     )
                     approval_fresh = remote_action_approval_is_fresh(approval_started_at)
                     approval_expired = locally_confirmed and not approval_fresh
-                    if approval_expired:
+                    grant_still_valid = control_grant_allows(
+                        allow_control, approved_until, time.time(), approved_device_id, sender_id
+                    )
+                    grant_expired = locally_confirmed and approval_fresh and not grant_still_valid
+                    if approval_expired or grant_expired:
                         locally_confirmed = False
                     shared_request = message.get("universalCommandRequest")
                     protocol_response = None
@@ -2773,11 +2777,16 @@ async def run_once(args) -> None:
                         result = result_holder.get(
                             "value",
                             "local_approval_expired" if approval_expired else
+                            "remote_control_grant_expired" if grant_expired else
                             "denied_by_local_user" if not locally_confirmed else
                             "shared_endpoint_did_not_dispatch"
                         )
                     elif not locally_confirmed:
-                        result = "local_approval_expired" if approval_expired else "denied_by_local_user"
+                        result = (
+                            "local_approval_expired" if approval_expired else
+                            "remote_control_grant_expired" if grant_expired else
+                            "denied_by_local_user"
+                        )
                     else:
                         try:
                             result = await execute_action(action, args.allow_typing, args.allow_ocr, args.file_root, offline_model)
