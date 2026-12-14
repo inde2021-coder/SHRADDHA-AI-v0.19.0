@@ -72,6 +72,7 @@ object VoiceSessionManager {
 
     private val _detectedLanguage = MutableStateFlow("UNKNOWN")
     val detectedLanguage: StateFlow<String> = _detectedLanguage.asStateFlow()
+    private val _detectedLanguageHint = MutableStateFlow("UNKNOWN")
 
     private val _vadActive = MutableStateFlow(false)
     val vadActive: StateFlow<Boolean> = _vadActive.asStateFlow()
@@ -424,7 +425,7 @@ object VoiceSessionManager {
         val prompt = PersonalityPromptBuilder.build(
             personality = personality,
             language = language,
-            detectedLanguage = _detectedLanguage.value,
+            detectedLanguage = _detectedLanguageHint.value,
             recap = combinedRecap,
             assistantName = assistantName,
             adultModeEnabled = adultModePolicy.state == AdultModeCommandPolicy.State.ON,
@@ -526,7 +527,8 @@ object VoiceSessionManager {
                 }
                 val detection = LanguageDetector.analyze(cleanTranscript)
                 if (detection.primaryLanguage != "UNKNOWN") {
-                    _detectedLanguage.value = detection.promptHint()
+                    _detectedLanguage.value = detection.primaryLanguage
+                    _detectedLanguageHint.value = detection.promptHint()
                 }
             }
 
