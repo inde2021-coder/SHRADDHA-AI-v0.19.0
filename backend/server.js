@@ -33,9 +33,10 @@ import { readJsonBody } from './request-body.js';
 import { buildIceServerResponse } from './turn-credentials.js';
 import { verifyLoginPassword, issuePasswordSession, verifyPasswordSession } from './password-auth.js';
 
-// PC UI dispatch can wait up to 180 seconds for its UI-thread result; keep
-// the relay correlation alive longer while still bounding stale-result replay.
-const REMOTE_ACTION_RESULT_TTL_MS = 4 * 60 * 1000;
+// A phone's per-action approval may remain open during its five-minute control
+// grant. Keep the already-authorized correlation alive for one extra minute so
+// a result can return after grant expiry; disconnect/revocation still clears it.
+const REMOTE_ACTION_RESULT_TTL_MS = 6 * 60 * 1000;
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const PAIR_TTL_MS = 5 * 60 * 1000;
