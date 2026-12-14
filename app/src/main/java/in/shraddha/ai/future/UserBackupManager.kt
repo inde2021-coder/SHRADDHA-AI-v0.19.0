@@ -319,7 +319,9 @@ class UserBackupManager(context: Context) {
         }
 
         val project = backup.strictOptionalString("activeProject", "")
-        require(project.length <= 50_000)
+        require(project.length <= 50_000 && isSafeBackupText(project, 50_000)) {
+            "Backup project data contains hidden control characters or exceeds the size limit."
+        }
         if (project.isNotBlank()) JSONObject(project)
         val twinValue = backup.opt("digitalTwin")
         require(twinValue == null || twinValue is JSONObject) { "Backup digital twin section is malformed." }
@@ -336,12 +338,19 @@ class UserBackupManager(context: Context) {
         for (i in 0 until sourceTasks.length()) {
             val task = sourceTasks.getJSONObject(i)
             val id = task.strictOptionalLong("id", 0L)
-            val title = task.strictOptionalString("title", "").trim()
+            val rawTitle = task.strictOptionalString("title", "")
+            val rawNote = task.strictOptionalString("note", "")
+            val title = rawTitle.trim()
             val dueAt = task.strictOptionalLong("dueAt", 0L)
-            val note = task.strictOptionalString("note", "")
             val done = task.strictOptionalBoolean("done", false)
-            require(id > 0L && ids.add(id) && title.isNotBlank() && title.length <= 160 && dueAt > 0L) { "Invalid task record" }
-            require(note.length <= 500) { "Task note is too long" }
+            require(id > 0L && ids.add(id) && title.isNotBlank() && title.length <= 160 &&
+                rawTitle == title && isSafeBackupText(title, 160) && dueAt > 0L) {
+                "Backup contains an invalid task title or identifier."
+            }
+            require(rawNote.length <= 500 && isSafeBackupText(rawNote, 500)) {
+                "Backup task note contains hidden control characters or is too long."
+            }
+            val note = rawNote
             cleanTasks.put(JSONObject().put("id", id).put("title", title).put("note", note)
                 .put("dueAt", dueAt).put("done", done))
         }
