@@ -82,16 +82,28 @@ test('advanced consent-gated PC companion actions are relayed only from the expl
   }
 });
 
-test('only the owner can revoke another paired device and revocation clears grants', () => {
+test('only the owner can revoke another paired device and revocation clears grants and remote actions', () => {
   const owner = { role: 'owner' }, member = { role: 'member' };
   const grants = new Map([['peer', { expiresAt: Date.now() + 1000 }]]);
-  const target = { role: 'member', grants, controlGrants: new Map([['peer', Date.now()+1000]]), pendingControlRequests: new Map([['peer', {}]]), incomingTransfers: new Map(), socket: { close() {} } };
-  const session = { devices: new Map([['owner', owner], ['member', target]]) };
+  const target = {
+    role: 'member', grants,
+    controlGrants: new Map([['peer', Date.now()+1000]]),
+    pendingControlRequests: new Map([['peer', {}]]),
+    pendingRemoteActions: new Map([['outgoing', { requesterId: 'other', actionKind: 'tap', expiresAt: Date.now()+1000 }]]),
+    incomingTransfers: new Map(), socket: { close() {} }
+  };
+  const peer = { pendingRemoteActions: new Map([
+    ['from-revoked', { requesterId: 'member', actionKind: 'tap', expiresAt: Date.now()+1000 }],
+    ['from-live', { requesterId: 'owner', actionKind: 'tap', expiresAt: Date.now()+1000 }]
+  ]) };
+  const session = { devices: new Map([['owner', owner], ['member', target], ['peer', peer]]) };
   assert.equal(revokePairedDevice(session, 'member', 'member'), false);
   assert.equal(revokePairedDevice(session, 'owner', 'member'), false);
   assert.equal(revokePairedDevice(session, 'member', 'owner'), true);
   assert.equal(session.devices.has('member'), false);
   assert.equal(grants.size, 0);
+  assert.equal(target.pendingRemoteActions.size, 0);
+  assert.deepEqual([...peer.pendingRemoteActions.keys()], ['from-live']);
 });
 
 
