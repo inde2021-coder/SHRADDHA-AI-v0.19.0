@@ -2,7 +2,7 @@ package com.Lia.assistant.voice
 
 import java.util.Locale
 
-/** Best-effort script and phrase detector. The AI model remains the final language judge. */
+/** Detects only languages configured in this app. The AI model resolves ambiguous turns. */
 object LanguageDetector {
     data class Detection(
         val primaryLanguage: String,
@@ -17,7 +17,7 @@ object LanguageDetector {
             if (scripts.isNotEmpty()) append("; scripts=").append(scripts.joinToString(", "))
             append("; code-switched=").append(isCodeSwitched)
             append("; confidence=").append(confidence)
-            append(". Treat this as a hint, not ground truth.")
+            append(". Supported app languages only: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Devanagari alone cannot distinguish Hindi, Marathi, Sanskrit, and Powari; use words and conversation context. Treat this as a hint, not ground truth.")
         }
     }
 
@@ -31,11 +31,6 @@ object LanguageDetector {
         "se", "ko", "ne", "ka", "ki", "ke"
     )
     private val MARATHI_LATIN_MARKERS = setOf("ahe", "aahe", "nahi", "mala", "tula", "tumhi", "majha", "majhi", "kay", "kasa", "kashi", "kuthe", "kar", "kara", "ho", "pan", "mhanje")
-    private val SPANISH_MARKERS = setOf("hola", "gracias", "porque", "como", "quiero", "puedes", "buenos", "dias", "por", "favor")
-    private val FRENCH_MARKERS = setOf("bonjour", "merci", "pourquoi", "comment", "avec", "vous", "nous", "suis", "est", "une")
-    private val GERMAN_MARKERS = setOf("hallo", "danke", "bitte", "warum", "nicht", "und", "ich", "deutsch", "guten")
-    private val PORTUGUESE_MARKERS = setOf("ola", "obrigado", "obrigada", "voce", "porque", "como", "nao", "bom", "dia")
-    private val ITALIAN_MARKERS = setOf("ciao", "grazie", "perche", "come", "buongiorno", "sono", "che", "non")
 
     fun toVoiceModelLanguage(language: String): String =
         if (language.equals("HI", true) || language.equals("HINDI", true) || language.equals("hi-IN", true)) "hi" else "en"
@@ -80,28 +75,10 @@ object LanguageDetector {
         }
         score("HINGLISH", HINDI_LATIN_MARKERS)
         score("MARATHI", MARATHI_LATIN_MARKERS)
-        score("SPANISH", SPANISH_MARKERS)
-        score("FRENCH", FRENCH_MARKERS)
-        score("GERMAN", GERMAN_MARKERS)
-        score("PORTUGUESE", PORTUGUESE_MARKERS)
-        score("ITALIAN", ITALIAN_MARKERS)
 
         val scriptLanguages = scriptCounts.keys.mapNotNull { script ->
             when (script) {
                 "DEVANAGARI" -> "HINDI"
-                "BENGALI" -> "BENGALI_OR_ASSAMESE"
-                "GUJARATI" -> "GUJARATI"
-                "GURMUKHI" -> "PUNJABI"
-                "TAMIL" -> "TAMIL"
-                "TELUGU" -> "TELUGU"
-                "KANNADA" -> "KANNADA"
-                "MALAYALAM" -> "MALAYALAM"
-                "ARABIC" -> "ARABIC_SCRIPT_LANGUAGE"
-                "CYRILLIC" -> "CYRILLIC_SCRIPT_LANGUAGE"
-                "GREEK" -> "GREEK"
-                "HAN" -> "CHINESE_OR_JAPANESE"
-                "HIRAGANA", "KATAKANA" -> "JAPANESE"
-                "HANGUL" -> "KOREAN"
                 else -> null
             }
         }.distinct()
@@ -114,10 +91,10 @@ object LanguageDetector {
             markerPrimary != null && (scriptPrimary == null || markerScores.values.sum() >= 2) -> markerPrimary
             scriptPrimary != null -> scriptPrimary
             markerPrimary != null -> markerPrimary
-            latinWords.isNotEmpty() -> "ENGLISH_OR_OTHER_LATIN_LANGUAGE"
+            latinWords.isNotEmpty() -> "ENGLISH"
             else -> "UNKNOWN"
         }
-        val languages = (scriptLanguages + rankedMarkers.map { it.key }).distinct()
+        val languages = (scriptLanguages + rankedMarkers.map { it.key }).filter { it in setOf("HINDI", "HINGLISH", "MARATHI") }.distinct()
         val scriptMix = scriptCounts.filterValues { it >= 2 }.keys.toList()
         val codeSwitched = languages.size > 1 || scriptMix.size > 1
         val confidence = when {
