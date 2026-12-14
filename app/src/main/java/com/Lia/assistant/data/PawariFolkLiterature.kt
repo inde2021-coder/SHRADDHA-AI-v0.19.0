@@ -143,6 +143,31 @@ object PawariFolkLiterature {
         }
     }
 
+    /** Portable JSON backup for the selected locality; export is user-triggered only. */
+    fun exportContributionsJson(context: Context, locality: PawariDialectProfile): String {
+        val records = contributions(context, locality)
+        val root = JSONObject().apply {
+            put("format", "shraddha-powari-folk-intake-v1")
+            put("localityId", locality.id)
+            put("localityName", locality.displayName)
+            put("exportedAt", System.currentTimeMillis())
+            put("records", JSONArray().apply {
+                records.forEach { record ->
+                    put(JSONObject().apply {
+                        put("genre", record.genre.name)
+                        put("originalText", record.originalText)
+                        put("hindiMeaningOrAnswer", record.HindiMeaningOrAnswer)
+                        put("contributorNote", record.contributorNote)
+                        put("consentRecorded", record.consentRecorded)
+                        put("rightsCleared", record.rightsCleared)
+                        put("reviewState", record.reviewState.name)
+                    })
+                }
+            })
+        }
+        return root.toString(2)
+    }
+
     /** Only fully approved entries may become runtime examples. */
     fun approvedPromptContext(context: Context, locality: PawariDialectProfile): String {
         val approved = contributions(context, locality).filter(::isEligibleForApp)
