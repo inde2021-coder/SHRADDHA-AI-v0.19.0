@@ -104,7 +104,7 @@ done
 printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2
 
 EMULATOR_LOG="${RUNNER_TEMP:-/tmp}/emulator-api-$API_LEVEL.log"
-"$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
+"$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
 echo "Started Android API $API_LEVEL emulator ($AVD_NAME, ${MEMORY_MB} MB RAM)."
 
 "$ADB" start-server
