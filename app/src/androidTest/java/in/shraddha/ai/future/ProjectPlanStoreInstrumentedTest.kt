@@ -52,6 +52,8 @@ class ProjectPlanStoreInstrumentedTest {
             .put("workflows", JSONArray())
         try {
             assertTrue(isolated.store.validateJsonBackup(backup.toString()).isSuccess)
+            assertTrue(isolated.store.restoreJsonFromBackup(backup.toString()).isSuccess)
+            assertTrue(isolated.store.loadAll().getOrThrow().isEmpty())
         } finally {
             cleanup(isolated)
         }
