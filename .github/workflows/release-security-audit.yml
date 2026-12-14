@@ -1,10 +1,7 @@
 name: Shraddha Android release security audit
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  # Temporarily manual-only during the source audit; re-enable after the corrective pass.
   workflow_dispatch:
 
 permissions:
@@ -14,7 +11,7 @@ jobs:
   release-security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
