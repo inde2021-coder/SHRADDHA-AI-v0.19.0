@@ -92,8 +92,8 @@ jobs:
           emulator -avd shraddha-api35 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 4096 > "$RUNNER_TEMP/emulator-api-35.log" 2>&1 &
           adb start-server
           if ! timeout 120s adb wait-for-device; then
-            cat "$RUNNER_TEMP/emulator-api-34.log"
-            echo "ADB did not detect Android API 34 within 2 minutes" >&2
+            cat "$RUNNER_TEMP/emulator-api-35.log"
+            echo "ADB did not detect Android API 35 within 2 minutes" >&2
             exit 1
           fi
           boot_deadline=$((SECONDS + 1200))
@@ -200,8 +200,8 @@ jobs:
           emulator -avd shraddha-api34 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 4096 > "$RUNNER_TEMP/emulator-api-34.log" 2>&1 &
           adb start-server
           if ! timeout 120s adb wait-for-device; then
-            cat "$RUNNER_TEMP/emulator-api-35.log"
-            echo "ADB did not detect Android API 35 within 2 minutes" >&2
+            cat "$RUNNER_TEMP/emulator-api-34.log"
+            echo "ADB did not detect Android API 34 within 2 minutes" >&2
             exit 1
           fi
           boot_deadline=$((SECONDS + 1200))
