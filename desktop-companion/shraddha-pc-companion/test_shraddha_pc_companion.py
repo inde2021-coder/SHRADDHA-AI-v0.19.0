@@ -604,6 +604,46 @@ class DeviceE2ECryptoTests(unittest.TestCase):
                 "data_share_payload", "request123456|unknown_category"
             )
 
+    def test_encrypted_presence_heartbeat_accepts_empty_correlation_and_validates_timestamp(self):
+        import base64, json, time
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+        key = b"p" * 32
+        observed_at = int(time.time() * 1000)
+        aad = e2e_associated_data(
+            self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID, self.WINDOWS_DEVICE_ID,
+            "presence_activity", ""
+        )
+        nonce = b"z" * 12
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps({"observedAt": observed_at}).encode(), aad)
+        message = {
+            "fromDeviceId": self.ANDROID_DEVICE_ID,
+            "messageKind": "presence_activity",
+            "nonce": base64.b64encode(nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(ciphertext).decode().rstrip("="),
+        }
+        decoded = decrypt_e2e_message(
+            message,
+            {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            self.E2E_SESSION_ID,
+            self.WINDOWS_DEVICE_ID,
+        )
+        self.assertEqual(decoded["type"], "presence_activity")
+        self.assertEqual(decoded["observedAt"], observed_at)
+
+        tampered = dict(message)
+        invalid_cipher = AESGCM(key).encrypt(
+            nonce, json.dumps({"observedAt": True}).encode(), aad
+        )
+        tampered["ciphertext"] = base64.b64encode(invalid_cipher).decode().rstrip("=")
+        with self.assertRaises(ValueError):
+            decrypt_e2e_message(
+                tampered,
+                {self.ANDROID_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID,
+                self.WINDOWS_DEVICE_ID,
+            )
+
     def test_e2e_rejects_oversized_encoded_ciphertext_before_base64_decode(self):
         from shraddha_pc_companion import decrypt_e2e_message
         action_id = "0123456789abcdef0123456789abcdef"
