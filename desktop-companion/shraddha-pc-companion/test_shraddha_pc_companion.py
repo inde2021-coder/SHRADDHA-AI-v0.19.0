@@ -360,6 +360,15 @@ class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
                 "action_123456", "tap"
             )
 
+    def test_clear_peer_key_wipes_mutable_derived_key_and_peer_state(self):
+        from shraddha_pc_companion import clear_peer_key
+        key = bytearray(b"k" * 32)
+        peer_keys = {"peer": {"key": key, "fingerprint": "ABCD", "send_sequence": 7}}
+        self.assertTrue(clear_peer_key(peer_keys, "peer"))
+        self.assertEqual(key, bytearray(32))
+        self.assertNotIn("peer", peer_keys)
+        self.assertFalse(clear_peer_key(peer_keys, "peer"))
+
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
         self.assertTrue(success["ok"])
