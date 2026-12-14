@@ -2,9 +2,6 @@ package `in`.shraddha.ai.link
 
 import java.text.Normalizer
 import java.util.Locale
-import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 /**
@@ -56,88 +53,6 @@ object RemoteActionRequestPolicy {
                 val text = action["text"] as? String ?: return false
                 safeText(text, 120, rejectSensitive = true) &&
                     OperatorSafetyPolicy.assess("click_text", target = text).risk == OperatorSafetyPolicy.Risk.LOW
-            }
-            "workspace_list", "workspace_read" -> {
-                val path = action["path"] as? String ?: return false
-                path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)(?:/[A-Za-z0-9 _.-]+)*")) &&
-                    path.split("/").none { it == "." || it == ".." }
-            }
-            "workspace_create" -> {
-                val path = action["path"] as? String ?: return false
-                val content = action["content"] as? String ?: return false
-                path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) &&
-                    path.split("/").none { it == "." || it == ".." } && content.isNotBlank() &&
-                    content.length <= 3_000 && content.toByteArray(Charsets.UTF_8).size <= 3_000 &&
-                    content.none {
-                        val type = Character.getType(it.code)
-                        (type == Character.CONTROL.toInt() && it !in charArrayOf('\n', '\r', '\t')) ||
-                            type == Character.FORMAT.toInt()
-                    }
-            }
-            "browser_read" -> true
-            "browser_extract" -> {
-                val topics = action["topics"] as? List<*> ?: return false
-                val allowed = setOf("price", "date", "contact", "links", "headings", "summary")
-                topics.size in 1..5 && topics.all { it is String && it in allowed } &&
-                    topics.toSet().size == topics.size
-            }
-            "browser_fill" -> {
-                val label = action["label"] as? String ?: return false
-                val value = action["value"] as? String ?: return false
-                safeText(label, 100, rejectSensitive = true) &&
-                    safeText(value, 2_000, rejectSensitive = true) &&
-                    OperatorSafetyPolicy.assess("type_text", target = label, value = value).risk == OperatorSafetyPolicy.Risk.LOW
-            }
-            "browser_workspace" -> {
-                val raw = action["url"] as? String ?: return false
-                if (raw.length !in 1..1500 || raw.any {
-                        it.isWhitespace() || Character.getType(it.code) == Character.CONTROL.toInt() ||
-                            Character.getType(it.code) == Character.FORMAT.toInt()
-                    }) return false
-                val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-                val rawHost = uri.host?.lowercase(Locale.ROOT) ?: return false
-                val trailingDots = rawHost.length - rawHost.trimEnd('.').length
-                if (trailingDots > 1) return false
-                val host = rawHost.removeSuffix(".")
-                val authority = uri.rawAuthority.orEmpty()
-                val labels = host.split('.')
-                val validDnsName = host.length in 1..253 && labels.size >= 2 &&
-                    labels.all { label ->
-                        label.length in 1..63 &&
-                            label.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"))
-                    }
-                // A fully-qualified trailing dot is DNS-equivalent to the undotted host;
-                // retain it only when the raw authority matches exactly.
-                // Browsers accept non-canonical IPv4 forms; reject numeric host variants.
-                val numericAddressHost = host.matches(
-                    Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*")
-                )
-                val authorityMatches = authority.equals(rawHost, true) ||
-                    authority.equals("$rawHost:443", true)
-                val blockedSuffixes = listOf(
-                    ".localhost", ".local", ".internal", ".lan", ".home",
-                    ".test", ".invalid", ".example", ".onion", ".corp", ".intranet", ".home.arpa"
-                )
-                if (!uri.scheme.equals("https", true) || uri.userInfo != null ||
-                    uri.port !in listOf(-1, 443) || !authorityMatches || !validDnsName ||
-                    host == "localhost" || blockedSuffixes.any { host.endsWith(it) } ||
-                    numericAddressHost || host.contains(":")) return false
-                val sensitiveKeys = setOf(
-                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
-                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
-                    "authorization", "session", "sessionid", "signature", "sig"
-                )
-                val queryParts = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
-                    .split("&").filter { it.isNotBlank() }
-                val decodedParts = runCatching {
-                    queryParts.map { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }
-                }.getOrNull() ?: return false
-                val queryKeys = decodedParts.map {
-                    it.substringBefore("=").lowercase(Locale.ROOT)
-                }
-                queryKeys.none { it in sensitiveKeys } &&
-                    !containsSensitiveText(uri.toString()) &&
-                    !containsSensitiveText(decodedParts.joinToString("&"))
             }
             "open_app" -> {
                 val name = action["appName"] as? String
