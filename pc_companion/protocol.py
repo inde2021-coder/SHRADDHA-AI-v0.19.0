@@ -685,14 +685,8 @@ def valid_phone_remote_action_result(payload, action_kind, command_id=None):
                 or not 1 <= len(item["postcondition"]) <= 256
                 or type(item.get("matched")) is not bool):
             return False
-    # A phone response can advance only as a clearly marked unverified dispatch
-    # or as independently evidenced verification. Other protocol states are not
-    # actionable results for this request/response path.
-    if payload["outcome"] not in {"EXECUTED_UNVERIFIED", "VERIFIED"}:
-        return False
-    if (payload["outcome"] == "EXECUTED_UNVERIFIED" and
-            not payload["result"].startswith("EXECUTED_UNVERIFIED:")):
-        return False
+    # Only independently evidenced VERIFIED results may advance a workflow.
+    # EXECUTED_UNVERIFIED is a terminal review state, not a success signal.
     if payload["ok"] != (payload["outcome"] == "VERIFIED"):
         return False
     if payload["outcome"] == "VERIFIED" and (
