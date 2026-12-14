@@ -66,11 +66,17 @@ test('remote action envelopes require a unique opaque id and allowlisted action'
   assert.equal(validRemoteActionEnvelope('action_12345678', { kind: 'shell' }), false);
 });
 
-test('advanced consent-gated PC companion actions are relayed only from the explicit allowlist', () => {
+test('Android and Windows companion actions are relayed only from the explicit shared allowlist', () => {
   for (const kind of [
-    'tap','swipe','scroll','back','home','type','click_text','open_app','ocr',
-    'file_list','file_read','file_search','file_write','offline_chat','code_assistant',
-    'media_control','system_control','screenshot','clipboard_transform','web_search',
+    'tap','double_click','right_click','swipe','scroll','key_press','back','home',
+    'type','click_text','open_app','open_file','open_folder','folder_open',
+    'ocr','ocr_click','ocr_double_click','ocr_right_click','ocr_drag',
+    'file_list','file_read','file_search','file_write','file_open','folder_create',
+    'file_manage','offline_chat','code_assistant','media_control','system_control',
+    'screenshot','clipboard_transform','web_search','browser_open','browser_fill',
+    'browser_choice','hardware_status','set_volume','set_brightness','power',
+    'browser_workspace','browser_read','browser_extract','workspace_list',
+    'workspace_read','workspace_create','find_file','list_folder','copy_file','move_file',
     'akkps_open','akkps_runner','akkps_inspect','akkps_module','akkps_workflow'
   ]) {
     assert.equal(ALLOWED_REMOTE_ACTION_KINDS.has(kind), true, kind);
