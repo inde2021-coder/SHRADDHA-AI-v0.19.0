@@ -149,8 +149,12 @@ object PersistentChatMemory {
             .commit()
     }
 
-    fun promptRecap(context: Context, sessionRecap: String): String =
-        recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
+    @JvmOverloads
+    fun promptRecap(
+        context: Context,
+        sessionRecap: String,
+        storage: PersistentChatMemoryStorageConfig = PersistentChatMemoryStorageConfig.DEFAULT
+    ): String = recap(context, storage)?.takeIf { it.isNotBlank() } ?: sessionRecap
 
     @JvmOverloads
     fun record(
