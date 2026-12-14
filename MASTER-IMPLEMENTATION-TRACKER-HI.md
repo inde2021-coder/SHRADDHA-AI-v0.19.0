@@ -861,3 +861,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Biometric, People Memory, encrypted memory, conversation memory, Pawari phrasebook और API-key vault instrumentation अब test-only preference names और अलग test-only Keystore aliases इस्तेमाल करते हैं; teardown केवल test namespace हटाता है।
 - Biometric model-download test भी isolated `filesDir` में काम करता है, इसलिए real app के ONNX models नहीं हटाता।
 - यह physical-device data-loss risk कम करने के लिए किया गया source-level hardening है; अभी कोई instrumentation/build/emulator test run नहीं किया गया।
+- अतिरिक्त instrumentation audit: People Memory, SecureMemoryVault, LocalAiMemoryStore और PersistentChatMemory के tests भी पहले production preference/Keystore slots में test data लिखते थे। अब इन्हें unique test-only prefs और Keystore aliases दिए गए; test teardown केवल वही temporary namespaces हटाता है।
+- Backup, conversation-history backup, reminder restore, command journal, Online AI consent और wellbeing presence जैसे global-state integration tests पर sandbox-emulator guard जोड़ा, ताकि physical phone पर गलती से destructive test न चले।
