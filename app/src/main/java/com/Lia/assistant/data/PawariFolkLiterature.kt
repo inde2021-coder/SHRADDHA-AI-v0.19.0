@@ -3,6 +3,7 @@ package com.Lia.assistant.data
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * Genre catalogue for the folk-literature chapter of Pawari Gyandeep.
@@ -37,6 +38,8 @@ object PawariFolkLiterature {
         val genre: Genre,
         val localityId: String,
         val originalText: String,
+        val recordId: String = UUID.randomUUID().toString(),
+        val createdAtEpochMs: Long = System.currentTimeMillis(),
         val HindiMeaningOrAnswer: String = "",
         val contributorNote: String = "",
         val consentRecorded: Boolean = false,
@@ -61,6 +64,9 @@ object PawariFolkLiterature {
             record.consentRecorded &&
             !record.rightsCleared &&
             record.reviewState == ReviewState.CONTRIBUTOR_SUPPLIED &&
+            record.recordId.isNotBlank() &&
+            record.recordId.length <= 80 &&
+            record.createdAtEpochMs > 0L &&
             record.originalText.isNotBlank() &&
             record.originalText.length <= MAX_TEXT_CHARS &&
             record.HindiMeaningOrAnswer.length <= MAX_TEXT_CHARS &&
@@ -83,9 +89,15 @@ object PawariFolkLiterature {
         val updated = JSONArray()
         for (i in 0 until existing.length()) {
             val item = existing.optJSONObject(i) ?: continue
+            if (item.optString("localityId") == locality.id &&
+                item.optString("genre") == record.genre.name &&
+                item.optString("originalText").trim().equals(original, ignoreCase = true)
+            ) return false
             updated.put(item)
         }
         updated.put(JSONObject().apply {
+            put("recordId", record.recordId)
+            put("createdAtEpochMs", record.createdAtEpochMs)
             put("genre", record.genre.name)
             put("localityId", locality.id)
             put("originalText", original)
@@ -133,6 +145,13 @@ object PawariFolkLiterature {
                     genre = genre,
                     localityId = locality.id,
                     originalText = item.optString("originalText"),
+                    recordId = item.optString("recordId").ifBlank {
+                        UUID.nameUUIDFromBytes(
+                            (locality.id + "|" + genre.name + "|" + item.optString("originalText"))
+                                .toByteArray(Charsets.UTF_8)
+                        ).toString()
+                    },
+                    createdAtEpochMs = item.optLong("createdAtEpochMs", 0L).takeIf { it > 0L } ?: 1L,
                     HindiMeaningOrAnswer = item.optString("hindiMeaningOrAnswer"),
                     contributorNote = item.optString("contributorNote"),
                     consentRecorded = item.optBoolean("consentRecorded"),
@@ -154,6 +173,8 @@ object PawariFolkLiterature {
             put("records", JSONArray().apply {
                 records.forEach { record ->
                     put(JSONObject().apply {
+                        put("recordId", record.recordId)
+                        put("createdAtEpochMs", record.createdAtEpochMs)
                         put("genre", record.genre.name)
                         put("originalText", record.originalText)
                         put("hindiMeaningOrAnswer", record.HindiMeaningOrAnswer)
