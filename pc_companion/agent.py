@@ -379,6 +379,7 @@ class PcCompanionApp:
                 return
             try:
                 actions_to_run = parse_android_command_plan(command_text)
+                self._validate_android_remote_plan(actions_to_run)
                 validate_recovered_workflow_restart(item, actions_to_run)
                 new_workflow_id = __import__("secrets").token_urlsafe(18).replace("-", "_")
                 self.remote_workflow_journal.checkpoint(
@@ -1188,6 +1189,14 @@ class PcCompanionApp:
         else:
             self.status_var.set("Could not request phone control: relay is disconnected.")
 
+    def _validate_android_remote_plan(self, actions):
+        """Reject the whole plan before dispatch if any step is outside Android's schema."""
+        for action in actions:
+            legacy_pc_action_to_request(
+                "workflow_validation_0001", action,
+                target="android.accessibility", requires_user_confirmation=True
+            )
+
     def send_remote_action_to_phone(self):
         peer_id = self.remote_target_var.get().strip()
         if not control_grant_is_valid(peer_id, self.phone_control_peer, self.phone_control_grant_until, time.time()):
@@ -1198,8 +1207,9 @@ class PcCompanionApp:
             return
         try:
             actions = parse_android_command_plan(self.remote_value_var.get())
+            self._validate_android_remote_plan(actions)
         except ValueError as exc:
-            self.status_var.set(str(exc))
+            self.status_var.set(f"Workflow not sent: {str(exc)[:180]}")
             return
         if peer_id in self.active_remote_plan_peers:
             self.status_var.set("A workflow is already active for this Android device. Wait for it to finish before starting another.")
@@ -1386,6 +1396,22 @@ class PcCompanionApp:
             return
         action = actions[index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
+        try:
+            request = legacy_pc_action_to_request(
+                action_id, action, target="android.accessibility",
+                requires_user_confirmation=True
+            )
+        except (TypeError, ValueError) as exc:
+            self.active_remote_plan_peers.pop(peer_id, None)
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], peer_id, "interrupted", index,
+                    plan_state["total"], False
+                )
+            except Exception:
+                pass
+            self.status_var.set(f"Workflow step was not sent: Android does not support this action ({str(exc)[:100]}).")
+            return
         plan_state["in_flight_action_id"] = action_id
         try:
             self.remote_workflow_journal.checkpoint(
@@ -1398,13 +1424,8 @@ class PcCompanionApp:
             return
         self.pending_remote_plans[action_id] = plan_state
         try:
-            # A transport exception is indistinguishable from a lost delivery
-            # acknowledgement: the phone may already have received the action.
-            # Treat it as uncertain and never automatically replay the side effect.
-            request = legacy_pc_action_to_request(
-                action_id, action, target="android.accessibility",
-                requires_user_confirmation=True
-            )
+            # Only transport failures are uncertain: the phone may already have
+            # received the action, so never automatically replay that side effect.
             sent = self._send_e2e_message(
                 peer_id, "remote_action", request, action_id, action["kind"]
             )
