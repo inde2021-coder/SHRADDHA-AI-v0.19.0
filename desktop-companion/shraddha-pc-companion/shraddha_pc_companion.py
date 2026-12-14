@@ -30,6 +30,7 @@ if str(_REPO_ROOT) not in sys.path:
 from pc_companion.universal_command_endpoint import (
     UniversalCommandEndpoint, legacy_pc_action_to_request,
 )
+from pc_companion.protocol import remote_action_approval_is_fresh
 from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -2722,10 +2723,15 @@ async def run_once(args) -> None:
                         continue
                     action_kind = str(action.get("kind", "unknown"))[:32]
                     approval_summary = remote_action_approval_summary(action)
+                    approval_started_at = time.monotonic()
                     locally_confirmed = await asyncio.to_thread(
                         confirm,
-                        f"Review this exact remote action from paired device {sender_id}:\n\n{approval_summary}\n\nApprove only this one action?"
+                        f"Review this exact remote action from paired device {sender_id}:\\n\\n{approval_summary}\\n\\nApprove only this one action?"
                     )
+                    approval_fresh = remote_action_approval_is_fresh(approval_started_at)
+                    approval_expired = locally_confirmed and not approval_fresh
+                    if approval_expired:
+                        locally_confirmed = False
                     shared_request = message.get("universalCommandRequest")
                     protocol_response = None
                     if isinstance(shared_request, dict):
@@ -2765,11 +2771,13 @@ async def run_once(args) -> None:
                             user_confirmed=bool(locally_confirmed)
                         )
                         result = result_holder.get(
-                            "value", "denied_by_local_user" if not locally_confirmed
-                            else "shared_endpoint_did_not_dispatch"
+                            "value",
+                            "local_approval_expired" if approval_expired else
+                            "denied_by_local_user" if not locally_confirmed else
+                            "shared_endpoint_did_not_dispatch"
                         )
                     elif not locally_confirmed:
-                        result = "denied_by_local_user"
+                        result = "local_approval_expired" if approval_expired else "denied_by_local_user"
                     else:
                         try:
                             result = await execute_action(action, args.allow_typing, args.allow_ocr, args.file_root, offline_model)
