@@ -81,6 +81,11 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(rejected["result"], "No local approval")
         self.assertEqual(rejected["action_kind"], "tap")
 
+        malformed_outcome = normalize_remote_action_result(
+            "action_123456", "tap",
+            {"ok": False, "outcome": ["UNKNOWN"], "result": "Malformed status"}
+        )
+        self.assertEqual(malformed_outcome["outcome"], "REJECTED")
         uncertain = normalize_remote_action_result(
             "action_123456", "tap",
             {"ok": False, "outcome": "uncertain", "result": "Inspect before retry"}
