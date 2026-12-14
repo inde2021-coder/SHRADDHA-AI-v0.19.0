@@ -167,6 +167,39 @@ object PawariFolkLiterature {
         }
     }
 
+    /**
+     * Records the user's attestation that contributor permission was separately obtained.
+     * This never clears rights or advances the review state.
+     */
+    @Synchronized
+    fun confirmImportedContributorConsent(
+        context: Context,
+        locality: PawariDialectProfile,
+        recordId: String,
+        confirmed: Boolean
+    ): Boolean {
+        if (!confirmed || recordId.isBlank()) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        val updated = JSONArray()
+        var changed = false
+        for (index in 0 until stored.length()) {
+            val item = stored.optJSONObject(index) ?: continue
+            if (item.optString("localityId") == locality.id &&
+                item.optString("recordId") == recordId &&
+                item.optString("importedFromRecordId").isNotBlank()
+            ) {
+                item.put("consentRecorded", true)
+                item.put("rightsCleared", false)
+                item.put("reviewState", ReviewState.CONTRIBUTOR_SUPPLIED.name)
+                changed = true
+            }
+            updated.put(item)
+        }
+        return changed && prefs.edit().putString(KEY_RECORDS, updated.toString()).commit()
+    }
+
     /** Portable JSON backup for the selected locality; export is user-triggered only. */
     fun exportContributionsJson(context: Context, locality: PawariDialectProfile): String {
         val records = contributions(context, locality)
