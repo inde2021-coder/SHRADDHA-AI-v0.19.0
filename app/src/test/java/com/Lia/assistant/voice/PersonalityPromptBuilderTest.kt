@@ -110,6 +110,7 @@ class PersonalityPromptBuilderTest {
         assertTrue(prompt.contains("First decide whether this user turn genuinely contains more than one configured language"))
         assertTrue(prompt.contains("mirror only the languages the user used"))
         assertTrue(prompt.contains("Never introduce a language absent from the user's turn"))
+        assertTrue(prompt.contains("Do not default unresolved Devanagari to Hindi or unresolved Latin text to English"))
     }
 
     @Test
