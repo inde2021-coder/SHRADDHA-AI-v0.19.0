@@ -3,6 +3,9 @@ package `in`.shraddha.ai.biometric
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
@@ -35,11 +38,14 @@ class BiometricModelSmokeTest {
         directory.deleteRecursively() // Keep the on-demand assertion deterministic across repeated test runs.
         val faceFile = File(directory, "sface.onnx")
         val speakerFile = File(directory, "ecapa-any-length.onnx")
+        val antiSpoofFile = File(directory, "minifasnet-v2.onnx")
         BiometricModelInstaller.ensureInstalled(context, "face")
         assertTrue("SFace model was not downloaded and verified", faceFile.isFile && faceFile.length() > 1_000_000L)
         assertFalse("Speaker model should remain on-demand until selected", speakerFile.exists())
         BiometricModelInstaller.ensureInstalled(context, "speaker")
         assertTrue("ECAPA model was not downloaded and verified", speakerFile.isFile && speakerFile.length() > 1_000_000L)
+        BiometricModelInstaller.ensureInstalled(context, "anti_spoof")
+        assertTrue("MiniFASNet model was not downloaded and verified", antiSpoofFile.isFile && antiSpoofFile.length() == 1_744_116L)
 
         val engine = LocalBiometricModelEngine()
         val syntheticRgb = ByteArray(112 * 112 * 3) { index ->
@@ -48,7 +54,25 @@ class BiometricModelSmokeTest {
         val syntheticSpeech = FloatArray(48_000) { index ->
             (0.12 * sin(2.0 * PI * 220.0 * index / 16_000.0)).toFloat()
         }
+        val syntheticBgr = ByteArray(80 * 80 * 3) { index -> ((index * 19 + 73) and 0xff).toByte() }
+        val cameraBitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply {
+            for (row in 0 until height) for (column in 0 until width) {
+                setPixel(column, row, Color.rgb(column % 256, row % 256, (column + row) % 256))
+            }
+        }
+        var croppedBgr: ByteArray? = null
         try {
+            croppedBgr = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(100, 55, 220, 185))
+            assertEquals(80 * 80 * 3, croppedBgr.size)
+            engine.loadAntiSpoofModel(antiSpoofFile.absolutePath)
+            val antiSpoofScores = engine.antiSpoofScores(croppedBgr)
+            try {
+                assertEquals(3, antiSpoofScores.size)
+                assertTrue("MiniFASNet probabilities are invalid", LocalBiometricModelEngine.validMiniFasNetProbabilities(antiSpoofScores))
+            } finally {
+                antiSpoofScores.fill(0f)
+            }
+
             engine.loadFaceModel(faceFile.absolutePath)
             val faceEmbedding = engine.faceEmbedding(syntheticRgb)
             assertEquals(128, faceEmbedding.size)
@@ -61,6 +85,9 @@ class BiometricModelSmokeTest {
         } finally {
             syntheticRgb.fill(0)
             syntheticSpeech.fill(0f)
+            syntheticBgr.fill(0)
+            croppedBgr?.fill(0)
+            if (!cameraBitmap.isRecycled) cameraBitmap.recycle()
             engine.close()
         }
     }
