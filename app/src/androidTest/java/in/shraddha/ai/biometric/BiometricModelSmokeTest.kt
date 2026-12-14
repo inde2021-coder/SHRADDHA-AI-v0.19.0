@@ -62,10 +62,11 @@ class BiometricModelSmokeTest {
         }
         var croppedBgr: ByteArray? = null
         try {
-            croppedBgr = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(100, 55, 220, 185))
-            assertEquals(80 * 80 * 3, croppedBgr.size)
+            val antiSpoofCrop = LocalBiometricModelEngine.miniFasNetBgrCrop(cameraBitmap, Rect(100, 55, 220, 185))
+            croppedBgr = antiSpoofCrop
+            assertEquals(80 * 80 * 3, antiSpoofCrop.size)
             engine.loadAntiSpoofModel(antiSpoofFile.absolutePath)
-            val antiSpoofScores = engine.antiSpoofScores(croppedBgr)
+            val antiSpoofScores = engine.antiSpoofScores(antiSpoofCrop)
             try {
                 assertEquals(3, antiSpoofScores.size)
                 assertTrue("MiniFASNet probabilities are invalid", LocalBiometricModelEngine.validMiniFasNetProbabilities(antiSpoofScores))
