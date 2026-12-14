@@ -75,6 +75,13 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun keepsIndicVowelSignsAndViramaAttachedToLanguageWords() {
+        assertEquals("HINDI", LanguageDetector.detect("हैं"))
+        assertEquals("MARATHI", LanguageDetector.detect("मला"))
+        assertEquals("SANSKRIT", LanguageDetector.detect("गच्छामि"))
+    }
+
+    @Test
     fun detectsMarathiDevanagariUsingLanguageMarkers() {
         assertEquals("MARATHI", LanguageDetector.detect("मला पाणी पाहिजे नाही"))
         assertEquals("MARATHI", LanguageDetector.detect("तुम्ही कुठे आहात"))
