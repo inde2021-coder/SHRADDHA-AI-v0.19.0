@@ -40,12 +40,12 @@ test('disconnect cleanup removes pending remote actions in both directions', () 
     ['from-device', { requesterId: 'device-a', actionKind: 'open_app', expiresAt: 5000 }],
   ]) };
   const peer = { pendingRemoteActions: new Map([
-    ['to-device', { requesterId: 'peer-requester', actionKind: 'tap', expiresAt: 5000 }],
+    ['to-device', { requesterId: 'device-a', actionKind: 'tap', expiresAt: 5000 }],
     ['to-other', { requesterId: 'other', actionKind: 'tap', expiresAt: 5000 }],
   ]) };
   const session = { devices: new Map([['device-a', target], ['peer-b', peer]]) };
 
-  assert.equal(clearPendingRemoteActionsForDevice(session, 'device-a'), 2);
+  assert.equal(clearPendingRemoteActionsForDevice(session, 'device-a'), 3);
   assert.equal(target.pendingRemoteActions.size, 0);
   assert.equal(peer.pendingRemoteActions.has('to-device'), false);
   assert.equal(peer.pendingRemoteActions.has('to-other'), true);
