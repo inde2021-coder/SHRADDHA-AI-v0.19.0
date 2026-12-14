@@ -4,6 +4,7 @@ import re
 import sqlite3
 import threading
 from pathlib import Path
+from contextlib import closing
 
 CONTROL_COMMANDS = frozenset({"pause", "resume", "cancel", "retry"})
 _REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
@@ -20,7 +21,12 @@ class RemoteWorkflowControlJournal:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        with self._connect() as db:
+        try:
+            if os.name == "posix":
+                os.chmod(self.path.parent, 0o700)
+        except OSError:
+            pass
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS workflow_control_receipts (
