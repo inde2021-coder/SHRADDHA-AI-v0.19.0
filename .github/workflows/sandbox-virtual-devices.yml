@@ -5,15 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       run_api35:
-        description: "Run Android API 35 (select if failed or code changed)"
+        description: "Run Android API 35 only when it failed or relevant code changed"
         type: boolean
         required: true
-        default: true
+        default: false
       run_api34:
-        description: "Run Android API 34 (select if failed or code changed)"
+        description: "Run Android API 34 only when it failed or relevant code changed"
         type: boolean
         required: true
-        default: true
+        default: false
       run_pc:
         description: "Run Windows PC companion (normally leave off when already passed)"
         type: boolean
