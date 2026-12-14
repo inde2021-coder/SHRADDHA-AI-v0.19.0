@@ -1,10 +1,14 @@
 package `in`.shraddha.ai.future
 
+import `in`.shraddha.ai.test.SandboxOnlyTestGuard
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
+import org.junit.Before
 import org.junit.Test
+
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
 
 class ReminderRestoreInstrumentedTest {
     @Test
