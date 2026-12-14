@@ -907,6 +907,23 @@ class PcCompanionApp:
                 if self.control_grant_peer == peer_id:
                     self.control_grant_until = 0
                     self.control_grant_peer = None
+                # If the peer disappeared during an in-flight Android workflow,
+                # the phone may already have executed the step. Persist uncertainty
+                # and block automatic replay after it reconnects.
+                for action_id, plan_state in list(self.pending_remote_plans.items()):
+                    if plan_state.get("peer_id") != peer_id:
+                        continue
+                    self.pending_remote_plans.pop(action_id, None)
+                    plan_state["in_flight_action_id"] = None
+                    self.active_remote_plan_peers.pop(peer_id, None)
+                    try:
+                        self.remote_workflow_journal.checkpoint(
+                            plan_state["workflow_id"], peer_id, "uncertain",
+                            plan_state["next_index"], plan_state["total"], True
+                        )
+                    except Exception:
+                        # The prior durable running checkpoint is recovered as uncertain.
+                        pass
             self.status_var.set(f"{msg.get('name', 'Device')}: {'online' if msg.get('online') else 'offline'}")
         elif kind == "e2e_key_offer":
             peer_id = str(msg.get("fromDeviceId", ""))
