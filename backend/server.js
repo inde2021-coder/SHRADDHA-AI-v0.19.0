@@ -7,6 +7,10 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
+
+// PC UI dispatch can wait up to 180 seconds for its UI-thread result; keep
+// the relay correlation alive longer while still bounding stale-result replay.
+const REMOTE_ACTION_RESULT_TTL_MS = 4 * 60 * 1000;
 import { resolveProviderOrder, configuredProviderMap } from './provider-routing.js';
 import { requestProviderJson } from './provider-http.js';
 import { normalizePlanSteps, normalizeOperatorActions } from './plan-safety.js';
@@ -1644,7 +1648,7 @@ wss.on('connection', (ws, ctx) => {
             !ALLOWED_REMOTE_ACTION_KINDS.has(actionKind)) return;
         target.pendingRemoteActions ||= new Map();
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
-        target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + 60_000 });
+        target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + REMOTE_ACTION_RESULT_TTL_MS });
       } else if (messageKind === 'remote_action_result') {
         const actionId = String(msg.actionId || '');
         const pending = device.pendingRemoteActions?.get(actionId);
@@ -1751,7 +1755,7 @@ wss.on('connection', (ws, ctx) => {
       if (!validRemoteActionEnvelope(actionId, msg.action)) return;
       target.pendingRemoteActions ||= new Map();
       if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
-      target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind: msg.action.kind, expiresAt: Date.now() + 60_000 });
+      target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind: msg.action.kind, expiresAt: Date.now() + REMOTE_ACTION_RESULT_TTL_MS });
       send(targetId, JSON.stringify({ type: 'remote_action', actionId, fromDeviceId: deviceId, action: msg.action, requiresPerActionApproval: true }));
     } else if (msg.type === 'remote_action_result') {
       return; // Plaintext action results are disabled; use authenticated e2e_message envelopes.
