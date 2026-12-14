@@ -25,7 +25,7 @@ object LanguageDetector {
             if (primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
                 append(" Latin-script language is unresolved; it may be English, Hinglish, Marathi/Powari transliteration, or another language. Do not assume English from script alone; ask briefly if the language matters.")
             }
-            if (primaryLanguage == "UNKNOWN" && scripts.contains("OTHER")) {
+            if (primaryLanguage == "UNKNOWN" && scripts.any { it != "LATIN" && it != "DEVANAGARI" }) {
                 append(" This turn contains a script outside the app's supported automatic language markers. Do not infer the whole language from a recognized fragment; ask briefly if needed.")
             }
         }
