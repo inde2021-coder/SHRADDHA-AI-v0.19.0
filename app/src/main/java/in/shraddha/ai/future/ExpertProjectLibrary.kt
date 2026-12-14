@@ -7,7 +7,11 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Encrypted, ordered project library with one-time migration from the old plaintext StringSet. */
-class ExpertProjectLibrary(context: Context) {
+class ExpertProjectLibrary @JvmOverloads constructor(
+    context: Context,
+    private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext),
+    legacyPreferenceName: String = "shraddha_expert_library"
+) {
     data class Entry(
         val id: String,
         val title: String,
@@ -42,8 +46,7 @@ class ExpertProjectLibrary(context: Context) {
         }
     }
 
-    private val store = EncryptedFeatureStore(context.applicationContext)
-    private val legacy = context.applicationContext.getSharedPreferences("shraddha_expert_library", Context.MODE_PRIVATE)
+    private val legacy = context.applicationContext.getSharedPreferences(legacyPreferenceName, Context.MODE_PRIVATE)
 
     @Synchronized
     fun load(): Result<List<Entry>> = runCatching {
