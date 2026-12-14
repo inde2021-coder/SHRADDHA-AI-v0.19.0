@@ -12,7 +12,7 @@ class WindowsCompanionCommandAdapter(
         executeVerified(step)
     })
 
-    constructor() : this({ step, confirmed ->
+    constructor() : this({ step, _ ->
         val eligible = `in`.shraddha.ai.link.DeviceLinkManager.pairedDevices().filter {
             it.online && it.platform.contains("windows", ignoreCase = true) &&
                 `in`.shraddha.ai.link.DeviceLinkManager.isE2ETrusted(it.id)
