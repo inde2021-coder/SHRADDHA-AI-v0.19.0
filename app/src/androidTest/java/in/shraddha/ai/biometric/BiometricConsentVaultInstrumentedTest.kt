@@ -74,6 +74,8 @@ class BiometricConsentVaultInstrumentedTest {
             val speakerB2 = FloatArray(192).also { it[1] = .99f; it[2] = .10f }
 
             assertTrue(vault.enroll("person_001", "Person A", "face", a1, false).isFailure)
+            assertTrue(vault.enroll("person_003", "Hidden\u202Ename", "face", a1, true).isFailure)
+            assertTrue(vault.enroll("person_003", "Hidden\u0000name", "face", a1, true).isFailure)
             assertTrue(vault.enroll("person_001", "Person A", "face", a1, true).isSuccess)
             assertTrue(vault.enroll("person_001", "Person A", "face", a2, true).isSuccess)
             assertTrue(vault.enroll("person_002", "Person B", "face", b1, true).isSuccess)
