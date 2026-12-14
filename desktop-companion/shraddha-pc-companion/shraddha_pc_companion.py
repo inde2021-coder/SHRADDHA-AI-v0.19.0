@@ -2688,6 +2688,8 @@ async def run_once(args) -> None:
                             ))
                             return not failed
                         async def verify_shared(_request):
+                            if _request.action != "OPEN" or _request.payload.get("kind") != "open_app":
+                                return ()
                             # App launch is asynchronous. Re-observe the foreground window
                             # for a bounded period instead of checking only the instant that
                             # CreateProcess returned; never infer success from the launch request.
