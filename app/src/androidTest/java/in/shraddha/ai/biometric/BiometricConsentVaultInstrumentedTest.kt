@@ -2,6 +2,7 @@ package `in`.shraddha.ai.biometric
 
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
+import java.security.KeyStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -11,7 +12,13 @@ import org.junit.Test
 class BiometricConsentVaultInstrumentedTest {
     @Test fun consentCalibrationSelectedProfileAndWithdrawalWorkEndToEnd() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(context)
+        val testPreferenceName = "shraddha_test_biometric_feature_store"
+        val testKeyAlias = "shraddha_test_biometric_feature_aes_v1"
+        val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(
+            context,
+            preferenceName = testPreferenceName,
+            keyAlias = testKeyAlias
+        )
         val vault = BiometricConsentVault(store)
         vault.clear()
         try {
@@ -68,6 +75,13 @@ class BiometricConsentVaultInstrumentedTest {
         } finally {
             vault.clear()
             store.remove("person_directory")
+            context.getSharedPreferences(testPreferenceName, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(testKeyAlias)
+                }
+            }
         }
     }
 }
