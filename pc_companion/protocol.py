@@ -466,9 +466,19 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     """Validate the v1 target-application evidence envelope before it is sent to Android."""
     if not isinstance(evidence, dict):
         return False
+    expected_fields = {
+        "contract_version", "action_id", "action_kind", "target_application",
+        "target_window", "source", "kind", "observed_at_epoch_ms",
+        "before_fingerprint", "after_fingerprint", "state_summary",
+        "record_id", "parent_record_id",
+    }
+    if set(evidence) != expected_fields:
+        return False
     if not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None:
         return False
-    if evidence.get("contract_version") != 1 or evidence.get("action_id") != action_id:
+    if type(evidence.get("contract_version")) is not int or evidence["contract_version"] != 1:
+        return False
+    if evidence.get("action_id") != action_id:
         return False
     if evidence.get("action_kind") != action_kind or not isinstance(action_kind, str) or not 1 <= len(action_kind) <= 32:
         return False
@@ -484,9 +494,15 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
         return False
     try:
         parsed_target = urllib.parse.urlparse(target)
-        if (parsed_target.scheme != "https" or parsed_target.hostname not in {"akkps.ngo", "www.akkps.ngo"} or
+        host = parsed_target.hostname
+        path_segments = parsed_target.path.split("/")[1:]
+        if (parsed_target.scheme.lower() != "https" or host not in {"akkps.ngo", "www.akkps.ngo"} or
                 parsed_target.port not in (None, 443) or parsed_target.username or parsed_target.password or
-                not (parsed_target.path == "/runner" or parsed_target.path.startswith("/runner/"))):
+                parsed_target.netloc.lower() not in {host, f"{host}:443"} or
+                parsed_target.query or parsed_target.fragment or "?" in target or "#" in target or
+                "%" in parsed_target.path or "\\" in parsed_target.path or
+                not path_segments or path_segments[0] != "runner" or
+                any(not segment or segment in {".", ".."} for segment in path_segments[1:])):
             return False
     except ValueError:
         return False
@@ -497,7 +513,7 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     }:
         return False
     observed = evidence.get("observed_at_epoch_ms")
-    if not _number(observed) or isinstance(observed, bool) or observed <= 0:
+    if not isinstance(observed, int) or isinstance(observed, bool) or observed <= 0:
         return False
     now_ms = int(time.time() * 1000)
     # Match Android's freshness window; authenticated but old evidence is still replayable.
