@@ -128,6 +128,8 @@ def has_valid_desktop_action_shape(action: dict) -> bool:
     if not isinstance(action, dict):
         return False
     kind = action.get("kind")
+    if not isinstance(kind, str):
+        return False
     allowed_fields = DESKTOP_ACTION_FIELDS.get(kind)
     if allowed_fields is None or set(action) - allowed_fields:
         return False
