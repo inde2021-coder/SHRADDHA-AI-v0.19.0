@@ -1,18 +1,50 @@
 package `in`.shraddha.ai.future
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
+import java.security.KeyStore
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProjectPlanStoreInstrumentedTest {
+    private data class IsolatedProjectStore(
+        val store: ProjectPlanStore,
+        val preferences: SharedPreferences,
+        val keyAlias: String
+    )
+
+    private fun isolatedProjectStore(context: Context): IsolatedProjectStore {
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferenceName = "shraddha_test_project_plans_$suffix"
+        val keyAlias = "shraddha_test_project_plans_aes_$suffix"
+        val encrypted = EncryptedFeatureStore(context, preferenceName, keyAlias)
+        return IsolatedProjectStore(
+            ProjectPlanStore(context, encrypted),
+            context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE),
+            keyAlias
+        )
+    }
+
+    private fun cleanup(isolated: IsolatedProjectStore) {
+        isolated.preferences.edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(isolated.keyAlias)
+            }
+        }
+    }
+
     @Test fun projectPlansAndMilestonesPersistEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = ProjectPlanStore(context)
-        val title = "Private Project Lab test ${System.currentTimeMillis()}"
+        val isolated = isolatedProjectStore(context)
+        val store = isolated.store
+        val title = "Private Project Lab test " + UUID.randomUUID()
         val plan = ProjectWorkspace.create(title, listOf("Research", "Build", "Review"))
         try {
             val saved = store.save(plan).getOrThrow()
@@ -30,11 +62,9 @@ class ProjectPlanStoreInstrumentedTest {
             assertEquals(33, ProjectWorkspace.progress(loaded))
             assertEquals(MilestoneState.DONE, loaded.milestones.first().state)
 
-            // The encrypted-store API returns decrypted values; inspect the persisted
-            // SharedPreferences payload directly to verify encryption at rest.
-            val encryptedValues = context.getSharedPreferences(
-                "shraddha_feature_store", Context.MODE_PRIVATE
-            ).all.filterKeys { it.startsWith("project_plan_") }.values.mapNotNull { it as? String }
+            val encryptedValues = isolated.preferences.all
+                .filterKeys { it.startsWith("project_plan_") || it.startsWith("project_workflow_") }
+                .values.mapNotNull { it as? String }
             assertTrue(encryptedValues.isNotEmpty())
             assertFalse(encryptedValues.any { it.contains(title) })
             assertTrue(encryptedValues.all { it.contains(".") })
@@ -42,13 +72,15 @@ class ProjectPlanStoreInstrumentedTest {
             assertTrue(store.delete(plan.id).getOrThrow().none { it.id == plan.id })
         } finally {
             store.delete(plan.id)
+            cleanup(isolated)
         }
     }
 
     @Test fun projectBackupImportIsAtomicAndRejectsDuplicateRestore() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = ProjectPlanStore(context)
-        val plan = ProjectWorkspace.create("Backup test ${System.currentTimeMillis()}", listOf("Design", "Build"))
+        val isolated = isolatedProjectStore(context)
+        val store = isolated.store
+        val plan = ProjectWorkspace.create("Backup test " + UUID.randomUUID(), listOf("Design", "Build"))
         try {
             store.save(plan).getOrThrow()
             val backup = store.exportJson().getOrThrow()
@@ -61,20 +93,22 @@ class ProjectPlanStoreInstrumentedTest {
             assertEquals(plan.title, store.loadAll().getOrThrow().first { it.id == plan.id }.title)
         } finally {
             store.delete(plan.id)
+            cleanup(isolated)
         }
     }
 
     @Test fun projectBackupRejectsWrongFormatWithoutChangingVault() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = ProjectPlanStore(context)
-        val plan = ProjectWorkspace.create("Backup safety test ${System.currentTimeMillis()}", listOf("Keep"))
+        val isolated = isolatedProjectStore(context)
+        val store = isolated.store
+        val plan = ProjectWorkspace.create("Backup safety test " + UUID.randomUUID(), listOf("Keep"))
         try {
             store.save(plan).getOrThrow()
             assertTrue(store.importJson("{\"format\":\"unknown\",\"version\":1,\"plans\":[]}").isFailure)
             assertEquals(plan.title, store.loadAll().getOrThrow().first { it.id == plan.id }.title)
         } finally {
             store.delete(plan.id)
+            cleanup(isolated)
         }
     }
-
 }
