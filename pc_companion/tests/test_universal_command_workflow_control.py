@@ -79,6 +79,16 @@ class RemoteWorkflowControlTests(unittest.TestCase):
                 "a" * 24, "bad id", self.now, self.now
             ))
 
+    def test_rejects_unknown_workflow_control_fields_and_coercible_types(self):
+        with self.assertRaises(ValueError):
+            validate_remote_workflow_control(
+                self.request_id, self.payload(extra="unexpected"), self.now
+            )
+        with self.assertRaises(ValueError):
+            validate_remote_workflow_control(
+                self.request_id, self.payload(command=["pause"]), self.now
+            )
+
     def test_rejects_boolean_timestamp(self):
         with self.assertRaises(ValueError):
             validate_remote_workflow_control(
