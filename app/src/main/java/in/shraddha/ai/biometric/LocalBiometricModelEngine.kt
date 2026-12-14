@@ -113,11 +113,14 @@ class LocalBiometricModelEngine : Closeable {
             require(logits.size == 3 && logits.all { it.isFinite() }) {
                 "MiniFASNet must return three finite class logits."
             }
-            return softmax(logits).also { probabilities ->
-                require(validMiniFasNetProbabilities(probabilities)) {
+            val probabilities = softmax(logits)
+            if (!validMiniFasNetProbabilities(probabilities)) {
+                probabilities.fill(0f)
+                throw IllegalArgumentException(
                     "MiniFASNet logits could not be converted to valid class probabilities."
-                }
+                )
             }
+            return probabilities
         }
 
         /** Upstream Minivision test.py identifies class index 1 as a real face. */
@@ -320,12 +323,11 @@ class LocalBiometricModelEngine : Closeable {
                             IllegalArgumentException("MiniFASNet output is missing")
                         }
                         val logits = flatten(output.value)
-                        var probabilities: FloatArray? = null
                         try {
-                            probabilities = miniFasNetProbabilities(logits)
+                            val probabilities = miniFasNetProbabilities(logits)
+                            probabilities.fill(0f)
                         } finally {
                             logits.fill(0f)
-                            probabilities?.fill(0f)
                         }
                     }
                 }
@@ -360,13 +362,15 @@ class LocalBiometricModelEngine : Closeable {
                         IllegalStateException("MiniFASNet output missing")
                     }
                     val logits = flatten(output.value)
-                    var probabilities: FloatArray? = null
                     try {
-                        probabilities = miniFasNetProbabilities(logits)
-                        return probabilities.copyOf()
+                        val probabilities = miniFasNetProbabilities(logits)
+                        try {
+                            return probabilities.copyOf()
+                        } finally {
+                            probabilities.fill(0f)
+                        }
                     } finally {
                         logits.fill(0f)
-                        probabilities?.fill(0f)
                     }
                 }
             }
