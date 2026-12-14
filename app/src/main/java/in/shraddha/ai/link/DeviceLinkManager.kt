@@ -637,7 +637,7 @@ object DeviceLinkManager {
                                     if (operation.isNotBlank()) forwarded.put("operation", operation)
                                     forwarded.put("outcome", decision.outcome)
                                     forwarded.put("automatic_retry", decision.automaticRetry)
-                                    if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
+                                    if (evidence != null) forwarded.put("targetEvidence", RemoteActionEvidenceContract.toJson(evidence))
                                     onPeerMessage?.invoke(forwarded)
                                 }
                                 "file_transfer_chunk" -> {
