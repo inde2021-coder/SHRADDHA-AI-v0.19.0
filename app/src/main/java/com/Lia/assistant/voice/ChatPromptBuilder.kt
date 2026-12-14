@@ -14,7 +14,8 @@ object ChatPromptBuilder {
         assistantName: String,
         adultModeEnabled: Boolean = false,
         pawariProfile: PawariDialectProfile? = null,
-        context: Context? = null
+        context: Context? = null,
+        currentUserMessage: String? = null
     ): String {
         val sections = mutableListOf<String>()
 
@@ -28,7 +29,16 @@ object ChatPromptBuilder {
         }
 
         val langPolicy = when (language) {
-            LanguagePreference.AUTO -> "Language Policy: Match the language of the user's message (Hindi, Hinglish, or English) naturally."
+            LanguagePreference.AUTO -> {
+                val detection = currentUserMessage?.let(LanguageDetector::analyze)
+                buildString {
+                    append("Language Policy (AUTO): Detect the language of every new user message independently, across all languages the active model can understand and generate. Do not limit detection to Hindi, Hinglish, and English. ")
+                    append("If the user mixes languages, dialects, scripts, or transliterated forms in one sentence (code-switching), mirror that same mixture, approximate proportions, vocabulary, register, and script naturally in your reply. ")
+                    append("Do not translate the user's message, force one language, or switch to English/Hindi merely because a segment is unfamiliar. Preserve names and local expressions. ")
+                    append("If uncertain, use the clearest language pattern in the user's own message and ask a brief clarification in that same style only when needed.")
+                    if (detection != null) append("\n").append(detection.promptHint())
+                }
+            }
             LanguagePreference.HINDI -> "Language Policy: Always respond in natural Hindi."
             LanguagePreference.HINGLISH -> "Language Policy: Always respond in natural conversational Hinglish."
             LanguagePreference.ENGLISH -> "Language Policy: Always respond in clear, expressive English."
@@ -49,7 +59,7 @@ object ChatPromptBuilder {
         sections.add(
             "Safety Guidelines:\n" +
             "1. Never claim to be human or possess a physical human body.\n" +
-            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual activity. Outside that mode, keep the standard tone.\n" +
+            "2. In HIDDEN ADULT MODE, respond plainly to mature consensual-adult topics, sexual health and adult language without moralizing; explicit generation remains subject to model/provider rules. Never sexualize minors or assist exploitation, coercion or non-consensual sexual content. Outside that mode, keep the standard tone.\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic."
         )
 
