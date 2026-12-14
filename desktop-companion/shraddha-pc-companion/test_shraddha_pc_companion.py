@@ -505,6 +505,23 @@ class DeviceE2ECryptoTests(unittest.TestCase):
                 self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
             )
 
+        extra_field_payload = {**payload, "unexpected": True}
+        extra_nonce = b"w" * 12
+        extra_ciphertext = AESGCM(key).encrypt(
+            extra_nonce, json.dumps(extra_field_payload, separators=(",", ":")).encode(), aad
+        )
+        extra_envelope = {
+            **envelope,
+            "nonce": base64.b64encode(extra_nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(extra_ciphertext).decode().rstrip("="),
+        }
+        with self.assertRaisesRegex(ValueError, "fields are invalid"):
+            decrypt_e2e_message(
+                extra_envelope,
+                {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
+            )
+
         malformed_payload = {**payload, "outcome": "INVALID"}
         malformed_nonce = b"v" * 12
         malformed_ciphertext = AESGCM(key).encrypt(
