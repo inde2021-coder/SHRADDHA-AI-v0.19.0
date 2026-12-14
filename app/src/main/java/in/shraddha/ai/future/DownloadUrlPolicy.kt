@@ -9,7 +9,7 @@ object DownloadUrlPolicy {
         if (trimmedName.contains("/") || trimmedName.contains(92.toChar())) return null
         val name = trimmedName.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
         val uri = runCatching { java.net.URI(rawUrl.trim()).normalize() }.getOrNull() ?: return null
-        val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT)?.removeSuffix(".") ?: return null
         val labels = host.split(".")
         val numericAddress = labels.all { label ->
             label.matches(Regex("(?i)(?:0x[0-9a-f]+|[0-9]+)"))
