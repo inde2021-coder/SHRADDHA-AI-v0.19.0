@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from pc_companion.approved_paths import copy_or_move_user_file
 from pc_companion.workspace_files import create_text_document, list_workspace, read_text_document
 
 
@@ -76,6 +77,34 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             secret_dir.mkdir()
             with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 list_workspace("Documents/bank-records", home=home)
+
+    def test_file_transfer_accepts_single_windows_path_separators(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            source = home / "Documents" / "source.txt"
+            source.write_text("transfer payload", encoding="utf-8")
+            result = copy_or_move_user_file(
+                r"Documents\source.txt",
+                r"Downloads\copy.txt",
+                home=home,
+            )
+            self.assertIn("Copied source.txt", result)
+            self.assertEqual((home / "Downloads" / "copy.txt").read_text(encoding="utf-8"), "transfer payload")
+            self.assertTrue(source.exists())
+
+    def test_file_move_accepts_windows_paths_and_removes_source_only_after_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            source = home / "Documents" / "move-me.txt"
+            source.write_bytes(b"verified move payload")
+            copy_or_move_user_file(
+                r"Documents\move-me.txt",
+                r"Desktop\moved.txt",
+                move=True,
+                home=home,
+            )
+            self.assertFalse(source.exists())
+            self.assertEqual((home / "Desktop" / "moved.txt").read_bytes(), b"verified move payload")
 
     def test_normal_workspace_document_remains_available(self):
         with tempfile.TemporaryDirectory() as directory:
