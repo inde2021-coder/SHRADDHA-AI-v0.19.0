@@ -12,7 +12,10 @@ import java.util.UUID
  * Stores only details explicitly supplied by the user/person. It does not perform face
  * recognition, speaker identification, biometric matching, background recording or cloud sync.
  */
-class PersonMemoryStore(context: Context) {
+class PersonMemoryStore(
+    context: Context,
+    private val encrypted: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
+) {
     data class Person(
         val id: String,
         val name: String,
@@ -22,7 +25,6 @@ class PersonMemoryStore(context: Context) {
         val updatedAt: Long
     )
 
-    private val encrypted = EncryptedFeatureStore(context.applicationContext)
     private val longNumericIdentifier = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
     private val emailAddress = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
 
