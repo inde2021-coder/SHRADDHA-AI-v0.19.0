@@ -5,6 +5,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
@@ -28,6 +29,60 @@ object BiometricModelInstaller {
     private const val MODEL_DIRECTORY = "biometric-models"
 
     // Pins are aligned with docs/BIOMETRIC-MODEL-CATALOG.md and the inference contracts.
+    private val allowedDownloadHosts = setOf(
+        "huggingface.co",
+        "cdn-lfs-us-1.hf.co",
+        "cdn-lfs-eu-1.hf.co",
+        "cdn-lfs.hf.co",
+        "cas-bridge.xethub.hf.co",
+        "cas-server.xethub.hf.co",
+        "cas-server.xethub-eu.hf.co",
+        "transfer.xethub.hf.co",
+        "transfer.xethub-eu.hf.co",
+        "us.aws.cdn.hf.co",
+        "us.gcp.cdn.hf.co"
+    )
+
+    internal fun isAllowedModelDownloadUrl(raw: String): Boolean = runCatching {
+        val uri = URI(raw)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443) &&
+            uri.host?.lowercase(java.util.Locale.ROOT) in allowedDownloadHosts
+    }.getOrDefault(false)
+
+    private fun openModelConnection(model: ModelSpec): HttpsURLConnection {
+        var current = URI(model.url).toURL()
+        for (redirectCount in 0..5) {
+            require(isAllowedModelDownloadUrl(current.toString())) {
+                "ONNX model download attempted an untrusted or non-HTTPS host."
+            }
+            val connection = current.openConnection() as HttpsURLConnection
+            try {
+                connection.connectTimeout = 30_000
+                connection.readTimeout = 180_000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("User-Agent", "ShraddhaAI-Android/0.19.2")
+                val responseCode = connection.responseCode
+                if (responseCode in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                    check(!location.isNullOrBlank()) { "ONNX model redirect did not include a Location." }
+                    current = URL(current, location)
+                    connection.disconnect()
+                    continue
+                }
+                check(responseCode == HttpURLConnection.HTTP_OK) {
+                    "HTTP $responseCode while downloading ${model.fileName}."
+                }
+                return connection
+            } catch (error: Exception) {
+                connection.disconnect()
+                throw error
+            }
+        }
+        error("ONNX model download exceeded the redirect limit.")
+    }
+
     private val models = listOf(
             ModelSpec(
                 "face", "sface.onnx",
@@ -75,19 +130,8 @@ object BiometricModelInstaller {
         for (attempt in 1..3) {
             try {
                 temporary.delete()
-                val connection = URI(model.url).toURL().openConnection() as HttpsURLConnection
+                val connection = openModelConnection(model)
                 try {
-                    connection.connectTimeout = 30_000
-                    connection.readTimeout = 180_000
-                    connection.instanceFollowRedirects = true
-                    connection.setRequestProperty("User-Agent", "ShraddhaAI-Android/0.19.2")
-                    val responseCode = connection.responseCode
-                    check(responseCode == HttpURLConnection.HTTP_OK) {
-                        "HTTP $responseCode while downloading ${model.fileName}."
-                    }
-                    check(connection.url.protocol.equals("https", ignoreCase = true)) {
-                        "ONNX model download redirected to a non-HTTPS URL."
-                    }
                     val declaredLength = connection.contentLengthLong
                     if (declaredLength > 0) {
                         require(declaredLength <= model.maxBytes) { "ONNX model exceeds the size safety limit." }
