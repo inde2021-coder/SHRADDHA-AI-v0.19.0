@@ -15,6 +15,27 @@ class LocalBiometricModelEngineTest {
     }
 
     @Test
+    fun miniFasNetConvertsRawOnnxLogitsToNormalizedProbabilities() {
+        val probabilities = LocalBiometricModelEngine.miniFasNetProbabilities(
+            floatArrayOf(-3.0f, 3.0f, -2.0f)
+        )
+        try {
+            assertTrue(LocalBiometricModelEngine.validMiniFasNetProbabilities(probabilities))
+            assertTrue(probabilities[1] > 0.99f)
+            assertTrue(LocalBiometricModelEngine.isLiveFace(probabilities))
+        } finally {
+            probabilities.fill(0f)
+        }
+    }
+
+    @Test
+    fun miniFasNetRejectsNonFiniteRawLogits() {
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalBiometricModelEngine.miniFasNetProbabilities(floatArrayOf(0f, Float.NaN, 1f))
+        }
+    }
+
+    @Test
     fun miniFasNetRejectsInvalidOrUnnormalizedProbabilityVectors() {
         assertTrue(LocalBiometricModelEngine.validMiniFasNetProbabilities(floatArrayOf(0.10f, 0.82f, 0.08f)))
         assertFalse(LocalBiometricModelEngine.validMiniFasNetProbabilities(floatArrayOf(0.10f, 0.82f, 0.18f)))
