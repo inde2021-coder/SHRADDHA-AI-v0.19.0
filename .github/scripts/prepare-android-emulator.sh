@@ -78,10 +78,15 @@ fi
 
 IMAGE="system-images;android-$API_LEVEL;$IMAGE_FLAVOR;x86_64"
 INSTALL_LOG="${RUNNER_TEMP:-/tmp}/android-api-$API_LEVEL-sdk-install.log"
-if ! "$SDKMANAGER" --install "platform-tools" "emulator" "platforms;android-35" "$IMAGE" >"$INSTALL_LOG" 2>&1; then
+set +e
+timeout --signal=TERM --kill-after=30s 35m \
+  "$SDKMANAGER" --install "platform-tools" "emulator" "platforms;android-35" "$IMAGE" >"$INSTALL_LOG" 2>&1
+install_status=$?
+set -e
+if [[ "$install_status" -ne 0 ]]; then
   cat "$INSTALL_LOG"
-  echo "Android API $API_LEVEL SDK package installation failed" >&2
-  exit 1
+  echo "Android API $API_LEVEL SDK package installation failed (exit $install_status)" >&2
+  exit "$install_status"
 fi
 cat "$INSTALL_LOG"
 
