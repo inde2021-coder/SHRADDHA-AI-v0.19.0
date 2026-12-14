@@ -779,14 +779,11 @@ object VoiceSessionManager {
             LanguagePreference.MARATHI -> "MARATHI"
             LanguagePreference.SANSKRIT -> "SANSKRIT"
             LanguagePreference.PAWARI -> "POWARI"
-            // Heuristic detection is never enough to choose a voice on a single
-            // ambiguous token. Text remains available while voice waits for a
-            // medium-confidence language result or an explicit user selection.
-            LanguagePreference.AUTO -> if (_detectedLanguageConfidence.value == "medium") {
-                _detectedLanguage.value
-            } else {
-                "UNKNOWN"
-            }
+            // LanguageDetector returns a supported primary language only when
+            // one marker family clearly wins; ties and unsupported scripts remain
+            // UNKNOWN. Do not require two words: short clear turns like "hello"
+            // or "हैं" must still receive the matching configured voice.
+            LanguagePreference.AUTO -> _detectedLanguage.value
         }
         val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(requestedLanguage)
         if (voiceModelLanguage == null) {
