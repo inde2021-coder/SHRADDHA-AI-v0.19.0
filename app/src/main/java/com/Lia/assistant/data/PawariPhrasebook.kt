@@ -63,7 +63,8 @@ object PawariPhrasebook {
     ): Boolean {
         val source = clean(sourceText) ?: return false
         val local = clean(pawariText) ?: return false
-        val safeNote = note.filterNot { it.isISOControl() }.trim().take(MAX_TEXT)
+        val safeNote = note.filterNot { it.isISOControl() }.trim()
+        if (safeNote.length > MAX_TEXT) return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val array = storedEntries(prefs)
         val retained = JSONArray()
@@ -73,16 +74,14 @@ object PawariPhrasebook {
                 item.optString("sourceText").equals(source, true)
             if (!same) retained.put(item)
         }
+        if (retained.length() >= MAX_ENTRIES) return false
         retained.put(JSONObject().apply {
             put("localityId", locality.id)
             put("sourceText", source)
             put("pawariText", local)
             put("note", safeNote)
         })
-        val bounded = JSONArray()
-        val start = (retained.length() - MAX_ENTRIES).coerceAtLeast(0)
-        for (index in start until retained.length()) bounded.put(retained.getJSONObject(index))
-        return prefs.edit().putString(KEY_ENTRIES, bounded.toString()).commit()
+        return prefs.edit().putString(KEY_ENTRIES, retained.toString()).commit()
     }
 
     /** Removes one speaker correction from this phone for the selected locality. */
@@ -127,6 +126,8 @@ object PawariPhrasebook {
             ?: "[]"
         return runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
     }
-    private fun clean(value: String): String? =
-        value.filterNot { it.isISOControl() }.trim().take(MAX_TEXT).takeIf { it.isNotBlank() }
+    private fun clean(value: String): String? {
+        val cleaned = value.filterNot { it.isISOControl() }.trim()
+        return cleaned.takeIf { it.isNotBlank() && it.length <= MAX_TEXT }
+    }
 }
