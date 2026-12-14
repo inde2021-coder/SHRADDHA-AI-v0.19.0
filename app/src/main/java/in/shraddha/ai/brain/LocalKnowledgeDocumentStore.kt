@@ -22,6 +22,9 @@ class LocalKnowledgeDocumentStore @JvmOverloads constructor(
     context: Context,
     private val store: EncryptedFeatureStore = EncryptedFeatureStore(context.applicationContext)
 ) {
+    // Keep only the application context for authenticated cloud-memory sync; never retain an Activity.
+    private val contextRef: Context = context.applicationContext
+
     data class Document(
         val id: String,
         val title: String,
