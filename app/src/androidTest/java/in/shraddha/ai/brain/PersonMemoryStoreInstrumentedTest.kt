@@ -108,6 +108,16 @@ class PersonMemoryStoreInstrumentedTest {
             assertTrue(store.save("Bad\nName", explicitConsent = true).isFailure)
             assertTrue(store.save("Hidden\u202EName", explicitConsent = true).isFailure)
             assertTrue(store.save("Asha", notes = "hidden\u0000control", explicitConsent = true).isFailure)
+            assertTrue(store.validateBackupRecords(listOf(
+                PersonMemoryStore.Person(
+                    id = "person-bidi-0001",
+                    name = "Hidden\u202EName",
+                    relationship = "Friend",
+                    notes = "",
+                    consentedAt = 1L,
+                    updatedAt = 1L
+                )
+            )).isFailure)
             val saved = store.save(
                 name = "Asha",
                 relationship = "Friend",
