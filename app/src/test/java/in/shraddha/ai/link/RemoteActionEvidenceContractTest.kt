@@ -26,6 +26,14 @@ class RemoteActionEvidenceContractTest {
         .put("record_id", "boundary-456")
         .put("parent_record_id", "123"))
 
+    @Test fun acceptsOnlyKnownBoundedAkkpsWorkflowOperations() {
+        assertTrue(RemoteActionEvidenceContract.isKnownOperation("inspect_map"))
+        assertTrue(RemoteActionEvidenceContract.isKnownOperation("upload_document"))
+        assertFalse(RemoteActionEvidenceContract.isKnownOperation(""))
+        assertFalse(RemoteActionEvidenceContract.isKnownOperation("upload_document_extra"))
+        assertFalse(RemoteActionEvidenceContract.isKnownOperation("x".repeat(65)))
+    }
+
     @Test fun evidenceRequirementIncludesVerifiedMapToolActivation() {
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("upload_document"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("upload_boundary_kml"))
