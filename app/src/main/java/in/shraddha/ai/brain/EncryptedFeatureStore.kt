@@ -11,9 +11,17 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Small encrypted, device-local JSON store for child and person profiles. */
-class EncryptedFeatureStore(context: Context) {
-    private val prefs = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
-    private val alias = "shraddha_feature_store_aes_v1"
+class EncryptedFeatureStore(
+    context: Context,
+    preferenceName: String = "shraddha_feature_store",
+    keyAlias: String = "shraddha_feature_store_aes_v1"
+) {
+    init {
+        require(preferenceName.matches(Regex("[A-Za-z0-9_.-]{1,120}")))
+        require(keyAlias.matches(Regex("[A-Za-z0-9_.-]{1,120}")))
+    }
+    private val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+    private val alias = keyAlias
     private fun existingKey(): SecretKey? {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return ks.getKey(alias, null) as? SecretKey
