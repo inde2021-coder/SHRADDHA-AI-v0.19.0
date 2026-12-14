@@ -3,6 +3,7 @@ package `in`.shraddha.ai.biometric
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -34,17 +35,24 @@ class BiometricModelSmokeTest {
         val bundled = context.assets.list("biometric-models").orEmpty()
         assertFalse("Large ONNX models must not be bundled in the APK", bundled.any { it.endsWith(".onnx") })
 
-        val directory = File(context.filesDir, "biometric-models")
-        directory.deleteRecursively() // Keep the on-demand assertion deterministic across repeated test runs.
+        // Never delete or overwrite models belonging to the user's real app data.
+        // The installer is pointed at an isolated test-only filesDir.
+        val isolatedRoot = File(context.cacheDir, "biometric-model-smoke-${System.nanoTime()}")
+        val isolatedContext = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = File(isolatedRoot, "files").apply { mkdirs() }
+        }
+        try {
+        val directory = File(isolatedContext.filesDir, "biometric-models")
         val faceFile = File(directory, "sface.onnx")
         val speakerFile = File(directory, "ecapa-any-length.onnx")
         val antiSpoofFile = File(directory, "minifasnet-v2.onnx")
-        BiometricModelInstaller.ensureInstalled(context, "face")
+        BiometricModelInstaller.ensureInstalled(isolatedContext, "face")
         assertTrue("SFace model was not downloaded and verified", faceFile.isFile && faceFile.length() > 1_000_000L)
         assertFalse("Speaker model should remain on-demand until selected", speakerFile.exists())
-        BiometricModelInstaller.ensureInstalled(context, "speaker")
+        BiometricModelInstaller.ensureInstalled(isolatedContext, "speaker")
         assertTrue("ECAPA model was not downloaded and verified", speakerFile.isFile && speakerFile.length() > 1_000_000L)
-        BiometricModelInstaller.ensureInstalled(context, "anti_spoof")
+        BiometricModelInstaller.ensureInstalled(isolatedContext, "anti_spoof")
         assertTrue("MiniFASNet model was not downloaded and verified", antiSpoofFile.isFile && antiSpoofFile.length() == 1_744_116L)
 
         val engine = LocalBiometricModelEngine()
@@ -94,6 +102,9 @@ class BiometricModelSmokeTest {
             edgeCroppedBgr?.fill(0)
             if (!cameraBitmap.isRecycled) cameraBitmap.recycle()
             engine.close()
+        }
+        } finally {
+            isolatedRoot.deleteRecursively()
         }
     }
 
