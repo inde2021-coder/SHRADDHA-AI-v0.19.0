@@ -53,13 +53,13 @@ object PasswordProtectedApiKeyVault {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val CHECK_TEXT = "SHRADDHA_API_VAULT_V1"
     private val random = SecureRandom()
-    private val sessionKeys = mutableMapOf<String, ByteArray>()
+    private val sessionKeys = mutableMapOf<ApiKeyVaultStorageConfig, ByteArray>()
 
     private fun prefs(context: Context, storage: ApiKeyVaultStorageConfig): SharedPreferences =
         context.applicationContext.getSharedPreferences(storage.passwordVaultPrefsName, Context.MODE_PRIVATE)
 
     private fun sessionKey(storage: ApiKeyVaultStorageConfig): ByteArray? =
-        sessionKeys[storage.passwordVaultPrefsName]
+        sessionKeys[storage]
 
     @Synchronized
     fun isConfigured(
@@ -138,7 +138,7 @@ object PasswordProtectedApiKeyVault {
         storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT
     ): Boolean {
         // A failed re-authentication must never leave an older unlocked session alive.
-        sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
+        sessionKeys.remove(storage)?.fill(0)
         try {
             validatePassword(password)
         } catch (_: Exception) {
