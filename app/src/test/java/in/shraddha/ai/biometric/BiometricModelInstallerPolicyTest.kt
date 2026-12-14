@@ -9,6 +9,7 @@ class BiometricModelInstallerPolicyTest {
     fun allowsOnlyPinnedHuggingFaceHttpsDeliveryHosts() {
         listOf(
             "https://huggingface.co/model/resolve/revision/file.onnx",
+            "https://cdn-lfs.huggingface.co/file.onnx?signature=abc",
             "https://cdn-lfs-us-1.hf.co/file.onnx?signature=abc",
             "https://cdn-lfs-eu-1.hf.co/file.onnx?signature=abc",
             "https://cdn-lfs.hf.co/file.onnx?signature=abc",
