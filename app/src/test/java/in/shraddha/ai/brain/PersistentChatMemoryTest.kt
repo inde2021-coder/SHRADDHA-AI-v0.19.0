@@ -29,6 +29,19 @@ class PersistentChatMemoryTest {
         assertEquals("User: hello\nAssistant: answer line", recap)
     }
 
+    @Test fun recapRejectsEmailAddressesAndDeceptiveUnicodeControls() {
+        listOf(
+            "User: contact asha@example.com",
+            "User: hidden\\u202Etext",
+            "User: hidden\\u0000text"
+        ).forEach { value ->
+            try {
+                PersistentChatMemory.validateRestoredRecap(value)
+                throw AssertionError("Unsafe restored recap should be rejected")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
     @Test fun recapDoesNotAppendAnImmediatelyRepeatedTurn() {
         val first = PersistentChatMemory.mergeRecap("", "User", "same request")
         val retried = PersistentChatMemory.mergeRecap(first, "User", "same request")
