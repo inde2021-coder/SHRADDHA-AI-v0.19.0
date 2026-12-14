@@ -14,6 +14,13 @@ class PawariLanguagePackTest {
     }
 
     @Test
+    fun powariNamesAndLanguageCodesResolveToTheSamePreference() {
+        listOf("PAWARI", "Powari", "pav", "pwr", "पोवारी").forEach { alias ->
+            assertEquals(LanguagePreference.PAWARI, LanguagePreference.fromString(alias))
+        }
+    }
+
+    @Test
     fun localityProfilesRemainDistinctInLanguageInstructions() {
         val balaghat = PawariLanguagePack.promptInstructions(PawariDialectProfile.BALAGHAT_MP)
         val seoni = PawariLanguagePack.promptInstructions(PawariDialectProfile.SEONI_MP)
