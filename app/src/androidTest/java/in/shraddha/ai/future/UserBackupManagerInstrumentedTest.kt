@@ -27,6 +27,12 @@ import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 
 class UserBackupManagerInstrumentedTest {
+    private fun assertRestoreSucceeded(result: Result<Unit>, message: String) {
+        assertTrue(
+            "$message: ${result.exceptionOrNull()?.stackTraceToString() ?: "no restore exception supplied"}",
+            result.isSuccess
+        )
+    }
     @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     @Test
     fun encryptedBackupRoundTripsAndNeverRestoresActiveMicrophoneFlags() {
@@ -71,7 +77,7 @@ class UserBackupManagerInstrumentedTest {
             val restorePassphrase = "correct horse battery".toCharArray()
             val restored = UserBackupManager(context).restore(envelope, restorePassphrase)
 
-            assertTrue("A valid encrypted backup should restore", restored.isSuccess)
+            assertRestoreSucceeded(restored, "A valid encrypted backup should restore")
             assertTrue("Restore passphrase must be zeroed after success", restorePassphrase.all { it == '\u0000' })
             assertEquals(oldPlanner["tasks"] ?: "[]", planner.all["tasks"])
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
@@ -147,7 +153,7 @@ class UserBackupManagerInstrumentedTest {
                 envelope, "voice history integration".toCharArray()
             )
 
-            assertTrue("User backup should restore opted-in voice history", restored.isSuccess)
+            assertRestoreSucceeded(restored, "User backup should restore opted-in voice history")
             val voiceBackup = ConversationMemory.exportForBackup(context)
             assertTrue(voiceBackup.getBoolean("enabled"))
             assertEquals(2, voiceBackup.getJSONArray("turns").length())
@@ -247,7 +253,7 @@ class UserBackupManagerInstrumentedTest {
                 envelope,
                 "people memory backup".toCharArray()
             )
-            assertTrue("People Memory must restore from the encrypted backup", restored.isSuccess)
+            assertRestoreSucceeded(restored, "People Memory must restore from the encrypted backup")
             val person = store.findById(personId).getOrThrow()
                 ?: error("People Memory record was not restored")
             assertEquals("Backup Test Person", person.name)
@@ -286,7 +292,7 @@ class UserBackupManagerInstrumentedTest {
                 envelope, "personal knowledge backup".toCharArray()
             )
 
-            assertTrue("Personal knowledge records should restore", restored.isSuccess)
+            assertRestoreSucceeded(restored, "Personal knowledge records should restore")
             assertEquals("portable note", store.searchTimeline("Backup event").getOrThrow()
                 .single { it.id == eventId }.note)
             assertEquals("approved output", store.skillExamples("formatting").getOrThrow()
@@ -327,7 +333,7 @@ class UserBackupManagerInstrumentedTest {
             val restored = UserBackupManager(context).restore(
                 envelope, "akkps backup passphrase".toCharArray()
             )
-            assertTrue("AKKPS local records should restore", restored.isSuccess)
+            assertRestoreSucceeded(restored, "AKKPS local records should restore")
             assertEquals(points, boundaries.load(plotId)?.points)
             assertEquals(points, drafts.load(plotId)?.points)
             assertEquals(4.5f, drafts.load(plotId)?.bestAccuracyMeters ?: -1f, 0.001f)
@@ -361,7 +367,7 @@ class UserBackupManagerInstrumentedTest {
             val restored = UserBackupManager(context).restore(
                 envelope, "offline queue backup".toCharArray()
             )
-            assertTrue("Offline task queue should restore", restored.isSuccess)
+            assertRestoreSucceeded(restored, "Offline task queue should restore")
             val task = store.load().single { it.task.id == "backup_task_001" }
             assertEquals(SharedTaskScheduler.State.CANCELLED, task.state)
             assertTrue(task.error.orEmpty().contains("was not resumed or replayed"))
@@ -408,7 +414,7 @@ class UserBackupManagerInstrumentedTest {
             val failedRestored = UserBackupManager(context).restore(
                 failedEnvelope, "failed council backup".toCharArray()
             )
-            assertTrue("Failed council task backup should restore", failedRestored.isSuccess)
+            assertRestoreSucceeded(failedRestored, "Failed council task backup should restore")
             assertEquals(
                 SharedTaskScheduler.State.CANCELLED,
                 store.load().single { it.task.id == "failed_council_001" }.state
@@ -439,7 +445,7 @@ class UserBackupManagerInstrumentedTest {
             val restored = UserBackupManager(context).restore(
                 envelope, "device user records backup".toCharArray()
             )
-            assertTrue("People, care and task records should restore", restored.isSuccess)
+            assertRestoreSucceeded(restored, "People, care and task records should restore")
             expected.forEach { (key, value) ->
                 assertEquals(value, encrypted.get(key).getOrThrow())
             }
@@ -467,7 +473,7 @@ class UserBackupManagerInstrumentedTest {
             val restored = UserBackupManager(context).restore(
                 envelope, "akkps defaults backup".toCharArray()
             )
-            assertTrue("AKKPS common defaults should restore", restored.isSuccess)
+            assertRestoreSucceeded(restored, "AKKPS common defaults should restore")
             val values = AkkpsLocalCommonFieldMemory.snapshot(context)
             expected.forEach { (key, value) -> assertEquals(value, values.getString(key)) }
         } finally {
