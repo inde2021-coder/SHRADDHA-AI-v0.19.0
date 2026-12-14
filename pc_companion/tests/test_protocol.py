@@ -148,6 +148,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_phone_remote_action_result(shared, "tap", "action_other"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "protocolVersion": True}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "REJECTED"}, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": ["VERIFIED"]}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "UNKNOWN"}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "ACCEPTED"}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "ok": False}, "tap", "action_123456"))
