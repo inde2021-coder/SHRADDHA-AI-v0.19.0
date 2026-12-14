@@ -41,10 +41,14 @@ object OfficialLibraryDownloadPolicy {
                     Character.getType(it.code) == Character.FORMAT.toInt() || it == '\\'
             }) return@runCatching false
         if (raw.startsWith("data:", true)) {
-            val safeDataType = raw.startsWith("data:image/", true) ||
-                raw.startsWith("data:font/", true) ||
-                raw.startsWith("data:application/font-woff", true)
-            return@runCatching safeDataType && raw.length <= 512 * 1024
+            val metadata = raw.substringBefore(',', "")
+            val mimeType = metadata.substringAfter("data:", "").substringBefore(';').lowercase()
+            val safeDataTypes = setOf(
+                "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
+                "font/woff", "font/woff2", "application/font-woff", "application/font-woff2"
+            )
+            return@runCatching metadata.isNotBlank() && mimeType in safeDataTypes &&
+                raw.length <= 512 * 1024
         }
         if (raw.startsWith("blob:", true)) {
             val origin = runCatching { URI(raw.substringAfter(':')) }.getOrNull()
@@ -70,7 +74,7 @@ object OfficialLibraryDownloadPolicy {
         )
         val blockedSuffixes = listOf(
             ".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa",
-            ".test", ".invalid", ".example", ".onion", ".corp", ".intranet"
+            ".localdomain", ".test", ".invalid", ".example", ".onion", ".arpa", ".corp", ".intranet"
         )
         uri.scheme.equals("https", true) && validDnsName &&
             (authority.equals(rawHost, true) || authority.equals("$rawHost:443", true)) &&
