@@ -1378,6 +1378,10 @@ object DeviceLinkManager {
         }
     }
 
+    /**
+     * [ok] describes local dispatch only. Without independently matched target evidence,
+     * the wire-level success flag must remain false and the outcome unverified.
+     */
     fun sendRemoteActionResult(
         targetDeviceId: String,
         actionId: String,
