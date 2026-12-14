@@ -52,6 +52,20 @@ object PawariFolkLiterature {
             record.rightsCleared &&
             record.reviewState == ReviewState.APPROVED_FOR_APP
 
+    /**
+     * Public contribution intake is deliberately unable to self-approve content.
+     * Review and rights-clearance must be performed by a separate trusted workflow.
+     */
+    fun isValidContribution(record: IntakeRecord): Boolean =
+        PawariDialectProfile.fromId(record.localityId) != null &&
+            record.consentRecorded &&
+            !record.rightsCleared &&
+            record.reviewState == ReviewState.CONTRIBUTOR_SUPPLIED &&
+            record.originalText.isNotBlank() &&
+            record.originalText.length <= MAX_TEXT_CHARS &&
+            record.HindiMeaningOrAnswer.length <= MAX_TEXT_CHARS &&
+            record.contributorNote.length <= 500
+
     private const val PREFS = "shraddha_pawari_folk_intake"
     private const val KEY_RECORDS = "contributor_records"
     private const val MAX_RECORDS = 500
@@ -60,10 +74,9 @@ object PawariFolkLiterature {
     /** Store contributor-supplied text locally on this device; no cloud upload. */
     @Synchronized
     fun addContribution(context: Context, record: IntakeRecord): Boolean {
+        if (!isValidContribution(record)) return false
         val locality = PawariDialectProfile.fromId(record.localityId) ?: return false
         val original = clean(record.originalText) ?: return false
-        if (record.HindiMeaningOrAnswer.length > MAX_TEXT_CHARS ||
-            record.contributorNote.length > 500) return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = runCatching { JSONArray(prefs.getString(KEY_RECORDS, "[]") ?: "[]") }
             .getOrDefault(JSONArray())
