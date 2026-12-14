@@ -1556,7 +1556,7 @@ wss.on('connection', (ws, ctx) => {
   const { session, deviceId } = ctx; const device = session.devices.get(deviceId);
   if (device.socket && device.socket.readyState === WebSocket.OPEN) device.socket.close(4001, 'Reconnected elsewhere');
   device.socket = ws;
-  const send = (target, payload, binary = false, onDelivered = null) => {
+  const send = (target, payload, binary = false, onSendComplete = null) => {
     const peerSocket = session.devices.get(target)?.socket;
     if (peerSocket?.readyState !== WebSocket.OPEN) return false;
     const payloadBytes = typeof payload === 'string' ? Buffer.byteLength(payload) : payload.byteLength;
@@ -1567,7 +1567,7 @@ wss.on('connection', (ws, ctx) => {
     try {
       peerSocket.send(payload, { binary }, error => {
         if (error) { try { peerSocket.terminate(); } catch {} return; }
-        if (typeof onDelivered === 'function') onDelivered();
+        if (typeof onSendComplete === 'function') onSendComplete();
       });
       return true;
     } catch {
