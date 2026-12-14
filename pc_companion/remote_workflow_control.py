@@ -87,7 +87,7 @@ class RemoteWorkflowControlJournal:
 def validate_remote_workflow_control(request_id, payload, now_ms):
     if not isinstance(request_id, str) or _REQUEST_ID.fullmatch(request_id) is None:
         raise ValueError("invalid_request_id")
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or set(payload) != {"command", "workflowId", "createdAt"}:
         raise ValueError("invalid_payload")
     command = payload.get("command")
     workflow_id = payload.get("workflowId", "")
