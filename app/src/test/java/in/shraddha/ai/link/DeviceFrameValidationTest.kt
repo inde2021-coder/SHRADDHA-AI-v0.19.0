@@ -83,7 +83,7 @@ class DeviceFrameValidationTest {
             receiverKey,
             java.util.Base64.getEncoder().withoutPadding().encodeToString(frame.nonce),
             java.util.Base64.getEncoder().withoutPadding().encodeToString(frame.ciphertext),
-            $aad
+            aad
         )
         assertArrayEquals(jpeg, decoded)
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
