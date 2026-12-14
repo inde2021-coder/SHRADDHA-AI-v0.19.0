@@ -2583,6 +2583,9 @@ async def run_once(args) -> None:
                         # the live session material before dropping the peer state.
                         peer_key = bytearray(key)
                         del key
+                        # A fresh offer starts a new key epoch; wipe any previous
+                        # mutable key before replacing the peer state.
+                        clear_peer_key(peer_keys, peer_id)
                         peer_keys[peer_id] = {"key": peer_key, "fingerprint": fingerprint,
                                               "local_confirmed": bool(trusted), "remote_confirmed": False}
                         if trusted:
