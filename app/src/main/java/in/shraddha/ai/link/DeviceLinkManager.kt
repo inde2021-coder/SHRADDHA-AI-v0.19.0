@@ -171,7 +171,9 @@ object DeviceLinkManager {
     @Volatile var onRemoteActionResultWithId: ((String, String, String, Boolean, String) -> Unit)? = null
 
     @Volatile var onE2EVerification: ((String, String) -> Unit)? = null
-    private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
+    // Rotate the ephemeral identity whenever the relay transport ends so a
+    // reconnect cannot recreate the prior AES key while frame replay windows reset.
+    @Volatile private var e2eCrypto: DeviceE2ECrypto = DeviceE2ECrypto.create()
     private data class PeerKeyState(val key: ByteArray, val fingerprint: String, @Volatile var localConfirmed: Boolean = false, @Volatile var remoteConfirmed: Boolean = false)
     private val peerKeys = ConcurrentHashMap<String, PeerKeyState>()
     // Persist replay claims before dispatch; duplicates remain blocked across app restarts.
@@ -1254,6 +1256,7 @@ object DeviceLinkManager {
     private fun clearAllPeerE2EState() {
         peerKeys.values.forEach { it.key.fill(0) }
         peerKeys.clear()
+        e2eCrypto = DeviceE2ECrypto.create()
         nextVisualFrameSequence.clear()
         synchronized(receivedVisualFrameLock) { receivedVisualFrameSequence.clear() }
     }
