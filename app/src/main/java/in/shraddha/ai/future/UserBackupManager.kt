@@ -343,8 +343,8 @@ class UserBackupManager(context: Context) {
             val title = rawTitle.trim()
             val dueAt = task.strictOptionalLong("dueAt", 0L)
             val done = task.strictOptionalBoolean("done", false)
-            require(id > 0L && ids.add(id) && title.isNotBlank() && title.length <= 160 &&
-                rawTitle == title && isSafeBackupText(title, 160) && dueAt > 0L) {
+            require(id > 0L && ids.add(id) && title.isNotBlank() && rawTitle.length <= 160 &&
+                isSafeBackupText(rawTitle, 160) && dueAt > 0L) {
                 "Backup contains an invalid task title or identifier."
             }
             require(rawNote.length <= 500 && isSafeBackupText(rawNote, 500)) {
