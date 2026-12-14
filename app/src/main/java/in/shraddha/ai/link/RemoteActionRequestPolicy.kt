@@ -42,6 +42,13 @@ object RemoteActionRequestPolicy {
     fun isValid(action: Map<String, Any?>): Boolean {
         val kind = action["kind"] as? String ?: return false
         val fields = allowedFields[kind] ?: return false
+        if (kind == "scroll") {
+            if (action.keys == setOf("kind")) return true
+            if (action.keys != setOf("kind", "amount")) return false
+            val amount = (action["amount"] as? Number)?.toDouble() ?: return false
+            return amount.isFinite() && amount in -5.0..5.0 &&
+                amount != 0.0 && amount % 1.0 == 0.0
+        }
         if (action.keys != fields) return false
 
         return when (kind) {
