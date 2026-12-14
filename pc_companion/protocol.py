@@ -693,7 +693,7 @@ def normalize_remote_action_result(action_id, action_kind, payload):
         reason = response.reason
     else:
         raw_outcome = raw.get("outcome")
-        if raw_outcome in {"uncertain", "UNKNOWN"}:
+        if isinstance(raw_outcome, str) and raw_outcome in {"uncertain", "UNKNOWN"}:
             outcome = "UNKNOWN"
         elif raw.get("ok") is True:
             outcome = "EXECUTED_UNVERIFIED"
