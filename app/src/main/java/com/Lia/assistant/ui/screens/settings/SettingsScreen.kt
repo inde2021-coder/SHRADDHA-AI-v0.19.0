@@ -158,6 +158,7 @@ private fun SettingsScreenContent(
     var pawariFolkConsent by remember { mutableStateOf(false) }
     var pawariFolkRecords by remember { mutableStateOf(emptyList<PawariFolkLiterature.IntakeRecord>()) }
     var pawariFolkStatus by remember { mutableStateOf<String?>(null) }
+    var pawariConsentRecordPending by remember { mutableStateOf<String?>(null) }
     val pawariBackupImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -2073,6 +2074,11 @@ private fun SettingsScreenContent(
                                 Text("Record: " + record.recordId.take(8) + " • " + android.text.format.DateFormat.getDateFormat(context).format(java.util.Date(record.createdAtEpochMs)), color = colors.textSecondary, fontSize = 10.sp)
                                 Text(record.reviewState.label, color = colors.textSecondary, fontSize = 11.sp)
                                 Text("सहमति: ${if (record.consentRecorded) "हाँ" else "नहीं"} • अधिकार: ${if (record.rightsCleared) "पुष्ट" else "लंबित"}", color = colors.textSecondary, fontSize = 11.sp)
+                                if (record.sourceRecordId.isNotBlank() && !record.consentRecorded) {
+                                    TextButton(onClick = { pawariConsentRecordPending = record.recordId }) {
+                                        Text("अलग से प्राप्त वक्ता-सहमति की पुष्टि करें")
+                                    }
+                                }
                             }
                             if (index != pawariFolkRecords.lastIndex) androidx.compose.material3.HorizontalDivider()
                         }
@@ -2088,6 +2094,37 @@ private fun SettingsScreenContent(
                 }
             },
             confirmButton = { TextButton(onClick = { showPawariFolkManageDialog = false }) { Text("Close") } }
+        )
+    }
+    if (pawariConsentRecordPending != null) {
+        AlertDialog(
+            onDismissRequest = { pawariConsentRecordPending = null },
+            title = { Text("वक्ता की सहमति की पुष्टि") },
+            text = {
+                Text("केवल तभी पुष्टि करें जब आपने मूल योगदानकर्ता से इस सामग्री को इस ऐप में निजी रूप से रखने और समीक्षा करने की स्पष्ट अनुमति अलग से प्राप्त कर ली हो। इससे कॉपीराइट/उपयोग-अधिकार स्वीकृत नहीं होंगे और सामग्री AI prompt में शामिल नहीं होगी।")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val recordId = pawariConsentRecordPending
+                    pawariConsentRecordPending = null
+                    if (recordId != null) settingsScope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            PawariFolkLiterature.confirmImportedContributorConsent(
+                                context, pawariProfile, recordId, confirmed = true
+                            )
+                        }
+                        if (saved) {
+                            pawariFolkRecords = withContext(Dispatchers.IO) {
+                                PawariFolkLiterature.contributions(context, pawariProfile)
+                            }
+                            pawariFolkStatus = "सहमति की पुनः पुष्टि सेव हुई; उपयोग-अधिकार और स्थानीय समीक्षा अभी लंबित हैं।"
+                        }
+                    }
+                }) { Text("मैंने अनुमति प्राप्त की है") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pawariConsentRecordPending = null }) { Text("रद्द करें") }
+            }
         )
     }
     if (showPawariPhraseListDialog) {
