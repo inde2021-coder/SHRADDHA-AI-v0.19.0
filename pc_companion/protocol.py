@@ -713,6 +713,10 @@ def normalize_remote_action_result(action_id, action_kind, payload):
     for key in ("operation", "targetEvidence", "automatic_retry", "record_submitted"):
         if key in raw and isinstance(raw[key], (str, bool, dict, list)):
             normalized[key] = raw[key]
+    # AKKPS uses its own action-bound target evidence object; keep it separate
+    # from the shared-v1 evidence array rather than corrupting that schema.
+    if "targetEvidence" not in normalized and isinstance(raw.get("evidence"), dict):
+        normalized["targetEvidence"] = raw["evidence"]
     return normalized
 
 
