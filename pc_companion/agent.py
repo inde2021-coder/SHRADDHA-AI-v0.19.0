@@ -52,9 +52,9 @@ try:
 except ImportError:
     from workflow_journal import RemoteWorkflowJournal
 try:
-    from .remote_workflow_control import validate_remote_workflow_control
+    from .remote_workflow_control import validate_remote_workflow_control, RemoteWorkflowControlJournal
 except ImportError:
-    from remote_workflow_control import validate_remote_workflow_control
+    from remote_workflow_control import validate_remote_workflow_control, RemoteWorkflowControlJournal
 try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
@@ -127,8 +127,10 @@ class PcCompanionApp:
         self.seen_remote_actions = {}
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
-        self.seen_remote_workflow_controls = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
+        self.remote_workflow_control_journal = RemoteWorkflowControlJournal(
+            CONFIG_PATH.parent / "remote-workflow-controls.sqlite3"
+        )
         # The same durable v1 endpoint is used by the live paired-PC action path.
         self.universal_command_endpoint = UniversalCommandEndpoint(
             CONFIG_PATH.parent / "universal-command-endpoint.sqlite3"
@@ -1271,14 +1273,16 @@ class PcCompanionApp:
                 peer_id, self.control_grant_peer, self.control_grant_until, time.time()):
             self.status_var.set("Blocked workflow control: Windows user approval is not active for this Android device.")
             return
-        replay_key = (peer_id, request_id)
-        with self.e2e_lock:
-            if replay_key in self.seen_remote_workflow_controls:
-                return
-            self.seen_remote_workflow_controls[replay_key] = time.time()
-            if len(self.seen_remote_workflow_controls) > 4096:
-                oldest = next(iter(self.seen_remote_workflow_controls))
-                self.seen_remote_workflow_controls.pop(oldest, None)
+        try:
+            claimed = self.remote_workflow_control_journal.claim(
+                peer_id, request_id, payload["createdAt"], int(time.time() * 1000)
+            )
+        except Exception:
+            self.status_var.set("Workflow control blocked: durable replay journal is unavailable.")
+            return
+        if not claimed:
+            self.status_var.set("Blocked replayed or expired Android workflow-control request.")
+            return
         self._invoke_on_ui_thread(
             lambda: self._apply_remote_workflow_control(peer_id, request_id, command, workflow_id)
         )
