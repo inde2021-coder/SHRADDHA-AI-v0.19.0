@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.util.Locale
+
 /** Validation boundary for user-requested Android Download Manager downloads. */
 object DownloadUrlPolicy {
     data class ValidatedDownload(val httpsUrl: String, val fileName: String)
