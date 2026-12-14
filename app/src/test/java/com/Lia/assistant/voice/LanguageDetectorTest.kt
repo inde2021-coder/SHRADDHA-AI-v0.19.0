@@ -62,6 +62,13 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun ambiguousLatinLanguageIsNotAssumedToBeEnglish() {
+        val detection = LanguageDetector.analyze("bonjour merci vous")
+        assertEquals("UNKNOWN", detection.primaryLanguage)
+        assertTrue(detection.promptHint().contains("Do not assume English from script alone"))
+    }
+
+    @Test
     fun detectsMarathiRomanizedSpeechWithoutCallingItEnglish() {
         assertEquals("MARATHI", LanguageDetector.detect("mala pani pahije"))
         assertEquals("MARATHI", LanguageDetector.detect("majha ghar ithe ahe"))
