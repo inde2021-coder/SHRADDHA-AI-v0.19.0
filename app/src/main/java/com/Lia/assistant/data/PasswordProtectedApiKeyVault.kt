@@ -126,7 +126,7 @@ object PasswordProtectedApiKeyVault {
                 preferences.edit().remove(SALT).remove(CHECK).remove(CHECK_IV).commit()
                 error("Could not create the API-key vault.")
             }
-            sessionKeys[storage.passwordVaultPrefsName] = derivedKey.copyOf()
+            sessionKeys[storage] = derivedKey.copyOf()
         } finally {
             encryptedCheck?.first?.fill(0)
             encryptedCheck?.second?.fill(0)
@@ -175,8 +175,8 @@ object PasswordProtectedApiKeyVault {
             )
             try {
                 if (!MessageDigest.isEqual(clear, CHECK_TEXT.toByteArray(Charsets.UTF_8))) return false
-                sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
-                sessionKeys[storage.passwordVaultPrefsName] = key.copyOf()
+                sessionKeys.remove(storage)?.fill(0)
+                sessionKeys[storage] = key.copyOf()
                 true
             } finally {
                 clear.fill(0)
@@ -192,7 +192,7 @@ object PasswordProtectedApiKeyVault {
     @Synchronized
     @JvmOverloads
     fun lock(storage: ApiKeyVaultStorageConfig = ApiKeyVaultStorageConfig.DEFAULT) {
-        sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
+        sessionKeys.remove(storage)?.fill(0)
     }
 
     @Synchronized
@@ -373,8 +373,8 @@ object PasswordProtectedApiKeyVault {
                     }
                     error("Could not update vault password; the previous encrypted records were restored.")
                 }
-                sessionKeys.remove(storage.passwordVaultPrefsName)?.fill(0)
-                sessionKeys[storage.passwordVaultPrefsName] = derivedNewKey.copyOf()
+                sessionKeys.remove(storage)?.fill(0)
+                sessionKeys[storage] = derivedNewKey.copyOf()
             } finally {
                 checkRecord.first.fill(0)
                 checkRecord.second.fill(0)
