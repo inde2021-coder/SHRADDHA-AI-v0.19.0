@@ -64,6 +64,22 @@ class RemoteActionEvidenceContractTest {
         assertNotNull(visible)
     }
 
+    @Test fun serializesTargetEvidenceForPeerForwardingWithoutReplacingProtocolEvidence() {
+        val parsed = RemoteActionEvidenceContract.parse(
+            payload(), "0123456789abcdef01234567", "akkps_workflow"
+        )
+        assertNotNull(parsed)
+        val forwarded = JSONObject()
+            .put("evidence", org.json.JSONArray().put(JSONObject().put("source", "windows_accessibility")))
+            .put("targetEvidence", RemoteActionEvidenceContract.toJson(parsed!!))
+        val reparsed = RemoteActionEvidenceContract.parse(
+            forwarded, "0123456789abcdef01234567", "akkps_workflow"
+        )
+        assertNotNull(reparsed)
+        assertEquals("boundary-456", reparsed?.recordId)
+        assertTrue(forwarded.get("evidence") is org.json.JSONArray)
+    }
+
     @Test fun parsesTargetEvidenceBesideTheSharedProtocolEvidenceArray() {
         val combined = JSONObject()
             .put("evidence", org.json.JSONArray().put(JSONObject().put("source", "windows_browser_dom")))
