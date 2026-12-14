@@ -1491,7 +1491,7 @@ class PcCompanionApp:
             if not valid_phone_remote_action_result(result, action_kind, action_id):
                 raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
             if pending_plan is not None and not remote_workflow_result_matches(
-                    pending_plan, peer_id, action_kind, result):
+                    pending_plan, peer_id, action_kind, result, action_id):
                 raise ValueError("Android result does not match the pending workflow step.")
             outcome = "reported success" if result["ok"] else "reported failure"
             plan_state = self.pending_remote_plans.pop(action_id, None)
