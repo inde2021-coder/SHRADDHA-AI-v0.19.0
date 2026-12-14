@@ -65,6 +65,10 @@ def _validate_e2e_peer_binding(session_id: str, sender_id: str, receiver_id: str
 def _validate_e2e_correlation(kind: str, correlation: str) -> None:
     if not isinstance(kind, str) or kind not in E2E_MESSAGE_KINDS:
         raise ValueError("Unsupported E2E message kind")
+    if kind == "presence_activity":
+        if correlation != "":
+            raise ValueError("Presence heartbeat must not carry a request correlation")
+        return
     if not isinstance(correlation, str) or not 1 <= len(correlation) <= 128:
         raise ValueError("Invalid E2E message correlation")
     if kind == "file_transfer_chunk":
@@ -147,7 +151,7 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                            category: str = ""):
     import base64, json, secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    if not isinstance(correlation, str) or not 1 <= len(correlation) <= 128:
+    if not isinstance(correlation, str) or (kind != "presence_activity" and not 1 <= len(correlation) <= 128):
         raise ValueError("Invalid E2E message correlation")
     if not isinstance(action_kind, str) or len(action_kind) > 32:
         raise ValueError("Invalid E2E action kind")
