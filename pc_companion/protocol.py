@@ -610,7 +610,9 @@ def valid_phone_remote_action_result(payload, action_kind, command_id=None):
             or not remote_action_result_kind_matches(payload, action_kind)):
         return False
     if set(payload) == legacy_fields:
-        return command_id is None or bool(command_id)
+        # The live paired-device consumer always supplies command_id; do not
+        # permit a downgrade from the authenticated shared-v1 response contract.
+        return command_id is None
     if (type(payload.get("protocolVersion")) is not int
             or payload["protocolVersion"] != 1
             or not isinstance(payload.get("commandId"), str)
@@ -638,9 +640,8 @@ def valid_phone_remote_action_result(payload, action_kind, command_id=None):
                 or not 1 <= len(item["postcondition"]) <= 256
                 or type(item.get("matched")) is not bool):
             return False
-    if payload["outcome"] == "REJECTED" and payload["ok"]:
-        return False
-    if payload["outcome"] in {"VERIFIED", "EXECUTED_UNVERIFIED"} and not payload["ok"]:
+    success_outcomes = {"VERIFIED", "EXECUTED_UNVERIFIED"}
+    if payload["ok"] != (payload["outcome"] in success_outcomes):
         return False
     if payload["outcome"] == "VERIFIED" and (
             not evidence or not all(item["matched"] for item in evidence)):
