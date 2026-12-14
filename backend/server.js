@@ -1708,7 +1708,7 @@ wss.on('connection', (ws, ctx) => {
             pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
         device.pendingTranslationRequests.delete(requestId);
       }
-      const forwarded = send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
+      send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
         actionKind: String(msg.actionKind || '').slice(0,32), transferId: String(msg.transferId || '').slice(0,64),
         category: String(msg.category || '').slice(0,32),
         index: Number.isSafeInteger(Number(msg.index)) ? Number(msg.index) : -1, requestId: String(msg.requestId || '').slice(0,64), nonce, ciphertext }), false,
