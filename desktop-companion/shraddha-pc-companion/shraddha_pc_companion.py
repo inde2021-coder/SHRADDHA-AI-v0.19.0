@@ -2706,7 +2706,7 @@ async def run_once(args) -> None:
                         result_payload, protocol_response, action_id, action_kind
                     )
                     # Persist only a bounded outcome code; never persist message contents.
-                    protocol_outcome = protocol_response.get("outcome") if isinstance(protocol_response, dict) else ""
+                    protocol_outcome = result_payload.get("outcome", "")
                     outcome_code = (
                         "verified" if protocol_outcome == "VERIFIED" and result_payload.get("ok") is True else
                         "unknown" if protocol_outcome == "UNKNOWN" else
