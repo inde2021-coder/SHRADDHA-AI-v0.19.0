@@ -80,7 +80,7 @@ IMAGE="system-images;android-$API_LEVEL;$IMAGE_FLAVOR;x86_64"
 INSTALL_LOG="${RUNNER_TEMP:-/tmp}/android-api-$API_LEVEL-sdk-install.log"
 set +e
 timeout --signal=TERM --kill-after=30s 35m \
-  "$SDKMANAGER" --install "platform-tools" "emulator" "platforms;android-35" "$IMAGE" >"$INSTALL_LOG" 2>&1
+  "$SDKMANAGER" --install "platform-tools" "emulator" "platforms;android-$API_LEVEL" "platforms;android-35" "$IMAGE" >"$INSTALL_LOG" 2>&1
 install_status=$?
 set -e
 if [[ "$install_status" -ne 0 ]]; then
@@ -100,7 +100,7 @@ done
 printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2
 
 EMULATOR_LOG="${RUNNER_TEMP:-/tmp}/emulator-api-$API_LEVEL.log"
-"$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
+"$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
 echo "Started Android API $API_LEVEL emulator ($AVD_NAME, ${MEMORY_MB} MB RAM)."
 
 "$ADB" start-server
