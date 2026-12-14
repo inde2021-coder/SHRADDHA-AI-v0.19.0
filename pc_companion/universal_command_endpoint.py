@@ -11,7 +11,9 @@ from typing import Callable
 import json
 import os
 import inspect
+import math
 import time
+import unicodedata
 
 try:
     from .universal_command_protocol import (
@@ -272,6 +274,37 @@ def legacy_pc_action_to_request(
         valid_scroll_shape = kind == "scroll" and set(action) == {"kind"}
         if expected_fields is None or (set(action) != expected_fields and not valid_scroll_shape):
             raise ValueError("unsupported_android_accessibility_action_schema")
+        # Mirror the Android receiver's primitive bounds before placing the
+        # action in the shared envelope; malformed values should fail here.
+        if kind in {"tap", "swipe"}:
+            coordinate_fields = ("x", "y") if kind == "tap" else ("x1", "y1", "x2", "y2")
+            for field in coordinate_fields:
+                value = action.get(field)
+                if (not isinstance(value, (int, float)) or isinstance(value, bool) or
+                        not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0):
+                    raise ValueError("invalid_android_accessibility_coordinate")
+        if kind in {"type", "click_text"}:
+            from .protocol import _contains_secret_text
+            text_value = action.get("text")
+            max_units = 2_000 if kind == "type" else 120
+            utf16_units = len(text_value.encode("utf-16-le")) // 2 if isinstance(text_value, str) else 0
+            if (not isinstance(text_value, str) or not text_value.strip() or utf16_units > max_units or
+                    any(unicodedata.category(char) in {"Cc", "Cf"} for char in text_value) or
+                    _contains_secret_text(text_value)):
+                raise ValueError("invalid_android_accessibility_text")
+        if kind == "open_app":
+            app_name = action.get("appName")
+            units = len(app_name.encode("utf-16-le")) // 2 if isinstance(app_name, str) else 0
+            if (not isinstance(app_name, str) or not app_name.strip() or units > 80 or
+                    any(unicodedata.category(char) in {"Cc", "Cf"} for char in app_name) or
+                    any(char in app_name for char in ("/", "\\", ":")) or ".." in app_name):
+                raise ValueError("invalid_android_accessibility_app_name")
+        if kind == "scroll" and "amount" in action:
+            amount = action["amount"]
+            if (not isinstance(amount, (int, float)) or isinstance(amount, bool) or
+                    not math.isfinite(float(amount)) or not -5.0 <= float(amount) <= 5.0 or
+                    float(amount) == 0.0 or float(amount) % 1.0 != 0.0):
+                raise ValueError("invalid_android_accessibility_scroll_amount")
     payload = json.dumps(action, ensure_ascii=False, separators=(",", ":"))
     request = {
         "protocolVersion": 1,
