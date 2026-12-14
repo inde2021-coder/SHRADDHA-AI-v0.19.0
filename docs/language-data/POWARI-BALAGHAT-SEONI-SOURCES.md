@@ -229,3 +229,10 @@ The context-aware Powari prompt path is now wired into both typed Chat and the l
 ## 28. Intake validation and user-controlled backup
 
 The local folk-literature intake API now enforces consent itself, accepts only one of the four configured locality IDs, rejects oversized original text rather than silently truncating it, and forces new records to remain in the contributor-supplied review state with rights clearance unset. The public intake path cannot self-approve a record. A manual JSON export action is available for the currently selected locality; it is user-triggered through Android sharing and does not upload automatically. Exported records retain their consent, rights and review metadata. No import or review-authority mechanism is implied by this backup feature.
+
+
+## 29. Contribution provenance and review-authority boundary
+
+New local intake records now receive a stable record ID and creation timestamp. The selected-locality JSON backup carries those fields so an exported review packet can be traced back to its source record. Duplicate submissions with the same locality, genre and trimmed original wording are rejected rather than silently added again. Older local records remain readable; missing legacy IDs are derived deterministically and missing timestamps receive a legacy sentinel.
+
+The current Android app code inspected for this change does not expose a trusted administrator-role or authenticated reviewer authorization boundary for this feature. Therefore no client-side Admin approval button or self-asserted reviewer field has been added. Contributions remain in `CONTRIBUTOR_SUPPLIED` and cannot enter Chat/Voice prompt context through this intake path. A real approval workflow must be backed by a trusted identity/role check and an auditable rights-evidence process, not a local preference flag.
