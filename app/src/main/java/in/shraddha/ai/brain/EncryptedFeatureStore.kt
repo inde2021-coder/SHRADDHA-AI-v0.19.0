@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Small encrypted, device-local JSON store for child and person profiles. */
-class EncryptedFeatureStore(
+class EncryptedFeatureStore @JvmOverloads constructor(
     context: Context,
     preferenceName: String = "shraddha_feature_store",
     keyAlias: String = "shraddha_feature_store_aes_v1"
