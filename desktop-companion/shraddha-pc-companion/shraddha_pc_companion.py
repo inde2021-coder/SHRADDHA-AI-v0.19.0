@@ -761,6 +761,10 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
     response = CommandResponse.from_wire(protocol_response)
     if response.commandId != action_id:
         raise ValueError("remote_action_result_command_id_mismatch")
+    if response.outcome == "VERIFIED" and not response.may_report_success():
+        response = CommandResponse(
+            action_id, "EXECUTED_UNVERIFIED", "verified_outcome_missing_valid_evidence", ()
+        )
     merged = dict(result_payload)
     merged.update(response.to_wire())
     merged["action_kind"] = action_kind
@@ -2704,9 +2708,11 @@ async def run_once(args) -> None:
                     # Persist only a bounded outcome code; never persist message contents.
                     protocol_outcome = protocol_response.get("outcome") if isinstance(protocol_response, dict) else ""
                     outcome_code = (
+                        "verified" if protocol_outcome == "VERIFIED" and result_payload.get("ok") is True else
                         "unknown" if protocol_outcome == "UNKNOWN" else
                         "rejected" if protocol_outcome == "REJECTED" else
-                        "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
+                        "accepted_unverified" if protocol_outcome == "EXECUTED_UNVERIFIED" else
+                        "not_verified"
                     )
                     journal_finished = await asyncio.to_thread(
                         action_journal.finish, sender_id, action_id, outcome_code
