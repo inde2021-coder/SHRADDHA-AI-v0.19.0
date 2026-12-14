@@ -34,7 +34,7 @@ Models are downloaded only after the user selects the corresponding biometric op
 - SHA-256: `d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b`
 - Expected bytes: `1,744,116`
 - License: Apache-2.0; retain upstream attribution.
-- Input contract: one detected-face crop expanded with a 2.7× context margin, resized to 80×80 without alignment, BGR, NCHW float32 in [0,1]. Tensor names are `input` and `output`; output is three class probabilities.
+- Input contract: one detected-face crop expanded with a 2.7× context margin, resized to 80×80 without alignment, BGR, NCHW float32 in [0,1]. Tensor names are `input` and `output`; the ONNX graph returns three class logits and Android applies softmax (as the upstream inference code does) to obtain `[print, live, replay]` probabilities.
 - The upstream Minivision test implementation treats class index 1 as a real face. The Hugging Face model-card prose describes a different class ordering; this discrepancy is recorded rather than hidden. The Android adapter follows the upstream test's class-1-real mapping. This app currently uses one 2.7× MiniFASNet-V2 model, not the upstream multi-model fusion ensemble. The sandbox model smoke test validates loading, crop and normalized output only; labeled real/print/screen samples must confirm class ordering, model behavior and the 0.70 threshold before production reliance.
 - The face capture path requires both the randomized blink/head-turn challenge and a MiniFASNet live-score gate (class 1 >= 0.70 and greater than the other classes). This is an experimental additional check, not certified PAD or proof of identity.
 
