@@ -2579,7 +2579,11 @@ async def run_once(args) -> None:
                         key, fingerprint = derive_e2e_peer_key(e2e_private, str(message.get("publicKey", "")), session_id, device_id, peer_id)
                         trusted = await asyncio.to_thread(confirm,
                             f"Verify Android peer {peer_id}. Compare this fingerprint with the Android screen over a separate trusted channel:\n{fingerprint}\n\nDo both devices show exactly the same fingerprint?")
-                        peer_keys[peer_id] = {"key": key, "fingerprint": fingerprint,
+                        # Store mutable key bytes so disconnect/revocation can overwrite
+                        # the live session material before dropping the peer state.
+                        peer_key = bytearray(key)
+                        del key
+                        peer_keys[peer_id] = {"key": peer_key, "fingerprint": fingerprint,
                                               "local_confirmed": bool(trusted), "remote_confirmed": False}
                         if trusted:
                             await ws.send(json.dumps({"type": "e2e_key_confirm", "targetDeviceId": peer_id, "fingerprint": fingerprint}))
