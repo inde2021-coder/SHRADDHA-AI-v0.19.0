@@ -221,8 +221,10 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             correlation = f"{correlation}|{message.get('category', '')}"
     else:
         correlation = action_id
-    if kind == "remote_action" and message.get("actionKind") not in SUPPORTED_ACTIONS:
-        raise ValueError("Unsupported remote action kind")
+    if kind == "remote_action":
+        action_kind = message.get("actionKind")
+        if not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS:
+            raise ValueError("Unsupported remote action kind")
     aad = e2e_associated_data(session_id, peer_id, local_id, kind, correlation)
     nonce_text = message.get("nonce", "")
     ciphertext_text = message.get("ciphertext", "")
