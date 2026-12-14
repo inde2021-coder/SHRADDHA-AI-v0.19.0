@@ -12,9 +12,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
-
 class ConversationMemoryBackupInstrumentedTest {
+    @Before fun requireSandboxEmulator() = SandboxOnlyTestGuard.requireVirtualAndroidDevice()
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
