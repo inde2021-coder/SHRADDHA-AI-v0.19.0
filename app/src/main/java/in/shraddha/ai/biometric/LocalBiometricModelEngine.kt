@@ -43,6 +43,10 @@ class LocalBiometricModelEngine : Closeable {
             require(!bitmap.isRecycled && bitmap.width >= 2 && bitmap.height >= 2) {
                 "A live, non-empty camera bitmap is required."
             }
+            require(faceBounds.right > 0 && faceBounds.bottom > 0 &&
+                faceBounds.left < bitmap.width && faceBounds.top < bitmap.height) {
+                "Detected face box does not intersect the camera frame."
+            }
             val faceWidth = faceBounds.width().toFloat()
             val faceHeight = faceBounds.height().toFloat()
             require(faceWidth >= 2f && faceHeight >= 2f) { "A valid detected face box is required." }
