@@ -483,6 +483,23 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         )
         self.assertEqual(decoded["universalCommandResponse"]["outcome"], "EXECUTED_UNVERIFIED")
 
+        inconsistent_payload = {**payload, "ok": True}
+        bad_nonce = b"u" * 12
+        bad_ciphertext = AESGCM(key).encrypt(
+            bad_nonce, json.dumps(inconsistent_payload, separators=(",", ":")).encode(), aad
+        )
+        bad_envelope = {
+            **envelope,
+            "nonce": base64.b64encode(bad_nonce).decode().rstrip("="),
+            "ciphertext": base64.b64encode(bad_ciphertext).decode().rstrip("="),
+        }
+        with self.assertRaisesRegex(ValueError, "success contract mismatch"):
+            decrypt_e2e_message(
+                bad_envelope,
+                {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                self.E2E_SESSION_ID, self.ANDROID_DEVICE_ID
+            )
+
     def test_live_relay_transport_matches_android_kdf_and_aad(self):
         import base64, json
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
