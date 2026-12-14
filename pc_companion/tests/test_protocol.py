@@ -81,7 +81,10 @@ class ProtocolTests(unittest.TestCase):
             "outcome": "EXECUTED_UNVERIFIED", "reason": "Action dispatched",
             "evidence": [],
         }
-        self.assertTrue(valid_phone_remote_action_result(shared, "tap", "action_123456"))
+        # A dispatch without independent target evidence is not a workflow success.
+        unverified = {**shared, "ok": False, "result": "EXECUTED_UNVERIFIED: tap dispatched"}
+        self.assertTrue(valid_phone_remote_action_result(unverified, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result(shared, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result(shared, "tap", "action_other"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "protocolVersion": True}, "tap", "action_123456"))
         self.assertFalse(valid_phone_remote_action_result({**shared, "outcome": "REJECTED"}, "tap", "action_123456"))
@@ -98,6 +101,9 @@ class ProtocolTests(unittest.TestCase):
             }],
         }
         self.assertTrue(valid_phone_remote_action_result(verified, "tap", "action_123456"))
+        self.assertFalse(valid_phone_remote_action_result(
+            {**verified, "ok": False}, "tap", "action_123456"
+        ))
         self.assertFalse(valid_phone_remote_action_result(
             {**verified, "evidence": [{**verified["evidence"][0], "matched": False}]},
             "tap", "action_123456"
