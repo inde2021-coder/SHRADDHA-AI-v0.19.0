@@ -658,6 +658,8 @@ def normalize_remote_action_result(action_id, action_kind, payload):
             not isinstance(action_kind, str) or not 1 <= len(action_kind) <= 32):
         raise ValueError("invalid_remote_result_correlation")
     raw = payload if isinstance(payload, dict) else {}
+    if "action_kind" in raw and raw.get("action_kind") != action_kind:
+        raise ValueError("remote_result_action_kind_mismatch")
     result_text = raw.get("result")
     if not isinstance(result_text, str) or not result_text.strip():
         result_text = raw.get("reason")
