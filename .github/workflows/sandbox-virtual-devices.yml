@@ -28,11 +28,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  android-api35:
-    if: inputs.run_api35
-    name: Android virtual device — API 35
+  android-source-build:
+    if: inputs.run_api34 || inputs.run_api35
+    name: Shared Android unit tests and APK build (once)
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 90
     steps:
       - name: Checkout selected commit
         uses: actions/checkout@v6
@@ -43,8 +43,42 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+      - name: Run Android unit tests and build both APKs once
+        run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Upload shared Android APKs
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-android-instrumentation-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload shared JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-android-unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-api35:
+    needs: android-source-build
+    if: inputs.run_api35 && needs.android-source-build.result == 'success'
+    name: Android virtual device — API 35
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Checkout selected commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
       - name: Enable KVM acceleration when available
         run: |
           if [ -e /dev/kvm ]; then
@@ -60,39 +94,37 @@ jobs:
         env:
           SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
         run: bash .github/scripts/prepare-android-emulator.sh 35 google_apis shraddha-api35 2048
-      - name: Run Android API 35 tests
-        run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
-      - name: Upload API 35 reports and APK
+      - name: Download shared Android APKs
+        uses: actions/download-artifact@v6
+        with:
+          name: shraddha-android-instrumentation-apks
+          path: app/build/outputs/apk
+      - name: Run complete Android API 35 instrumentation suite and app launch check
+        run: bash .github/scripts/run-android-instrumentation-suite.sh 35
+      - name: Upload API 35 instrumentation and emulator logs
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: shraddha-android-api-35-sandbox-results
           path: |
-            app/build/reports/**
-            app/build/test-results/**
-            app/build/outputs/apk/debug/*.apk
+            ${{ runner.temp }}/android-api-35-instrumentation.log
+            ${{ runner.temp }}/android-api-35-logcat.log
+            ${{ runner.temp }}/emulator-api-35.log
           if-no-files-found: ignore
           retention-days: 14
 
   android-api34:
-    # Run API 34 only after API 35 finishes; avoid simultaneous emulator load.
-    needs: android-api35
-    if: ${{ always() && inputs.run_api34 }}
+    # Run API 34 after API 35, but still run if API 35 fails; do not repeat unit/build work.
+    needs: [android-source-build, android-api35]
+    if: ${{ always() && inputs.run_api34 && needs.android-source-build.result == 'success' }}
     name: Android virtual device — API 34
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 100
     steps:
       - name: Checkout selected commit
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
       - name: Enable KVM acceleration when available
         run: |
           if [ -e /dev/kvm ]; then
@@ -108,17 +140,22 @@ jobs:
         env:
           SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
         run: bash .github/scripts/prepare-android-emulator.sh 34 google_apis shraddha-api34 2048
-      - name: Run Android API 34 tests
-        run: ./gradlew --no-daemon --console=plain --max-workers=1 -PshraddhaAbi=x86_64 :app:testDebugUnitTest :app:assembleDebug :app:connectedDebugAndroidTest --stacktrace
-      - name: Upload API 34 reports and APK
+      - name: Download shared Android APKs
+        uses: actions/download-artifact@v6
+        with:
+          name: shraddha-android-instrumentation-apks
+          path: app/build/outputs/apk
+      - name: Run complete Android API 34 instrumentation suite and app launch check
+        run: bash .github/scripts/run-android-instrumentation-suite.sh 34
+      - name: Upload API 34 instrumentation and emulator logs
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: shraddha-android-api-34-sandbox-results
           path: |
-            app/build/reports/**
-            app/build/test-results/**
-            app/build/outputs/apk/debug/*.apk
+            ${{ runner.temp }}/android-api-34-instrumentation.log
+            ${{ runner.temp }}/android-api-34-logcat.log
+            ${{ runner.temp }}/emulator-api-34.log
           if-no-files-found: ignore
           retention-days: 14
 
