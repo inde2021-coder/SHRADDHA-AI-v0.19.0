@@ -6,7 +6,7 @@ import android.content.Context
  * Device-local user notes backed by the Android Keystore AES-GCM vault.
  * Migrates the former plaintext SharedPreferences value only after encryption succeeds.
  */
-class LocalAiMemoryStore(
+class LocalAiMemoryStore @JvmOverloads constructor(
     context: Context,
     secureVaultPreferenceName: String = "shraddha_secure_vault",
     secureVaultKeyAlias: String = "shraddha_memory_aes_v1",
