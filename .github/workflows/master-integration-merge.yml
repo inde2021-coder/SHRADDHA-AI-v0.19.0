@@ -132,8 +132,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate custom voice engine Python syntax
-        run: python -m py_compile voice-engine/app.py
+      - name: Validate custom voice engine schema and Python source
+        run: |
+          python -m pip install --disable-pip-version-check "pydantic>=2.7,<3"
+          python -m py_compile app.py request_schema.py test_request_schema.py
+          python -m unittest -v test_request_schema
+        working-directory: voice-engine
 
       - name: Run Firebase security rules tests
         run: |
