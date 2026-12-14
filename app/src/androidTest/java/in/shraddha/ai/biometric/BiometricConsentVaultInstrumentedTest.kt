@@ -3,6 +3,7 @@ package `in`.shraddha.ai.biometric
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import java.security.KeyStore
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -14,8 +15,9 @@ import org.junit.Test
 class BiometricConsentVaultInstrumentedTest {
     @Test fun legacyProfilesWithoutVersionedConsentCannotBeMatchedOrExtended() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val testPreferenceName = "shraddha_test_biometric_feature_store"
-        val testKeyAlias = "shraddha_test_biometric_feature_aes_v1"
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val testPreferenceName = "shraddha_test_biometric_feature_store_$suffix"
+        val testKeyAlias = "shraddha_test_biometric_feature_aes_$suffix"
         val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(
             context,
             preferenceName = testPreferenceName,
@@ -83,8 +85,9 @@ class BiometricConsentVaultInstrumentedTest {
 
     @Test fun consentCalibrationSelectedProfileAndWithdrawalWorkEndToEnd() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val testPreferenceName = "shraddha_test_biometric_feature_store"
-        val testKeyAlias = "shraddha_test_biometric_feature_aes_v1"
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val testPreferenceName = "shraddha_test_biometric_feature_store_$suffix"
+        val testKeyAlias = "shraddha_test_biometric_feature_aes_$suffix"
         val store = `in`.shraddha.ai.brain.EncryptedFeatureStore(
             context,
             preferenceName = testPreferenceName,
