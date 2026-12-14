@@ -33,7 +33,6 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
             // Read and validate the index before writing any profile data. A corrupt or
             // undecryptable index must never create an unindexed biometric template.
             val ids = readIndex()
-            check(store.remove(thresholdKey(kind))) { "Could not invalidate the stale biometric threshold" }
             val key = PREFIX + personId
             val person = readPerson(personId) ?: run {
                 require(ids.length() < MAX_PEOPLE) { "Person directory limit reached" }
@@ -53,8 +52,11 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
                 .put("createdAt", consentAt).put("consentAt", consentAt).put("consentVersion", CONSENT_VERSION))
             person.put(kind, templates)
             if ((0 until ids.length()).none { ids.optString(it) == personId }) ids.put(personId)
-            check(store.putAll(mapOf(key to person.toString(), INDEX to ids.toString())).isSuccess) {
-                "Atomic encrypted biometric profile/index save failed"
+            check(store.putAllAndRemove(
+                mapOf(key to person.toString(), INDEX to ids.toString()),
+                setOf(thresholdKey(kind))
+            ).isSuccess) {
+                "Atomic encrypted biometric profile/index save and threshold invalidation failed"
             }
         } finally {
             normalized.fill(0f)
