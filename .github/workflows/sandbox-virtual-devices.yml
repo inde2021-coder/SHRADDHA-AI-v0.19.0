@@ -1,13 +1,7 @@
 name: Sandbox virtual devices
 
 on:
-  # Run the two previously failed Android API targets on this workflow-only fix.
-  # Windows PC remains opt-in and is not rerun.
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/sandbox-virtual-devices.yml'
-  # Manual runs can still select individual device suites.
+  # Manual-only: do not spend runner time while the workflow is being repaired.
   workflow_dispatch:
     inputs:
       run_api35:
@@ -55,15 +49,39 @@ jobs:
         run: chmod +x ./gradlew
       - name: Install Android API 35 emulator image and create virtual device
         shell: bash
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
-          SDKMANAGER_PATH="$(command -v sdkmanager)"
+          SDKMANAGER_PATH="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER_PATH" || ! -x "$SDKMANAGER_PATH" ]]; then
+            echo "sdkmanager not found under $ANDROID_SDK_ROOT/cmdline-tools" >&2
+            find "$ANDROID_SDK_ROOT" -maxdepth 4 -type f \( -name sdkmanager -o -name avdmanager \) -print || true
+            exit 1
+          fi
           CMDLINE_TOOLS_BIN="$(dirname "$SDKMANAGER_PATH")"
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_SDK_ROOT/emulator" >> "$GITHUB_PATH"
+          echo "$CMDLINE_TOOLS_BIN" >> "$GITHUB_PATH"
+          "$SDKMANAGER_PATH" --version
+          LICENSE_LOG="$RUNNER_TEMP/android-api-35-licenses.log"
           set +o pipefail
-          yes | "$SDKMANAGER_PATH" --licenses >/dev/null || true
+          yes | "$SDKMANAGER_PATH" --licenses >"$LICENSE_LOG" 2>&1 || true
           set -o pipefail
-          "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
-          echo "no" | "$CMDLINE_TOOLS_BIN/avdmanager" create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
+          INSTALL_LOG="$RUNNER_TEMP/android-api-35-sdk-install.log"
+          if ! "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64" >"$INSTALL_LOG" 2>&1; then
+            cat "$INSTALL_LOG"
+            echo "Android API 35 SDK package installation failed" >&2
+            exit 1
+          fi
+          cat "$INSTALL_LOG"
+          AVDMANAGER_PATH="$CMDLINE_TOOLS_BIN/avdmanager"
+          if [[ ! -x "$AVDMANAGER_PATH" ]]; then
+            echo "avdmanager not found at $AVDMANAGER_PATH" >&2
+            exit 1
+          fi
+          printf 'no\\n' | "$AVDMANAGER_PATH" create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
       - name: Boot emulator and wait for Android system services
         shell: bash
         run: |
@@ -132,13 +150,39 @@ jobs:
         run: chmod +x ./gradlew
       - name: Install Android API 34 emulator image and create virtual device
         shell: bash
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
-          SDKMANAGER_PATH="$(command -v sdkmanager)"
+          SDKMANAGER_PATH="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER_PATH" || ! -x "$SDKMANAGER_PATH" ]]; then
+            echo "sdkmanager not found under $ANDROID_SDK_ROOT/cmdline-tools" >&2
+            find "$ANDROID_SDK_ROOT" -maxdepth 4 -type f \( -name sdkmanager -o -name avdmanager \) -print || true
+            exit 1
+          fi
           CMDLINE_TOOLS_BIN="$(dirname "$SDKMANAGER_PATH")"
-          yes | "$SDKMANAGER_PATH" --licenses >/dev/null
-          "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
-          echo "no" | "$CMDLINE_TOOLS_BIN/avdmanager" create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_SDK_ROOT/emulator" >> "$GITHUB_PATH"
+          echo "$CMDLINE_TOOLS_BIN" >> "$GITHUB_PATH"
+          "$SDKMANAGER_PATH" --version
+          LICENSE_LOG="$RUNNER_TEMP/android-api-34-licenses.log"
+          set +o pipefail
+          yes | "$SDKMANAGER_PATH" --licenses >"$LICENSE_LOG" 2>&1 || true
+          set -o pipefail
+          INSTALL_LOG="$RUNNER_TEMP/android-api-34-sdk-install.log"
+          if ! "$SDKMANAGER_PATH" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64" >"$INSTALL_LOG" 2>&1; then
+            cat "$INSTALL_LOG"
+            echo "Android API 34 SDK package installation failed" >&2
+            exit 1
+          fi
+          cat "$INSTALL_LOG"
+          AVDMANAGER_PATH="$CMDLINE_TOOLS_BIN/avdmanager"
+          if [[ ! -x "$AVDMANAGER_PATH" ]]; then
+            echo "avdmanager not found at $AVDMANAGER_PATH" >&2
+            exit 1
+          fi
+          printf 'no\\n' | "$AVDMANAGER_PATH" create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
       - name: Boot emulator and wait for Android system services
         shell: bash
         run: |
