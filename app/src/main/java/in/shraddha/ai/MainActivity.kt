@@ -3217,14 +3217,14 @@ class MainActivity : AppCompatActivity() {
                     DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind,
                         if (!allowed) "DENIED: This phone's remote-control permission is OFF."
                         else "DENIED: No active 5-minute remote-control session. Request permission first.",
-                        ok = false)
+                        dispatchAccepted = false)
                     return@post
                 }
                 android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle("Approve remote action?")
                     .setMessage("From paired device: ${peerNames[fromDeviceId] ?: fromDeviceId}\n\nAction: $description\n\nOnly this action runs after your approval.")
                     .setNegativeButton("Deny") { _, _ ->
-                        DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DENIED_BY_USER: No action was executed.", ok = false)
+                        DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DENIED_BY_USER: No action was executed.", dispatchAccepted = false)
                         runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_denied", "kind=$kind; source_device_redacted") }
                     }
                     .setPositiveButton("Approve this action") { _, _ ->
@@ -3239,7 +3239,7 @@ class MainActivity : AppCompatActivity() {
                         val before = if (stillAllowed) ShraddhaAccessibilityService.captureVisibleScreen() else null
                         val executed = stillAllowed && ShraddhaAccessibilityService.applyRemoteAction(action)
                         if (!executed) {
-                            DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "FAILED: Accessibility permission, target app, or action unavailable.", ok = false)
+                            DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "FAILED: Accessibility permission, target app, or action unavailable.", dispatchAccepted = false)
                             runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_failed", "kind=$kind; source_device_redacted") }
                         } else {
                             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -3265,13 +3265,13 @@ class MainActivity : AppCompatActivity() {
                                 // succeeded. Until the protocol carries an action-specific
                                 // postcondition, never send a success acknowledgement.
                                 DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence,
-                                    ok = false)
+                                    dispatchAccepted = true)
                                 status.text = "Remote $kind: $verification."
                                 runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_result_observed", "kind=$kind; source_device_redacted; screen_observed=${after != null}") }
                             }, 900L)
                         }
                     }
-                    .setOnCancelListener { DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DISMISSED: No action was executed.", ok = false) }
+                    .setOnCancelListener { DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DISMISSED: No action was executed.", dispatchAccepted = false) }
                     .show()
             }
         }
