@@ -84,11 +84,18 @@ jobs:
           printf 'no\n' | "$AVDMANAGER_PATH" create avd --force -n shraddha-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2
       - name: Boot emulator and wait for Android system services
         shell: bash
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
           emulator -avd shraddha-api35 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 4096 > "$RUNNER_TEMP/emulator-api-35.log" 2>&1 &
           adb start-server
-          adb wait-for-device
+          if ! timeout 120s adb wait-for-device; then
+            cat "$RUNNER_TEMP/emulator-api-34.log"
+            echo "ADB did not detect Android API 34 within 2 minutes" >&2
+            exit 1
+          fi
           boot_deadline=$((SECONDS + 1200))
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
             if (( SECONDS >= boot_deadline )); then
@@ -185,11 +192,18 @@ jobs:
           printf 'no\n' | "$AVDMANAGER_PATH" create avd --force -n shraddha-api34 -k "system-images;android-34;google_apis;x86_64" -d pixel_2
       - name: Boot emulator and wait for Android system services
         shell: bash
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
           emulator -avd shraddha-api34 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 4096 > "$RUNNER_TEMP/emulator-api-34.log" 2>&1 &
           adb start-server
-          adb wait-for-device
+          if ! timeout 120s adb wait-for-device; then
+            cat "$RUNNER_TEMP/emulator-api-35.log"
+            echo "ADB did not detect Android API 35 within 2 minutes" >&2
+            exit 1
+          fi
           boot_deadline=$((SECONDS + 1200))
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
             if (( SECONDS >= boot_deadline )); then
