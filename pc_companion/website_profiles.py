@@ -19,7 +19,7 @@ except ImportError:
 
 _MAX_PROFILES = 30
 _MAX_FILE_BYTES = 24 * 1024
-_NAME_CONTROL = re.compile(r"[\\x00-\\x1f\\x7f]")
+_NAME_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class WebsiteProfileStore:
