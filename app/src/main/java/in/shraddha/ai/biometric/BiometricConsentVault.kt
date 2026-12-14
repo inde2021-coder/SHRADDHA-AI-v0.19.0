@@ -25,7 +25,8 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
     fun enroll(personId: String, displayName: String, kind: String, embedding: FloatArray, explicitConsent: Boolean): Result<Unit> = runCatching {
         require(explicitConsent) { "व्यक्ति की स्पष्ट biometric सहमति आवश्यक है" }
         require(personId.matches(Regex("[A-Za-z0-9_-]{8,64}")))
-        require(displayName.isNotBlank() && displayName.length <= 80)
+        val cleanName = cleanDisplayName(displayName)
+            ?: error("Biometric profile name contains hidden controls or is outside the supported length.")
         require(kind == "face" || kind == "speaker")
         val normalized = BiometricMath.unitNormalize(embedding)
         try {
@@ -36,14 +37,14 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
             val key = PREFIX + personId
             val person = readPerson(personId) ?: run {
                 require(ids.length() < MAX_PEOPLE) { "Person directory limit reached" }
-                JSONObject().put("id", personId).put("name", displayName)
+                JSONObject().put("id", personId).put("name", cleanName)
                     .put("consentVersion", CONSENT_VERSION).put("consentAt", System.currentTimeMillis())
                     .put("consent", true).put("face", JSONArray()).put("speaker", JSONArray())
             }
             require(hasCurrentConsent(person)) {
                 "A current, versioned explicit biometric consent record is required before adding templates."
             }
-            person.put("name", displayName)
+            person.put("name", cleanName)
             val templates = person.optJSONArray(kind) ?: JSONArray()
             require(templates.length() < MAX_TEMPLATES_PER_KIND) { "Template limit reached; remove old samples first" }
             val consentAt = System.currentTimeMillis()
@@ -128,6 +129,17 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
         return ids
     }
 
+    private fun cleanDisplayName(value: String): String? {
+        val clean = value.trim()
+        if (clean.isBlank() || clean.length > 80) return null
+        if (clean.any { character ->
+                character.isISOControl() ||
+                    (Character.getType(character.code) == Character.FORMAT.toInt() &&
+                        character.code != 0x200C && character.code != 0x200D)
+            }) return null
+        return clean
+    }
+
     private fun hasCurrentConsent(person: JSONObject): Boolean =
         person.optBoolean("consent", false) &&
             person.optInt("consentVersion", -1) == CONSENT_VERSION &&
@@ -139,6 +151,9 @@ class BiometricConsentVault(private val store: EncryptedFeatureStore) {
         if (raw.isBlank()) return null
         return JSONObject(raw).also { person ->
             require(person.optString("id") == id) { "Biometric profile ID does not match its storage key" }
+            require(cleanDisplayName(person.optString("name")) == person.optString("name")) {
+                "Biometric profile name contains hidden controls or is invalid."
+            }
         }
     }
 
