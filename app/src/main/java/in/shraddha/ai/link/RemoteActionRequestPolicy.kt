@@ -67,7 +67,7 @@ object RemoteActionRequestPolicy {
                 val content = action["content"] as? String ?: return false
                 path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) &&
                     path.split("/").none { it == "." || it == ".." } && content.isNotBlank() &&
-                    content.length <= 128_000 && content.toByteArray(Charsets.UTF_8).size <= 128_000 &&
+                    content.length <= 3_000 && content.toByteArray(Charsets.UTF_8).size <= 3_000 &&
                     content.none {
                         val type = Character.getType(it.code)
                         (type == Character.CONTROL.toInt() && it !in charArrayOf('\n', '\r', '\t')) ||
