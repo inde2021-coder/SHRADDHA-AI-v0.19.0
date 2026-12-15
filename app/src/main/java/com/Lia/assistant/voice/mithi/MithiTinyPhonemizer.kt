@@ -40,7 +40,7 @@ class MithiTinyPhonemizer(private val context:Context) {
             }
         }.joinToString(" ")
             .replace(Regex("""\s+([,.;:!?])"""),"$1")
-            .replace("ɭ","l").replace("ʉ","u").replace("̩","").replace("+","")
+            .replace("ɭ","l").replace("ɦ","h").replace("ʉ","u").replace("̩","").replace("+","")
     }
 
     private fun romanHindiOrEnglish(text:String,g2p:G2P):String =

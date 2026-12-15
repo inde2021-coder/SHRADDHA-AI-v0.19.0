@@ -59,7 +59,7 @@ object MithiTinyAssetManager {
             for(part in parts) {
                 PinnedDownload.download(part.url,File(staging,part.name),part.size.toLong(),part.sha256) { received ->
                     val pct=((completed+received)*100L/total).coerceIn(0L,100L)
-                    progress("Downloading Charvi model \${part.name} • $pct%")
+                    progress("Downloading Charvi model ${part.name} • $pct%")
                 }
                 completed+=part.size
             }
@@ -110,7 +110,7 @@ internal object PinnedDownload {
         try {
             val request=Request.Builder().url(url).header("User-Agent","ShraddhaAI-Free-Local-Voice").build()
             client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Download returned HTTP \${response.code}." }
+                check(response.isSuccessful) { "Download returned HTTP ${response.code}." }
                 val finalHost=response.request.url.host.lowercase(Locale.ROOT)
                 check(finalHost=="raw.githubusercontent.com"||finalHost=="huggingface.co"||
                     finalHost.endsWith(".huggingface.co")||finalHost.endsWith(".hf.co")) {
