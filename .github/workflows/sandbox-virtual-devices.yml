@@ -1,7 +1,10 @@
 name: Sandbox virtual devices
 
 on:
-  # Manual-only: do not spend runner time while the workflow is being repaired.
+  # Run the complete API 34/API 35 sandbox suite for the local Charvi feature branch.
+  push:
+    branches:
+      - feat/free-local-charvi-tts
   workflow_dispatch:
     inputs:
       run_api35:
@@ -29,7 +32,7 @@ concurrency:
 
 jobs:
   project-source-validation:
-    if: inputs.run_api34 || inputs.run_api35
+    if: github.event_name == 'push' || inputs.run_api34 || inputs.run_api35
     name: Backend, Firebase and voice schema checks (once)
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -75,7 +78,7 @@ jobs:
 
   android-source-build:
     needs: project-source-validation
-    if: (inputs.run_api34 || inputs.run_api35) && needs.project-source-validation.result == 'success'
+    if: (github.event_name == 'push' || inputs.run_api34 || inputs.run_api35) && needs.project-source-validation.result == 'success'
     name: Shared Android unit tests and APK build (once)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -116,7 +119,7 @@ jobs:
 
   android-api35:
     needs: android-source-build
-    if: inputs.run_api35 && needs.android-source-build.result == 'success'
+    if: (github.event_name == 'push' || inputs.run_api35) && needs.android-source-build.result == 'success'
     name: Android virtual device — API 35
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -167,7 +170,7 @@ jobs:
   android-api34:
     # Run API 34 after API 35, but still run if API 35 fails; do not repeat unit/build work.
     needs: [android-source-build, android-api35]
-    if: ${{ always() && inputs.run_api34 && needs.android-source-build.result == 'success' }}
+    if: ${{ always() && (github.event_name == 'push' || inputs.run_api34) && needs.android-source-build.result == 'success' }}
     name: Android virtual device — API 34
     runs-on: ubuntu-24.04
     timeout-minutes: 100
