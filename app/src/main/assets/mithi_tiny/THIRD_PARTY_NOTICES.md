@@ -5,4 +5,6 @@
 - Hindi G2P: Kotlin adaptation of Bindkushal/indic-g2p, Apache-2.0, with additional Shraddha-specific test cases and roman-Hindi vocabulary.
 - Not included: eSpeak-NG source or binaries, Google/Android system TTS, hosted TTS, or paid speech APIs.
 
+The full Apache License 2.0 text is included in LICENSE-APACHE-2.0.txt; the NekoSpeak MIT license is included separately.
+
 First installation downloads about 10.3 MB of compressed model files and about 6.1 MB of English pronunciation dictionaries. After installation, both Hindi and English speech synthesis run locally. Online AI supplies text only; the same local Charvi engine speaks it.
