@@ -770,6 +770,7 @@ object VoiceSessionManager {
     }
 
     private fun speakWithShraddha(context: Context, epoch: Long, assistantName: String, text: String) {
+        MithiTinyCharviRuntime.stop()
         val requestedLanguage = when (_currentLanguage.value) {
             LanguagePreference.HINDI -> "HINDI"
             LanguagePreference.HINGLISH -> "HINGLISH"
