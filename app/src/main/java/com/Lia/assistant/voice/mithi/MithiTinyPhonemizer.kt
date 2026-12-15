@@ -136,10 +136,16 @@ internal object HindiIndicG2P {
         '0' to "शून्य",'1' to "एक",'2' to "दो",'3' to "तीन",'4' to "चार",
         '5' to "पाँच",'6' to "छह",'7' to "सात",'8' to "आठ",'9' to "नौ"
     )
+    private val DEVANAGARI_OVERRIDES=mapOf(
+        "श्रद्धा" to "ʃɾədːʰaː",
+        "राधे" to "ɾaːdʰeː",
+        "नमस्ते" to "nəməsteː",
+        "कृष्ण" to "krɪʂɳ"
+    )
 
     fun phonemize(text:String):String {
         val expanded=buildString { text.forEach { append(digits[it]?:it.toString()) } }
-        return expanded.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ") { phonemizeWord(it) }
+        return expanded.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ") { word -> DEVANAGARI_OVERRIDES[word] ?: phonemizeWord(word) }
     }
 
     private fun phonemizeWord(word:String):String {

@@ -4,6 +4,12 @@
 
 Provide a voice-assistant path that does not require a paid speech API, paid Gemini Live session, or hosted custom-voice service. Cloud AI providers remain optional; local voice must continue to work when the cloud backend is unset or unavailable.
 
+## Current Android TTS implementation status (2026-12-15)
+
+Hindi and English speech output now has a dedicated free local Mithi Tiny Charvi path. The same local engine is used for online AI text replies, offline AI text replies and the Voice-screen Hindi/English audition buttons. The user explicitly downloads about 16.4 MB once; the model and English G2P dictionaries are integrity-verified and then speech synthesis runs on-device. This path does not use Google/Android system TTS, a paid TTS API or the hosted Shraddha TTS endpoint. See CHARVI-FREE-LOCAL-VOICE-HI.md.
+
+This completes Hindi/English TTS output only. It does not by itself complete offline speech recognition, local LLM reasoning, or a fully offline end-to-end conversational pipeline.
+
 ## What already exists in this repository
 
 - Windows PC companion has an optional Vosk + sounddevice voice-command path. It currently recognizes a single allowlisted device command; it is not yet a continuous conversational speech interface.
@@ -31,7 +37,7 @@ Provide a voice-assistant path that does not require a paid speech API, paid Gem
 
 ## Android local branded voice output
 
-Android now has an optional sherpa-onnx Piper/VITS playback runtime. It accepts a user-selected local voice pack folder containing:
+Android has two local voice-output paths. Hindi and English use the downloaded Mithi Tiny Charvi ONNX model by default. Marathi and Sanskrit can still use the optional sherpa-onnx Piper/VITS playback runtime. That Piper runtime accepts a user-selected local voice pack folder containing:
 
 - `model.onnx`
 - `model.onnx.json`
@@ -42,7 +48,7 @@ Android now has an optional sherpa-onnx Piper/VITS playback runtime. It accepts 
 
 The manifest is a user declaration, not cryptographic proof of model origin, voice identity, or rights. In the Voice screen, import the Hindi, Marathi, Sanskrit and/or English local voice pack using the language-specific import controls. The pack is copied into app-private storage, size-bounded, and its model SHA-256 fingerprint is recorded and checked again before synthesis. This fingerprint detects later file changes; it does not authenticate the publisher, prove the model is a unique Shraddha voice, or establish a license. Use only a model you are authorized to use.
 
-Hindi, Marathi, Sanskrit and predominantly English answers are spoken locally only when the matching language pack is installed. The Android runtime does not download voice weights automatically; the user must import a properly licensed compatible pack for each language. No Google/Android TTS or cloud fallback is invoked by this local playback path. English input recognition remains limited by the currently selected Indic ASR model.
+Hindi and English answers are spoken with Charvi after the one-time model download. Marathi and Sanskrit answers require their matching local Piper packs. No Google/Android TTS or cloud TTS fallback is invoked. English input recognition remains limited by the currently selected Indic ASR model.
 
 ## Required product behavior
 
@@ -61,7 +67,7 @@ Hindi, Marathi, Sanskrit and predominantly English answers are spoken locally on
 2. **PC-local speech pipeline:** add a persistent Vosk conversational recognizer and Piper synthesis process to the Windows companion. Keep the existing one-shot allowlisted command parser separate. Add explicit local microphone start/stop and no-cloud tests.
 3. **Authenticated phone relay:** extend the existing pairing protocol for bounded audio/text/audio-response messages, with session IDs, sequence numbers, size limits, timeouts, replay protection and explicit user consent. Do not expose a public unauthenticated voice endpoint.
 4. **Android mode selection:** remove the Secure Voice Backend hard-block from the general voice entry point. Route to Free Local Voice when the paired PC is ready or on-device speech services/models are ready; otherwise explain what is missing.
-5. **Phone-only speech:** implement on-device STT/TTS behind capability checks and optional model packs. Keep this separate from the Gemini Live client.
+5. **Phone-only speech:** Hindi/English TTS output is now implemented with local Charvi and is separate from Gemini Live. On-device STT and fully local LLM reasoning remain separate unfinished requirements.
 6. **Verification:** run Android unit tests, Python companion tests, protocol/security tests, debug APK build, emulator tests, and physical-device Hindi/English tests. Measure latency, memory, battery, thermal behavior and model storage on the target OPPO CPH2733. No release claim until these pass.
 
 ## Acceptance criteria
@@ -75,4 +81,4 @@ Hindi, Marathi, Sanskrit and predominantly English answers are spoken locally on
 
 ## Important distinction
 
-This document records the agreed implementation target, not a claim that the complete conversational local voice pipeline is already implemented. The repository currently has building blocks (Vosk one-shot PC voice commands, local GGUF inference, Android local text LLM, and a Piper TTS service); integration and end-to-end tests remain required.
+This document records implementation status, not a claim that the complete conversational local voice pipeline is already implemented. Hindi/English Charvi TTS is integrated for online and offline AI text replies. The remaining work includes fully local conversational STT/LLM integration, API 34/API 35 sandbox execution, and physical-device audible/latency/thermal tests.
