@@ -13,12 +13,12 @@ import java.util.regex.Pattern
  * 3. POS tag (spaCy tok2vec+tagger port — see [PosTagger])
  * 4. Fold left (merge non-head tokens with preceding head)
  * 5. Retokenize (subtokenize each word using regex for compound splitting)
- * 6. G2P resolution (lexicon lookup → stemming fallback → BART/eSpeak fallback)
+ * 6. G2P resolution (lexicon lookup → stemming fallback → caller-supplied offline fallback)
  * 7. Resolve tokens (adjust stress for multi-token compounds)
  * 8. Assemble output string
  *
- * The Android port replaces:
- * - BART fallback network → eSpeak fallback (already available via JNI)
+ * Shraddha supplies a deterministic offline letter-name fallback. This port does not
+ * invoke eSpeak-NG, a network fallback, or a hosted speech service.
  *
  * OutputMode controls post-processing:
  * - KOKORO: ɾ→T, ʔ→t (Kokoro/Kitten TTS models)

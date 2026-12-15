@@ -94,7 +94,13 @@ object MithiTinyCharviRuntime {
                 override fun getSampleRate():Int=rate
             }
             local.synthesize(
-                SynthesisRequest(clean,"mithi:$lang:charvi",1.0f,lang) { epoch.get()!=expectedEpoch||!shouldContinue() },
+                SynthesisRequest(
+                    text = clean,
+                    voice = "mithi:$lang:charvi",
+                    speed = 1.0f,
+                    language = lang,
+                    isCancelled = { epoch.get()!=expectedEpoch || !shouldContinue() }
+                ),
                 sink
             )
             check(frames>0L) { "Charvi produced no audio samples." }
