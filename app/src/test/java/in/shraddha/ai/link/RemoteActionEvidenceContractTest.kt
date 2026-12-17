@@ -147,7 +147,8 @@ class RemoteActionEvidenceContractTest {
     @Test fun rejectsMissingOrUnchangedTargetStateEvidence() {
         assertNull(RemoteActionEvidenceContract.parse(JSONObject(), "0123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(
-            payload(before = "a".repeat(64), after = "a".repeat(64)),
+            payload(before = "a".repeat(64), after = "a".repeat(64),
+                evidenceKind = "VISIBLE_STATE_CHANGED"),
             "0123456789abcdef01234567", "akkps_workflow"
         ))
     }
