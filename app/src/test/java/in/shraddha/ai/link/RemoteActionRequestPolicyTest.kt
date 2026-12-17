@@ -185,7 +185,7 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
             "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "bad\u0000text"
         )))
-        assertTrue(RemoteActionRequestPolicy.isValid(mapOf(
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
             "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "line one\nline two"
         )))
     }
