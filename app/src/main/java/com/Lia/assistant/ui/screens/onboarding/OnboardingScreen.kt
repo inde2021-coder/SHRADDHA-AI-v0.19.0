@@ -105,9 +105,10 @@ fun OnboardingScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(if (compactHeight) 10.dp else 16.dp)
     ) {
         // Skip Button
         Row(
@@ -125,8 +126,8 @@ fun OnboardingScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
+                .height(if (compactHeight) 460.dp else 520.dp)
         ) { pageIndex ->
             val page = pages[pageIndex]
             Column(
