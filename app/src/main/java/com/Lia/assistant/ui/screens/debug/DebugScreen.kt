@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -19,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -48,6 +52,7 @@ fun DebugScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Row(
@@ -64,7 +69,10 @@ fun DebugScreen(
             Text(
                 text = "Voice Pipeline Debugger",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                color = colors.textPrimary
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -92,7 +100,7 @@ private fun DebugRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = colors.textSecondary)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.accent)
+        Text(text = label, fontSize = 13.sp, color = colors.textSecondary, modifier = Modifier.weight(1f))
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.accent, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
