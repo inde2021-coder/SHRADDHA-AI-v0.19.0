@@ -72,7 +72,9 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
-    val heroHeight = (screenHeight * 0.44f).coerceIn(292.dp, 370.dp)
+    val shortDisplay = screenHeight < 680.dp
+    val heroHeight = (screenHeight * if (shortDisplay) 0.34f else 0.40f)
+        .coerceIn(220.dp, 350.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> Color(0xFF55F0E1)
