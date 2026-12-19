@@ -83,11 +83,23 @@ for attempt in 1 2 3 4 5 6; do
     echo "Shraddha AI process is running."
     # Capture evidence from the same installed APK and emulator session.
     sleep 8
+    # Preserve first-run onboarding evidence, then enter the actual app Home.
+    "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-onboarding.xml >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" pull /sdcard/shraddha-onboarding.xml "$CAPTURE_DIR/onboarding-hierarchy.xml" >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/onboarding-screen.png"
+    if grep -q 'text="Skip"' "$CAPTURE_DIR/onboarding-hierarchy.xml" 2>/dev/null; then
+      "$ADB" -s "$SERIAL" shell input tap 890 190
+      sleep 6
+    fi
     "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$CAPTURE_DIR/activity-state.txt" 2>&1 || true
     "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/home-screen.png"
     "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-window.xml >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" pull /sdcard/shraddha-window.xml "$CAPTURE_DIR/window-hierarchy.xml" >/dev/null 2>&1 || true
-    echo "Captured home-screen.png and window-hierarchy.xml from the running app."
+    if grep -q 'text="Skip"' "$CAPTURE_DIR/window-hierarchy.xml" 2>/dev/null; then
+      echo "ERROR: onboarding Skip action did not navigate to Home."
+      exit 1
+    fi
+    echo "Captured onboarding and actual Home screenshots with their UI hierarchy."
     exit 0
   fi
   sleep 5
