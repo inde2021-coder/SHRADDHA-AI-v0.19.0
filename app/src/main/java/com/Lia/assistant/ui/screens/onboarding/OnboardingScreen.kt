@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +56,9 @@ fun OnboardingScreen(
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val orbSize = (screenHeight * 0.25f).coerceIn(112.dp, 190.dp)
+    val compactHeight = screenHeight < 680.dp
     val assistantName = NovaPreferences.getString(
         context,
         NovaPreferences.Keys.ASSISTANT_NAME,
@@ -126,23 +132,24 @@ fun OnboardingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    modifier = Modifier.size(190.dp),
+                    modifier = Modifier.size(orbSize),
                     contentAlignment = Alignment.Center
                 ) {
                     LiaOrb3D(
                         state = page.orbState,
-                        size = 190.dp,
+                        size = orbSize,
                         amplitude = if (page.orbState == NovaOrbState.SPEAKING) 0.5f else 0.1f,
                         style = page.orbStyle
                     )
                 }
 
-                Spacer(modifier = Modifier.height(36.dp))
+                Spacer(modifier = Modifier.height(if (compactHeight) 18.dp else 28.dp))
 
                 Text(
                     text = page.title,
@@ -153,7 +160,7 @@ fun OnboardingScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = page.description,
@@ -185,7 +192,7 @@ fun OnboardingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (compactHeight) 12.dp else 20.dp))
 
             val isLastPage = pagerState.currentPage == pages.size - 1
             NovaButton(
