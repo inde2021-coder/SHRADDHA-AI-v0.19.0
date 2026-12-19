@@ -402,10 +402,10 @@ fun CadExportScreen(navController: NavController) {
                     Text("Create next primitive as a new object")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(b, { b = it.take(16) }, label = { Text("B") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(a, { a = it.take(16) }, label = { Text("Width / radius (A)") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(b, { b = it.take(16) }, label = { Text("Height (B)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
+                OutlinedTextField(c, { c = it.take(16) }, label = { Text("Depth (C)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy) { Text("Box") }
                     Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy) { Text("Cylinder") }
@@ -487,23 +487,23 @@ fun CadExportScreen(navController: NavController) {
                     HorizontalDivider()
                     Text("Selected object transform", style = MaterialTheme.typography.titleSmall)
                     Text("Position")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, label = { Text("X") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
                         OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
                     }
+                    OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     Text("Rotation (degrees)")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(objectRotX, { objectRotX = it.take(16) }, label = { Text("X°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
                         OutlinedTextField(objectRotY, { objectRotY = it.take(16) }, label = { Text("Y°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, label = { Text("Z°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
                     }
+                    OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, label = { Text("Z°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     Text("Scale")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(objectScaleX, { objectScaleX = it.take(16) }, label = { Text("X") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
                         OutlinedTextField(objectScaleY, { objectScaleY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
                     }
+                    OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             val values = listOf(objectPosX, objectPosY, objectPosZ, objectRotX, objectRotY, objectRotZ, objectScaleX, objectScaleY, objectScaleZ).map { it.toDoubleOrNull() }
