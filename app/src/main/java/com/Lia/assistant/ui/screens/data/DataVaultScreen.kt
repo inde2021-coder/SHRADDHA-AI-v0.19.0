@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -286,7 +287,7 @@ fun DataVaultScreen(navController: NavController) {
             } else {
                 memoryRecords.take(50).forEach { key ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(key, color = colors.textPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(key, color = colors.textPrimary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         NovaButton(
                             text = if (selectedMemoryKey == key) "चुना गया" else "चुनें",
                             onClick = { selectedMemoryKey = key },
