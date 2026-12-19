@@ -87,7 +87,7 @@ capture_ui_state() {
   local ready=0
   for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
     "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-ui-ready.xml >/dev/null 2>&1 || true
-    if "$ADB" -s "$SERIAL" shell cat /sdcard/shraddha-ui-ready.xml 2>/dev/null | grep -q ">Next<"; then
+    if "$ADB" -s "$SERIAL" shell cat /sdcard/shraddha-ui-ready.xml 2>/dev/null | grep -q 'text="Next"'; then
       ready=1
       break
     fi
