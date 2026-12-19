@@ -450,11 +450,12 @@ fun DataVaultScreen(navController: NavController) {
             }
             Text("Documents: ${knowledgeDocuments.size}", color = colors.textSecondary, fontSize = 10.sp)
             knowledgeDocuments.forEach { document ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(document.title, color = colors.textPrimary, fontSize = 11.sp)
-                        Text(document.sourceLabel, color = colors.textTertiary, fontSize = 9.sp)
-                    }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(document.title, color = colors.textPrimary, fontSize = 11.sp)
+                    Text(document.sourceLabel, color = colors.textTertiary, fontSize = 9.sp)
                     NovaButton(text = "Delete", onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
@@ -464,7 +465,7 @@ fun DataVaultScreen(navController: NavController) {
                             knowledgeDocuments = LocalKnowledgeDocumentStore(context.applicationContext).listDocuments().getOrDefault(emptyList())
                             knowledgeResults = emptyList()
                         }
-                    }, type = NovaButtonType.TEXT)
+                    }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.TEXT)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
