@@ -91,6 +91,7 @@ jobs:
               - 'settings.gradle*'
               - 'gradle.properties'
               - '.github/workflows/android-ci.yml'
+              - '.github/scripts/android-ci-smoke.sh'
 
   android:
     needs: changes
