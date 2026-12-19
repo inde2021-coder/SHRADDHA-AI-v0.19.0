@@ -378,7 +378,7 @@ fun VisualLensScreen(navController: NavController) {
         Text(
             answer,
             color = colors.textPrimary,
-            modifier = Modifier.fillMaxWidth().heightIn(min = answerHeight, max = answerHeight)
+            modifier = Modifier.fillMaxWidth().heightIn(min = answerHeight)
                 .clip(RoundedCornerShape(20.dp)).background(Color(0x661B2030)).padding(14.dp)
         )
 
