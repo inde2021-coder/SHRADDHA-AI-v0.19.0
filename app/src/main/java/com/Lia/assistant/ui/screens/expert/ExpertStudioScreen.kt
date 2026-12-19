@@ -141,14 +141,12 @@ private fun EngineeringExportPanel() {
         Text("ENGINEERING FILE EXPORTS", color = LocalNovaColors.current.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Text("Generate editable files, then open them in OpenSCAD or KiCad. These are starter designs, not certified manufacturing drawings.", color = LocalNovaColors.current.textSecondary, fontSize = 10.sp)
         Text("PARAMETRIC OPENSCAD MOUNTING PLATE (mm)", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = plateWidth, onValueChange = { plateWidth = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Width", singleLine = true)
-            NovaTextField(value = plateHeight, onValueChange = { plateHeight = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Height", singleLine = true)
-            NovaTextField(value = plateThickness, onValueChange = { plateThickness = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Thickness", singleLine = true)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Hole Ø", singleLine = true)
-            NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Edge offset", singleLine = true)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NovaTextField(value = plateWidth, onValueChange = { plateWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Width", singleLine = true)
+            NovaTextField(value = plateHeight, onValueChange = { plateHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Height", singleLine = true)
+            NovaTextField(value = plateThickness, onValueChange = { plateThickness = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Thickness", singleLine = true)
+            NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Hole Ø", singleLine = true)
+            NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Edge offset", singleLine = true)
         }
         NovaButton(text = "EXPORT .SCAD", onClick = {
             val result = EngineeringExports.openScadMountingPlate(
@@ -175,10 +173,10 @@ private fun EngineeringExportPanel() {
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
         Text("KICAD COMPONENT PLACEMENT CSV", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = boardWidth, onValueChange = { boardWidth = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Board width", singleLine = true)
-            NovaTextField(value = boardHeight, onValueChange = { boardHeight = it.take(12) }, modifier = Modifier.weight(1f), placeholder = "Board height", singleLine = true)
-            NovaTextField(value = ledCount, onValueChange = { ledCount = it.take(3) }, modifier = Modifier.weight(1f), placeholder = "LEDs", singleLine = true)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NovaTextField(value = boardWidth, onValueChange = { boardWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Board width", singleLine = true)
+            NovaTextField(value = boardHeight, onValueChange = { boardHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Board height", singleLine = true)
+            NovaTextField(value = ledCount, onValueChange = { ledCount = it.take(3) }, modifier = Modifier.fillMaxWidth(), placeholder = "LEDs", singleLine = true)
         }
         NovaButton(text = "EXPORT KICAD .CSV", onClick = {
             val result = EngineeringExports.kicadPlacementCsv(
