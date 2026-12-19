@@ -100,7 +100,7 @@ fun PersonalityScreen(
 
                 Box(
                     modifier = Modifier
-                        .scale(if (isSelected) 1.04f else 0.98f)
+                        .scale(1f)
                         .clip(cardShape)
                         .then(borderModifier)
                         .background(if (isSelected) colors.surfaceRaised else colors.surfaceGlass)
