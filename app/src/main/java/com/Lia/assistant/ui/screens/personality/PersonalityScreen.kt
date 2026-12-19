@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -117,7 +118,9 @@ fun PersonalityScreen(
                             text = item.displayName,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) colors.accent else colors.textPrimary
+                            color = if (isSelected) colors.accent else colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -125,7 +128,8 @@ fun PersonalityScreen(
                             fontSize = 12.sp,
                             color = colors.textSecondary,
                             lineHeight = 16.sp,
-                            maxLines = 3
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
