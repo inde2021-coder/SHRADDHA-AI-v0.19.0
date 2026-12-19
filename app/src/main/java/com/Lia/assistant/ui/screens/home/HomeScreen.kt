@@ -125,7 +125,6 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(42.dp).clip(CircleShape)
                     .background(Color(0xFF121C3B).copy(alpha = 0.88f))
@@ -193,7 +192,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 }
 
                 HomeAction(
-                    modifier = Modifier.width(66.dp).height(92.dp),
+                    modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Keyboard,
                     label = "Type",
                     active = false,
