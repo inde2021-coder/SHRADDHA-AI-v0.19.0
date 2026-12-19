@@ -502,7 +502,7 @@ fun DataVaultScreen(navController: NavController) {
                             if (result.isSuccess) knowledgeDocuments = LocalKnowledgeDocumentStore(context.applicationContext).listDocuments().getOrDefault(emptyList())
                             isBusy = false
                         }
-                    }, modifier = Modifier.weight(1f), enabled = !isBusy && knowledgeCloudEmail.isNotBlank() && knowledgeCloudPassword.length >= 8,
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !isBusy && knowledgeCloudEmail.isNotBlank() && knowledgeCloudPassword.length >= 8,
                         type = NovaButtonType.SECONDARY)
                 }
             }
