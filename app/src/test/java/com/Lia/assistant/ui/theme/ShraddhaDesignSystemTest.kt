@@ -13,8 +13,10 @@ class ShraddhaDesignSystemTest {
     }
 
     @Test fun defaultDarkPaletteUsesPremiumDarkBackgroundAndDistinctAccents() {
-        assertEquals(0xFF090D16.toInt(), DarkNovaColors.background.toArgb())
-        assertEquals(0xFFB69CFF.toInt(), DarkNovaColors.accent.toArgb())
+        assertEquals(0xFF090E1A.toInt(), DarkNovaColors.background.toArgb())
+        assertEquals(0xFFD6B36A.toInt(), DarkNovaColors.accent.toArgb())
+        assertEquals(0xFF62C6A5.toInt(), DarkNovaColors.accentSecondary.toArgb())
         assertNotEquals(DarkNovaColors.accent, DarkNovaColors.accentSecondary)
+        assertEquals(0xFFF5F0E6.toInt(), LightNovaColors.background.toArgb())
     }
 }

@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +46,8 @@ import androidx.navigation.NavController
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.forge.ForgeController
-import com.Lia.assistant.ui.theme.LiaReferenceTheme
 import com.Lia.assistant.ui.theme.LocalNovaColors
+import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.operator.OperatorActivity
 import `in`.shraddha.ai.learning.CurriculumLearningActivity
 
@@ -61,8 +60,7 @@ private data class ActionItem(
 
 @Composable
 fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifier) {
-    LiaReferenceTheme {
-        val colors = LocalNovaColors.current
+    val colors = LocalNovaColors.current
         val context = LocalContext.current
         val assistantName = NovaPreferences.getString(
             context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME
@@ -115,7 +113,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         )
 
         Column(
-            modifier = modifier.fillMaxSize().background(colors.background)
+            modifier = modifier.fillMaxSize().nightSky()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -130,12 +128,12 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                 }
             }
             Text("रोज़ के काम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            mainActions.forEach { ActionCard(it, colors.textPrimary, colors.textSecondary) }
+            mainActions.forEach { ActionCard(it) }
             Column(
                 Modifier.fillMaxWidth().animateContentSize()
                     .clip(RoundedCornerShape(20.dp))
                     .background(colors.surfaceGlass)
-                    .border(1.dp, Color(0xFF5D4A91), RoundedCornerShape(20.dp))
+                    .border(1.dp, colors.accent.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
                     .clickable { showMore = !showMore }.padding(15.dp)
             ) {
                 Text(if (showMore) "कम उपयोग होने वाले टूल छिपाएँ  ▲" else "अन्य सुविधाएँ  ▼",
@@ -143,29 +141,29 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                 Text("ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 10.sp)
                 AnimatedVisibility(showMore) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
-                        moreActions.forEach { ActionCard(it, colors.textPrimary, colors.textSecondary) }
+                        moreActions.forEach { ActionCard(it) }
                     }
                 }
             }
             Spacer(Modifier.height(18.dp))
         }
-    }
 }
 
 @Composable
-private fun ActionCard(item: ActionItem, titleColor: Color, detailColor: Color) {
+private fun ActionCard(item: ActionItem) {
+    val colors = LocalNovaColors.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF121C35))
-            .border(1.dp, Color(0xFF4A3B78), RoundedCornerShape(18.dp))
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.surfaceBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = item.action).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(item.icon, contentDescription = null, tint = Color(0xFF7C3AED))
+        Icon(item.icon, contentDescription = null, tint = colors.accent)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(item.title, color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(item.explanation, color = detailColor, fontSize = 10.sp)
+            Text(item.title, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(item.explanation, color = colors.textSecondary, fontSize = 10.sp)
         }
-        Text("›", color = Color(0xFF8B5CF6), fontSize = 22.sp)
+        Text("›", color = colors.accentSecondary, fontSize = 22.sp)
     }
 }

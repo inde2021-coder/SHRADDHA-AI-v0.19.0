@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,8 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.ContextCompat.startForegroundService
@@ -72,6 +75,7 @@ fun VisualLensScreen(navController: NavController) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalNovaColors.current
+    val previewHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.28f).coerceIn(160.dp, 240.dp)
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val cameraExecutor: ExecutorService = remember { Executors.newSingleThreadExecutor() }
     val assistantName = NovaPreferences.getString(
@@ -208,7 +212,7 @@ fun VisualLensScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "SHRADDHA VISUAL LENS", navigationIcon = {
@@ -218,9 +222,9 @@ fun VisualLensScreen(navController: NavController) {
         })
 
         Box(
-            Modifier.fillMaxWidth().weight(0.9f, fill = true)
+            Modifier.fillMaxWidth().height(previewHeight)
                 .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF101522)),
+                .background(colors.background),
             contentAlignment = Alignment.Center
         ) {
             if (cameraGranted) {
@@ -237,23 +241,23 @@ fun VisualLensScreen(navController: NavController) {
                 )
                 Text(
                     "LIVE CAMERA • AR NOT REQUIRED",
-                    color = Color.White,
+                    color = colors.textPrimary,
                     modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
-                        .clip(RoundedCornerShape(10.dp)).background(Color(0x99090D16)).padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(colors.surface.copy(alpha = 0.92f)).padding(horizontal = 10.dp, vertical = 6.dp)
                 )
                 if (liveTranslationText.isNotBlank()) {
                     Text(
                         liveTranslationText,
-                        color = Color.White,
+                        color = colors.textPrimary,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .background(Color(0xDD090D16)).padding(horizontal = 14.dp, vertical = 12.dp)
+                            .background(colors.surface.copy(alpha = 0.94f)).padding(horizontal = 14.dp, vertical = 12.dp)
                     )
                 }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFFBDA4FF))
-                    Text("Visual Lens को कैमरा अनुमति चाहिए", color = Color.White)
-                    Text("यह सामान्य कैमरा + AI पर चलता है। ARCore जरूरी नहीं है।", color = Color(0xFFB8C0D0))
+                    Icon(Icons.Default.CameraAlt, contentDescription = null, tint = colors.accent)
+                    Text("Visual Lens को कैमरा अनुमति चाहिए", color = colors.textPrimary)
+                    Text("यह सामान्य कैमरा + AI पर चलता है। ARCore जरूरी नहीं है।", color = colors.textSecondary)
                 }
             }
         }
@@ -271,13 +275,14 @@ fun VisualLensScreen(navController: NavController) {
         Text(
             answer,
             color = colors.textPrimary,
-            modifier = Modifier.fillMaxWidth().weight(0.55f, fill = true)
-                .clip(RoundedCornerShape(20.dp)).background(Color(0x661B2030)).padding(14.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp, max = 140.dp)
+                .verticalScroll(rememberScrollState())
+                .clip(RoundedCornerShape(20.dp)).background(colors.surfaceGlass.copy(alpha = 0.88f)).padding(14.dp)
         )
 
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                .background(Color(0x661B2030)).padding(horizontal = 14.dp, vertical = 8.dp),
+                .background(colors.surfaceGlass.copy(alpha = 0.88f)).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -314,7 +319,7 @@ fun VisualLensScreen(navController: NavController) {
 
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                .background(Color(0x661B2030)).padding(horizontal = 14.dp, vertical = 8.dp),
+                .background(colors.surfaceGlass.copy(alpha = 0.88f)).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -356,7 +361,7 @@ fun VisualLensScreen(navController: NavController) {
 
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                .background(Color(0x661B2030)).padding(horizontal = 14.dp, vertical = 8.dp),
+                .background(colors.surfaceGlass.copy(alpha = 0.88f)).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {

@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -106,14 +107,14 @@ fun NovaButton(
             .depthSurface(shape = buttonShape, elevation = if (enabled) 4.dp else 0.dp, rimColor = colors.rimLight)
             .background(
                 brush = Brush.linearGradient(
-                    if (enabled) listOf(colors.accent, colors.accentSecondary)
+                    if (enabled) listOf(colors.accent, colors.accent.copy(alpha = 0.84f))
                     else listOf(colors.surfaceBorder, colors.surfaceRaised)
                 ),
                 shape = buttonShape
             )
         NovaButtonType.SECONDARY -> Modifier
             .depthSurface(shape = buttonShape, elevation = 3.dp, rimColor = colors.rimLight)
-            .background(colors.surfaceGlass, buttonShape)
+            .background(colors.surfaceRaised, buttonShape)
         NovaButtonType.TEXT -> Modifier
     }
 
@@ -129,7 +130,7 @@ fun NovaButton(
             .clip(buttonShape)
             .then(bgModifier)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center
     ) {
@@ -151,8 +152,10 @@ fun NovaButton(
                 color = contentColor,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false,
+                lineHeight = 16.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                softWrap = true,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -228,6 +231,8 @@ fun NovaTopBar(
             text = title,
             style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
             color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (actions != null) {
@@ -301,14 +306,18 @@ fun NovaSettingsRow(
                 text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                color = colors.textPrimary
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     fontSize = 13.sp,
-                    color = colors.textSecondary
+                    color = colors.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

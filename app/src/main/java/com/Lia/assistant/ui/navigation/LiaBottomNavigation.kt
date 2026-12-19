@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -65,10 +64,10 @@ fun ShraddhaBottomNavigation(
                 .clip(navShape)
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color(0xF51A2446), Color(0xF5091128))
+                        listOf(colors.surfaceRaised.copy(alpha = 0.98f), colors.surface.copy(alpha = 0.98f))
                     )
                 )
-                .border(1.dp, Color(0x665F78C8), navShape)
+                .border(1.dp, colors.accent.copy(alpha = 0.38f), navShape)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceAround
@@ -138,8 +137,8 @@ private fun NavItem(
     val colors = LocalNovaColors.current
     Column(
         modifier = modifier.clip(RoundedCornerShape(16.dp))
-            .background(if (isSelected) Color(0xFF34265E) else Color.Transparent)
-            .border(if (isSelected) 1.dp else 0.dp, if (isSelected) Color(0x885F91FF) else Color.Transparent, RoundedCornerShape(16.dp))
+            .background(if (isSelected) colors.accent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
+            .border(if (isSelected) 1.dp else 0.dp, if (isSelected) colors.accent.copy(alpha = 0.55f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,13 +147,13 @@ private fun NavItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (isSelected) Color(0xFFD7B7FF) else colors.textSecondary,
+            tint = if (isSelected) colors.accent else colors.textSecondary,
             modifier = Modifier.size(22.dp)
         )
         Text(
             text = label,
             fontSize = 9.sp,
-            color = if (isSelected) Color(0xFFD7B7FF) else colors.textSecondary
+            color = if (isSelected) colors.accent else colors.textSecondary
         )
     }
 }

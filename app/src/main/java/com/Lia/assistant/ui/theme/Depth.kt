@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.theme
 
 import androidx.compose.foundation.border
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -14,28 +15,26 @@ import androidx.compose.ui.unit.dp
 
 val LocalBottomBarInset = compositionLocalOf { 80.dp }
 
-fun Modifier.nightSky(): Modifier = this.drawBehind {
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF090D16),
-                Color(0xFF111827),
-                Color(0xFF090D16)
+@Composable
+fun Modifier.nightSky(): Modifier {
+    val colors = LocalNovaColors.current
+    return this.drawBehind {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(colors.backgroundGradientTop, colors.background, colors.background)
             )
         )
-    )
-    // Soft lavender light blooms echo the Shraddha AI interface without
-    // adding noisy stars or reducing contrast behind screen content.
-    drawCircle(
-        color = Color(0x247B61D1),
-        radius = size.minDimension * 0.42f,
-        center = Offset(size.width * 0.98f, size.height * 0.04f)
-    )
-    drawCircle(
-        color = Color(0x1878D6E8),
-        radius = size.minDimension * 0.34f,
-        center = Offset(size.width * 0.02f, size.height * 0.62f)
-    )
+        drawCircle(
+            color = colors.accentGlow.copy(alpha = colors.accentGlow.alpha * 0.72f),
+            radius = size.minDimension * 0.42f,
+            center = Offset(size.width * 0.98f, size.height * 0.04f)
+        )
+        drawCircle(
+            color = colors.accentSecondary.copy(alpha = 0.075f),
+            radius = size.minDimension * 0.34f,
+            center = Offset(size.width * 0.02f, size.height * 0.62f)
+        )
+    }
 }
 
 fun Modifier.depthSurface(
@@ -47,15 +46,12 @@ fun Modifier.depthSurface(
         elevation = elevation,
         shape = shape,
         ambientColor = Color(0x99030A14),
-        spotColor = Color(0x80213B5A)
+        spotColor = Color(0x665F4B26)
     )
     .border(
         width = 1.dp,
         brush = Brush.verticalGradient(
-            colors = listOf(
-                rimColor,
-                rimColor.copy(alpha = 0.05f)
-            )
+            colors = listOf(rimColor, rimColor.copy(alpha = 0.05f))
         ),
         shape = shape
     )

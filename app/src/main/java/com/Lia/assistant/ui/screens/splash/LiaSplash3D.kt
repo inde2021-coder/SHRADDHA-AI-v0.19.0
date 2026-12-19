@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -105,7 +104,7 @@ fun LiaSplash3D(assistantName: String, onDismiss: () -> Unit) {
                     val sy = rand.nextFloat() * h
                     val len = 10f + rand.nextFloat() * 25f
                     drawLine(
-                        color = Color(0xFFEEE9FF).copy(alpha = 0.25f),
+                        color = colors.accent.copy(alpha = 0.26f),
                         start = Offset(sx, sy),
                         end = Offset(sx, sy + len),
                         strokeWidth = 1.2f

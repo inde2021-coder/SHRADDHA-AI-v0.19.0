@@ -57,10 +57,6 @@ import com.Lia.assistant.voice.NovaOrbState
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.R
 
-private val HeroBorder = Color(0xFF315CBA)
-private val PurpleGlow = Color(0xFFB56BFF)
-private val BlueGlow = Color(0xFF38D9FF)
-
 /** Minimal voice-first home, matching the supplied Shraddha AI neon holographic reference. */
 @Composable
 fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
@@ -73,11 +69,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val heroHeight = (screenHeight * 0.44f).coerceIn(292.dp, 370.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
-        NovaOrbState.LISTENING -> Color(0xFF55F0E1)
-        NovaOrbState.THINKING -> PurpleGlow
-        NovaOrbState.SPEAKING -> BlueGlow
-        NovaOrbState.ERROR -> Color(0xFFFF6868)
-        else -> BlueGlow
+        NovaOrbState.LISTENING -> colors.success
+        NovaOrbState.THINKING -> colors.accent
+        NovaOrbState.SPEAKING -> colors.accentSecondary
+        NovaOrbState.ERROR -> colors.error
+        else -> colors.accentSecondary
     }
     val ringTransition = rememberInfiniteTransition(label = "shraddha-home-rings")
     val ringRotation by ringTransition.animateFloat(
@@ -123,8 +119,8 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(42.dp).clip(CircleShape)
-                    .background(Color(0xFF121C3B).copy(alpha = 0.88f))
-                    .border(1.dp, PurpleGlow.copy(alpha = 0.75f), CircleShape)
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.accent.copy(alpha = 0.65f), CircleShape)
                     .clickable { navController.navigate("settings") },
                 contentAlignment = Alignment.Center
             ) {
@@ -137,10 +133,10 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 .clip(RoundedCornerShape(30.dp))
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0xFF15285C), Color(0xFF0B1430), Color(0xFF050A19))
+                        colors = listOf(colors.surfaceRaised, colors.surface, colors.background)
                     )
                 )
-                .border(1.dp, HeroBorder.copy(alpha = 0.7f), RoundedCornerShape(30.dp)),
+                .border(1.dp, colors.accent.copy(alpha = 0.58f), RoundedCornerShape(30.dp)),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -163,16 +159,16 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     Canvas(Modifier.fillMaxSize().padding(4.dp)) {
                         val stroke = 2.dp.toPx()
                         drawCircle(activeGlow.copy(alpha = 0.16f), style = Stroke(stroke * 3f))
-                        drawCircle(Color(0xFF477BFF).copy(alpha = 0.22f), style = Stroke(stroke))
+                        drawCircle(colors.accentSecondary.copy(alpha = 0.18f), style = Stroke(stroke))
                         drawArc(
-                            color = PurpleGlow.copy(alpha = 0.95f),
+                            color = colors.accent.copy(alpha = 0.92f),
                             startAngle = ringRotation,
                             sweepAngle = 235f,
                             useCenter = false,
                             style = Stroke(stroke * 1.8f)
                         )
                         drawArc(
-                            color = BlueGlow.copy(alpha = 0.95f),
+                            color = colors.accentSecondary.copy(alpha = 0.92f),
                             startAngle = reverseRotation,
                             sweepAngle = 115f,
                             useCenter = false,
@@ -227,12 +223,13 @@ private fun HomeAction(
     active: Boolean,
     onClick: () -> Unit
 ) {
-    val borderColor = if (active) Color(0xFF57F0E4) else PurpleGlow.copy(alpha = 0.82f)
+    val colors = LocalNovaColors.current
+    val borderColor = if (active) colors.success else colors.accent.copy(alpha = 0.72f)
     Column(
         modifier = modifier.clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF25205B).copy(alpha = 0.96f), Color(0xFF0E1B43).copy(alpha = 0.96f))
+                    listOf(colors.surfaceRaised, colors.surface)
                 )
             )
             .border(1.dp, borderColor, RoundedCornerShape(20.dp))
@@ -241,8 +238,8 @@ private fun HomeAction(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) Color(0xFF72FFF0) else Color(0xFF68DFFF), modifier = Modifier.size(30.dp))
+        Icon(icon, contentDescription = label, tint = if (active) colors.success else colors.accentSecondary, modifier = Modifier.size(30.dp))
         Spacer(Modifier.height(8.dp))
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
