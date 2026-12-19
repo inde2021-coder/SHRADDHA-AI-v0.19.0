@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.ContextCompat.startForegroundService
@@ -108,6 +113,9 @@ private const val MAX_COMPRESSED_IMAGE_BYTES = 2_500_000
 @Composable
 fun VisualLensScreen(navController: NavController) {
     val context = LocalContext.current
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val previewHeight = (screenHeight * 0.32f).coerceIn(180.dp, 300.dp)
+    val answerHeight = (screenHeight * 0.12f).coerceIn(72.dp, 120.dp)
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalNovaColors.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -307,7 +315,7 @@ fun VisualLensScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().nightSky().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "SHRADDHA VISUAL LENS", navigationIcon = {
@@ -317,7 +325,7 @@ fun VisualLensScreen(navController: NavController) {
         })
 
         Box(
-            Modifier.fillMaxWidth().weight(0.9f, fill = true)
+            Modifier.fillMaxWidth().height(previewHeight)
                 .clip(RoundedCornerShape(26.dp))
                 .background(Color(0xFF101522)),
             contentAlignment = Alignment.Center
@@ -370,7 +378,7 @@ fun VisualLensScreen(navController: NavController) {
         Text(
             answer,
             color = colors.textPrimary,
-            modifier = Modifier.fillMaxWidth().weight(0.55f, fill = true)
+            modifier = Modifier.fillMaxWidth().heightIn(min = answerHeight, max = answerHeight)
                 .clip(RoundedCornerShape(20.dp)).background(Color(0x661B2030)).padding(14.dp)
         )
 
