@@ -1,5 +1,7 @@
 package com.Lia.assistant.voice
 
+import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -65,7 +67,15 @@ class OfflineIndicVoiceSession(
         failureMessage: String
     ) {
         if (muted || !running.get() || sessionEpoch.get() != epoch) return
-        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language)
+        val result = when (language) {
+            OfflineShraddhaVoiceRuntime.Language.HINDI ->
+                MithiTinyCharviRuntime.speak(context, text, "hi") { running.get() && sessionEpoch.get() == epoch && !muted }
+            OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
+                MithiTinyCharviRuntime.speak(context, text, "en") { running.get() && sessionEpoch.get() == epoch && !muted }
+            else -> OfflineShraddhaVoiceRuntime.speak(context, text, language) {
+                running.get() && sessionEpoch.get() == epoch && !muted
+            }
+        }
         if (running.get() && sessionEpoch.get() == epoch) {
             emitStatus(result.fold({ successMessage }, {
                 failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
@@ -312,6 +322,7 @@ class OfflineIndicVoiceSession(
                 while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
             }
             OfflineShraddhaVoiceRuntime.stop()
+            MithiTinyCharviRuntime.stop()
             emitStatus("Microphone muted")
         } else if (running.get()) {
             emitStatus("Microphone unmuted")
@@ -332,6 +343,7 @@ class OfflineIndicVoiceSession(
         audio = null
         // Stopping the microphone/session must also stop any in-progress local TTS playback.
         OfflineShraddhaVoiceRuntime.stop()
+        MithiTinyCharviRuntime.stop()
         segmenter.reset()
         emitStatus("Offline microphone stopped")
     }

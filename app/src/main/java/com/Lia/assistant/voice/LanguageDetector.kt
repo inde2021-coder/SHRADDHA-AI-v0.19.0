@@ -56,7 +56,7 @@ object LanguageDetector {
         "nako", "zala", "zali", "zale", "kar", "kara", "pan", "mhanje", "mhanun",
         "chhan", "bara", "kas", "ahe"
     )
-    private val HINDI_DEVANAGARI_MARKERS = setOf("आप", "कैसे", "हैं", "क्या", "है", "नहीं", "मुझे", "मैं", "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत", "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब")
+    private val HINDI_DEVANAGARI_MARKERS = setOf("नमस्ते", "धन्यवाद", "आप", "कैसे", "हैं", "क्या", "है", "नहीं", "मुझे", "मैं", "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत", "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब")
     private val MARATHI_DEVANAGARI_MARKERS = setOf("आहे", "आहेत", "नाही", "मला", "तुला", "तुम्ही", "माझा", "माझी", "माझे", "काय", "कसा", "कशी", "कुठे", "पाहिजे", "पण", "म्हणजे", "आणि", "झाले", "होते", "करा", "करतो", "करते", "आहोत")
     private val SANSKRIT_DEVANAGARI_MARKERS = setOf("अस्ति", "भवति", "भवन्ति", "अहम्", "त्वम्", "भवान्", "भवती", "किम्", "कथम्", "कुत्र", "गच्छामि", "करोति", "विद्या", "धर्मः", "नमः", "अस्मि", "वदतु")
 
@@ -84,7 +84,7 @@ object LanguageDetector {
 
     /** Only languages with configured, verified voice models may reach the TTS gateway. */
     fun toVoiceModelLanguage(language: String): String? = when (language.trim().uppercase(Locale.ROOT)) {
-        "HI", "HINDI", "HI-IN" -> "hi"
+        "HI", "HINDI", "HI-IN", "HINGLISH" -> "hi"
         "EN", "ENGLISH" -> "en"
         else -> null
     }
@@ -148,8 +148,13 @@ object LanguageDetector {
         val supportedScriptCount = scriptCounts.keys.count { it == "LATIN" || it == "DEVANAGARI" }
         val hasMixedScripts = supportedScriptCount > 1
         val hasMultipleLanguageMarkers = markerScores.keys.size > 1
+        val hindiEnglishMix = markerScores.keys.all { it in setOf("HINDI", "HINGLISH", "ENGLISH") } &&
+            markerScores.containsKey("ENGLISH") &&
+            (markerScores.containsKey("HINDI") || markerScores.containsKey("HINGLISH"))
         val primary = when {
-            hasUnsupportedScript || hasMixedScripts || hasMultipleLanguageMarkers -> "UNKNOWN"
+            hasUnsupportedScript -> "UNKNOWN"
+            hindiEnglishMix -> "HINGLISH"
+            hasMixedScripts || hasMultipleLanguageMarkers -> "UNKNOWN"
             markerPrimary != null -> markerPrimary
             latinWords.isNotEmpty() && !hasDevanagari && markerScores["ENGLISH"] != null -> "ENGLISH"
             else -> "UNKNOWN"

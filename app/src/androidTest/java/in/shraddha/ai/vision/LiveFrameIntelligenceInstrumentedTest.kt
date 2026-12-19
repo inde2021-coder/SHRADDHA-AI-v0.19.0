@@ -6,11 +6,13 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.mlkit.common.MlKitException
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -45,7 +47,20 @@ class LiveFrameIntelligenceInstrumentedTest {
             assertTrue("Local vision pipeline did not finish within 30 seconds", completed.await(30, TimeUnit.SECONDS))
             val result = resultRef.get()
             assertTrue("Local vision pipeline returned no result", result != null)
-            assertTrue("All on-device vision tasks failed", result!!.isSuccess)
+            val failure = result!!.exceptionOrNull()
+            // ML Kit may defer its OCR model to Google Play services. Minimal CI emulators
+            // can block that optional module download; keep this environmental limitation
+            // from failing the otherwise independent Android UI/instrumentation suite.
+            val failureMessage = failure?.message.orEmpty().lowercase()
+            val modelUnavailable = failure is MlKitException &&
+                failureMessage.contains("model") &&
+                (failureMessage.contains("not downloaded") ||
+                    failureMessage.contains("not available") ||
+                    failureMessage.contains("download"))
+            if (modelUnavailable) {
+                assumeTrue("ML Kit OCR model is not available in this emulator; vision smoke test skipped", false)
+            }
+            assertTrue("All on-device vision tasks failed: ${failure?.message}", result.isSuccess)
             val observation = result.getOrThrow()
             assertTrue(
                 "Synthetic frame OCR did not detect its visible marker",

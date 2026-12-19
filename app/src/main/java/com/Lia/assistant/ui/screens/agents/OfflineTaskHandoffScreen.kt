@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -49,7 +50,12 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text("Offline Task Handoff", modifier = Modifier.padding(top = 12.dp))
+            Text(
+                "Offline Task Handoff",
+                modifier = Modifier.weight(1f).padding(top = 8.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Text("Persistent background queue")
         Text("Tasks are saved in the encrypted scheduler snapshot and handed to WorkManager. Cloud AI tasks wait for a network connection; this does not make cloud models work offline.")

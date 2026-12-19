@@ -59,7 +59,6 @@ import com.Lia.assistant.ui.screens.brain.OfflineModelScreen
 import com.Lia.assistant.ui.screens.brain.PeopleMemoryScreen
 import com.Lia.assistant.ui.screens.smarthome.SmartHomeScreen
 import com.Lia.assistant.ui.screens.smarthome.MatterCommissioningScreen
-import com.Lia.assistant.ui.theme.ShraddhaTheme
 import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
 
@@ -102,7 +101,6 @@ fun NovaApp(appState: NovaAppState) {
         }
     }
 
-    ShraddhaTheme {
     CompositionLocalProvider(LocalBottomBarInset provides if (showBottomBar) 80.dp else 0.dp) {
         Scaffold(
             modifier = Modifier
@@ -177,6 +175,5 @@ fun NovaApp(appState: NovaAppState) {
                 }
             }
         }
-    }
     }
 }

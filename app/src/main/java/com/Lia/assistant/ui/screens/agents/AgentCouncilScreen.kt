@@ -1,5 +1,6 @@
 package com.Lia.assistant.ui.screens.agents
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -217,9 +218,9 @@ fun AgentCouncilScreen(
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Icon(Icons.Default.Groups, null, tint = colors.accent)
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text("Shraddha Main Brain", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Planner → Researcher → Specialists → Critic → Verifier", color = colors.textSecondary, fontSize = 10.sp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("Shraddha Main Brain", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Planner → Researcher → Specialists → Critic → Verifier", color = colors.textSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -258,7 +259,7 @@ fun AgentCouncilScreen(
                                 }
                             }
                         )
-                        Text(provider, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(provider, modifier = Modifier.weight(1f), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.weight(1f))
                         Text("KEY READY", color = Color(0xFF58D6A5), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
@@ -307,7 +308,10 @@ fun AgentCouncilScreen(
 
         NovaGlassCard {
             Text("RESPONSE LANGUAGE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf("AUTO", "Hindi", "English").forEach { option ->
                     FilterChip(
                         selected = language == option,

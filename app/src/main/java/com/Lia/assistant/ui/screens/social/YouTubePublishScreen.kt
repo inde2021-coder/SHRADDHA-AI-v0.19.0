@@ -8,11 +8,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -179,7 +181,12 @@ fun YouTubePublishScreen(navController: NavController) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
-            Text("YouTube Publishing", modifier = Modifier.padding(top = 12.dp))
+            Text(
+                "YouTube Publishing",
+                modifier = Modifier.weight(1f).padding(top = 8.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Text("YouTube Data API v3 • resumable upload")
         Text("Google OAuth scope required: https://www.googleapis.com/auth/youtube.upload. Access token is used only in memory and is not saved.")
@@ -191,7 +198,10 @@ fun YouTubePublishScreen(navController: NavController) {
         OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
         OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("Tags (comma separated)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
         Text("Privacy")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             listOf("private", "unlisted", "public").forEach { value ->
                 if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
                 else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }

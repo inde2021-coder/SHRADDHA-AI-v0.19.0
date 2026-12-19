@@ -37,7 +37,7 @@ class LanguageDetectorTest {
     fun detectedLanguagesSelectMatchingVoiceModel() {
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("HINDI"))
         assertEquals("hi", LanguageDetector.toVoiceModelLanguage("hi-IN"))
-        assertNull(LanguageDetector.toVoiceModelLanguage("HINGLISH"))
+        assertEquals("hi", LanguageDetector.toVoiceModelLanguage("HINGLISH"))
         assertEquals("en", LanguageDetector.toVoiceModelLanguage("ENGLISH"))
         assertNull(LanguageDetector.toVoiceModelLanguage("MARATHI"))
         assertNull(LanguageDetector.toVoiceModelLanguage("SANSKRIT"))
@@ -52,10 +52,11 @@ class LanguageDetectorTest {
     }
 
     @Test
-    fun mixedLanguageTurnsDoNotSelectAnUnsupportedSingleLanguageVoice() {
-        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते hello"))
-        assertEquals("UNKNOWN", LanguageDetector.detect("hello bhai"))
-        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते आप hello"))
+    fun mixedHindiEnglishTurnsSelectTheBilingualCharviVoice() {
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते hello"))
+        assertEquals("HINGLISH", LanguageDetector.detect("hello bhai"))
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते आप hello"))
+        assertEquals("hi", LanguageDetector.toVoiceModelLanguage(LanguageDetector.detect("नमस्ते hello")))
     }
 
     @Test

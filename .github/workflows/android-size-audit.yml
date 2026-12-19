@@ -1,16 +1,26 @@
 name: Android APK Size Audit
-# Run on the current main-compatible Android source after each PR update.
+# Run once when a PR enters review. Do not rebuild the release APK on every
+# UI-only commit; use workflow_dispatch after a material dependency/resource/build change.
 
 on:
   pull_request:
+    types: [opened, reopened, ready_for_review]
     paths:
-      - "app/**"
+      - "app/build.gradle*"
+      - "app/src/main/AndroidManifest.xml"
+      - "app/src/main/res/**"
+      - "app/src/main/assets/**"
+      - "app/src/main/jniLibs/**"
+      - "app/src/main/cpp/**"
+      - "app/proguard-rules.pro"
       - "gradle/**"
       - "gradlew"
       - "build.gradle*"
       - "settings.gradle*"
       - "gradle.properties"
-      - ".github/workflows/android-size-audit.yml"
+      - "gradle/libs.versions.toml"
+      - "buildSrc/**"
+      - "build-logic/**"
   workflow_dispatch:
 
 permissions:

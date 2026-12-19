@@ -1,7 +1,7 @@
 name: Sandbox virtual devices
 
 on:
-  # Manual-only: do not spend runner time while the workflow is being repaired.
+  # Full emulator suites are opt-in; UI-only commits must not queue API 34/35 runs.
   workflow_dispatch:
     inputs:
       run_api35:
@@ -161,6 +161,7 @@ jobs:
             ${{ runner.temp }}/android-api-35-instrumentation.log
             ${{ runner.temp }}/android-api-35-logcat.log
             ${{ runner.temp }}/emulator-api-35.log
+            ${{ runner.temp }}/shraddha-ui-qa-api-35/**
           if-no-files-found: ignore
           retention-days: 14
 
@@ -207,6 +208,7 @@ jobs:
             ${{ runner.temp }}/android-api-34-instrumentation.log
             ${{ runner.temp }}/android-api-34-logcat.log
             ${{ runner.temp }}/emulator-api-34.log
+            ${{ runner.temp }}/shraddha-ui-qa-api-34/**
           if-no-files-found: ignore
           retention-days: 14
 

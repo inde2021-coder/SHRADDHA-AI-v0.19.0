@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -353,7 +354,7 @@ fun DeviceCenterScreen(navController: NavController) {
             }
             if (pairingCode.isNotBlank()) {
                 Text("PAIRING CODE", color = colors.textTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(pairingCode, color = colors.accent, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text(pairingCode, color = colors.accent, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                 NovaButton(
                     text = "Copy Pairing Code",
                     onClick = {
@@ -399,7 +400,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(peer.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(peer.id, color = colors.textTertiary, fontSize = 9.sp)
+                            Text(peer.id, color = colors.textTertiary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (peer.online) "ONLINE" else "OFFLINE", color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 9.sp)
                         }
                         NovaButton(

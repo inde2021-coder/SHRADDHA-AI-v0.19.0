@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,9 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
-    val heroHeight = (screenHeight * 0.44f).coerceIn(292.dp, 370.dp)
+    val shortDisplay = screenHeight < 680.dp
+    val heroHeight = (screenHeight * if (shortDisplay) 0.34f else 0.40f)
+        .coerceIn(220.dp, 350.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> Color(0xFF55F0E1)
@@ -118,9 +121,10 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 color = colors.textPrimary,
                 fontSize = if (compactLayout) 19.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 10.dp)
+                modifier = Modifier.weight(1f).padding(start = 10.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(42.dp).clip(CircleShape)
                     .background(Color(0xFF121C3B).copy(alpha = 0.88f))
@@ -188,7 +192,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 }
 
                 HomeAction(
-                    modifier = Modifier.width(66.dp).height(92.dp),
+                    modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Keyboard,
                     label = "Type",
                     active = false,

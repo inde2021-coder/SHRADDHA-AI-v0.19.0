@@ -67,3 +67,13 @@ test('Agent Library downloads profiles and calls authenticated expert endpoint',
   assert.ok(app.includes("'Authorization': 'Bearer ' + sessionToken"));
   assert.ok(backend.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
 });
+
+
+test('responsive UI guardrails prevent narrow-screen clipping and fixed-height overflow', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('min-height: 100dvh'));
+  assert.ok(css.includes('@media (max-width: 380px)'));
+  assert.ok(css.includes('@media (max-height: 620px)'));
+  assert.ok(css.includes('overflow-wrap: anywhere'));
+  assert.ok(css.includes('.topbar { min-height: 62px; height: auto; flex-wrap: nowrap;'));
+});

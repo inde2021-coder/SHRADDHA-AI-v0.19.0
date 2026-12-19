@@ -98,7 +98,22 @@ for executable in "$ADB" "$EMULATOR"; do
   fi
 done
 
-printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2
+# Pin AVD creation and emulator lookup to the same explicit directory.
+# GitHub-hosted runners can have HOME/SDK home overrides; relying on the
+# implicit default can create an AVD that the emulator process cannot locate.
+export ANDROID_AVD_HOME="${HOME}/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+if [[ -n "${GITHUB_ENV:-}" ]]; then
+  echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+fi
+AVD_PATH="$ANDROID_AVD_HOME/$AVD_NAME.avd"
+printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2 -p "$AVD_PATH"
+if [[ ! -s "$ANDROID_AVD_HOME/$AVD_NAME.ini" ]]; then
+  echo "AVD manager did not create the expected descriptor: $ANDROID_AVD_HOME/$AVD_NAME.ini" >&2
+  find "$ANDROID_AVD_HOME" -maxdepth 2 -type f -print || true
+  exit 1
+fi
+echo "Created AVD descriptor: $ANDROID_AVD_HOME/$AVD_NAME.ini"
 
 EMULATOR_LOG="${RUNNER_TEMP:-/tmp}/emulator-api-$API_LEVEL.log"
 "$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &

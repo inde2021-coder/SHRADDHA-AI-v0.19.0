@@ -58,6 +58,74 @@ echo "Installing the shared build artifacts on verified emulator $SERIAL."
 "$ADB" -s "$SERIAL" install --no-streaming -r "$APP_APK"
 "$ADB" -s "$SERIAL" install --no-streaming -r "$TEST_APK"
 
+echo "Capturing production UI before instrumentation so failures cannot suppress visual evidence."
+UI_ARTIFACT_DIR="${RUNNER_TEMP:-/tmp}/shraddha-ui-qa-api-$API_LEVEL"
+UI_CAPTURE_STATUS=0
+mkdir -p "$UI_ARTIFACT_DIR"
+
+wait_for_app() {
+  for attempt in 1 2 3 4 5 6 7 8; do
+    if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
+      sleep 5
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+capture_ui_state() {
+  local label="$1"
+  echo "Capturing UI state: $label"
+  "$ADB" -s "$SERIAL" shell am force-stop in.shraddha.ai
+  "$ADB" -s "$SERIAL" shell monkey -p in.shraddha.ai 1 >/dev/null
+  if ! wait_for_app; then
+    echo "Shraddha AI did not remain running for UI profile $label." >&2
+    return 1
+  fi
+  # Wait for Compose onboarding content, not merely the Android process/splash screen.
+  local ready=0
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-ui-ready.xml >/dev/null 2>&1 || true
+    if "$ADB" -s "$SERIAL" shell cat /sdcard/shraddha-ui-ready.xml 2>/dev/null | grep -q 'text="Next"'; then
+      ready=1
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$ready" -ne 1 ]]; then
+    echo "Onboarding content did not become accessible for UI profile $label." >&2
+    return 1
+  fi
+  sleep 2
+  "$ADB" -s "$SERIAL" exec-out screencap -p > "$UI_ARTIFACT_DIR/$label.png"
+  "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-ui.xml >/dev/null
+  "$ADB" -s "$SERIAL" pull /sdcard/shraddha-ui.xml "$UI_ARTIFACT_DIR/$label.xml" >/dev/null
+}
+
+# Reuse the single APK already built for this workflow on both API levels.
+if {
+  capture_ui_state "default"
+  "$ADB" -s "$SERIAL" shell wm size 360x800
+  capture_ui_state "compact-360x800"
+  "$ADB" -s "$SERIAL" shell wm size 320x720
+  "$ADB" -s "$SERIAL" shell settings put system font_scale 1.30
+  capture_ui_state "small-screen-large-font"
+}; then
+  :
+else
+  UI_CAPTURE_STATUS=$?
+  echo "UI capture failed on API $API_LEVEL; instrumentation will still run." >&2
+fi
+# Restore emulator display settings before instrumentation starts.
+"$ADB" -s "$SERIAL" shell settings put system font_scale 1.0
+"$ADB" -s "$SERIAL" shell wm size reset
+echo "UI capture phase finished for API $API_LEVEL (status=$UI_CAPTURE_STATUS)."
+
+if [[ "$UI_CAPTURE_STATUS" -ne 0 ]]; then
+  echo "Android API $API_LEVEL UI capture failed; inspect partial evidence before accepting this run." >&2
+fi
+
 echo "Running the complete Android instrumentation suite on API $API_LEVEL."
 set +e
 timeout --signal=TERM --kill-after=30s 45m \
@@ -79,15 +147,8 @@ if ! grep -Eq "INSTRUMENTATION_CODE: -1" "$INSTRUMENTATION_LOG" ||
   exit 1
 fi
 
-echo "Launching the production debug APK after instrumentation."
-"$ADB" -s "$SERIAL" shell monkey -p in.shraddha.ai 1
-for attempt in 1 2 3 4 5 6; do
-  if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
-    echo "Shraddha AI main process is running on API $API_LEVEL."
-    exit 0
-  fi
-  sleep 5
-done
+if [[ "$UI_CAPTURE_STATUS" -ne 0 ]]; then
+  exit "$UI_CAPTURE_STATUS"
+fi
 
-echo "Shraddha AI did not remain running after launch on API $API_LEVEL." >&2
-exit 1
+

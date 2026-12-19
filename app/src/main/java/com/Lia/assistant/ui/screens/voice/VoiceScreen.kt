@@ -2,8 +2,6 @@ package com.Lia.assistant.ui.screens.voice
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.content.Intent
-import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -69,6 +67,8 @@ import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
 import com.Lia.assistant.voice.IndicConformerRuntime
 import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
+import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
+import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,6 +113,10 @@ fun VoiceScreen(
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var allowPriyamvadaPrivateUse by remember { mutableStateOf(false) }
     var isDownloadingPriyamvada by remember { mutableStateOf(false) }
+    var charviInstalled by remember { mutableStateOf(false) }
+    var isDownloadingCharvi by remember { mutableStateOf(false) }
+    var isPreviewingCharvi by remember { mutableStateOf(false) }
+    var charviStatus by remember { mutableStateOf("Free Charvi voice status जाँचा जा रहा है…") }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
     var showOfflinePanel by remember { mutableStateOf(!hasKey) }
@@ -122,6 +126,18 @@ fun VoiceScreen(
     // Compose rendering or on the main thread; refresh status asynchronously per language.
     LaunchedEffect(context) {
         refreshLocalVoiceStatuses()
+    }
+
+    LaunchedEffect(context) {
+        val ready = withContext(Dispatchers.IO) {
+            MithiTinyAssetManager.isInstalled(context.applicationContext)
+        }
+        charviInstalled = ready
+        charviStatus = if (ready) {
+            "Charvi Hindi-English voice • installed and integrity-verified"
+        } else {
+            "Charvi voice not installed • first download about 16.4 MB"
+        }
     }
 
     LaunchedEffect(context, offlineLanguage) {
@@ -272,6 +288,84 @@ fun VoiceScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
+                    NovaGlassCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("CHARVI • FREE LOCAL FEMALE VOICE", color = colors.accent, fontSize = 13.sp)
+                            Text(
+                                "Hindi + English की एक ही female voice। लगभग 16.4 MB एक बार download होगा; इसके बाद online AI replies और offline AI replies दोनों इसी फोन पर Charvi से बोलेंगे। कोई paid TTS API या Google system voice नहीं।",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            Text(charviStatus, color = if (charviInstalled) colors.accent else colors.textSecondary, fontSize = 10.sp)
+                            NovaButton(
+                                text = if (isDownloadingCharvi) "DOWNLOADING & VERIFYING CHARVI…" else if (charviInstalled) "VERIFY / REPAIR CHARVI VOICE" else "DOWNLOAD FREE CHARVI VOICE • ~16.4 MB",
+                                onClick = {
+                                    if (!isDownloadingCharvi) {
+                                        isDownloadingCharvi = true
+                                        charviStatus = "Pinned model और pronunciation data download हो रहे हैं…"
+                                        scope.launch {
+                                            val result = MithiTinyAssetManager.install(context.applicationContext) { progress ->
+                                                scope.launch(Dispatchers.Main) { charviStatus = progress }
+                                            }
+                                            charviInstalled = result.isSuccess
+                                            charviStatus = result.fold(
+                                                { "Charvi Hindi-English voice installed • SHA verification passed" },
+                                                { "Charvi installation failed: " + (it.localizedMessage ?: "unknown error") }
+                                            )
+                                            isDownloadingCharvi = false
+                                        }
+                                    }
+                                },
+                                enabled = !isActive && !isDownloadingCharvi && !isPreviewingCharvi,
+                                modifier = Modifier.fillMaxWidth(),
+                                type = NovaButtonType.PRIMARY
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NovaButton(
+                                    text = if (isPreviewingCharvi) "PLAYING…" else "LISTEN HINDI",
+                                    onClick = {
+                                        if (charviInstalled && !isPreviewingCharvi) {
+                                            isPreviewingCharvi = true
+                                            scope.launch {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    MithiTinyCharviRuntime.speak(context, "नमस्ते! मैं श्रद्धा हूँ। आपकी कैसे मदद करूँ?", "hi")
+                                                }
+                                                charviStatus = result.fold(
+                                                    { "Hindi Charvi sample played." },
+                                                    { "Hindi sample failed: " + (it.localizedMessage ?: "unknown error") }
+                                                )
+                                                isPreviewingCharvi = false
+                                            }
+                                        }
+                                    },
+                                    enabled = charviInstalled && !isActive && !isPreviewingCharvi && !isDownloadingCharvi,
+                                    modifier = Modifier.weight(1f),
+                                    type = NovaButtonType.SECONDARY
+                                )
+                                NovaButton(
+                                    text = if (isPreviewingCharvi) "PLAYING…" else "LISTEN ENGLISH",
+                                    onClick = {
+                                        if (charviInstalled && !isPreviewingCharvi) {
+                                            isPreviewingCharvi = true
+                                            scope.launch {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    MithiTinyCharviRuntime.speak(context, "Hello! I am Shraddha. How can I help you today?", "en")
+                                                }
+                                                charviStatus = result.fold(
+                                                    { "English Charvi sample played." },
+                                                    { "English sample failed: " + (it.localizedMessage ?: "unknown error") }
+                                                )
+                                                isPreviewingCharvi = false
+                                            }
+                                        }
+                                    },
+                                    enabled = charviInstalled && !isActive && !isPreviewingCharvi && !isDownloadingCharvi,
+                                    modifier = Modifier.weight(1f),
+                                    type = NovaButtonType.SECONDARY
+                                )
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IndicConformerRuntime.Language.entries.forEach { language ->
                             Text(
@@ -403,30 +497,6 @@ fun VoiceScreen(
                             )
                         }
                     }
-                    NovaButton(
-                        text = "OPEN ANDROID SYSTEM TTS VOICE DATA SETTINGS",
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }.onFailure {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Android में Text-to-Speech settings खोलकर Hindi offline voice data install करें।",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        },
-                        enabled = !isActive && !isDownloadingOfflineModel && !isPreviewingShraddhaVoice,
-                        type = NovaButtonType.SECONDARY
-                    )
-                    Text(
-                        "यह Android का system TTS data installer है; Shraddha/Priyamvada offline model ऊपर वाले download button से install होता है।",
-                        color = colors.textSecondary,
-                        fontSize = 10.sp
-                    )
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
                         Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
                     }

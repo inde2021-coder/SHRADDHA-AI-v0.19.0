@@ -1,5 +1,7 @@
 package com.Lia.assistant.voice
 
+import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -105,6 +107,7 @@ object VoiceSessionManager {
         _detectedLanguage.value = "UNKNOWN"
         offlineVoiceSession?.release()
         offlineVoiceSession = null
+        MithiTinyCharviRuntime.stop()
         val application = context.applicationContext
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(application)) {
             appContext = application
@@ -694,6 +697,7 @@ object VoiceSessionManager {
                 bargeInOpen = false
                 synchronized(pendingTextLock) { pendingAssistantText.clear() }
                 audioIO?.flushPlayback()
+                MithiTinyCharviRuntime.stop()
                 _state.value = NovaOrbState.LISTENING
                 _statusText.value = "Listening..."
                 _amplitude.value = 0f
@@ -766,6 +770,7 @@ object VoiceSessionManager {
     }
 
     private fun speakWithShraddha(context: Context, epoch: Long, assistantName: String, text: String) {
+        MithiTinyCharviRuntime.stop()
         val requestedLanguage = when (_currentLanguage.value) {
             LanguagePreference.HINDI -> "HINDI"
             LanguagePreference.HINGLISH -> "HINGLISH"
@@ -773,10 +778,6 @@ object VoiceSessionManager {
             LanguagePreference.MARATHI -> "MARATHI"
             LanguagePreference.SANSKRIT -> "SANSKRIT"
             LanguagePreference.PAWARI -> "POWARI"
-            // LanguageDetector returns a supported primary language only when
-            // one marker family clearly wins; ties and unsupported scripts remain
-            // UNKNOWN. Do not require two words: short clear turns like "hello"
-            // or "हैं" must still receive the matching configured voice.
             LanguagePreference.AUTO -> _detectedLanguage.value
         }
         val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(requestedLanguage)
@@ -788,64 +789,45 @@ object VoiceSessionManager {
             _state.value = NovaOrbState.LISTENING
             _statusText.value = when (requestedLanguage) {
                 "POWARI" -> "Powari text response is experimental; verified Powari voice output is not installed. No Hindi/Marathi substitution."
-                "MARATHI" -> "Marathi text response is available; a verified Marathi voice model is not installed. No English substitution."
-                "SANSKRIT" -> "Sanskrit text response is available; a verified Sanskrit voice model is not installed. No English substitution."
-                "HINGLISH" -> "Hinglish text response is available; a verified bilingual Hindi-English voice model is not installed. No single-language voice substitution."
-                else -> "Voice output for this detected language is not verified. No Hindi/English substitution; text response is available."
+                "MARATHI" -> "Marathi text response is available; a verified local Marathi voice pack is not installed."
+                "SANSKRIT" -> "Sanskrit text response is available; a verified local Sanskrit voice pack is not installed."
+                else -> "This language has no verified local voice yet. Hindi-English Charvi remains available."
             }
             _amplitude.value = 0f
             return
         }
-        _state.value = NovaOrbState.THINKING
-        _statusText.value = "Preparing $assistantName's voice..."
-        ShraddhaSpeechClient.synthesize(context, text, voiceModelLanguage) { result ->
-            if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
-            result.onSuccess { pcm ->
-                scope.launch {
-                    try {
-                        if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
-                        isTurnActive = true
-                        EchoGuard.notifyPlaybackStarted()
-                        _state.value = NovaOrbState.SPEAKING
-                        _statusText.value = assistantName + " is speaking..."
-                        val durationMs = (pcm.size / 48.0).toLong().coerceIn(100L, 60000L)
-                        // LiveAudioIO writes PCM synchronously into AudioTrack's internal buffer.
-                        // The response byte array can be wiped immediately after that copy.
-                        val playbackAmplitude = audioIO?.playChunkChecked(pcm)?.getOrElse { playbackError ->
-                            _lastError.value = playbackError.localizedMessage ?: "Speaker playback failed."
-                            _state.value = NovaOrbState.ERROR
-                            _statusText.value = "Speaker unavailable • reconnecting"
-                            isTurnActive = false
-                            EchoGuard.notifyPlaybackStopped()
-                            scheduleReconnect()
-                            return@launch
-                        } ?: run {
-                            _lastError.value = "Speaker session is unavailable."
-                            _state.value = NovaOrbState.ERROR
-                            _statusText.value = "Speaker unavailable • reconnecting"
-                            isTurnActive = false
-                            EchoGuard.notifyPlaybackStopped()
-                            scheduleReconnect()
-                            return@launch
-                        }
-                        _amplitude.value = playbackAmplitude
-                        pcm.fill(0)
-                        delay(durationMs + 180L)
-                        if (sessionEpoch.get() == epoch && isTurnActive) {
-                            isTurnActive = false
-                            EchoGuard.notifyPlaybackStopped()
-                            _state.value = NovaOrbState.LISTENING
-                            _statusText.value = "Listening..."
-                            _amplitude.value = 0f
-                        }
-                    } finally {
-                        pcm.fill(0)
-                    }
+
+        scope.launch {
+            if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
+            _state.value = NovaOrbState.THINKING
+            _statusText.value = "Preparing $assistantName's free local Charvi voice..."
+            isTurnActive = true
+            EchoGuard.notifyPlaybackStarted()
+            _state.value = NovaOrbState.SPEAKING
+            _statusText.value = "$assistantName is speaking..."
+            val result = when (voiceModelLanguage) {
+                "hi" -> MithiTinyCharviRuntime.speak(context, text, "hi") {
+                    sessionEpoch.get() == epoch && _isActive.value && !_muted.value
                 }
-            }.onFailure { error ->
-                _lastError.value = error.localizedMessage ?: "Custom voice engine unavailable"
-                _state.value = NovaOrbState.ERROR
-                _statusText.value = "$assistantName voice engine setup required — no Google voice fallback"
+                "en" -> MithiTinyCharviRuntime.speak(context, text, "en") {
+                    sessionEpoch.get() == epoch && _isActive.value && !_muted.value
+                }
+                else -> Result.failure(IllegalStateException("No local Charvi voice is configured for this language."))
+            }
+            if (sessionEpoch.get() == epoch && _isActive.value) {
+                if (isTurnActive) {
+                    isTurnActive = false
+                    EchoGuard.notifyPlaybackStopped()
+                }
+                _amplitude.value = 0f
+                if (result.isSuccess) {
+                    _state.value = NovaOrbState.LISTENING
+                    _statusText.value = "Listening..."
+                } else {
+                    _lastError.value = result.exceptionOrNull()?.localizedMessage ?: "Local Charvi voice could not play."
+                    _state.value = NovaOrbState.LISTENING
+                    _statusText.value = "Charvi voice setup needed • open Voice > Offline Voice Library and download the free model"
+                }
             }
         }
     }
@@ -911,6 +893,7 @@ object VoiceSessionManager {
         // Offline voice has its own local PCM pipeline; apply the mute there too
         // so frames and any queued speech are discarded before recognition.
         offlineVoiceSession?.setMuted(next)
+        if (next) MithiTinyCharviRuntime.stop()
         _muted.value = next
         _statusText.value = if (next) "Microphone muted" else "Listening..."
     }
@@ -948,6 +931,7 @@ object VoiceSessionManager {
 
         offlineVoiceSession?.release()
         offlineVoiceSession = null
+        MithiTinyCharviRuntime.stop()
 
         EchoGuard.reset()
         ConversationMemory.clear()
