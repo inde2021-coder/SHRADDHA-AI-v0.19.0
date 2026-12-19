@@ -30,6 +30,7 @@ on:
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
+      - ".github/scripts/android-ci-smoke.sh"
   # Main pull requests receive the consolidated verification in master-integration-merge.yml.
   workflow_dispatch:
 
