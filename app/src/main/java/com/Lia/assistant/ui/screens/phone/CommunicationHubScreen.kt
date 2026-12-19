@@ -3,6 +3,7 @@ package com.Lia.assistant.ui.screens.phone
 import android.content.Intent
 import com.Lia.assistant.action.MessageReviewActivity
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +61,10 @@ fun CommunicationHubScreen(navController: NavController) {
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("CHANNEL", color = colors.accent)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(selected = channel == "whatsapp", onClick = { channel = "whatsapp"; confirmed = false }, enabled = true, label = { Text("WhatsApp") })
                     FilterChip(selected = channel == "sms", onClick = { channel = "sms"; confirmed = false }, enabled = true, label = { Text("SMS") })
                 }
@@ -82,7 +86,11 @@ fun CommunicationHubScreen(navController: NavController) {
                 Text("${message.length}/4000 • E.164 number required", color = colors.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = confirmed, onCheckedChange = { confirmed = it }, enabled = true)
-                    Text("I reviewed this exact recipient and message and authorize opening the final review.", color = colors.textSecondary)
+                    Text(
+                        "I reviewed this exact recipient and message and authorize opening the final review.",
+                        modifier = Modifier.weight(1f),
+                        color = colors.textSecondary
+                    )
                 }
                 NovaButton(
                     text = "OPEN FINAL MESSAGE REVIEW",
