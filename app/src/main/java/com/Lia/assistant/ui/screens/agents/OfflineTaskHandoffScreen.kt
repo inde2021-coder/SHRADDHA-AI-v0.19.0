@@ -110,7 +110,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                                 if (answer.isBlank()) status = "No verified final answer is saved for this task yet."
                             }.onFailure { status = it.localizedMessage ?: "Could not read encrypted task result." }
                         }
-                    }) { Text(if (savedReport.isBlank()) "View saved result" else "Refresh saved result") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (savedReport.isBlank()) "View saved result" else "Refresh saved result") }
                     if (item.state == SharedTaskScheduler.State.PENDING || item.state == SharedTaskScheduler.State.RUNNING) {
                         OutlinedButton(onClick = {
                             val id = BackgroundTaskQueue.workIdFromSchedulerTaskId(item.task.id)
@@ -127,7 +127,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                                     refresh()
                                 }
                             }
-                        }, enabled = !busy) { Text("Cancel") }
+                        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                     }
                 }
             }
