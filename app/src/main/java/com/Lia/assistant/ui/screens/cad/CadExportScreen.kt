@@ -531,13 +531,15 @@ fun CadExportScreen(navController: NavController) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("2. Transform selected model")
                 Text("A/B/C fields act as X/Y/Z translation, scale factors, or rotation angle input.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Grid snap for Move", modifier = Modifier.padding(top = 12.dp))
-                    Switch(checked = snapEnabled, onCheckedChange = { snapEnabled = it }, enabled = !busy)
-                    OutlinedTextField(value = snapStep, onValueChange = { snapStep = it.take(12) }, label = { Text("Grid step") }, enabled = !busy, singleLine = true, modifier = Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Grid snap for Move", modifier = Modifier.weight(1f))
+                        Switch(checked = snapEnabled, onCheckedChange = { snapEnabled = it }, enabled = !busy)
+                    }
+                    OutlinedTextField(value = snapStep, onValueChange = { snapStep = it.take(12) }, label = { Text("Grid step") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 Text("Move axis constraints")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = lockMoveX, onCheckedChange = { lockMoveX = it }, enabled = !busy)
                         Text("Lock X")
@@ -551,7 +553,7 @@ fun CadExportScreen(navController: NavController) {
                         Text("Lock Z")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = {
                         mesh?.let {
                             applyEdit(Cad3dExport.translate(
@@ -561,12 +563,12 @@ fun CadExportScreen(navController: NavController) {
                                 if (lockMoveZ) 0.0 else snapDelta(c.toDoubleOrNull() ?: Double.NaN)
                             ))
                         }
-                    }, enabled = mesh != null && !busy) { Text("Move XYZ") }
-                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.scale(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Scale XYZ") }
+                    }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("Move XYZ") }
+                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.scale(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("Scale XYZ") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf('X','Y','Z').forEach { axis ->
-                        OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Rotate $axis") }
+                        OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("Rotate $axis") }
                     }
                     OutlinedButton(onClick = {
                         if (undo.isNotEmpty()) {
@@ -581,7 +583,7 @@ fun CadExportScreen(navController: NavController) {
                             }
                             status = "Last CAD operation undone."
                         }
-                    }, enabled = undo.isNotEmpty() && !busy) { Text("Undo") }
+                    }, enabled = undo.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Undo") }
                 }
             }
         }
@@ -597,14 +599,14 @@ fun CadExportScreen(navController: NavController) {
                     value = materialColor, onValueChange = { materialColor = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(8).uppercase() },
                     label = { Text("ARGB color (8 hex digits)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = materialMetallic, onValueChange = { materialMetallic = it.take(8) },
-                        label = { Text("Metallic 0–1") }, modifier = Modifier.weight(1f), singleLine = true
+                        label = { Text("Metallic 0–1") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                     OutlinedTextField(
                         value = materialRoughness, onValueChange = { materialRoughness = it.take(8) },
-                        label = { Text("Roughness 0–1") }, modifier = Modifier.weight(1f), singleLine = true
+                        label = { Text("Roughness 0–1") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                 }
                 Button(onClick = { applyMaterial() }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
@@ -637,10 +639,10 @@ fun CadExportScreen(navController: NavController) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("5. Export")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                     CadExportFormat.values().forEach { format ->
-                        if (pendingFormat == format) Button(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
-                        else OutlinedButton(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
+                        if (pendingFormat == format) Button(onClick = { pendingFormat = format }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(format.extension.uppercase()) }
+                        else OutlinedButton(onClick = { pendingFormat = format }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(format.extension.uppercase()) }
                     }
                 }
                 Button(onClick = { saveExport.launch("${modelName.ifBlank { "shraddha_model" }}.${pendingFormat.extension}") }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
