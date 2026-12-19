@@ -396,7 +396,7 @@ fun PluginManagerScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { if (!busy) pendingIndex = null },
             title = { Text("Approve plugin action?") },
-            text = { Text(action?.let { it.optString("type") + "\\n" + it.optString("title") + "\\n" + it.optString("body") + if (it.has("url")) "\\n" + it.optString("url") else "" } ?: "Action unavailable") },
+            text = { Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "Action unavailable") },
             confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("Approve & run") } },
             dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("Cancel") } }
         )
