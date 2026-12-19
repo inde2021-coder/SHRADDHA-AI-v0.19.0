@@ -241,11 +241,9 @@ fun SocialPublishingScreen(navController: NavController) {
         )
         NovaGlassCard {
             Text("PLATFORM", color = colors.accent)
-            platforms.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item ->
-                        FilterChip(selected = platform == item, onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" }, enabled = !busy && !mediaPickerOpen, label = { Text(item.replaceFirstChar { it.uppercase() }) })
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                platforms.forEach { item ->
+                    FilterChip(selected = platform == item, onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), label = { Text(item.replaceFirstChar { it.uppercase() }) })
                 }
             }
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
@@ -288,9 +286,9 @@ fun SocialPublishingScreen(navController: NavController) {
             }
             if (platform == "instagram" || platform == "facebook") {
                 Text(if (platform == "instagram") "Instagram media type" else "Facebook Page media type", color = colors.accent)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     (if (platform == "instagram") listOf("image", "reel", "story_image", "story_video") else listOf("image", "video")).forEach { kind ->
-                        FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = { mediaKind = kind }, label = { Text(kind.replace('_', ' ').replaceFirstChar { it.uppercase() }) })
+                        FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = { mediaKind = kind }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replace('_', ' ').replaceFirstChar { it.uppercase() }) })
                     }
                 }
                 OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, label = { Text("Public HTTPS media URL") }, modifier = Modifier.fillMaxWidth())
@@ -333,7 +331,7 @@ fun SocialPublishingScreen(navController: NavController) {
         if (platform in setOf("telegram", "mastodon", "x")) {
             NovaGlassCard {
                 Text("POST MEDIA", color = colors.accent)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     (if (platform == "x") listOf("image", "video", "gif") else listOf("image", "video")).forEach { kind ->
                         FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = {
                             mediaKind = kind
@@ -341,7 +339,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             mediaMimeType = ""
                             mediaFileName = ""
                             status = "Choose a new ${kind} file to attach."
-                        }, label = { Text(kind.replaceFirstChar { it.uppercase() }) })
+                        }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replaceFirstChar { it.uppercase() }) })
                     }
                 }
                 NovaButton(text = if (busy) "PREPARING…" else "SELECT IMAGE / VIDEO (MAX 8 MiB)", onClick = {
@@ -411,9 +409,9 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f))
-                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth())
+                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
         }
     }
