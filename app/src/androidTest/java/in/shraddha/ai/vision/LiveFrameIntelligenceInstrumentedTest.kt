@@ -51,7 +51,13 @@ class LiveFrameIntelligenceInstrumentedTest {
             // ML Kit may defer its OCR model to Google Play services. Minimal CI emulators
             // can block that optional module download; keep this environmental limitation
             // from failing the otherwise independent Android UI/instrumentation suite.
-            if (failure is MlKitException && failure.errorCode == MlKitException.MODEL_NOT_DOWNLOADED) {
+            val failureMessage = failure?.message.orEmpty().lowercase()
+            val modelUnavailable = failure is MlKitException &&
+                failureMessage.contains("model") &&
+                (failureMessage.contains("not downloaded") ||
+                    failureMessage.contains("not available") ||
+                    failureMessage.contains("download"))
+            if (modelUnavailable) {
                 assumeTrue("ML Kit OCR model is not available in this emulator; vision smoke test skipped", false)
             }
             assertTrue("All on-device vision tasks failed: ${failure?.message}", result.isSuccess)
