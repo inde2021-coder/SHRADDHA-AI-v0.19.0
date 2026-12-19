@@ -89,7 +89,7 @@ capture_ui_state() {
 }
 
 # Reuse the single APK already built for this workflow on both API levels.
-if ! {
+if {
   capture_ui_state "default"
   "$ADB" -s "$SERIAL" shell wm size 360x800
   capture_ui_state "compact-360x800"
@@ -97,6 +97,8 @@ if ! {
   "$ADB" -s "$SERIAL" shell settings put system font_scale 1.30
   capture_ui_state "small-screen-large-font"
 }; then
+  :
+else
   UI_CAPTURE_STATUS=$?
   echo "UI capture failed on API $API_LEVEL; instrumentation will still run." >&2
 fi
