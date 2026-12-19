@@ -292,7 +292,7 @@ private fun SettingsScreenContent(
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 100.dp)
+            .padding(bottom = 24.dp)
     ) {
         // Top Bar
         Row(
