@@ -34,6 +34,12 @@ fi
 export ANDROID_SERIAL="$SERIAL"
 echo "Using verified Android emulator: $ANDROID_SERIAL"
 
+CAPTURE_DIR="build/android-ui-capture"
+mkdir -p "$CAPTURE_DIR"
+echo "Emulator serial: $ANDROID_SERIAL" > "$CAPTURE_DIR/device-info.txt"
+"$ADB" -s "$SERIAL" shell wm size >> "$CAPTURE_DIR/device-info.txt" 2>&1 || true
+"$ADB" -s "$SERIAL" shell wm density >> "$CAPTURE_DIR/device-info.txt" 2>&1 || true
+
 dump_diagnostics() {
   echo "===== ADB devices ====="
   "$ADB" devices -l || true
@@ -75,6 +81,13 @@ fi
 for attempt in 1 2 3 4 5 6; do
   if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
     echo "Shraddha AI process is running."
+    # Capture evidence from the same installed APK and emulator session.
+    sleep 8
+    "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$CAPTURE_DIR/activity-state.txt" 2>&1 || true
+    "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/home-screen.png"
+    "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-window.xml >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" pull /sdcard/shraddha-window.xml "$CAPTURE_DIR/window-hierarchy.xml" >/dev/null 2>&1 || true
+    echo "Captured home-screen.png and window-hierarchy.xml from the running app."
     exit 0
   fi
   sleep 5
