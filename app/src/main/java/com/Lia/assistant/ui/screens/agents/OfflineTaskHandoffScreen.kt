@@ -47,9 +47,9 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text("Offline Task Handoff", modifier = Modifier.padding(top = 12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { navController.popBackStack() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+            Text("Offline Task Handoff", style = MaterialTheme.typography.headlineSmall, maxLines = 2)
         }
         Text("Persistent background queue")
         Text("Tasks are saved in the encrypted scheduler snapshot and handed to WorkManager. Cloud AI tasks wait for a network connection; this does not make cloud models work offline.")
