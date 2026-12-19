@@ -131,12 +131,10 @@ fun SmartHomeScreen(navController: NavController) {
                     Text("No supported Matter entities found. Pair devices through Home Assistant's Matter integration, then discover again.", color = colors.textSecondary)
                 }
                 matterEntities.forEach { entity ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(entity.name, color = colors.textPrimary)
-                            Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
-                        }
-                        NovaButton(text = "Control", onClick = { selected = entity }, type = NovaButtonType.TEXT)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(entity.name, color = colors.textPrimary)
+                        Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
+                        NovaButton(text = "CONTROL", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                     }
                 }
             }
@@ -146,16 +144,14 @@ fun SmartHomeScreen(navController: NavController) {
             Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से इस phone के Android fabric में commission करें। Android Settings से supported ecosystems के साथ share करने के बाद Home Assistant integration में add करें; फिर यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
             if (entities.isEmpty()) Text("No devices loaded. Connect and refresh.", color = colors.textSecondary)
             entities.forEach { entity ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entity.name, color = colors.textPrimary)
-                        val reading = entity.state + if (entity.unit.isNotBlank()) " ${entity.unit}" else ""
-                        Text("${entity.entityId} • $reading", color = colors.textSecondary)
-                        if (entity.deviceClass.isNotBlank()) {
-                            Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
-                        }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(entity.name, color = colors.textPrimary)
+                    val reading = entity.state + if (entity.unit.isNotBlank()) " ${entity.unit}" else ""
+                    Text("${entity.entityId} • $reading", color = colors.textSecondary)
+                    if (entity.deviceClass.isNotBlank()) {
+                        Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
                     }
-                    NovaButton(text = if (selected?.entityId == entity.entityId) "Selected" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "Control" else "Details", onClick = { selected = entity }, type = NovaButtonType.TEXT)
+                    NovaButton(text = if (selected?.entityId == entity.entityId) "SELECTED" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "CONTROL" else "DETAILS", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 }
             }
         }
