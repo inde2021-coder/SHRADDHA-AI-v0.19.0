@@ -479,7 +479,7 @@ fun DataVaultScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(), placeholder = "Firebase account email")
                 NovaTextField(value = knowledgeCloudPassword, onValueChange = { knowledgeCloudPassword = it.take(128) },
                     modifier = Modifier.fillMaxWidth(), placeholder = "Firebase password", secret = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NovaButton(text = "Sync", onClick = {
                         scope.launch {
                             isBusy = true
@@ -490,7 +490,7 @@ fun DataVaultScreen(navController: NavController) {
                             status = result.fold({ "Encrypted sync complete: $it document(s)." }, { "Cloud sync failed: ${it.message}" })
                             isBusy = false
                         }
-                    }, modifier = Modifier.weight(1f), enabled = !isBusy && knowledgeCloudEmail.isNotBlank() && knowledgeCloudPassword.length >= 8)
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !isBusy && knowledgeCloudEmail.isNotBlank() && knowledgeCloudPassword.length >= 8)
                     NovaButton(text = "Restore", onClick = {
                         scope.launch {
                             isBusy = true
