@@ -1,5 +1,6 @@
 package com.Lia.assistant.ui.screens.appbuilder
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -126,7 +127,10 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         OutlinedTextField(projectName, { projectName = it.take(80) }, label = { Text("App / project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, label = { Text("Screen title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(packageName, { packageName = it.take(100) }, label = { Text("Generated package") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
                 OutlinedButton(onClick = { menuOpen = true }) { Text(selectedType.name.replace("_", " ")) }
@@ -195,7 +199,10 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 if (components.isEmpty()) Text("Your app screen preview will appear here.")
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             OutlinedButton(onClick = { projectImport.launch(arrayOf("application/json", "text/json", "text/plain")) }) { Text("Import JSON") }
             OutlinedButton(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@OutlinedButton }
@@ -215,7 +222,10 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 }.onFailure { status = "Saved project is invalid: ${it.message}" }
             }) { Text("Load saved") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             OutlinedButton(onClick = { showCode = !showCode }) { Text(if (showCode) "Hide code" else "View code") }
             Button(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@Button }
