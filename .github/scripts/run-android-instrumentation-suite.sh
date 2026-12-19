@@ -83,6 +83,21 @@ capture_ui_state() {
     echo "Shraddha AI did not remain running for UI profile $label." >&2
     return 1
   fi
+  # Wait for Compose onboarding content, not merely the Android process/splash screen.
+  local ready=0
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-ui-ready.xml >/dev/null 2>&1 || true
+    if "$ADB" -s "$SERIAL" shell cat /sdcard/shraddha-ui-ready.xml 2>/dev/null | grep -q ">Next<"; then
+      ready=1
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$ready" -ne 1 ]]; then
+    echo "Onboarding content did not become accessible for UI profile $label." >&2
+    return 1
+  fi
+  sleep 2
   "$ADB" -s "$SERIAL" exec-out screencap -p > "$UI_ARTIFACT_DIR/$label.png"
   "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-ui.xml >/dev/null
   "$ADB" -s "$SERIAL" pull /sdcard/shraddha-ui.xml "$UI_ARTIFACT_DIR/$label.xml" >/dev/null
