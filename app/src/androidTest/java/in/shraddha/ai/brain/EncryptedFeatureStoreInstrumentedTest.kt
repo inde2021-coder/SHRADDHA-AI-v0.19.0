@@ -70,7 +70,8 @@ class EncryptedFeatureStoreInstrumentedTest {
     }
     @Test fun notificationHistoryIsEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = testStore(context)
+        val isolated = testStore(context)
+        val store = isolated.store
         val key = "notification_history_instrumented_test"
         val sample = "[{\"package\":\"example.app\",\"postedAt\":123}]"
         try {
@@ -83,7 +84,7 @@ class EncryptedFeatureStoreInstrumentedTest {
             assertEquals("", store.get(key).getOrThrow())
         } finally {
             store.remove(key)
-            cleanup(context)
+            cleanup(context, isolated)
         }
     }
 }
