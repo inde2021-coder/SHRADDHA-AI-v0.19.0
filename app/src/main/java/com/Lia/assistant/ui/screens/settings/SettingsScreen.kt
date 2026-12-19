@@ -1059,9 +1059,13 @@ private fun SettingsScreenContent(
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     NovaButton(
                         text = if (gatewayTesting) "Testing…" else "Test Backend",
+                        modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.SECONDARY,
                         enabled = !gatewayTesting,
                         onClick = {
@@ -1098,6 +1102,7 @@ private fun SettingsScreenContent(
                     )
                     NovaButton(
                         text = "Save",
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             val result = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
                             result.onSuccess {
