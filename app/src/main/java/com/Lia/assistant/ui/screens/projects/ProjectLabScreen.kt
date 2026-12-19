@@ -244,7 +244,7 @@ fun ProjectLabScreen(navController: NavController) {
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
             Text("Project backup", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text("Export a portable JSON copy or restore one. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "Export backup",
                     onClick = {
@@ -256,13 +256,13 @@ fun ProjectLabScreen(navController: NavController) {
                             }.onFailure { status = "Backup export failed: ${it.message}" }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving && plans.isNotEmpty()
                 )
                 NovaButton(
                     text = "Restore backup",
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "text/plain")) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving
                 )
             }
@@ -299,7 +299,7 @@ fun ProjectLabScreen(navController: NavController) {
                     if (workflow?.message?.isNotBlank() == true) {
                         Text(workflow.message, color = colors.textTertiary, fontSize = 9.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
                             text = if (workflow == null || workflow.state == ProjectWorkflowState.IDLE) "Start workflow" else "Resume workflow",
                             onClick = {
@@ -307,13 +307,13 @@ fun ProjectLabScreen(navController: NavController) {
                                     updateWorkflow(plan) { workflowStore.start(plan) }
                                 } else updateWorkflow(plan) { workflowStore.resume(plan.id) }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !isSaving && workflow?.state != ProjectWorkflowState.RUNNING
                         )
                         NovaButton(
                             text = "Pause",
                             onClick = { updateWorkflow(plan) { workflowStore.pause(plan.id) } },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !isSaving && workflow?.state == ProjectWorkflowState.RUNNING,
                             type = com.Lia.assistant.ui.components.NovaButtonType.SECONDARY
                         )
