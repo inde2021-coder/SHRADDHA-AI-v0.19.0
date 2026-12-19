@@ -401,16 +401,16 @@ fun CadExportScreen(navController: NavController) {
                     Switch(checked = createNextAsNewObject, onCheckedChange = { createNextAsNewObject = it }, enabled = !busy)
                     Text("Create next primitive as a new object")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(b, { b = it.take(16) }, label = { Text("B") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.weight(1f), singleLine = true)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(b, { b = it.take(16) }, label = { Text("B") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy) { Text("Box") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy) { Text("Cylinder") }
-                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy) { Text("Sphere") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy) { Text("Cone") }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Box") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cylinder") }
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Sphere") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cone") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
                 OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open single-mesh project") }
