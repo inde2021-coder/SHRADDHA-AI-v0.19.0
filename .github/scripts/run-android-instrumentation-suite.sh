@@ -80,14 +80,43 @@ if ! grep -Eq "INSTRUMENTATION_CODE: -1" "$INSTRUMENTATION_LOG" ||
 fi
 
 echo "Launching the production debug APK after instrumentation."
-"$ADB" -s "$SERIAL" shell monkey -p in.shraddha.ai 1
-for attempt in 1 2 3 4 5 6; do
-  if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
-    echo "Shraddha AI main process is running on API $API_LEVEL."
-    exit 0
-  fi
-  sleep 5
-done
+UI_ARTIFACT_DIR="${RUNNER_TEMP:-/tmp}/shraddha-ui-qa-api-$API_LEVEL"
+mkdir -p "$UI_ARTIFACT_DIR"
 
-echo "Shraddha AI did not remain running after launch on API $API_LEVEL." >&2
-exit 1
+wait_for_app() {
+  for attempt in 1 2 3 4 5 6 7 8; do
+    if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
+      sleep 5
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+capture_ui_state() {
+  local label="$1"
+  echo "Capturing UI state: $label"
+  "$ADB" -s "$SERIAL" shell am force-stop in.shraddha.ai
+  "$ADB" -s "$SERIAL" shell monkey -p in.shraddha.ai 1 >/dev/null
+  if ! wait_for_app; then
+    echo "Shraddha AI did not remain running for UI profile $label." >&2
+    return 1
+  fi
+  "$ADB" -s "$SERIAL" exec-out screencap -p > "$UI_ARTIFACT_DIR/$label.png"
+  "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-ui.xml >/dev/null
+  "$ADB" -s "$SERIAL" pull /sdcard/shraddha-ui.xml "$UI_ARTIFACT_DIR/$label.xml" >/dev/null
+}
+
+# Reuse the single APK already built for this workflow on both API levels.
+capture_ui_state "default"
+"$ADB" -s "$SERIAL" shell wm size 360x800
+capture_ui_state "compact-360x800"
+"$ADB" -s "$SERIAL" shell wm size 320x720
+"$ADB" -s "$SERIAL" shell settings put system font_scale 1.30
+capture_ui_state "small-screen-large-font"
+# Restore emulator display settings before the job exits.
+"$ADB" -s "$SERIAL" shell settings put system font_scale 1.0
+"$ADB" -s "$SERIAL" shell wm size reset
+
+echo "Shraddha AI UI screenshots and accessibility hierarchy captured for API $API_LEVEL."
