@@ -100,7 +100,7 @@ fun HistoryScreen(
 
         if (filtered.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 NovaEmptyState(
@@ -112,7 +112,7 @@ fun HistoryScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 items(filtered, key = { it.id }) { item ->
                     val shape = RoundedCornerShape(16.dp)
