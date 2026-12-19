@@ -253,16 +253,16 @@ fun VoiceScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         IndicConformerRuntime.Language.entries.forEach { language ->
                             Text(
                                 text = language.label,
                                 color = if (offlineLanguage == language) colors.accent else colors.textPrimary,
-                                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                     .background(colors.surfaceGlass).clickable(enabled = !isActive && !isDownloadingOfflineModel) {
                                         offlineLanguage = language
                                         offlineModelStatus = "जाँचा जा रहा है…"
-                                    }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    }.padding(horizontal = 12.dp, vertical = 10.dp),
                                 fontSize = 12.sp
                             )
                         }
@@ -561,6 +561,7 @@ fun VoiceScreen(
                                 state == NovaOrbState.ERROR -> "VOICE SESSION ERROR · TAP TO STOP"
                                 else -> "MICROPHONE ON · TAP TO TURN OFF"
                             },
+                            modifier = Modifier.weight(1f),
                             color = colors.textPrimary,
                             fontSize = 12.sp
                         )
