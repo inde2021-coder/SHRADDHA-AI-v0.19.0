@@ -115,3 +115,14 @@ body { min-height: 100vh; min-height: 100dvh; overflow-x: hidden; }
   .speak-action { margin-top: 8px; padding: 10px 22px; }
   .suggestions { margin-top: 8px; }
 }
+
+
+/* Respect gesture-navigation safe areas so the fixed tab bar never covers content. */
+.sidebar { height: calc(82px + env(safe-area-inset-bottom)); }
+.main { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) {
+  .sidebar { height: calc(86px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) {
+  .sidebar { height: calc(78px + env(safe-area-inset-bottom)); }
+}
