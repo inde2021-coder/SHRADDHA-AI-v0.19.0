@@ -308,7 +308,10 @@ fun AgentCouncilScreen(
 
         NovaGlassCard {
             Text("RESPONSE LANGUAGE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf("AUTO", "Hindi", "English").forEach { option ->
                     FilterChip(
                         selected = language == option,
