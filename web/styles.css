@@ -59,3 +59,59 @@
 .expert-workbench{width:min(900px,100%);min-width:0}
 @media(max-width:850px){.library-toolbar{grid-template-columns:1fr 1fr}.library-toolbar input{grid-column:1/-1;grid-row:2}.library-count{justify-self:end}.library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.library-toolbar{grid-template-columns:1fr;gap:8px}.library-toolbar input{grid-column:auto;grid-row:auto}.library-count{justify-self:start}.library-grid{grid-template-columns:1fr}.agent-card{min-height:0}.agent-card p{min-height:0}.agent-card-actions button{min-width:0}.section-head{margin:8px auto}.section-head h1{font-size:27px}}
+
+
+/* Responsive layout guardrails: keep every view inside the usable viewport. */
+html { min-height: 100%; }
+body { min-height: 100vh; min-height: 100dvh; overflow-x: hidden; }
+.shell { min-height: 100vh; min-height: 100dvh; }
+.main, .view, .view > *, .panel, .expert-workbench { min-width: 0; }
+.topbar { min-height: 72px; height: auto; flex-wrap: wrap; row-gap: 8px; }
+.top-brand { min-width: 0; flex: 0 1 auto; }
+.top-brand > div { min-width: 0; }
+.top-brand strong, .top-brand small { overflow-wrap: anywhere; }
+.account { min-width: 0; max-width: 100%; }
+.auth-btn { max-width: 100%; white-space: normal; line-height: 1.25; }
+.view { min-height: calc(100vh - 162px); min-height: calc(100dvh - 162px); overflow-wrap: anywhere; }
+.welcome, .section-head, .messages, .composer, .expert-workbench { min-width: 0; }
+.welcome h1, .panel h1, .section-head h1 { overflow-wrap: anywhere; }
+.message, .expert-result { overflow-wrap: anywhere; word-break: break-word; }
+.composer textarea { min-width: 0; min-height: 42px; overflow-wrap: anywhere; }
+.tool-card, .agent-card { min-width: 0; overflow-wrap: anywhere; }
+.library-toolbar > *, .expert-fields > * { min-width: 0; max-width: 100%; }
+.library-toolbar input, .library-toolbar select { width: 100%; min-width: 0; }
+.login-actions { flex-wrap: wrap; }
+.login-actions button { min-width: 0; }
+
+@media (max-width: 760px) {
+  .topbar { min-height: 62px; height: auto; flex-wrap: nowrap; gap: 8px; }
+  .top-brand { flex: 1 1 auto; }
+  .top-brand strong { font-size: 14px; }
+  .account { flex: 0 1 auto; }
+  .auth-btn { max-width: 124px; padding: 8px 9px; }
+  .online-pill { display: none; }
+  .view { min-height: calc(100vh - 152px); min-height: calc(100dvh - 152px); }
+}
+@media (max-width: 380px) {
+  .topbar { padding-inline: 9px; gap: 6px; }
+  .small-mark { width: 30px; height: 30px; }
+  .top-brand { gap: 7px; }
+  .top-brand strong { font-size: 13px; }
+  .account { gap: 5px; }
+  .auth-btn { max-width: 108px; font-size: 9px; padding: 7px 8px; }
+  .view { padding-inline: 10px; }
+  .welcome h1, .panel h1 { font-size: 25px; }
+  .avatar-stage { width: 148px; height: 148px; }
+  .panel { padding: 18px 12px; }
+  .message { max-width: 96%; }
+  .composer { padding: 9px; }
+  .disclaimer { max-width: 100%; padding-inline: 4px; }
+}
+@media (max-height: 620px) {
+  .view { padding-top: 10px; padding-bottom: 14px; }
+  .welcome { margin-top: 8px; margin-bottom: 8px; }
+  .avatar-stage { width: 132px; height: 132px; margin-bottom: 8px; }
+  .welcome h1 { font-size: clamp(22px, 4vh, 30px); }
+  .speak-action { margin-top: 8px; padding: 10px 22px; }
+  .suggestions { margin-top: 8px; }
+}
