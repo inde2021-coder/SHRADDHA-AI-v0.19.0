@@ -97,11 +97,10 @@ import com.Lia.assistant.ui.components.NovaSettingsRow
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.SerifFontFamily
-import com.Lia.assistant.ui.theme.ShraddhaTheme
 
 @Composable
 fun SettingsScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
-    ShraddhaTheme { SettingsScreenContent(navController, appState, modifier) }
+    SettingsScreenContent(navController, appState, modifier)
 }
 
 @Composable
