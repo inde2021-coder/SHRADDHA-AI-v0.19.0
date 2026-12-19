@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -178,7 +177,6 @@ fun OrbStyleScreen(
                 Box(
                     modifier = Modifier
                         .width(140.dp)
-                        .scale(if (isSelected) 1.05f else 0.95f)
                         .graphicsLayer {
                             cameraDistance = 12f * density
                             rotationY = if (isSelected) 0f else 15f
