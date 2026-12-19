@@ -173,7 +173,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("02  •  LIVE AUDIO READINESS", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                 Text(resultText, color = colors.textSecondary, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NovaButton(text = "Check Readiness", onClick = {
                         runRequest({ EdesyCallAgentClient.status(backendUrl, gatewayToken) }) { body ->
                             val missing = body.optJSONArray("missing")
@@ -192,7 +192,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 append("\n").append(body.optString("note"))
                             }
                         }
-                    }, modifier = Modifier.weight(1f), enabled = !loading)
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !loading)
                     NovaButton(text = "Run Preflight", onClick = {
                         runRequest({ EdesyCallAgentClient.preflight(backendUrl, gatewayToken) }) { body ->
                             val steps = body.optJSONArray("steps")
@@ -202,7 +202,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                             }
                             resultText = "Edesy audio preflight: ${if (body.optBoolean("ok")) "PASS" else "NOT READY"}\n" + details.joinToString("\n")
                         }
-                    }, modifier = Modifier.weight(1f), enabled = !loading)
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !loading)
                 }
                 NovaButton(text = "Refresh Call History", onClick = {
                     runRequest({ EdesyCallAgentClient.calls(backendUrl, gatewayToken) }) { body ->
@@ -216,7 +216,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 val transcript = item.optJSONArray("transcript")
                                 append(" • Transcript: ").append(transcript?.length() ?: 0).append(" lines")
                                 val summary = item.optString("summary").trim()
-                                if (summary.isNotBlank()) append("\\nSummary: ").append(summary.take(500))
+                                if (summary.isNotBlank()) append("\nSummary: ").append(summary.take(500))
                             }
                         }
                         resultText = "Loaded ${callRows.size} recent call record(s). Storage: ${if (body.optBoolean("durable")) "encrypted Firestore" else "not durable / unavailable"}." + if (body.optString("warning").isNotBlank()) "\\n" + body.optString("warning") else ""
