@@ -151,8 +151,8 @@ fun NovaButton(
                 color = contentColor,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
+                softWrap = true,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -318,7 +318,10 @@ fun NovaSettingsRow(
                 text = value,
                 fontSize = 13.sp,
                 color = colors.accent,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 112.dp)
             )
         }
 
