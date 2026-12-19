@@ -126,17 +126,17 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         OutlinedTextField(projectName, { projectName = it.take(80) }, label = { Text("App / project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, label = { Text("Screen title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(packageName, { packageName = it.take(100) }, label = { Text("Generated package") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
-                OutlinedButton(onClick = { menuOpen = true }) { Text(selectedType.name.replace("_", " ")) }
+                OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(selectedType.name.replace("_", " ")) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     AppComponent.Type.values().forEach { type ->
                         DropdownMenuItem(text = { Text(type.name.replace("_", " ")) }, onClick = { selectedType = type; menuOpen = false })
                     }
                 }
             }
-            Button(onClick = { addComponent() }, enabled = components.size < 100) { Text("Add component") }
+            Button(onClick = { addComponent() }, enabled = components.size < 100, modifier = Modifier.fillMaxWidth()) { Text("Add component") }
         }
         Text("Live screen preview • ${components.size}/100 components", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth()) {
@@ -175,33 +175,33 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                             singleLine = true
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("#${index + 1} ${item.type.name}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("#${index + 1} ${item.type.name}", style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
                             if (index > 0) {
                                 val current = components.removeAt(index)
                                 components.add(index - 1, current)
                             }
-                        }, enabled = index > 0) { Text("Up") }
+                        }, enabled = index > 0, modifier = Modifier.fillMaxWidth()) { Text("Move up") }
                         TextButton(onClick = {
                             if (index < components.lastIndex) {
                                 val current = components.removeAt(index)
                                 components.add(index + 1, current)
                             }
-                        }, enabled = index < components.lastIndex) { Text("Down") }
-                        TextButton(onClick = { components.removeAt(index) }) { Text("Remove") }
+                        }, enabled = index < components.lastIndex, modifier = Modifier.fillMaxWidth()) { Text("Move down") }
+                        TextButton(onClick = { components.removeAt(index) }, modifier = Modifier.fillMaxWidth()) { Text("Remove component") }
                     }
                 }
                 if (components.isEmpty()) Text("Your app screen preview will appear here.")
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { projectImport.launch(arrayOf("application/json", "text/json", "text/plain")) }) { Text("Import JSON") }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { projectImport.launch(arrayOf("application/json", "text/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) { Text("Import JSON") }
             OutlinedButton(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@OutlinedButton }
                 store.put("app_builder_project_v1", json).onSuccess { status = "Project saved in encrypted device storage." }
                     .onFailure { status = "Project save failed: ${it.message}" }
-            }, enabled = components.isNotEmpty()) { Text("Save locally") }
+            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Save locally") }
             OutlinedButton(onClick = {
                 val raw = store.get("app_builder_project_v1").getOrElse { status = it.message ?: "Project load failed."; return@OutlinedButton }
                 if (raw.isBlank()) status = "No saved App Builder project found."
@@ -213,25 +213,25 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                     components.addAll(saved.components)
                     status = "Encrypted project loaded."
                 }.onFailure { status = "Saved project is invalid: ${it.message}" }
-            }) { Text("Load saved") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Load saved") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { showCode = !showCode }) { Text(if (showCode) "Hide code" else "View code") }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showCode = !showCode }, modifier = Modifier.fillMaxWidth()) { Text(if (showCode) "Hide code" else "View code") }
             Button(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@Button }
                 val source = generated.getOrElse { status = it.message ?: "Code generation failed."; return@Button }
                 onExport(json, source)
                 jsonExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}.shraddha.json")
-            }, enabled = components.isNotEmpty()) { Text("Export JSON") }
+            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Export JSON") }
             OutlinedButton(onClick = {
                 generated.getOrElse { status = it.message ?: "Code generation failed."; return@OutlinedButton }
                 sourceExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}Screen.kt")
-            }, enabled = components.isNotEmpty()) { Text("Export Kotlin") }
+            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Export Kotlin") }
             Button(onClick = {
                 AppBuilderProjectCodec.generateAndroidProjectFiles(project)
                     .onSuccess { androidProjectExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}-AndroidStudio.zip") }
                     .onFailure { status = it.message ?: "Android project generation failed." }
-            }, enabled = components.isNotEmpty()) { Text("Export Android ZIP") }
+            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Export Android ZIP") }
         }
         if (showCode) {
             Text("Generated Compose source", style = MaterialTheme.typography.titleMedium)
