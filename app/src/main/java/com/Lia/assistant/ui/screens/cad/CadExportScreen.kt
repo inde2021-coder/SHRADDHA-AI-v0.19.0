@@ -407,10 +407,12 @@ fun CadExportScreen(navController: NavController) {
                 }
                 OutlinedTextField(c, { c = it.take(16) }, label = { Text("Depth (C)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy) { Text("Box") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy) { Text("Cylinder") }
-                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy) { Text("Sphere") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy) { Text("Cone") }
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Box") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Cylinder") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Sphere") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Cone") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
                 OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open single-mesh project") }
