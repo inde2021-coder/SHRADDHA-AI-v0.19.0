@@ -446,16 +446,18 @@ fun CadExportScreen(navController: NavController) {
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
+                            }
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = {
                                     CadSceneEditor.setVisible(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.visible)
                                         .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                         .onFailure { status = it.message ?: "Visibility update failed." }
-                                }) { Text(if (item.visible) "Hide" else "Show") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (item.visible) "Hide object" else "Show object") }
                                 TextButton(onClick = {
                                     CadSceneEditor.setLocked(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.locked)
                                         .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                         .onFailure { status = it.message ?: "Lock update failed." }
-                                }) { Text(if (item.locked) "Unlock" else "Lock") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (item.locked) "Unlock object" else "Lock object") }
                             }
                             var parentMenuOpen by remember(item.id) { mutableStateOf(false) }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,24 +489,24 @@ fun CadExportScreen(navController: NavController) {
                     HorizontalDivider()
                     Text("Selected object transform", style = MaterialTheme.typography.titleSmall)
                     Text("Position")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, label = { Text("X") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, label = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     }
                     Text("Rotation (degrees)")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(objectRotX, { objectRotX = it.take(16) }, label = { Text("X°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectRotY, { objectRotY = it.take(16) }, label = { Text("Y°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, label = { Text("Z°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(objectRotX, { objectRotX = it.take(16) }, label = { Text("X°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotY, { objectRotY = it.take(16) }, label = { Text("Y°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, label = { Text("Z°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     }
                     Text("Scale")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(objectScaleX, { objectScaleX = it.take(16) }, label = { Text("X") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectScaleY, { objectScaleY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(objectScaleX, { objectScaleX = it.take(16) }, label = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleY, { objectScaleY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(onClick = {
                             val values = listOf(objectPosX, objectPosY, objectPosZ, objectRotX, objectRotY, objectRotZ, objectScaleX, objectScaleY, objectScaleZ).map { it.toDoubleOrNull() }
                             if (values.any { it == null || !it.isFinite() }) {
@@ -516,8 +518,8 @@ fun CadExportScreen(navController: NavController) {
                                     .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear(); status = "Object transform applied." }
                                     .onFailure { status = it.message ?: "Transform update failed." }
                             }
-                        }, enabled = !active.locked && !busy) { Text("Apply transform") }
-                        OutlinedButton(onClick = { syncObjectTransform(active) }, enabled = !busy) { Text("Reset fields") }
+                        }, enabled = !active.locked && !busy, modifier = Modifier.fillMaxWidth()) { Text("Apply transform") }
+                        OutlinedButton(onClick = { syncObjectTransform(active) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Reset fields") }
                     }
                 }
                 OutlinedButton(onClick = { duplicateAsChild() }, enabled = mesh != null && !busy && sceneObjects.size < 256) {
