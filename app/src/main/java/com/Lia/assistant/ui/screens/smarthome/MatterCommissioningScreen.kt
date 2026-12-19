@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -110,7 +111,13 @@ fun MatterCommissioningScreen(navController: NavController) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
-            Text("Matter Device Setup", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Matter Device Setup",
+                modifier = Modifier.weight(1f).padding(top = 8.dp),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Text("Native QR commissioning • Android fabric", style = MaterialTheme.typography.titleMedium)
         Text("Leave the field empty to open Google's built-in QR scanner, or enter the exact Matter QR text (MT:…) / 11- or 21-digit setup code.")
