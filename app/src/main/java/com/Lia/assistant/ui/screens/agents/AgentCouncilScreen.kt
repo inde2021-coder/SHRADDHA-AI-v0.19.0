@@ -323,7 +323,7 @@ fun AgentCouncilScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NovaButton(
                 text = if (isSubmitting) "Starting…" else "Start Agent Team",
                 onClick = {
@@ -364,7 +364,7 @@ fun AgentCouncilScreen(
                     }
                 },
                 enabled = !isSubmitting && !isRunning && configuredProviders.isNotEmpty() && selectedProviders.isNotEmpty(),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth()
             )
             if (isRunning && workId != null) {
                 NovaButton(
@@ -372,6 +372,7 @@ fun AgentCouncilScreen(
                     onClick = {
                         workId?.let { BackgroundTaskQueue.cancel(context.applicationContext, it) }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
             }
