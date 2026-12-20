@@ -357,32 +357,45 @@ fun ExpertStudioScreen(navController: NavController) {
         )
 
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
-            NovaButton(text = "OPEN ENGINEERING WORKBENCH", onClick = { navController.navigate("engineering_workbench") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.accent)
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text("Expert Course • Repair • Creator Studio", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    Text("Expert Course • Repair • Creator Studio", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("Real backend requests • encrypted local project library", color = colors.textSecondary, fontSize = 10.sp)
                 }
             }
-            Text(
-                if (gatewayConfigured) "Secure backend configured" else "Backend not configured",
-                color = if (gatewayConfigured) Color(0xFF58D6A5) else Color(0xFFFFB86B),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (gatewayConfigured) "● Secure backend ready" else "● Backend not configured",
+                    color = if (gatewayConfigured) Color(0xFF58D6A5) else Color(0xFFFFB86B),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            gatewayConfigured = withContext(Dispatchers.IO) { VoiceGatewaySettings.isConfigured(context) }
+                        }
+                    }
+                ) { Text("Refresh") }
+            }
             if (!gatewayConfigured) {
-                Text("Expert tools do not run in demo mode. Add the HTTPS backend URL and gateway token in Settings first.", color = colors.textSecondary, fontSize = 11.sp)
-                NovaButton("Open Settings", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY)
+                Text(
+                    "Expert requests need an HTTPS backend URL and gateway token.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+                NovaButton("Configure in Settings", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             }
             NovaButton(
-                text = "Refresh Backend Status",
-                onClick = {
-                    scope.launch {
-                        gatewayConfigured = withContext(Dispatchers.IO) { VoiceGatewaySettings.isConfigured(context) }
-                    }
-                },
-                type = NovaButtonType.TEXT
+                text = "OPEN ENGINEERING WORKBENCH",
+                onClick = { navController.navigate("engineering_workbench") },
+                type = NovaButtonType.SECONDARY,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
