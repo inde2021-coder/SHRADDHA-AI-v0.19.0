@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -374,6 +375,53 @@ fun ChatScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (messages.size == 1 && !isTyping) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "आज किसमें मदद चाहिए?",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "कोई विषय चुनें या नीचे अपना सवाल लिखें।",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        listOf(
+                            "आज का दिन व्यवस्थित करने में मदद करें",
+                            "किसी विषय को आसान भाषा में समझाएँ",
+                            "मेरे काम के लिए एक योजना बनाएँ"
+                        ).chunked(2).forEach { suggestions ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                suggestions.forEach { suggestion ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { sendMessage(suggestion) },
+                                        label = {
+                                            Text(
+                                                suggestion,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 11.sp
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (suggestions.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
             items(messages, key = { it.id }) { msg ->
                 NovaMessageBubble(
                     message = msg,
