@@ -87,19 +87,55 @@ for attempt in 1 2 3 4 5 6; do
     "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-onboarding.xml >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" pull /sdcard/shraddha-onboarding.xml "$CAPTURE_DIR/onboarding-hierarchy.xml" >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/onboarding-screen.png"
+    # Tap an accessible UI node using its live UIAutomator bounds, not device-specific coordinates.
+    tap_accessible_node() {
+      local hierarchy="$1" label="$2"
+      local point
+      point="$(python3 - "$hierarchy" "$label" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+needle = sys.argv[2]
+for node in root.iter("node"):
+    if node.attrib.get("text", "").strip() == needle or node.attrib.get("content-desc", "").strip() == needle:
+        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        if m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            print(f"{(x1+x2)//2} {(y1+y2)//2}")
+            raise SystemExit(0)
+raise SystemExit(1)
+PY
+)" || { echo "ERROR: accessible UI node '$label' not found in $hierarchy"; return 1; }
+      read -r x y <<< "$point"
+      echo "Tapping '$label' at live bounds center ($x,$y)"
+      "$ADB" -s "$SERIAL" shell input tap "$x" "$y"
+    }
+    capture_page() {
+      local name="$1"
+      sleep 3
+      "$ADB" -s "$SERIAL" shell uiautomator dump "/sdcard/shraddha-$name.xml" >/dev/null 2>&1 || true
+      "$ADB" -s "$SERIAL" pull "/sdcard/shraddha-$name.xml" "$CAPTURE_DIR/$name-hierarchy.xml" >/dev/null 2>&1 || true
+      "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/$name-screen.png"
+    }
+
     if grep -q 'text="Skip"' "$CAPTURE_DIR/onboarding-hierarchy.xml" 2>/dev/null; then
-      "$ADB" -s "$SERIAL" shell input tap 890 190
+      tap_accessible_node "$CAPTURE_DIR/onboarding-hierarchy.xml" "Skip"
       sleep 6
     fi
     "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$CAPTURE_DIR/activity-state.txt" 2>&1 || true
-    "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/home-screen.png"
-    "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/shraddha-window.xml >/dev/null 2>&1 || true
-    "$ADB" -s "$SERIAL" pull /sdcard/shraddha-window.xml "$CAPTURE_DIR/window-hierarchy.xml" >/dev/null 2>&1 || true
-    if grep -q 'text="Skip"' "$CAPTURE_DIR/window-hierarchy.xml" 2>/dev/null; then
+    capture_page "home"
+    if grep -q 'text="Skip"' "$CAPTURE_DIR/home-hierarchy.xml" 2>/dev/null; then
       echo "ERROR: onboarding Skip action did not navigate to Home."
       exit 1
     fi
-    echo "Captured onboarding and actual Home screenshots with their UI hierarchy."
+
+    # Capture the primary destinations from the same installed build and emulator.
+    for page in Assistant Experts More; do
+      tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "$page"
+      capture_page "$(printf '%s' "$page" | tr '[:upper:]' '[:lower:]')"
+    done
+    tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Settings"
+    capture_page "settings"
+    echo "Captured Home, Assistant, Experts, More and Settings screenshots with UI hierarchies."
     exit 0
   fi
   sleep 5
