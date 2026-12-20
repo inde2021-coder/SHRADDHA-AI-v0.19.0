@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -212,6 +214,33 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 color = colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
+            )
+        }
+
+        Text(
+            text = "शुरू करें",
+            color = colors.accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HomeAction(
+                modifier = Modifier.weight(1f).height(82.dp),
+                icon = Icons.Default.CameraAlt,
+                label = "कैमरे से पूछें",
+                active = false,
+                onClick = { navController.navigate("visual_lens") }
+            )
+            HomeAction(
+                modifier = Modifier.weight(1f).height(82.dp),
+                icon = Icons.Default.Devices,
+                label = "फोन से PC चलाएँ",
+                active = false,
+                onClick = { navController.navigate("device_center") }
             )
         }
     }
