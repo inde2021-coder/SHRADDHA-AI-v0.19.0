@@ -133,6 +133,8 @@ PY
       tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "$page"
       capture_page "$(printf '%s' "$page" | tr '[:upper:]' '[:lower:]')"
     done
+    tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Home"
+    capture_page "home-return"
     tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Settings"
     capture_page "settings"
     echo "Captured Home, Assistant, Experts, More and Settings screenshots with UI hierarchies."
