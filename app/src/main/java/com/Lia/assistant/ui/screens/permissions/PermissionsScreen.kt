@@ -189,7 +189,7 @@ fun PermissionsScreen(
                         Column(Modifier.weight(1f)) {
                             Text(row.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Spacer(Modifier.height(3.dp))
-                            Text(row.detail, color = colors.textSecondary, fontSize = 11.sp)
+                            Text(row.detail, color = colors.textSecondary, fontSize = 12.sp)
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -205,7 +205,7 @@ fun PermissionsScreen(
                                 AccessState.NOT_AVAILABLE -> colors.textSecondary
                             },
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
