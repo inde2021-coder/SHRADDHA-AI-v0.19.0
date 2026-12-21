@@ -86,16 +86,16 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(assistantName, fontFamily = SerifFontFamily, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                Text("आपकी निजी AI सहायक", color = colors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("आपकी निजी AI सहायक", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("संस्करण ${details.first}  •  बिल्ड ${details.second}", color = colors.textSecondary, fontSize = 11.sp)
+                Text("संस्करण ${details.first}  •  बिल्ड ${details.second}", color = colors.textSecondary, fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text("निर्माता", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("निर्माता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth()
@@ -115,7 +115,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(DEVELOPER_NAME, color = colors.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("संस्थापक और डेवलपर • श्रद्धा AI", color = colors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("संस्थापक और डेवलपर • श्रद्धा AI", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "श्रद्धा AI के निर्माता — आवाज़ आधारित सहायता, उपयोगी AI टूल और कनेक्टेड डिवाइस सुविधाएँ एक ही ऐप में उपलब्ध कराने का प्रयास।",
@@ -129,7 +129,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 ) {
                     Icon(Icons.Default.Email, contentDescription = null, tint = colors.accent)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("डेवलपर से संपर्क", color = colors.textSecondary, fontSize = 10.sp)
+                        Text("डेवलपर से संपर्क", color = colors.textSecondary, fontSize = 12.sp)
                         Text(DEVELOPER_EMAIL, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Icon(Icons.Default.ContentCopy, contentDescription = "ईमेल कॉपी करें", tint = colors.accent)
@@ -155,7 +155,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
             AboutBullet("Accessibility अनुमति से फोन और ऐप नियंत्रित करें")
             AboutBullet("सहायता प्राप्त PC सुविधाओं के लिए Windows companion जोड़ें")
             AboutBullet("सहायक का नाम, अवतार, आवाज़ और orb शैली बदलें")
-            Text("कुछ सुविधाओं के लिए अनुमति, सेटअप, इंटरनेट या अनुकूल डिवाइस आवश्यक है।", color = colors.textSecondary, fontSize = 10.sp, lineHeight = 15.sp)
+            Text("कुछ सुविधाओं के लिए अनुमति, सेटअप, इंटरनेट या अनुकूल डिवाइस आवश्यक है।", color = colors.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -167,9 +167,9 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(14.dp))
-        Text("भारत में स्नेह से बनाया गया", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("भारत में स्नेह से बनाया गया", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(5.dp))
-        Text("© 2026 Shrad Patel • Shraddha AI", color = colors.textSecondary, fontSize = 10.sp)
+        Text("© 2026 Shrad Patel • Shraddha AI", color = colors.textSecondary, fontSize = 12.sp)
     }
 }
 
@@ -192,7 +192,7 @@ private fun InfoCard(title: String, icon: androidx.compose.ui.graphics.vector.Im
 private fun AboutBullet(text: String) {
     val colors = LocalNovaColors.current
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        Text("✦", color = colors.accent, fontSize = 11.sp)
+        Text("✦", color = colors.accent, fontSize = 12.sp)
         Text(text, color = colors.textPrimary, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 8.dp))
     }
 }
@@ -201,7 +201,7 @@ private fun AboutBullet(text: String) {
 private fun AboutDetail(label: String, value: String) {
     val colors = LocalNovaColors.current
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(label, color = colors.textSecondary, fontSize = 10.sp)
+        Text(label, color = colors.textSecondary, fontSize = 12.sp)
         Text(value, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
