@@ -81,6 +81,7 @@ fun NovaGlassCard(
 
     Column(
         modifier = modifier
+            .fillMaxWidth()
             .depthSurface(shape = shape, elevation = elevation, rimColor = colors.rimLight)
             .clip(shape)
             .background(colors.surfaceGlass)
