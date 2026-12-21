@@ -67,6 +67,16 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         ).trim().ifBlank { AssistantBrand.FULL_NAME }
         var showMore by remember { mutableStateOf(false) }
 
+        // Keep the two high-value download destinations visible instead of hiding them
+        // inside the collapsed secondary-tools accordion.
+        val libraryActions = listOf(
+            ActionItem("AI लाइब्रेरी और डाउनलोड", "Official AI libraries खोजें और publisher से सुरक्षित download करें", Icons.Default.Security) {
+                navController.navigate("plugins")
+            },
+            ActionItem("ऑफ़लाइन Voice Packs", "Hindi, Marathi, Sanskrit और English voice packs डाउनलोड / import करें", Icons.Default.Mic) {
+                navController.navigate("voice")
+            }
+        )
         val mainActions = listOf(
             ActionItem("बात करें", "${assistantName} से आवाज़ में बात करें", Icons.Default.Mic) {
                 navController.navigate("voice")
@@ -88,12 +98,6 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             }
         )
         val moreActions = listOf(
-            ActionItem("AI लाइब्रेरी और डाउनलोड", "Official libraries खोजें और publisher से सुरक्षित download करें", Icons.Default.Security) {
-                navController.navigate("plugins")
-            },
-            ActionItem("ऑफ़लाइन Voice Packs", "Hindi, Marathi, Sanskrit और English voice packs डाउनलोड / import करें", Icons.Default.Mic) {
-                navController.navigate("voice")
-            },
             ActionItem("Expert Studio", "विशेष सवालों और तकनीकी मदद के लिए", Icons.Default.AutoAwesome) {
                 navController.navigate("expert_studio")
             },
@@ -127,6 +131,8 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                     Text("काम चुनें — बाकी निर्देश Shraddha को बोलें या लिखें।", color = colors.textSecondary, fontSize = 11.sp)
                 }
             }
+            Text("लाइब्रेरी और Voice", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            libraryActions.forEach { ActionCard(it) }
             Text("रोज़ के काम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             mainActions.forEach { ActionCard(it) }
             Column(
