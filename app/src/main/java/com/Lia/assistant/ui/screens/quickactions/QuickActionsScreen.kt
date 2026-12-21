@@ -70,10 +70,10 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         // Keep the two high-value download destinations visible instead of hiding them
         // inside the collapsed secondary-tools accordion.
         val libraryActions = listOf(
-            ActionItem("AI लाइब्रेरी और डाउनलोड", "Official AI libraries खोजें और publisher से सुरक्षित download करें", Icons.Default.Security) {
+            ActionItem("AI लाइब्रेरी और डाउनलोड", "आधिकारिक लाइब्रेरी देखें और सुरक्षित तरीके से फ़ाइल डाउनलोड करें", Icons.Default.Security) {
                 navController.navigate("plugins")
             },
-            ActionItem("ऑफ़लाइन Voice Packs", "Hindi, Marathi, Sanskrit और English voice packs डाउनलोड / import करें", Icons.Default.Mic) {
+            ActionItem("ऑफ़लाइन Voice Packs", "हिंदी, मराठी, संस्कृत और अंग्रेज़ी voice packs डाउनलोड करें", Icons.Default.Mic) {
                 navController.navigate("voice")
             }
         )
@@ -84,7 +84,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             ActionItem("संदेश लिखें", "टेक्स्ट में सवाल या निर्देश दें", Icons.AutoMirrored.Filled.Message) {
                 navController.navigate("chat")
             },
-            ActionItem("सीखें", "गीता के 18 अध्याय, पाठ्यक्रम और सुरक्षित learning progress", Icons.Default.School) {
+            ActionItem("सीखें", "गीता के 18 अध्याय और अपनी पढ़ाई की प्रगति देखें", Icons.Default.School) {
                 context.startActivity(android.content.Intent(context, CurriculumLearningActivity::class.java))
             },
             ActionItem("कैमरे से पूछें", "सामने की चीज़ को कैमरे से समझें", Icons.Default.CameraAlt) {
@@ -93,18 +93,18 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             ActionItem("फोन से PC चलाएँ", "पहले PC जोड़ें, फिर बोलकर या लिखकर आदेश दें", Icons.Default.Devices) {
                 navController.navigate("device_center")
             },
-            ActionItem("फोन ऐप चलाएँ", "अनुमति देकर ऐप पर काम करवाएँ", Icons.Default.AutoAwesome) {
+            ActionItem("फोन ऐप चलाएँ", "अनुमति देकर फोन के ऐप्स पर काम करवाएँ", Icons.Default.AutoAwesome) {
                 context.startActivity(android.content.Intent(context, OperatorActivity::class.java))
             }
         )
         val moreActions = listOf(
-            ActionItem("Expert Studio", "विशेष सवालों और तकनीकी मदद के लिए", Icons.Default.AutoAwesome) {
+            ActionItem("विशेषज्ञ स्टूडियो", "विशेष सवालों और तकनीकी मदद के लिए", Icons.Default.AutoAwesome) {
                 navController.navigate("expert_studio")
             },
-            ActionItem("Project Lab", "बड़े काम की योजना और प्रगति", Icons.Default.Web) {
+            ActionItem("प्रोजेक्ट लैब", "बड़े काम की योजना और प्रगति", Icons.Default.Web) {
                 navController.navigate("project_lab")
             },
-            ActionItem("यादें और बैकअप", "सेव की गई यादें और सुरक्षित कॉपी", Icons.Default.Security) {
+            ActionItem("यादें और बैकअप", "सहेजी गई यादें और सुरक्षित कॉपी", Icons.Default.Security) {
                 navController.navigate("data_vault")
             },
             ActionItem("वेबसाइट बनाना", "वेबसाइट का काम शुरू करें", Icons.Default.Web) {
@@ -128,10 +128,10 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                 }
                 Column {
                     Text("आप क्या करना चाहते हैं?", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("काम चुनें — बाकी निर्देश Shraddha को बोलें या लिखें।", color = colors.textSecondary, fontSize = 11.sp)
+                    Text("काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।", color = colors.textSecondary, fontSize = 11.sp)
                 }
             }
-            Text("लाइब्रेरी और Voice", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             libraryActions.forEach { ActionCard(it) }
             Text("रोज़ के काम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             mainActions.forEach { ActionCard(it) }
@@ -162,13 +162,13 @@ private fun ActionCard(item: ActionItem) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceRaised)
             .border(1.dp, colors.surfaceBorder, RoundedCornerShape(18.dp))
-            .clickable(onClick = item.action).padding(14.dp),
+            .clickable(onClick = item.action).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(item.icon, contentDescription = null, tint = colors.accent)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(item.title, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(item.explanation, color = colors.textSecondary, fontSize = 10.sp)
+            Text(item.title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(item.explanation, color = colors.textSecondary, fontSize = 9.sp, lineHeight = 13.sp)
         }
         Text("›", color = colors.accentSecondary, fontSize = 22.sp)
     }
