@@ -49,7 +49,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
     var projectName by remember { mutableStateOf("") }
     var seriesLedCount by remember { mutableStateOf("1") }
     var netlist by remember { mutableStateOf("") }
-    var circuitNetlist by remember { mutableStateOf("V1 VIN 0 DC 12\nR1 VIN VOUT 10k\nR2 VOUT 0 10k\n.op\n.end") }
+    var circuitNetlist by remember { mutableStateOf("") }
     var boardWidthMm by remember { mutableStateOf("80") }
     var boardHeightMm by remember { mutableStateOf("50") }
     var plateThicknessMm by remember { mutableStateOf("3") }
