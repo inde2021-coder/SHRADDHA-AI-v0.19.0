@@ -81,7 +81,7 @@ fun ProjectLabScreen(navController: NavController) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
-                            ?: error("Could not open the selected backup destination.")
+                            ?: error("चुने गए बैकअप का सेव स्थान नहीं खुल सका।")
                     }
                 }
                 status = result.fold({ "प्रोजेक्ट बैकअप सफलतापूर्वक एक्सपोर्ट हुआ।" }, { "बैकअप एक्सपोर्ट विफल: ${it.message}" })
@@ -243,7 +243,7 @@ fun ProjectLabScreen(navController: NavController) {
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
             Text("प्रोजेक्ट बैकअप", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("JSON कॉपी एक्सपोर्ट करें या बैकअप रीस्टोर करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
+            Text("JSON बैकअप एक्सपोर्ट या बहाल करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "बैकअप एक्सपोर्ट करें",
