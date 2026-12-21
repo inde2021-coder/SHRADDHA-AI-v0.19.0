@@ -251,7 +251,21 @@ fun SocialPublishingScreen(navController: NavController) {
                         selected = platform == item,
                         onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" },
                         enabled = !busy && !mediaPickerOpen,
-                        label = { Text(item.replaceFirstChar { it.uppercase() }, maxLines = 1) }
+                        label = {
+                        Text(
+                            when (item) {
+                                "telegram" -> "टेलीग्राम"
+                                "mastodon" -> "मैस्टोडॉन"
+                                "bluesky" -> "ब्लूस्काई"
+                                "linkedin" -> "लिंक्डइन"
+                                "facebook" -> "फ़ेसबुक"
+                                "instagram" -> "इंस्टाग्राम"
+                                "x" -> "X"
+                                else -> item
+                            },
+                            maxLines = 1
+                        )
+                    }
                     )
                 }
             }
@@ -297,7 +311,18 @@ fun SocialPublishingScreen(navController: NavController) {
                 Text(if (platform == "instagram") "Instagram मीडिया प्रकार" else "Facebook Page मीडिया प्रकार", color = colors.accent)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     (if (platform == "instagram") listOf("image", "reel", "story_image", "story_video") else listOf("image", "video")).forEach { kind ->
-                        FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = { mediaKind = kind }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replace('_', ' ').replaceFirstChar { it.uppercase() }) })
+                        FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = { mediaKind = kind }, modifier = Modifier.fillMaxWidth(), label = { Text(
+                            when (kind) {
+                                "image" -> "इमेज"
+                                "video" -> "वीडियो"
+                                "reel" -> "रील"
+                                "story_image" -> "स्टोरी इमेज"
+                                "story_video" -> "स्टोरी वीडियो"
+                                "gif" -> "GIF"
+                                else -> kind
+                            },
+                            maxLines = 1
+                        ) })
                     }
                 }
                 OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, label = { Text("पब्लिक HTTPS मीडिया URL") }, modifier = Modifier.fillMaxWidth())
@@ -348,7 +373,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             mediaMimeType = ""
                             mediaFileName = ""
                             status = "जोड़ने के लिए नई ${kind} फ़ाइल चुनें।"
-                        }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replaceFirstChar { it.uppercase() }) })
+                        }, modifier = Modifier.fillMaxWidth(), label = { Text(if (kind == "image") "इमेज" else if (kind == "video") "वीडियो" else "GIF", maxLines = 1) })
                     }
                 }
                 NovaButton(text = if (busy) "तैयार हो रहा है…" else "इमेज / वीडियो चुनें (अधिकतम 8 MiB)", onClick = {
