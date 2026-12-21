@@ -95,6 +95,14 @@ fun VoiceScreen(
     var pendingVoicePackLanguage by remember { mutableStateOf(OfflineShraddhaVoiceRuntime.Language.HINDI) }
     var isPreviewingShraddhaVoice by remember { mutableStateOf(false) }
     var shraddhaVoicePreviewStatus by remember { mutableStateOf("") }
+    var localVoiceStatuses by remember {
+        mutableStateOf(
+            OfflineShraddhaVoiceRuntime.Language.entries.associateWith {
+                OfflineShraddhaVoiceRuntime.Status(false, "स्थानीय voice pack जाँचा जा रहा है…")
+            }
+        )
+    }
+    var voicePackRefreshKey by remember { mutableIntStateOf(0) }
     var offlineModelStatus by remember { mutableStateOf("") }
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var allowPriyamvadaPrivateUse by remember { mutableStateOf(false) }
@@ -113,6 +121,17 @@ fun VoiceScreen(
         }
         selectedModelStatus = refreshed
         offlineModelStatus = refreshed.detail
+    }
+
+    // Voice-pack status touches app-private files. Resolve all language cards off the
+    // main thread and refresh after an import instead of doing file I/O on every recomposition.
+    LaunchedEffect(context, voicePackRefreshKey) {
+        val refreshed = withContext(Dispatchers.IO) {
+            OfflineShraddhaVoiceRuntime.Language.entries.associateWith { language ->
+                OfflineShraddhaVoiceRuntime.status(context.applicationContext, language)
+            }
+        }
+        localVoiceStatuses = refreshed
     }
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
@@ -156,6 +175,7 @@ fun VoiceScreen(
                     { it.detail },
                     { it.localizedMessage ?: "Local voice pack import failed." }
                 )
+                voicePackRefreshKey++
             }
         }
     }
@@ -321,7 +341,8 @@ fun VoiceScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OfflineShraddhaVoiceRuntime.Language.entries.forEach { voiceLanguage ->
-                            val localVoiceStatus = OfflineShraddhaVoiceRuntime.status(context, voiceLanguage)
+                            val localVoiceStatus = localVoiceStatuses[voiceLanguage]
+                                ?: OfflineShraddhaVoiceRuntime.Status(false, "स्थानीय voice pack स्थिति उपलब्ध नहीं है।")
                             Text(
                                 text = "Local ${voiceLanguage.name.lowercase()} Shraddha voice: ${localVoiceStatus.detail}",
                                 color = if (localVoiceStatus.ready) colors.accent else colors.textSecondary,
