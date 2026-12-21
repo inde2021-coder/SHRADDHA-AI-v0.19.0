@@ -65,12 +65,12 @@ fun HistoryScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "History",
+                text = "बातचीत का इतिहास",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
@@ -79,7 +79,7 @@ fun HistoryScreen(
                 IconButton(onClick = { appState.clearConversations() }) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Clear All",
+                        contentDescription = "सब मिटाएँ",
                         tint = colors.error
                     )
                 }
@@ -92,7 +92,7 @@ fun HistoryScreen(
         NovaTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Search conversations...",
+            placeholder = "बातचीत खोजें...",
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -104,9 +104,9 @@ fun HistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 NovaEmptyState(
-                    title = "No conversations yet",
-                    subtitle = "Start a voice conversation or typed chat with ${appState.assistantName}.",
-                    actionText = "Start Talking",
+                    title = "अभी कोई बातचीत नहीं है",
+                    subtitle = "${appState.assistantName} के साथ आवाज़ या लिखकर बातचीत शुरू करें।",
+                    actionText = "बात शुरू करें",
                     onActionClick = { navController.navigate("voice") }
                 )
             }
