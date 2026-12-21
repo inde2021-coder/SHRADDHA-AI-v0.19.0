@@ -74,9 +74,9 @@ fun ProfileScreen(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
-            Text("$assistantName Profile", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+            Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary)
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -89,22 +89,22 @@ fun ProfileScreen(
             AssistantAvatarMedia(
                 uri = appState.assistantAvatarUri,
                 fallbackRes = R.drawable.shraddha_ai_hero,
-                contentDescription = "$assistantName avatar",
+                contentDescription = "$assistantName अवतार",
                 modifier = Modifier.fillMaxSize().clip(CircleShape)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "${assistantName.uppercase()} AVATAR",
+            "${assistantName.uppercase()} अवतार",
             color = colors.accent,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NovaButton(text = "Change Avatar (Image / GIF / Video)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) })
+        NovaButton(text = "अवतार बदलें (इमेज / GIF / वीडियो)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) })
         NovaButton(
-            text = "Use Default $assistantName Image",
+            text = "$assistantName की डिफ़ॉल्ट इमेज इस्तेमाल करें",
             onClick = { appState.applyAssistantAvatar(context, null) },
             type = NovaButtonType.TEXT
         )
@@ -112,11 +112,11 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(18.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column {
-                Text("Your Display Name", fontSize = 13.sp, color = colors.textSecondary)
+                Text("आपका डिस्प्ले नाम", fontSize = 13.sp, color = colors.textSecondary)
                 Spacer(modifier = Modifier.height(8.dp))
-                NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = "Enter your name")
+                NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = "अपना नाम लिखें")
                 Spacer(modifier = Modifier.height(12.dp))
-                NovaButton(text = "Save Name", onClick = { appState.applyUserName(context, nameInput) })
+                NovaButton(text = "नाम सेव करें", onClick = { appState.applyUserName(context, nameInput) })
             }
         }
 
