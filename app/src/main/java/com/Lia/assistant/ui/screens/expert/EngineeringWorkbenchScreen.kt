@@ -76,27 +76,27 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
     }
     Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NovaTopBar(title = "इंजीनियरिंग कार्यक्षेत्र", navigationIcon = {
-            IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary) }
+            IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary) }
         })
         NovaGlassCard {
             Text("OHM'S LAW • V = I × R", color = colors.accent)
             OutlinedTextField(value = voltage, onValueChange = { voltage = it.take(20) }, label = { Text("वोल्टेज (V)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = resistance, onValueChange = { resistance = it.take(20) }, label = { Text("रेज़िस्टेंस (Ω)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = current, onValueChange = { current = it.take(20) }, label = { Text("करंट (A)") }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "CALCULATE V / I / R / POWER", onClick = {
+            NovaButton(text = "V / I / R / पावर की गणना करें", onClick = {
                 val v=voltage.toDoubleOrNull(); val r=resistance.toDoubleOrNull(); val i=current.toDoubleOrNull()
                 val calculated = EngineeringCalculations.ohmsLaw(v, r, i)
                 result = if (calculated == null) {
-                    "Enter finite, non-negative values; resistance must be greater than zero and calculations must remain in range."
+                    "सीमित और शून्य या धनात्मक मान दर्ज करें। रेज़िस्टेंस शून्य से अधिक होना चाहिए और गणना निर्धारित सीमा में रहनी चाहिए।"
                 } else {
                     buildList {
-                        calculated.currentFromVoltageAndResistance?.let { add("Current from V/R = ${fmt.format(it)} A") }
-                        calculated.powerFromVoltageAndResistance?.let { add("Power from V²/R = ${fmt.format(it)} W") }
-                        if (v != null && i != null && i == 0.0) add("Resistance from V/I = undefined at 0 A")
-                        else calculated.resistanceFromVoltageAndCurrent?.let { add("Resistance from V/I = ${fmt.format(it)} Ω") }
-                        calculated.powerFromVoltageAndCurrent?.let { add("Power from V×I = ${fmt.format(it)} W") }
-                        calculated.voltageFromCurrentAndResistance?.let { add("Voltage from I×R = ${fmt.format(it)} V") }
-                    }.joinToString("\n").ifBlank { "Enter at least two values to calculate." }
+                        calculated.currentFromVoltageAndResistance?.let { add("V/R से करंट = ${fmt.format(it)} A") }
+                        calculated.powerFromVoltageAndResistance?.let { add("V²/R से पावर = ${fmt.format(it)} W") }
+                        if (v != null && i != null && i == 0.0) add("0 A पर V/I से रेज़िस्टेंस निर्धारित नहीं हो सकता")
+                        else calculated.resistanceFromVoltageAndCurrent?.let { add("V/I से रेज़िस्टेंस = ${fmt.format(it)} Ω") }
+                        calculated.powerFromVoltageAndCurrent?.let { add("V×I से पावर = ${fmt.format(it)} W") }
+                        calculated.voltageFromCurrentAndResistance?.let { add("I×R से वोल्टेज = ${fmt.format(it)} V") }
+                    }.joinToString("\n").ifBlank { "गणना के लिए कम-से-कम दो मान दर्ज करें।" }
                 }
             }, modifier = Modifier.fillMaxWidth())
         }
@@ -105,12 +105,12 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             OutlinedTextField(value = ledSupply, onValueChange = { ledSupply=it.take(20) }, label = { Text("सप्लाई वोल्टेज (V)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = ledForward, onValueChange = { ledForward=it.take(20) }, label = { Text("LED फ़ॉरवर्ड वोल्टेज (V)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = ledCurrent, onValueChange = { ledCurrent=it.take(20) }, label = { Text("लक्षित करंट (mA)") }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "CALCULATE LED RESISTOR", onClick = {
+            NovaButton(text = "LED रेज़िस्टर की गणना करें", onClick = {
                 val vs=ledSupply.toDoubleOrNull(); val vf=ledForward.toDoubleOrNull(); val ma=ledCurrent.toDoubleOrNull()
                 val calculation = if (vs != null && vf != null && ma != null) EngineeringCalculations.ledSeriesResistor(vs, vf, ma) else null
                 result = if (calculation != null) {
-                    "Required resistance: ${fmt.format(calculation.resistanceOhms)} Ω\nMinimum resistor dissipation: ${fmt.format(calculation.resistorPowerWatts)} W\nChoose the next higher standard resistance and a suitably derated power rating."
-                } else "Supply must exceed LED forward voltage; current must be between 0 and 1000 mA, and all values must be finite."
+                    "आवश्यक रेज़िस्टेंस: ${fmt.format(calculation.resistanceOhms)} Ω\nन्यूनतम रेज़िस्टर पावर: ${fmt.format(calculation.resistorPowerWatts)} W\nअगला बड़ा मानक रेज़िस्टेंस और उचित पावर रेटिंग चुनें।"
+                } else "सप्लाई वोल्टेज LED के फ़ॉरवर्ड वोल्टेज से अधिक होना चाहिए। करंट 0 से 1000 mA के बीच और सभी मान सीमित होने चाहिए।"
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
         }
         NovaGlassCard {
@@ -118,29 +118,29 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             OutlinedTextField(value = dividerSupply, onValueChange = { dividerSupply=it.take(20) }, label = { Text("इनपुट वोल्टेज (V)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = topResistor, onValueChange = { topResistor=it.take(20) }, label = { Text("ऊपरी रेज़िस्टर (Ω)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = bottomResistor, onValueChange = { bottomResistor=it.take(20) }, label = { Text("निचला रेज़िस्टर (Ω)") }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "CALCULATE DIVIDER", onClick = {
+            NovaButton(text = "वोल्टेज डिवाइडर की गणना करें", onClick = {
                 val vin=dividerSupply.toDoubleOrNull(); val r1=topResistor.toDoubleOrNull(); val r2=bottomResistor.toDoubleOrNull()
                 val calculation = if (vin != null && r1 != null && r2 != null) EngineeringCalculations.voltageDivider(vin, r1, r2) else null
                 result = if (calculation != null) {
-                    "Unloaded output: ${fmt.format(calculation.outputVolts)} V\nDivider current: ${fmt.format(calculation.currentAmps)} A\nTotal resistance: ${fmt.format(calculation.totalResistanceOhms)} Ω\nLoaded output will be lower; include load impedance in a real design."
-                } else "Enter finite input voltage and positive resistor values; totals must remain in numeric range."
+                    "बिना लोड आउटपुट: ${fmt.format(calculation.outputVolts)} V\nडिवाइडर करंट: ${fmt.format(calculation.currentAmps)} A\nकुल रेज़िस्टेंस: ${fmt.format(calculation.totalResistanceOhms)} Ω\nवास्तविक डिज़ाइन में लोड इम्पीडेंस शामिल करें; लोड जुड़ने पर आउटपुट घटेगा।"
+                } else "सीमित इनपुट वोल्टेज और धनात्मक रेज़िस्टर मान दर्ज करें; कुल मान संख्यात्मक सीमा में होने चाहिए।"
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
         }
         NovaGlassCard {
             Text("लोकल DC सर्किट सिम्युलेटर", color = colors.accent)
             Text("समर्थित: रेज़िस्टर (R), DC वोल्टेज स्रोत (V), DC करंट स्रोत (I), ग्राउंड नोड 0। यह सीमित DC ऑपरेटिंग-पॉइंट सॉल्वर है, ट्रांज़िएंट/AC SPICE नहीं।", color = colors.textSecondary)
             OutlinedTextField(value = circuitNetlist, onValueChange = { circuitNetlist = it.take(32_000) }, label = { Text("SPICE-संगत DC नेटलिस्ट") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
-            NovaButton(text = "RUN LOCAL DC SIMULATION", onClick = {
+            NovaButton(text = "लोकल DC सिमुलेशन चलाएँ", onClick = {
                 result = CircuitDcSolver.solve(circuitNetlist).fold(
                     onSuccess = { solved ->
-                        "DC operating point\n" + solved.nodeVoltages.entries.joinToString("\n") { (node, volts) -> "V($node) = ${fmt.format(volts)} V" } +
+                        "DC ऑपरेटिंग पॉइंट\n" + solved.nodeVoltages.entries.joinToString("\n") { (node, volts) -> "V($node) = ${fmt.format(volts)} V" } +
                             if (solved.voltageSourceCurrents.isEmpty()) "" else "\n\nVoltage source currents\n" +
                                 solved.voltageSourceCurrents.entries.joinToString("\n") { (name, amps) -> "I($name) = ${fmt.format(amps)} A" }
                     },
-                    onFailure = { "Simulation failed: ${it.message ?: "invalid circuit"}" }
+                    onFailure = { "सिमुलेशन विफल: ${it.message ?: "सर्किट अमान्य है"}" }
                 )
             }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "EXPORT SIMULATION NETLIST", onClick = {
+            NovaButton(text = "सिमुलेशन नेटलिस्ट एक्सपोर्ट करें", onClick = {
                 pendingNetlist = circuitNetlist
                 netlistLauncher.launch("shraddha-dc-circuit.cir")
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -149,7 +149,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             Text("सर्किट प्रोजेक्ट • SPICE नेटलिस्ट", color = colors.accent)
             OutlinedTextField(value = projectName, onValueChange = { projectName = it.take(80) }, label = { Text("प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = seriesLedCount, onValueChange = { seriesLedCount = it.filter(Char::isDigit).take(2) }, label = { Text("सीरीज़ LED की संख्या (1–10)") }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "GENERATE SPICE NETLIST", onClick = {
+            NovaButton(text = "SPICE नेटलिस्ट बनाएँ", onClick = {
                 val vs=ledSupply.toDoubleOrNull(); val vf=ledForward.toDoubleOrNull(); val ma=ledCurrent.toDoubleOrNull(); val count=seriesLedCount.toIntOrNull()
                 if (vs==null || vf==null || ma==null || count==null || count !in 1..10 || vf<0 || ma<=0 || vs<=count*vf) {
                     result = "Cannot generate: supply must exceed total LED forward voltage and current/count must be valid."
@@ -174,8 +174,8 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             if (netlist.isNotBlank()) {
                 Text(netlist, color = colors.textSecondary)
-                NovaButton(text = "EXPORT .CIR NETLIST", onClick = { netlistLauncher.launch(projectName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "circuit" } + ".cir") }, modifier = Modifier.fillMaxWidth())
-                NovaButton(text = "EXPORT CIRCUIT BOM CSV", onClick = {
+                NovaButton(text = ".CIR नेटलिस्ट एक्सपोर्ट करें", onClick = { netlistLauncher.launch(projectName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "circuit" } + ".cir") }, modifier = Modifier.fillMaxWidth())
+                NovaButton(text = "सर्किट BOM CSV एक्सपोर्ट करें", onClick = {
                     val vs=ledSupply.toDoubleOrNull() ?: 0.0
                     val vf=ledForward.toDoubleOrNull() ?: 0.0
                     val ma=ledCurrent.toDoubleOrNull() ?: 0.0
@@ -203,7 +203,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             OutlinedTextField(value = plateThicknessMm, onValueChange = { plateThicknessMm = it.take(12) }, label = { Text("प्लेट की मोटाई (mm)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = holeDiameterMm, onValueChange = { holeDiameterMm = it.take(12) }, label = { Text("माउंटिंग होल का व्यास (mm)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = holeOffsetMm, onValueChange = { holeOffsetMm = it.take(12) }, label = { Text("होल सेंटर ऑफ़सेट (mm)") }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "EXPORT OPENSCAD .SCAD", onClick = {
+            NovaButton(text = "OpenSCAD .SCAD एक्सपोर्ट करें", onClick = {
                 val values = listOf(boardWidthMm, boardHeightMm, plateThicknessMm, holeDiameterMm, holeOffsetMm).map { it.toDoubleOrNull() }
                 if (values.any { it == null }) {
                     result = "Enter valid numeric CAD dimensions."
@@ -218,7 +218,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                     }.onFailure { result = it.message ?: "CAD export failed." }
                 }
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-            NovaButton(text = "EXPORT KICAD PLACEMENT CSV", onClick = {
+            NovaButton(text = "KiCad प्लेसमेंट CSV एक्सपोर्ट करें", onClick = {
                 val width = boardWidthMm.toDoubleOrNull()
                 val height = boardHeightMm.toDoubleOrNull()
                 val count = seriesLedCount.toIntOrNull()
@@ -235,7 +235,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
         NovaGlassCard {
             Text("गणना का परिणाम", color = colors.accent)
             Text(result, color = colors.textPrimary)
-            NovaButton(text = "EXPORT WORKSHEET CSV", onClick = {
+            NovaButton(text = "वर्कशीट CSV एक्सपोर्ट करें", onClick = {
                 exportText = "Field,Value\nOhm voltage input,$voltage\nOhm resistance input,$resistance\nOhm current input,$current\nLED supply voltage,$ledSupply\nLED forward voltage,$ledForward\nLED target current mA,$ledCurrent\nDivider supply voltage,$dividerSupply\nDivider top resistance,$topResistor\nDivider bottom resistance,$bottomResistor\nResult,\"$result\"\n"
                 exportLauncher.launch("shraddha-engineering-worksheet.csv")
             }, modifier = Modifier.fillMaxWidth())
