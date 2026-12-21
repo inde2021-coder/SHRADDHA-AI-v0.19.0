@@ -125,7 +125,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     .clickable { navController.navigate("settings") },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Settings, contentDescription = "सेटिंग्स", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -148,7 +148,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 HomeAction(
                     modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Mic,
-                    label = "Speak",
+                    label = "बोलें",
                     active = orbState == NovaOrbState.LISTENING,
                     onClick = { navController.navigate("voice") }
                 )
@@ -189,7 +189,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 HomeAction(
                     modifier = Modifier.width(66.dp).height(92.dp),
                     icon = Icons.Default.Keyboard,
-                    label = "Type",
+                    label = "लिखें",
                     active = false,
                     onClick = { navController.navigate("chat") }
                 )
