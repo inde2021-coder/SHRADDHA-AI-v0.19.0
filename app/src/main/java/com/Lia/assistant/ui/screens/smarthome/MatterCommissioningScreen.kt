@@ -109,11 +109,11 @@ fun MatterCommissioningScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
+            OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("वापस") }
             Text("Matter डिवाइस सेटअप", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
         }
         Text("नेटिव QR कमीशनिंग • Android फ़ैब्रिक", style = MaterialTheme.typography.titleMedium)
-        Text("Leave the field empty to open Google's built-in QR scanner, or enter the exact Matter QR text (MT:…) / 11- or 21-digit setup code.")
+        Text("Google का QR स्कैनर खोलने के लिए फ़ील्ड खाली छोड़ें, या Matter QR टेक्स्ट (MT:…) / 11 या 21 अंकों का सेटअप कोड दर्ज करें।")
         OutlinedTextField(
             value = pairingPayload,
             onValueChange = { pairingPayload = it.take(128) },
@@ -128,6 +128,6 @@ fun MatterCommissioningScreen(navController: NavController) {
         Text(status, style = MaterialTheme.typography.bodyMedium)
         Text("आपका सेटअप कोड केवल इस कमीशनिंग अनुरोध में उपयोग होगा और Shraddha AI इसे सेव नहीं करता।")
         Text("आवश्यकताएँ: पेयरिंग मोड में संगत Matter डिवाइस, Bluetooth/Wi-Fi चालू और Matter मॉड्यूल सहित अपडेटेड Google Play services।")
-        Text("This flow commissions the device to the Google fabric. It does not yet expose the device for direct control inside Shraddha AI; Home Assistant discovery remains a separate integration.")
+        Text("यह प्रक्रिया डिवाइस को Google fabric से जोड़ती है। अभी Shraddha AI के भीतर इसे सीधे नियंत्रित नहीं किया जा सकता; Home Assistant में खोज अलग integration चरण है।")
     }
 }
