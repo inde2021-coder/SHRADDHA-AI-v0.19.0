@@ -25,7 +25,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     var packageName by remember { mutableStateOf("in.shraddha.generated") }
     var selectedType by remember { mutableStateOf(AppComponent.Type.TEXT) }
     val components = remember { mutableStateListOf<AppComponent>() }
-    var status by remember { mutableStateOf("कंपोनेंट जोड़ें, स्क्रीन का प्रीव्यू देखें और फिर प्रोजेक्ट व Compose source एक्सपोर्ट करें।") }
+    var status by remember { mutableStateOf("कंपोनेंट जोड़ें, स्क्रीन का प्रीव्यू देखें और फिर प्रोजेक्ट व Compose सोर्स एक्सपोर्ट करें।") }
     var showCode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember(context) { EncryptedFeatureStore(context.applicationContext) }
@@ -39,9 +39,9 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
             id = id,
             type = selectedType,
             label = when (selectedType) {
-                AppComponent.Type.TEXT -> "Text label"
-                AppComponent.Type.BUTTON -> "Action button"
-                AppComponent.Type.TEXT_FIELD -> "Enter value"
+                AppComponent.Type.TEXT -> "टेक्स्ट लेबल"
+                AppComponent.Type.BUTTON -> "एक्शन बटन"
+                AppComponent.Type.TEXT_FIELD -> "वैल्यू दर्ज करें"
                 AppComponent.Type.SPACER -> ""
                 AppComponent.Type.DIVIDER -> ""
             },
@@ -107,7 +107,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         }
                     }
                 }
-            }.onSuccess { status = "Android Studio प्रोजेक्ट ZIP एक्सपोर्ट हो गया। इसे Extract करके Android Studio में फ़ोल्डर खोलें।" }
+            }.onSuccess { status = "Android Studio प्रोजेक्ट ZIP एक्सपोर्ट हो गया। ZIP खोलकर फ़ोल्डर Android Studio में इम्पोर्ट करें।" }
                 .onFailure { status = "Android प्रोजेक्ट एक्सपोर्ट विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
         }
     }
