@@ -352,6 +352,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                         NovaButton(
                             text = "हटाएँ",
                             type = NovaButtonType.SECONDARY,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 runCatching { clearProviderKey(context, provider.id) }
                                     .onSuccess {
