@@ -94,7 +94,7 @@ fun ForgeScreen(
                         minLines = 4
                     )
                     NovaButton(
-                        text = "Forge Website",
+                        text = "वेबसाइट बनाएँ",
                         onClick = {
                             val result = ForgeController.start(context, promptInput)
                             startMessage = result.message
@@ -154,7 +154,7 @@ fun ForgeScreen(
                 NovaEmptyState(
                     title = "फ़ोर्ज प्रक्रिया रुक गई",
                     subtitle = state.error ?: "वेबसाइट बनाते समय कुछ गड़बड़ हुई।",
-                    actionText = "Try Again",
+                    actionText = "फिर प्रयास करें",
                     onActionClick = { ForgeController.retry(context) }
                 )
             }
@@ -163,7 +163,7 @@ fun ForgeScreen(
                 NovaEmptyState(
                     title = "फ़ोर्ज रद्द किया गया",
                     subtitle = "आपने वेबसाइट निर्माण रद्द किया।",
-                    actionText = "Start New",
+                    actionText = "नया शुरू करें",
                     onActionClick = { ForgeController.reset() }
                 )
             }
@@ -183,7 +183,7 @@ fun ForgeScreen(
                 },
                 confirmButton = {
                     NovaButton(
-                        text = "Apply Changes",
+                        text = "बदलाव लागू करें",
                         onClick = {
                             showEditDialog = false
                             if (editInput.isNotBlank()) {
