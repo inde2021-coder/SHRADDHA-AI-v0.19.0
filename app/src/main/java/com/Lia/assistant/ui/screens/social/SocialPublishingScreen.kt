@@ -72,7 +72,7 @@ fun SocialPublishingScreen(navController: NavController) {
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
     var needsManualReview by remember { mutableStateOf(false) }
-    var showManualRetryConfirmation करें by remember { mutableStateOf(false) }
+    var showManualRetryConfirmation by remember { mutableStateOf(false) }
     var xConnected by remember { mutableStateOf(false) }
 
     LaunchedEffect(platform) {
@@ -383,7 +383,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 Text("दोबारा प्रयास करने से पहले मैन्युअल जाँच आवश्यक है।", color = colors.textSecondary)
                 NovaButton(
                     text = "I CHECKED THE ACCOUNT — ALLOW ONE NEW ATTEMPT",
-                    onClick = { showManualRetryConfirmation करें = true },
+                    onClick = { showManualRetryConfirmation = true },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -416,9 +416,9 @@ fun SocialPublishingScreen(navController: NavController) {
         }
     }
 
-    if (showManualRetryConfirmation करें) {
+    if (showManualRetryConfirmation) {
         AlertDialog(
-            onDismissRequest = { if (!busy) showManualRetryConfirmation करें = false },
+            onDismissRequest = { if (!busy) showManualRetryConfirmation = false },
             title = { Text("अकाउंट जाँच की पुष्टि करें") },
             text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
             confirmButton = {
@@ -440,7 +440,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     val voiceCleared = runCatching {
                         DeviceLinkManager.clearUncertainVoiceSocialRequest(context, platform, text.trim(), true)
                     }.getOrDefault(false)
-                    showManualRetryConfirmation करें = false
+                    showManualRetryConfirmation = false
                     if (uiCleared || voiceCleared) {
                         needsManualReview = false
                         status = "Local retry ID cleared after your account inspection. Review the post again and tap अभी प्रकाशित करें for a fresh confirmation."
@@ -449,7 +449,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                 }, enabled = !busy) { Text("मैंने जाँच लिया, पोस्ट मौजूद नहीं है") }
             },
-            dismissButton = { TextButton(onClick = { showManualRetryConfirmation करें = false }, enabled = !busy) { Text("रद्द करें") } }
+            dismissButton = { TextButton(onClick = { showManualRetryConfirmation = false }, enabled = !busy) { Text("रद्द करें") } }
         )
     }
 
