@@ -212,7 +212,10 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 },
                 color = colors.textSecondary,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
             )
         }
 
@@ -270,6 +273,6 @@ private fun HomeAction(
     ) {
         Icon(icon, contentDescription = label, tint = if (active) colors.success else colors.accentSecondary, modifier = Modifier.size(30.dp))
         Spacer(Modifier.height(8.dp))
-        Text(label, color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }
