@@ -107,7 +107,7 @@ fun PrivacyScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("डिवाइस पेयरिंग और फ़ाइल ट्रांसफ़र", color = colors.accent, fontSize = 16.sp)
                 Text(
-                    "Paired-device visual frames, clipboard text, quick-share attachments and large-file chunks use ECDH-derived AES-GCM encryption after fingerprint verification. The relay enforces category permissions and one-time grants but cannot inspect encrypted attachment contents. Remote actions require target-side approval. File transfers verify chunk indexes, byte lengths and SHA-256 before saving; the current Android transfer limit is 100 MiB. Malware scanning and physical multi-device interruption testing are not yet verified. Disconnecting this phone does not erase the other device's stored files.",
+                    "Fingerprint सत्यापन के बाद paired device के दृश्य फ़्रेम, clipboard टेक्स्ट, quick-share attachments और बड़ी फ़ाइलों के हिस्से ECDH से बनी AES-GCM encryption का उपयोग करते हैं। Relay category permissions और one-time grants लागू करता है, लेकिन एन्क्रिप्टेड अटैचमेंट की सामग्री नहीं पढ़ सकता। Remote actions के लिए लक्ष्य डिवाइस की अनुमति आवश्यक है। सेव करने से पहले फ़ाइल ट्रांसफ़र में chunk indexes, byte lengths और SHA-256 जाँचे जाते हैं; Android पर वर्तमान ट्रांसफ़र सीमा 100 MiB है। Malware scanning और कई वास्तविक डिवाइसों पर interruption testing अभी सत्यापित नहीं हैं। इस फोन को disconnect करने से दूसरे डिवाइस की सेव फ़ाइलें नहीं मिटतीं।",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
