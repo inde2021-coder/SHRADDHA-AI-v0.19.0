@@ -464,7 +464,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                 gatewayStatus = "HTTPS स्थिति, गेटवे टोकन और प्रदाता कॉन्फ़िगरेशन जाँचे जा रहे हैं…"
                                 scope.launch {
                                     val saved = withContext(Dispatchers.IO) {
-                                        VoiceGatewaySettings.save(context, gatewayBaseUrl, gatewayToken)
+                                        VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
                                     }
                                     val result = saved.fold(
                                         onSuccess = {
