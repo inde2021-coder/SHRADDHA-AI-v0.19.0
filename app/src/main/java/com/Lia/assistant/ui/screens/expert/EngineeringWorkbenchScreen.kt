@@ -46,7 +46,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
     var topResistor by remember { mutableStateOf("10000") }
     var bottomResistor by remember { mutableStateOf("10000") }
     var result by remember { mutableStateOf("Enter values to calculate. Results are estimates, not certified designs.") }
-    var projectName by remember { mutableStateOf("LED Series Circuit") }
+    var projectName by remember { mutableStateOf("") }
     var seriesLedCount by remember { mutableStateOf("1") }
     var netlist by remember { mutableStateOf("") }
     var circuitNetlist by remember { mutableStateOf("V1 VIN 0 DC 12\nR1 VIN VOUT 10k\nR2 VOUT 0 10k\n.op\n.end") }
