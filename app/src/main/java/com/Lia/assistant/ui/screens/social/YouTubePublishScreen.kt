@@ -145,7 +145,7 @@ fun YouTubePublishScreen(navController: NavController) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
-            Text("YouTube पर प्रकाशित करें", modifier = Modifier.padding(top = 12.dp))
+            Text("YouTube पर प्रकाशित करें", modifier = Modifier.weight(1f).padding(top = 8.dp), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Text("YouTube Data API v3 • बाधित अपलोड फिर से जारी किया जा सकता है")
         Text("आवश्यक Google OAuth scope: https://www.googleapis.com/auth/youtube.upload। Access token केवल मेमोरी में उपयोग होता है और सेव नहीं किया जाता।")
@@ -159,8 +159,9 @@ fun YouTubePublishScreen(navController: NavController) {
         Text("प्राइवेसी")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("private", "unlisted", "public").forEach { value ->
-                if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
-                else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
+                val privacyLabel = when (value) { "private" -> "निजी"; "unlisted" -> "लिंक वाले"; else -> "सार्वजनिक" }
+                if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(privacyLabel) }
+                else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(privacyLabel) }
             }
         }
         Button(
