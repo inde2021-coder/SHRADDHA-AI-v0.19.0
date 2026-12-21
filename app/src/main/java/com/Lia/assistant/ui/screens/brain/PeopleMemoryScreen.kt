@@ -61,8 +61,8 @@ fun PeopleMemoryScreen(navController: NavController) {
             val result = withContext(Dispatchers.IO) { store.list() }
             result.onSuccess {
                 people = it
-                status = if (it.isEmpty()) "No people saved yet." else "${it.size} consented record(s) stored securely."
-            }.onFailure { status = it.message ?: "Could not read People Memory." }
+                status = if (it.isEmpty()) "अभी तक किसी व्यक्ति की जानकारी सेव नहीं है।" else "${it.size} सहमति वाले रिकॉर्ड सुरक्षित रूप से सेव हैं।"
+            }.onFailure { status = it.message ?: "People Memory की जानकारी पढ़ी नहीं जा सकी।" }
             busy = false
         }
     }
@@ -71,7 +71,7 @@ fun PeopleMemoryScreen(navController: NavController) {
         refresh()
         val sharing = withContext(Dispatchers.IO) { store.isOnlineAiContextAllowed() }
         sharing.onSuccess { allowOnlineAiContext = it }
-            .onFailure { status = it.message ?: "Could not read AI-sharing permission." }
+            .onFailure { status = it.message ?: "AI के साथ साझा करने की अनुमति पढ़ी नहीं जा सकी।" }
     }
 
     Column(
@@ -110,8 +110,8 @@ fun PeopleMemoryScreen(navController: NavController) {
                             val saved = withContext(Dispatchers.IO) { store.setOnlineAiContextConsent(enabled) }
                             saved.onSuccess {
                                 allowOnlineAiContext = enabled
-                                status = if (enabled) "Online AI may use these notes during your voice sessions." else "People Memory stays local and is not added to online AI prompts."
-                            }.onFailure { status = it.message ?: "Could not save AI-sharing permission." }
+                                status = if (enabled) "ऑनलाइन AI आपके वॉइस सेशन के दौरान इन नोट्स का उपयोग कर सकता है।" else "People Memory डिवाइस पर ही रहेगी और ऑनलाइन AI को नहीं भेजी जाएगी।"
+                            }.onFailure { status = it.message ?: "AI के साथ साझा करने की अनुमति सेव नहीं हो सकी।" }
                             busy = false
                         }
                     }, enabled = !busy)
@@ -139,7 +139,7 @@ fun PeopleMemoryScreen(navController: NavController) {
                                 } else {
                                     "Person saved in encrypted device storage. Review all-person permission again before online AI sharing."
                                 }
-                            }.onFailure { status = it.message ?: "Could not save this person." }
+                            }.onFailure { status = it.message ?: "इस व्यक्ति की जानकारी सेव नहीं हो सकी।" }
                             busy = false
                         }
                     },
@@ -174,12 +174,12 @@ fun PeopleMemoryScreen(navController: NavController) {
                                 val result = withContext(Dispatchers.IO) { store.delete(person.id) }
                                 result.onSuccess {
                                     people = withContext(Dispatchers.IO) { store.list().getOrThrow() }
-                                    status = "Person deleted from this device."
-                                }.onFailure { status = it.message ?: "Could not delete this person." }
+                                    status = "इस डिवाइस से व्यक्ति की जानकारी हटा दी गई।"
+                                }.onFailure { status = it.message ?: "इस व्यक्ति की जानकारी हटाई नहीं जा सकी।" }
                                 busy = false
                             }
                         }, enabled = !busy) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete person", tint = colors.error)
+                            Icon(Icons.Default.Delete, contentDescription = "व्यक्ति हटाएँ", tint = colors.error)
                         }
                     }
                 }
