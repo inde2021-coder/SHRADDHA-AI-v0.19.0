@@ -98,16 +98,16 @@ fun ProjectLabScreen(navController: NavController) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val input = context.contentResolver.openInputStream(uri)
-                            ?: error("Could not open the selected backup.")
+                            ?: error("चुना गया बैकअप नहीं खुल सका।")
                         val raw = input.use { readBoundedText(it, 1_000_000) }
                         ProjectPlanStore(context).importJson(raw).getOrThrow()
                     }
                 }
                 result.onSuccess {
                     plans = it
-                    status = "backup restored. Existing projects were preserved."
+                    status = "बैकअप बहाल हो गया। मौजूदा प्रोजेक्ट सुरक्षित रखे गए हैं।"
                 }.onFailure {
-                    status = "backup import failed: ${it.message ?: "invalid backup"}"
+                    status = "बैकअप इम्पोर्ट विफल: ${it.message ?: "अमान्य बैकअप"}"
                 }
                 isSaving = false
             }
@@ -123,7 +123,7 @@ fun ProjectLabScreen(navController: NavController) {
             status = ""
         }.onFailure {
             // An unreadable encrypted vault is not an empty project list.
-            status = "Project vault could not be opened: ${it.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
+            status = "प्रोजेक्ट की एन्क्रिप्टेड स्टोरेज नहीं खुली: ${it.message ?: "स्टोरेज उपलब्ध नहीं"}। मौजूदा प्लान में बदलाव नहीं हुआ।"
         }
     }
 
@@ -146,7 +146,7 @@ fun ProjectLabScreen(navController: NavController) {
             result.onSuccess { snapshot ->
                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                 status = snapshot.message
-            }.onFailure { status = it.message ?: "Workflow operation failed." }
+            }.onFailure { status = it.message ?: "कार्यप्रवाह पूरा नहीं हो सका।" }
             isSaving = false
         }
     }
@@ -157,9 +157,9 @@ fun ProjectLabScreen(navController: NavController) {
             val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(plan) }
             result.onSuccess {
                 plans = it
-                status = "Project plan saved securely."
+                status = "प्रोजेक्ट प्लान सुरक्षित रूप से सेव हो गया।"
             }.onFailure {
-                status = it.message ?: "Could not save the project plan."
+                status = it.message ?: "प्रोजेक्ट प्लान सेव नहीं हो सका।"
             }
             isSaving = false
         }
@@ -225,15 +225,15 @@ fun ProjectLabScreen(navController: NavController) {
                 text = if (isSaving) "सेव हो रहा है…" else "प्रोजेक्ट प्लान बनाएँ",
                 onClick = {
                     val milestones = milestoneText.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                    if (title.isBlank()) status = "प्रोजेक्ट का नाम is required."
-                    else if (milestones.isEmpty() || milestones.size > 30) status = "Add between 1 and 30 unique milestones."
+                    if (title.isBlank()) status = "प्रोजेक्ट का नाम दर्ज करना ज़रूरी है।"
+                    else if (milestones.isEmpty() || milestones.size > 30) status = "1 से 30 अलग-अलग माइलस्टोन दर्ज करें।"
                     else {
                         val created = runCatching { ProjectWorkspace.create(title, milestones, sequentialDependencies) }
                         created.onSuccess {
                             persist(it)
                             title = ""
                             milestoneText = ""
-                        }.onFailure { status = it.message ?: "Could not create project plan." }
+                        }.onFailure { status = it.message ?: "प्रोजेक्ट प्लान नहीं बनाया जा सका।" }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
