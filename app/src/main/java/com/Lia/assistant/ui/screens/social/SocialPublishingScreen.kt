@@ -269,7 +269,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     )
                 }
             }
-            OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("पोस्ट का टेक्स्ट") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
+            OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, placeholder = { Text("पोस्ट का टेक्स्ट लिखें…") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
             Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 अक्षर • X के weighted-length नियम अधिक सख्त हो सकते हैं" else "${text.length}/5000 अक्षर", color = colors.textSecondary)
             if (platform == "x") Text("X पर टेक्स्ट, JPEG/PNG इमेज, MP4 वीडियो और GIF अटैचमेंट (इस संस्करण में हर मीडिया फ़ाइल अधिकतम 8 MiB) समर्थित हैं। नीचे X अकाउंट कनेक्ट करें; OAuth टोकन बैकएंड पर एन्क्रिप्टेड रहते हैं।", color = colors.textSecondary)
             if (platform == "x") {
@@ -325,7 +325,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         ) })
                     }
                 }
-                OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, label = { Text("पब्लिक HTTPS मीडिया URL") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, placeholder = { Text("पब्लिक HTTPS मीडिया URL") }, modifier = Modifier.fillMaxWidth())
                 NovaButton(text = if (busy) "अपलोड हो रहा है…" else "मीडिया चुनें और अपलोड करें", onClick = {
                     val types = if (mediaKind in setOf("image", "story_image")) arrayOf("image/jpeg", "image/png", "image/webp") else arrayOf("video/mp4")
                     pickerPlatform = platform
@@ -408,7 +408,7 @@ fun SocialPublishingScreen(navController: NavController) {
 
         NovaGlassCard {
             Text("स्थायी शेड्यूल", color = colors.accent)
-            OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, label = { Text("टाइमज़ोन सहित ISO-8601 तारीख/समय") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, placeholder = { Text("टाइमज़ोन सहित ISO-8601 तारीख/समय") }, modifier = Modifier.fillMaxWidth())
             Text("टाइमज़ोन सहित ISO-8601 फ़ॉर्मेट उपयोग करें। Instagram Feed/Reel/Story और Facebook Page इमेज/वीडियो शेड्यूल करने के लिए चुना गया मीडिया प्रकार और सार्वजनिक HTTPS URL चाहिए। Telegram और Mastodon पर अभी केवल टेक्स्ट पोस्ट शेड्यूल होती हैं; अटैच मीडिया तुरंत पब्लिश करना होगा। शेड्यूलिंग के लिए Firebase साइन-इन और बैकएंड Firebase Admin क्रेडेंशियल ज़रूरी हैं। अस्पष्ट परिणाम पर बिना जाँच दोबारा अनुरोध नहीं भेजा जाता।", color = colors.textSecondary)
         }
         NovaGlassCard {
