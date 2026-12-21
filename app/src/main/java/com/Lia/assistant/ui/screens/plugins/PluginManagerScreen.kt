@@ -252,7 +252,7 @@ fun PluginManagerScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "LIBRARY & PLUGIN CENTER", navigationIcon = {
+        NovaTopBar(title = "लाइब्रेरी और प्लगइन केंद्र", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
@@ -260,8 +260,8 @@ fun PluginManagerScreen(navController: NavController) {
         NovaGlassCard {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("आधिकारिक लाइब्रेरी और डाउनलोड", color = colors.accent)
-                Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
-                Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
+                Text("आधिकारिक लाइब्रेरी के पेज इसी ऐप में खुलेंगे। डाउनलोड से पहले हर फ़ाइल की पुष्टि माँगी जाएगी। ऐप किसी बाहरी APK, JAR, DEX, script या binary को अपने-आप install या चलाएगा नहीं।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("${officialLibraries.size} भरोसेमंद आधिकारिक स्रोत • Android और Desktop", color = colors.textSecondary, fontSize = 11.sp)
             }
         }
         OutlinedTextField(
@@ -269,7 +269,7 @@ fun PluginManagerScreen(navController: NavController) {
             onValueChange = { libraryQuery = it.take(80) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Agent या library खोजें — voice, AI, camera, OCR, automation…") }
+            label = { Text("एजेंट या लाइब्रेरी खोजें — आवाज़, AI, कैमरा, OCR…") }
         )
         val query = libraryQuery.trim()
         val visibleAgents = builtInAgents.filter { agent ->
@@ -278,7 +278,7 @@ fun PluginManagerScreen(navController: NavController) {
             }
         }
         Text("AI एजेंट लाइब्रेरी • ${visibleAgents.size} / ${builtInAgents.size} मॉड्यूल", color = colors.accent)
-        Text("ये built-in agents ऐप के अंदर उपलब्ध हैं। OPEN MODULE सीधे संबंधित सुविधा खोलेगा; external code चुपचाप install या execute नहीं होता।", color = colors.textSecondary)
+        Text("ये एजेंट ऐप में पहले से उपलब्ध हैं। मॉड्यूल खोलने पर संबंधित सुविधा शुरू होगी; बाहरी कोड अपने-आप install या execute नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
         if (visibleAgents.isEmpty()) {
             NovaGlassCard { Text("इस खोज से कोई built-in agent नहीं मिला।", color = colors.textSecondary) }
         }
@@ -289,7 +289,7 @@ fun PluginManagerScreen(navController: NavController) {
                     Text(agent.category, color = colors.accent)
                     Text(agent.purpose, color = colors.textSecondary)
                     NovaButton(
-                        text = "OPEN MODULE",
+                        text = "मॉड्यूल खोलें",
                         onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.PRIMARY
@@ -303,7 +303,7 @@ fun PluginManagerScreen(navController: NavController) {
                 library.name, library.category, library.platforms, library.purpose, library.installNote
             ).any { it.contains(query, ignoreCase = true) }
         }
-        Text("${visibleLibraries.size} / ${officialLibraries.size} libraries दिखाई जा रही हैं", color = colors.textSecondary)
+        Text("${visibleLibraries.size} / ${officialLibraries.size} लाइब्रेरी दिखाई जा रही हैं", color = colors.textSecondary, fontSize = 11.sp)
         if (visibleLibraries.isEmpty()) {
             NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
         }
@@ -367,8 +367,8 @@ fun PluginManagerScreen(navController: NavController) {
         }
         NovaGlassCard {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
-            Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
+            Text("हस्ताक्षरित सुरक्षित प्लगइन", color = colors.accent)
+            Text("केवल Ed25519 से सत्यापित manifest और चार सीमित कार्रवाइयाँ समर्थित हैं: सुरक्षित स्थानीय नोट, Android सूचना, clipboard में copy और HTTPS पेज खोलना। Script, shell command, DEX/JAR या मनमानी permission नहीं चलाई जाती।", color = colors.textSecondary, fontSize = 12.sp)
             OutlinedTextField(
                 value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
