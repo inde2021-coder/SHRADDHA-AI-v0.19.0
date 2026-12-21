@@ -62,7 +62,7 @@ fun SmartHomeScreen(navController: NavController) {
     var matterDiscoveryAvailable by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<HomeAssistantGateway.Entity?>(null) }
     var pendingService by remember { mutableStateOf("") }
-    var temperature by remember { mutableStateOf("24") }
+    var temperature by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Connect a Home Assistant HTTPS endpoint. Credentials are stored in the encrypted feature vault.") }
     fun reportStatus(message: String) { scope.launch { status = message } }
     var busy by remember { mutableStateOf(false) }
@@ -167,7 +167,7 @@ fun SmartHomeScreen(navController: NavController) {
                     }
                     "climate" -> {
                         OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, placeholder = { Text("तापमान °C (16–30)") })
-                        NovaButton(text = "तापमान सेट करें", onClick = { pendingService = "set_temperature"; showConfirm = true }, modifier = Modifier.fillMaxWidth())
+                        NovaButton(text = "तापमान सेट करें", onClick = { val value = temperature.toDoubleOrNull(); if (value == null || value !in 16.0..30.0) status = "तापमान 16–30 °C के बीच दर्ज करें।" else { pendingService = "set_temperature"; showConfirm = true } }, modifier = Modifier.fillMaxWidth())
                     }
                     else -> Text("केवल पढ़ने योग्य सेंसर • इसे देखा जा सकता है, लेकिन Shraddha AI से नियंत्रित नहीं किया जा सकता।", color = colors.textSecondary)
                 }
