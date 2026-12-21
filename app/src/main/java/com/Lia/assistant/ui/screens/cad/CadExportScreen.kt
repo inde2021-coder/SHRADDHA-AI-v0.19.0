@@ -64,7 +64,7 @@ fun CadExportScreen(navController: NavController) {
     var materialColor by remember { mutableStateOf("FF75C9FF") }
     var materialMetallic by remember { mutableStateOf("0.0") }
     var materialRoughness by remember { mutableStateOf("0.7") }
-    var status by remember { mutableStateOf("Create Box, Cylinder, Sphere or Cone primitives, or import an OBJ model. Geometry stays on this device.") }
+    var status by remember { mutableStateOf("Create बॉक्स, सिलेंडर, गोला or शंकु primitives, or import an OBJ model. Geometry stays on this device.") }
     val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
         CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
     }
@@ -376,30 +376,30 @@ fun CadExportScreen(navController: NavController) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text("CAD / 3D Studio", modifier = Modifier.padding(top = 12.dp))
+            OutlinedButton(onClick = { navController.popवापसStack() }) { Text("वापस") }
+            Text("CAD / 3D स्टूडियो", modifier = Modifier.padding(top = 12.dp))
         }
         Text("Local parametric mesh authoring • OBJ import • OBJ / STL / PLY export")
-        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, label = { Text("Model name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, label = { Text("मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 mesh?.let { current ->
             Cad3dExport.measure(current).onSuccess { dimensions ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Live dimensions", style = MaterialTheme.typography.titleMedium)
+                        Text("लाइव माप", style = MaterialTheme.typography.titleMedium)
                         Text("Width: ${dimensions.width} • Height: ${dimensions.height} • Depth: ${dimensions.depth}")
                         Text("Center: X ${dimensions.centerX} • Y ${dimensions.centerY} • Z ${dimensions.centerZ}")
-                        Text("Axis-aligned model-space bounds; update automatically after transforms.", style = MaterialTheme.typography.bodySmall)
+                        Text("मॉडल के अक्षों के अनुसार सीमाएँ; बदलाव के बाद अपने-आप अपडेट होंगी।", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
-        Text("1. Create primitive")
+        Text("1. मूल आकृति बनाएँ")
                 Text("Dimensions: width/radius • height • depth (model units)")
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Switch(checked = createNextAsNewObject, onCheckedChange = { createNextAsNewObject = it }, enabled = !busy)
-                    Text("Create next primitive as a new object")
+                    Text("अगली आकृति को नए ऑब्जेक्ट के रूप में बनाएँ")
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -407,22 +407,22 @@ fun CadExportScreen(navController: NavController) {
                     OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Box") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cylinder") }
-                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Sphere") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cone") }
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createबॉक्स(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createसिलेंडर(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("सिलेंडर") }
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createगोला(modelName, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("गोला") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createशंकु(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("शंकु") }
                 }
-                OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
-                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open single-mesh project") }
-                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text("Save single-mesh project") }
-                OutlinedButton(onClick = { openScene.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open scene") }
-                OutlinedButton(onClick = { saveScene.launch("${modelName.ifBlank { "shraddha_scene" }}.shraddha-scene.json") }, enabled = sceneObjects.isNotEmpty() && !busy) { Text("Save scene") }
+                OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("OBJ इम्पोर्ट करें") }
+                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("सिंगल-मेश प्रोजेक्ट खोलें") }
+                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text("सिंगल-मेश प्रोजेक्ट सेव करें") }
+                OutlinedButton(onClick = { openScene.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("सीन खोलें") }
+                OutlinedButton(onClick = { saveScene.launch("${modelName.ifBlank { "shraddha_scene" }}.shraddha-scene.json") }, enabled = sceneObjects.isNotEmpty() && !busy) { Text("सीन सेव करें") }
             }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Object hierarchy • ${sceneObjects.size} objects", style = MaterialTheme.typography.titleMedium)
-                if (sceneObjects.isEmpty()) Text("Create a primitive or import OBJ to add the first object.")
+                Text("ऑब्जेक्ट संरचना • ${sceneObjects.size} objects", style = MaterialTheme.typography.titleMedium)
+                if (sceneObjects.isEmpty()) Text("पहला ऑब्जेक्ट जोड़ने के लिए मूल आकृति बनाएँ या OBJ इम्पोर्ट करें।")
                 sceneObjects.forEach { item ->
                     Card(colors = CardDefaults.cardColors(
                         containerColor = if (item.id == selectedObjectId) MaterialTheme.colorScheme.secondaryContainer
@@ -442,7 +442,7 @@ fun CadExportScreen(navController: NavController) {
                                             }.onFailure { status = it.message ?: "Rename failed." }
                                     },
                                     enabled = !item.locked,
-                                    label = { Text(if (item.parentId == null) "Root object" else "Child of ${item.parentId}") },
+                                    label = { Text(if (item.parentId == null) "मुख्य ऑब्जेक्ट" else "Child of ${item.parentId}") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
@@ -452,19 +452,19 @@ fun CadExportScreen(navController: NavController) {
                                     CadSceneEditor.setVisible(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.visible)
                                         .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                         .onFailure { status = it.message ?: "Visibility update failed." }
-                                }, modifier = Modifier.fillMaxWidth()) { Text(if (item.visible) "Hide object" else "Show object") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (item.visible) "ऑब्जेक्ट छिपाएँ" else "ऑब्जेक्ट दिखाएँ") }
                                 TextButton(onClick = {
                                     CadSceneEditor.setLocked(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.locked)
                                         .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                         .onFailure { status = it.message ?: "Lock update failed." }
-                                }, modifier = Modifier.fillMaxWidth()) { Text(if (item.locked) "Unlock object" else "Lock object") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (item.locked) "अनलॉक करें" else "लॉक करें") }
                             }
                             var parentMenuOpen by remember(item.id) { mutableStateOf(false) }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box {
-                                    OutlinedButton(onClick = { parentMenuOpen = true }, enabled = !item.locked) { Text("Set parent") }
+                                बॉक्स {
+                                    OutlinedButton(onClick = { parentMenuOpen = true }, enabled = !item.locked) { Text("Parent सेट करें") }
                                     DropdownMenu(expanded = parentMenuOpen, onDismissRequest = { parentMenuOpen = false }) {
-                                        DropdownMenuItem(text = { Text("No parent (root)") }, onClick = {
+                                        DropdownMenuItem(text = { Text("कोई Parent नहीं (मुख्य)") }, onClick = {
                                             CadSceneEditor.reparent(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, null)
                                                 .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                                 .onFailure { status = it.message ?: "Reparent failed." }
@@ -480,15 +480,15 @@ fun CadExportScreen(navController: NavController) {
                                         }
                                     }
                                 }
-                                OutlinedButton(onClick = { removeObject(item.id) }) { Text("Delete") }
+                                OutlinedButton(onClick = { removeObject(item.id) }) { Text("हटाएँ") }
                             }
                         }
                     }
                 }
                 sceneObjects.firstOrNull { it.id == selectedObjectId }?.let { active ->
                     HorizontalDivider()
-                    Text("Selected object transform", style = MaterialTheme.typography.titleSmall)
-                    Text("Position")
+                    Text("चुने गए ऑब्जेक्ट का रूपांतरण", style = MaterialTheme.typography.titleSmall)
+                    Text("स्थिति")
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, label = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                         OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
