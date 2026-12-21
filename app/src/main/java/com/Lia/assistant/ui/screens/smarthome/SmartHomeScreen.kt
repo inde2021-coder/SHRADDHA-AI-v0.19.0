@@ -151,7 +151,7 @@ fun SmartHomeScreen(navController: NavController) {
                     if (entity.deviceClass.isNotBlank()) {
                         Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
                     }
-                    NovaButton(text = if (selected?.entityId == entity.entityId) "SELECTED" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "विवरण", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                    NovaButton(text = if (selected?.entityId == entity.entityId) "चयनित" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "विवरण", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 }
             }
         }
@@ -160,7 +160,7 @@ fun SmartHomeScreen(navController: NavController) {
                 Text((if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "सेंसर विवरण") + " • ${entity.name}", color = colors.accent)
                 when (entity.domain) {
                     "light", "switch", "fan" -> listOf("turn_on", "turn_off", "toggle").forEach { service ->
-                        NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                        NovaButton(text = when (service) { "turn_on" -> "चालू करें"; "turn_off" -> "बंद करें"; "toggle" -> "टॉगल करें"; "open_cover" -> "खोलें"; "close_cover" -> "बंद करें"; else -> "रोकें" }, onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                     }
                     "cover" -> listOf("open_cover", "close_cover", "stop_cover").forEach { service ->
                         NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -175,7 +175,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text("लोकल MQTT • TLS ब्रोकर", color = colors.accent)
-            Text("वैकल्पिक लोकल-नेटवर्क broker adapter। Broker पर TLS (ssl://host:8883) और तय topic contract उपलब्ध होना चाहिए।", color = colors.textSecondary)
+            Text("वैकल्पिक लोकल नेटवर्क ब्रोकर कनेक्टर। ब्रोकर पर TLS (ssl://host:8883) और तय topic contract उपलब्ध होना चाहिए।", color = colors.textSecondary)
             OutlinedTextField(value = mqttUrl, onValueChange = { mqttUrl = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("TLS broker URL • ssl://host:8883") }, singleLine = true)
             OutlinedTextField(value = mqttUser, onValueChange = { mqttUser = it.take(128) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT यूज़रनेम") }, singleLine = true)
             OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT पासवर्ड") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -203,7 +203,7 @@ fun SmartHomeScreen(navController: NavController) {
                 NovaButton(text = "ON", onClick = { mqttCommand = "ON"; mqttConfirm = true }, modifier = Modifier.weight(1f), enabled = mqttDevice.isNotBlank())
                 NovaButton(text = "OFF", onClick = { mqttCommand = "OFF"; mqttConfirm = true }, modifier = Modifier.weight(1f), enabled = mqttDevice.isNotBlank(), type = NovaButtonType.SECONDARY)
             }
-            NovaButton(text = "CLEAR MQTT SETTINGS", onClick = {
+            NovaButton(text = "MQTT सेटिंग्स मिटाएँ", onClick = {
                 mqtt.clearConfig().onSuccess { status = "MQTT settings cleared." }.onFailure { status = it.localizedMessage ?: "Could not clear MQTT settings." }
             }, type = NovaButtonType.TEXT)
         }
@@ -213,17 +213,17 @@ fun SmartHomeScreen(navController: NavController) {
     if (mqttConfirm) {
         AlertDialog(onDismissRequest = { mqttConfirm = false }, title = { Text("MQTT कमांड की पुष्टि करें") },
             text = { Text("क्या $mqttCommand को $mqttTopic/$mqttDevice/set पर भेजना है? इससे आपके लोकल broker को वास्तविक कमांड भेजी जाएगी।") },
-            confirmButton = { NovaButton(text = "PUBLISH", onClick = {
+            confirmButton = { NovaButton(text = "भेजें", onClick = {
                 mqttConfirm = false
                 mqtt.publishCommand(mqttDevice, mqttCommand, true) { reportStatus(it) }
                     .onFailure { status = it.localizedMessage ?: "MQTT publish failed." }
             }) },
-            dismissButton = { NovaButton(text = "CANCEL", onClick = { mqttConfirm = false }, type = NovaButtonType.TEXT) })
+            dismissButton = { NovaButton(text = "रद्द करें", onClick = { mqttConfirm = false }, type = NovaButtonType.TEXT) })
     }
     if (showConfirm) {
         AlertDialog(onDismissRequest = { showConfirm = false }, title = { Text("स्मार्ट-होम कार्रवाई की पुष्टि करें") },
             text = { Text("क्या ${selected?.entityId} पर $pendingService चलाना है? इससे आपके स्मार्ट होम को वास्तविक कमांड भेजी जाएगी।") },
-            confirmButton = { NovaButton(text = "CONFIRM", onClick = {
+            confirmButton = { NovaButton(text = "पुष्टि करें", onClick = {
                 val target = selected
                 showConfirm = false
                 if (target != null) {
@@ -236,6 +236,6 @@ fun SmartHomeScreen(navController: NavController) {
                     }
                 }
             }) },
-            dismissButton = { NovaButton(text = "CANCEL", onClick = { showConfirm = false }, type = NovaButtonType.TEXT) })
+            dismissButton = { NovaButton(text = "रद्द करें", onClick = { showConfirm = false }, type = NovaButtonType.TEXT) })
     }
 }
