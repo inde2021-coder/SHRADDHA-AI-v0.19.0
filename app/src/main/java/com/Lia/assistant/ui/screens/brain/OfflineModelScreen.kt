@@ -53,7 +53,7 @@ fun OfflineModelScreen(navController: NavController) {
     var modelPath by remember { mutableStateOf(prefs.getString(MODEL_PATH_KEY, "").orEmpty()) }
     var status by remember { mutableStateOf("Import a compatible LiteRT-LM .litertlm model to run text inference fully on this phone.") }
     var report by remember { mutableStateOf("") }
-    var prompt by remember { mutableStateOf("नमस्ते, अपना परिचय हिंदी और English में दो।") }
+    var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var showRemove by remember { mutableStateOf(false) }
@@ -171,7 +171,7 @@ fun OfflineModelScreen(navController: NavController) {
                     value = prompt,
                     onValueChange = { prompt = it.take(6000) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("हिंदी / English निर्देश") },
+                    placeholder = { Text("हिंदी या English में अपना निर्देश लिखें…") },
                     minLines = 2
                 )
                 NovaButton(
