@@ -256,7 +256,7 @@ fun VisualLensScreen(navController: NavController) {
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null, tint = colors.accent)
-                    Text("Visual Lens को कैमरा अनुमति चाहिए", color = colors.textPrimary)
+                    Text("विज़ुअल लेंस को कैमरे की अनुमति चाहिए", color = colors.textPrimary)
                     Text("यह सामान्य कैमरा + AI पर चलता है। ARCore जरूरी नहीं है।", color = colors.textSecondary)
                 }
             }
@@ -287,8 +287,8 @@ fun VisualLensScreen(navController: NavController) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("लाइव आइज़ • बैकग्राउंड", color = colors.textPrimary)
-                Text("स्क्रीन बंद होने पर भी दृश्य जागरूकता; Android notification और camera indicator चालू रहेंगे।", color = colors.textSecondary)
-                Text("आखिरी local observation encrypted रहती है, अधिकतम 60 सेकंड बाद expire होती है और Live Eyes बंद होने पर मिटा दी जाती है।", color = colors.textSecondary)
+                Text("स्क्रीन बंद होने पर भी दृश्य पहचान चालू रहेगी; Android सूचना और कैमरा संकेतक दिखाई देते रहेंगे।", color = colors.textSecondary)
+                Text("आखिरी स्थानीय अवलोकन एन्क्रिप्टेड रहता है, अधिकतम 60 सेकंड बाद समाप्त होता है और Live Eyes बंद होने पर मिटा दिया जाता है।", color = colors.textSecondary)
             }
             Switch(
                 checked = backgroundEyes,
