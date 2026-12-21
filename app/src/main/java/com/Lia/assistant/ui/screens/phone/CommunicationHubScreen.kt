@@ -68,7 +68,7 @@ fun CommunicationHubScreen(navController: NavController) {
                     value = recipient,
                     onValueChange = { recipient = it.take(16); confirmed = false },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("प्राप्तकर्ता नंबर (+country code)") },
+                    label = { Text("प्राप्तकर्ता नंबर (+देश कोड सहित)") },
                     placeholder = { Text("+919876543210") },
                     singleLine = true
                 )
@@ -79,7 +79,7 @@ fun CommunicationHubScreen(navController: NavController) {
                     label = { Text("संदेश") },
                     minLines = 4
                 )
-                Text("${message.length}/4000 • E.164 number required", color = colors.textSecondary)
+                Text("${message.length}/4000 • E.164 फ़ॉर्मेट का नंबर ज़रूरी है", color = colors.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = confirmed, onCheckedChange = { confirmed = it }, enabled = true)
                     Text("मैंने प्राप्तकर्ता और संदेश जाँच लिया है और अंतिम समीक्षा खोलने की अनुमति देता/देती हूँ।", color = colors.textSecondary)
