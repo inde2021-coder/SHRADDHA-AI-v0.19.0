@@ -11,6 +11,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,14 +86,15 @@ fun ResultToolbar(
                     .depthSurface(shape = shape, elevation = 4.dp)
                     .clip(shape)
                     .background(colors.surfaceGlass)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = "वापस",
                         tint = colors.textPrimary
                     )
                 }
@@ -99,7 +102,7 @@ fun ResultToolbar(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit with text",
+                        contentDescription = "टेक्स्ट से संपादित करें",
                         tint = colors.textPrimary
                     )
                 }
@@ -107,7 +110,7 @@ fun ResultToolbar(
                 IconButton(onClick = onRebuild) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Rebuild",
+                        contentDescription = "दोबारा बनाएँ",
                         tint = colors.textPrimary
                     )
                 }
@@ -116,7 +119,7 @@ fun ResultToolbar(
                     IconButton(onClick = onExport) {
                         Icon(
                             imageVector = Icons.Default.Download,
-                            contentDescription = "Export website project ZIP",
+                            contentDescription = "वेबसाइट प्रोजेक्ट ZIP एक्सपोर्ट करें",
                             tint = colors.accent
                         )
                     }
@@ -127,7 +130,7 @@ fun ResultToolbar(
                 }) {
                     Icon(
                         imageVector = Icons.Default.Share,
-                        contentDescription = "Share",
+                        contentDescription = "शेयर करें",
                         tint = colors.accent
                     )
                 }
@@ -137,7 +140,7 @@ fun ResultToolbar(
                 }) {
                     Icon(
                         imageVector = Icons.Default.OpenInBrowser,
-                        contentDescription = "Open in Browser",
+                        contentDescription = "ब्राउज़र में खोलें",
                         tint = colors.textPrimary
                     )
                 }
@@ -145,7 +148,7 @@ fun ResultToolbar(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = "हटाएँ",
                         tint = colors.error
                     )
                 }
@@ -165,7 +168,7 @@ fun ResultToolbar(
         ) {
             Icon(
                 imageVector = Icons.Default.Menu,
-                contentDescription = "Toggle Toolbar",
+                contentDescription = "टूलबार दिखाएँ या छिपाएँ",
                 tint = colors.accent,
                 modifier = Modifier.size(20.dp)
             )
