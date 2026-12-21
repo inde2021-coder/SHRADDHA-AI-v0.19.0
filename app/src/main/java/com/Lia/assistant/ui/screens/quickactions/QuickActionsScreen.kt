@@ -128,10 +128,10 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                 }
                 Column {
                     Text("आप क्या करना चाहते हैं?", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।", color = colors.textSecondary, fontSize = 11.sp)
+                    Text("काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।", color = colors.textSecondary, fontSize = 13.sp)
                 }
             }
-            Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             libraryActions.forEach { ActionCard(it) }
             Text("रोज़ के काम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             mainActions.forEach { ActionCard(it) }
@@ -144,7 +144,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             ) {
                 Text(if (showMore) "कम उपयोग होने वाले टूल छिपाएँ  ▲" else "अन्य सुविधाएँ  ▼",
                     color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 10.sp)
+                Text("ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 12.sp)
                 AnimatedVisibility(showMore) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
                         moreActions.forEach { ActionCard(it) }
@@ -168,7 +168,7 @@ private fun ActionCard(item: ActionItem) {
         Icon(item.icon, contentDescription = null, tint = colors.accent)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(item.title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(item.explanation, color = colors.textSecondary, fontSize = 9.sp, lineHeight = 13.sp)
+            Text(item.explanation, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
         }
         Text("›", color = colors.accentSecondary, fontSize = 22.sp)
     }
