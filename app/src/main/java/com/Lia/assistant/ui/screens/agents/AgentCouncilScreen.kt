@@ -94,7 +94,7 @@ fun AgentCouncilScreen(
         }
         configuredProviders = providerResult.getOrDefault(emptyList())
         providerResult.exceptionOrNull()?.let { failure ->
-            errorMessage = "Encrypted provider credentials could not be read: ${failure.localizedMessage ?: failure.javaClass.simpleName}. Open API Keys to review or re-enter the affected key."
+            errorMessage = "AI प्रदाता की सुरक्षित API कुंजी नहीं पढ़ी जा सकी: ${failure.localizedMessage ?: failure.javaClass.simpleName}. API कुंजी सेटिंग में जाँचें।"
         }
         selectedProviders = configuredProviders.take(1).toSet()
         val savedId = withContext(Dispatchers.IO) {
@@ -158,7 +158,7 @@ fun AgentCouncilScreen(
                 androidx.compose.material3.IconButton(onClick = onBack) {
                     androidx.compose.material3.Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = "वापस",
                         tint = colors.textPrimary
                     )
                 }
@@ -216,7 +216,7 @@ fun AgentCouncilScreen(
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Icon(Icons.Default.Groups, null, tint = colors.accent)
-                Column(Modifier.padding(start = 10.dp)) {
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("श्रद्धा मुख्य AI", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("योजना → शोध → विशेषज्ञ → समीक्षा → सत्यापन", color = colors.textSecondary, fontSize = 12.sp)
                 }
