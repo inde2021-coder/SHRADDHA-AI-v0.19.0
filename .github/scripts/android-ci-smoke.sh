@@ -117,14 +117,19 @@ PY
       "$ADB" -s "$SERIAL" exec-out screencap -p > "$CAPTURE_DIR/$name-screen.png"
     }
 
-    if grep -q 'text="Skip"' "$CAPTURE_DIR/onboarding-hierarchy.xml" 2>/dev/null; then
-      tap_accessible_node "$CAPTURE_DIR/onboarding-hierarchy.xml" "Skip"
+    # Onboarding labels follow the app language; support both legacy English and Hindi.
+    if grep -Eq 'text="(Skip|छोड़ें)"|content-desc="(Skip|छोड़ें)"' "$CAPTURE_DIR/onboarding-hierarchy.xml" 2>/dev/null; then
+      if grep -Eq 'text="छोड़ें"|content-desc="छोड़ें"' "$CAPTURE_DIR/onboarding-hierarchy.xml"; then
+        tap_accessible_node "$CAPTURE_DIR/onboarding-hierarchy.xml" "छोड़ें"
+      else
+        tap_accessible_node "$CAPTURE_DIR/onboarding-hierarchy.xml" "Skip"
+      fi
       sleep 6
     fi
     "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$CAPTURE_DIR/activity-state.txt" 2>&1 || true
     capture_page "home"
-    if grep -q 'text="Skip"' "$CAPTURE_DIR/home-hierarchy.xml" 2>/dev/null; then
-      echo "ERROR: onboarding Skip action did not navigate to Home."
+    if grep -Eq 'text="(Skip|छोड़ें)"|content-desc="(Skip|छोड़ें)"' "$CAPTURE_DIR/home-hierarchy.xml" 2>/dev/null; then
+      echo "ERROR: onboarding Skip/छोड़ें action did not navigate to Home."
       exit 1
     fi
 
