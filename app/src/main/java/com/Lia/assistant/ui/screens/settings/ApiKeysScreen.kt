@@ -343,7 +343,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                             Toast.makeText(context, "${provider.title} की API कुंजी सुरक्षित रूप से सेव हुई।", Toast.LENGTH_SHORT).show()
                                         }
                                         .onFailure {
-                                            Toast.makeText(context, "Key सेव नहीं हुई: ${it.localizedMessage ?: "अज्ञात त्रुटि"}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "कुंजी सेव नहीं हुई: ${it.localizedMessage ?: "अज्ञात त्रुटि"}", Toast.LENGTH_LONG).show()
                                         }
                                 }
                             },
@@ -393,7 +393,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     testStatus[provider.id]?.takeIf { it.isNotBlank() }?.let { message ->
                         Text(
                             message,
-                            color = when { message.startsWith("कनेक्शन सफल") -> colors.success; message.startsWith("Connection failed") -> colors.error; else -> colors.textSecondary },
+                            color = when { message.startsWith("कनेक्शन सफल") -> colors.success; message.startsWith("कनेक्शन विफल") -> colors.error; else -> colors.textSecondary },
                             fontSize = 12.sp
                         )
                     }
