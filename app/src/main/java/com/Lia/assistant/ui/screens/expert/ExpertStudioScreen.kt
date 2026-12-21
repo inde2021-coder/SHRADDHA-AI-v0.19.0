@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -403,12 +404,12 @@ fun ExpertStudioScreen(navController: NavController) {
 
         NovaGlassCard {
             Text("AI PROVIDER", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.take(3).forEach { item ->
                     FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.drop(3).forEach { item ->
                     FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
                 }
@@ -420,7 +421,7 @@ fun ExpertStudioScreen(navController: NavController) {
         NovaGlassCard {
             Text("EXPERT DOMAIN", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             EXPERT_DOMAINS.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
                         FilterChip(
                             selected = domain == item,
@@ -431,12 +432,12 @@ fun ExpertStudioScreen(navController: NavController) {
                 }
             }
             Text("MODE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_MODES.take(3).forEach { item ->
                     FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item) })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_MODES.drop(3).forEach { item ->
                     FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item) })
                 }
@@ -470,7 +471,7 @@ fun ExpertStudioScreen(navController: NavController) {
             }
             Text("COMPARE PROVIDERS (UP TO 3)", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             EXPERT_PROVIDERS.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
                         FilterChip(
                             selected = item in compareSelection,
