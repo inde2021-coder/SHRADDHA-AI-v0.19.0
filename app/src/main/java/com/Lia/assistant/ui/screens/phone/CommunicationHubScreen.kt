@@ -1,7 +1,7 @@
 package com.Lia.assistant.ui.screens.phone
 
 import android.content.Intent
-import com.Lia.assistant.action.संदेशReviewActivity
+import com.Lia.assistant.action.MessageReviewActivity
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Arrowवापस
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -52,8 +52,8 @@ fun CommunicationHubScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "संचार केंद्र", navigationIcon = {
-            IconButton(onClick = { navController.popवापसStack() }) {
-                Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
+            IconButton(onClick = { navController.popBackStack() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
 
@@ -89,10 +89,10 @@ fun CommunicationHubScreen(navController: NavController) {
                     enabled = confirmed && recipient.trim().matches(Regex("^\\+[1-9][0-9]{7,14}$")) && message.isNotBlank(),
                     onClick = {
                         if (!confirmed) return@NovaButton
-                        val review = Intent(context, संदेशReviewActivity::class.java).apply {
-                            putExtra(संदेशReviewActivity.EXTRA_चैनल, channel)
-                            putExtra(संदेशReviewActivity.EXTRA_RECIPIENT, recipient.trim())
-                            putExtra(संदेशReviewActivity.EXTRA_BODY, message)
+                        val review = Intent(context, MessageReviewActivity::class.java).apply {
+                            putExtra(MessageReviewActivity.EXTRA_CHANNEL, channel)
+                            putExtra(MessageReviewActivity.EXTRA_RECIPIENT, recipient.trim())
+                            putExtra(MessageReviewActivity.EXTRA_BODY, message)
                         }
                         runCatching { context.startActivity(review) }
                             .onSuccess {
