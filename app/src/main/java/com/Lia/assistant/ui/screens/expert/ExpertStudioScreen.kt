@@ -75,6 +75,28 @@ private fun studioWorkspaceKey(domain: String): String = when (domain) {
     else -> domain
 }
 
+private fun expertDomainLabel(domain: String): String = when (domain) {
+    "electronics" -> "इलेक्ट्रॉनिक्स"
+    "electrical" -> "इलेक्ट्रिकल"
+    "mechanical" -> "मैकेनिकल"
+    "medical" -> "चिकित्सा"
+    "agriculture" -> "कृषि"
+    "civil" -> "सिविल इंजीनियरिंग"
+    "law" -> "कानून"
+    "repair" -> "रिपेयर"
+    "creator" -> "क्रिएटर"
+    else -> "सामान्य"
+}
+
+private fun expertModeLabel(mode: String): String = when (mode) {
+    "learn" -> "सीखें"
+    "solve" -> "समाधान"
+    "design" -> "डिज़ाइन"
+    "diagnose" -> "जाँच"
+    "exam" -> "परीक्षा"
+    else -> "बनाएँ"
+}
+
 private fun studioTaskKey(mode: String): String = when (mode) {
     "learn" -> "teach"
     "exam" -> "quiz"
@@ -254,7 +276,7 @@ fun ExpertStudioScreen(navController: NavController) {
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "Sending a real request to the configured Expert API…"
+        status = "कॉन्फ़िगर किए गए Expert API को अनुरोध भेजा जा रहा है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.expertAssist(
             config.baseUrl, config.gatewayToken, apiProviderKey(provider), domain, mode, question.trim()
@@ -263,7 +285,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 val answer = formatExpertResponse(rawAnswer)
                 mainHandler.post {
                     response = answer
-                    status = "Expert response received from the configured backend."
+                    status = "कॉन्फ़िगर किए गए बैकएंड से विशेषज्ञ का जवाब मिला।"
                     isBusy = false
                 }
                 saveResult(question.trim().take(80).ifBlank { "Expert result" }, answer, domain, mode, provider)
@@ -288,7 +310,7 @@ fun ExpertStudioScreen(navController: NavController) {
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "Running a real Studio Work request…"
+        status = "Studio Work अनुरोध चल रहा है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.studioWork(
             config.baseUrl, config.gatewayToken, apiProviderKey(provider), studioWorkspaceKey(domain), studioTaskKey(mode), question.trim()
@@ -297,7 +319,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 val answer = formatExpertResponse(rawAnswer)
                 mainHandler.post {
                     response = answer
-                    status = "Studio output received from the configured backend."
+                    status = "कॉन्फ़िगर किए गए बैकएंड से Studio परिणाम मिला।"
                     isBusy = false
                 }
                 saveResult(question.trim().take(80).ifBlank { "Studio result" }, answer, studioWorkspaceKey(domain), studioTaskKey(mode), provider)
@@ -322,7 +344,7 @@ fun ExpertStudioScreen(navController: NavController) {
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "Comparing selected providers through the configured backend…"
+        status = "चुने गए प्रदाताओं की तुलना की जा रही है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.compareProviders(
             config.baseUrl, config.gatewayToken, compareSelection.sorted().map(::apiProviderKey), question.trim()
@@ -331,7 +353,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 val answer = formatExpertResponse(rawAnswer)
                 mainHandler.post {
                     response = answer
-                    status = "Provider comparison received."
+                    status = "प्रदाताओं की तुलना का परिणाम मिल गया।"
                     isBusy = false
                 }
                 saveResult(question.trim().take(80).ifBlank { "Provider comparison" }, answer, "comparison", "compare", compareSelection.sorted().joinToString(","))
@@ -408,7 +430,7 @@ fun ExpertStudioScreen(navController: NavController) {
             Text("AI प्रदाता", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.take(3).forEach { item ->
-                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
+                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(expertModeLabel(item)) })
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -417,7 +439,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 }
             }
             Text("चुने गए प्रदाता को सुरक्षित बैकएंड पर भी सक्षम करना होगा।", color = colors.textTertiary, fontSize = 10.sp)
-            Text("Medical output is educational only; legal output is general information; engineering/civil work is conceptual and is not professional certification.", color = colors.textSecondary, fontSize = 10.sp)
+            Text("चिकित्सा संबंधी उत्तर केवल शिक्षा के लिए हैं; कानूनी उत्तर सामान्य जानकारी हैं; इंजीनियरिंग/सिविल डिज़ाइन केवल अवधारणात्मक हैं, पेशेवर प्रमाणन नहीं।", color = colors.textSecondary, fontSize = 10.sp)
         }
 
         NovaGlassCard {
@@ -428,7 +450,7 @@ fun ExpertStudioScreen(navController: NavController) {
                         FilterChip(
                             selected = domain == item,
                             onClick = { domain = item },
-                            label = { Text(item.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) }
+                            label = { Text(expertDomainLabel(item), fontSize = 10.sp) }
                         )
                     }
                 }
