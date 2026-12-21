@@ -380,7 +380,7 @@ fun CadExportScreen(navController: NavController) {
             Text("CAD / 3D स्टूडियो", modifier = Modifier.padding(top = 12.dp))
         }
         Text("लोकल पैरामीट्रिक मेश निर्माण • OBJ इम्पोर्ट • OBJ / STL / PLY एक्सपोर्ट")
-        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, label = { Text("मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, placeholder = { Text("मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 mesh?.let { current ->
@@ -402,9 +402,9 @@ fun CadExportScreen(navController: NavController) {
                     Text("अगली आकृति को नए ऑब्जेक्ट के रूप में बनाएँ")
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(b, { b = it.take(16) }, label = { Text("B") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(a, { a = it.take(16) }, placeholder = { Text("A") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(b, { b = it.take(16) }, placeholder = { Text("B") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(c, { c = it.take(16) }, placeholder = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
@@ -442,7 +442,7 @@ fun CadExportScreen(navController: NavController) {
                                             }.onFailure { status = it.message ?: "नाम बदलना विफल।" }
                                     },
                                     enabled = !item.locked,
-                                    label = { Text(if (item.parentId == null) "मुख्य ऑब्जेक्ट" else "${item.parentId} का चाइल्ड") },
+                                    placeholder = { Text(if (item.parentId == null) "मुख्य ऑब्जेक्ट" else "${item.parentId} का चाइल्ड") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
@@ -490,21 +490,21 @@ fun CadExportScreen(navController: NavController) {
                     Text("चुने गए ऑब्जेक्ट का रूपांतरण", style = MaterialTheme.typography.titleSmall)
                     Text("स्थिति")
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, label = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, placeholder = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, placeholder = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, placeholder = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     }
                     Text("घुमाव (डिग्री)")
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(objectRotX, { objectRotX = it.take(16) }, label = { Text("X°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectRotY, { objectRotY = it.take(16) }, label = { Text("Y°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, label = { Text("Z°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotX, { objectRotX = it.take(16) }, placeholder = { Text("X°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotY, { objectRotY = it.take(16) }, placeholder = { Text("Y°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, placeholder = { Text("Z°") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     }
                     Text("स्केल")
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(objectScaleX, { objectScaleX = it.take(16) }, label = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectScaleY, { objectScaleY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
-                        OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleX, { objectScaleX = it.take(16) }, placeholder = { Text("X") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleY, { objectScaleY = it.take(16) }, placeholder = { Text("Y") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, placeholder = { Text("Z") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !active.locked)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(onClick = {
@@ -536,7 +536,7 @@ fun CadExportScreen(navController: NavController) {
                         Text("मूव के लिए ग्रिड स्नैप", modifier = Modifier.weight(1f))
                         Switch(checked = snapEnabled, onCheckedChange = { snapEnabled = it }, enabled = !busy)
                     }
-                    OutlinedTextField(value = snapStep, onValueChange = { snapStep = it.take(12) }, label = { Text("ग्रिड स्टेप") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = snapStep, onValueChange = { snapStep = it.take(12) }, placeholder = { Text("ग्रिड स्टेप") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 Text("मूव अक्ष सीमाएँ")
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -593,20 +593,20 @@ fun CadExportScreen(navController: NavController) {
                 Text("चुने गए मेश के हर फेस की सतह का रूप तय करें।")
                 OutlinedTextField(
                     value = materialName, onValueChange = { materialName = it.take(64) },
-                    label = { Text("मटेरियल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                    placeholder = { Text("मटेरियल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                 )
                 OutlinedTextField(
                     value = materialColor, onValueChange = { materialColor = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(8).uppercase() },
-                    label = { Text("ARGB color (8 hex digits)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                    placeholder = { Text("ARGB color (8 hex digits)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = materialMetallic, onValueChange = { materialMetallic = it.take(8) },
-                        label = { Text("मेटैलिक 0–1") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                        placeholder = { Text("मेटैलिक 0–1") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                     OutlinedTextField(
                         value = materialRoughness, onValueChange = { materialRoughness = it.take(8) },
-                        label = { Text("रफ़नेस 0–1") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                        placeholder = { Text("रफ़नेस 0–1") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                 }
                 Button(onClick = { applyMaterial() }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
