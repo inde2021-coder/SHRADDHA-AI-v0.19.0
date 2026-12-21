@@ -55,6 +55,7 @@ fun OrbStyleScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
+    val orbPreviewSize = (LocalConfiguration.current.screenWidthDp.dp * 0.52f).coerceIn(148.dp, 200.dp)
     val dailyTheme = rememberDailyOrbTheme()
 
     var previewState by remember { mutableStateOf(NovaOrbState.IDLE) }
@@ -91,12 +92,12 @@ fun OrbStyleScreen(
 
         // Large Live-preview Orb
         Box(
-            modifier = Modifier.size(200.dp),
+            modifier = Modifier.size(orbPreviewSize),
             contentAlignment = Alignment.Center
         ) {
             LiaOrb3D(
                 state = previewState,
-                size = 200.dp,
+                size = orbPreviewSize,
                 amplitude = if (previewState == NovaOrbState.SPEAKING) 0.65f else 0f,
                 style = selectedStyle,
                 assistantName = appState.assistantName
