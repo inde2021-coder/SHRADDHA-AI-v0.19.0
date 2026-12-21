@@ -243,9 +243,11 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val scope = rememberCoroutineScope()
     var diagnosticReport by remember { mutableStateOf("") }
-    val savedGateway = remember { VoiceGatewaySettings.get(context) }
-    var gatewayBaseUrl by remember { mutableStateOf(savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }) }
-    var gatewayToken by remember { mutableStateOf(savedGateway.gatewayToken) }
+    var savedGateway by remember { mutableStateOf(VoiceGatewaySettings.get(context)) }
+    var gatewayBaseUrl by remember { mutableStateOf("") }
+    val effectiveGatewayBaseUrl = gatewayBaseUrl.trim().ifBlank { savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL } }
+    var gatewayToken by remember { mutableStateOf("") }
+    val effectiveGatewayToken = gatewayToken.ifBlank { savedGateway.gatewayToken }
     var gatewayStatus by remember {
         mutableStateOf(savedGateway.readError ?: if (savedGateway.gatewayToken.isBlank()) {
             "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
@@ -447,8 +449,8 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     NovaButton(
                         text = "गेटवे सेव करें",
                         onClick = {
-                            VoiceGatewaySettings.save(context, gatewayBaseUrl, gatewayToken)
-                                .onSuccess { gatewayStatus = "गेटवे सेटिंग्स इस फ़ोन पर एन्क्रिप्ट करके सेव हुईं।" }
+                            VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
+                                .onSuccess { savedGateway = VoiceGatewaySettings.get(context); gatewayBaseUrl = ""; gatewayToken = ""; gatewayStatus = "गेटवे सेटिंग्स इस फ़ोन पर एन्क्रिप्ट करके सेव हुईं।" }
                                 .onFailure { gatewayStatus = "सेव विफल: " + (it.localizedMessage ?: "Invalid gateway settings") }
                         },
                         modifier = Modifier.weight(1f)
