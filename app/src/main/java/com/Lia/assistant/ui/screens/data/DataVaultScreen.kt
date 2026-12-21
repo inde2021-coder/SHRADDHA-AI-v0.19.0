@@ -297,7 +297,7 @@ fun DataVaultScreen(navController: NavController) {
                 }
             }
             NovaButton(
-                text = "COMPARE LOCAL & CLOUD COPIES",
+                text = "लोकल और क्लाउड कॉपी की तुलना करें",
                 onClick = {
                     if (!cloudDeleteConsent) status = "Enable explicit Firebase consent and enter credentials before comparing cloud copies."
                     else if (!selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) status = "Select a valid memory record key first."
@@ -361,7 +361,7 @@ fun DataVaultScreen(navController: NavController) {
                 enabled = !isBusy && memoryRecords.isNotEmpty()
             )
             NovaButton(
-                text = "DELETE ALL LOCAL + FIREBASE MEMORY",
+                text = "लोकल और Firebase की सभी यादें मिटाएँ",
                 onClick = {
                     if (!cloudDeleteConsent || cloudEmail.isBlank() || cloudPassword.length < 8) {
                         status = "Enable Firebase operations and enter the account email/password before full cloud deletion."
@@ -692,7 +692,7 @@ fun DataVaultScreen(navController: NavController) {
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} characters",
+                placeholder = "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} अक्षर",
                 secret = true
             )
             NovaTextField(
