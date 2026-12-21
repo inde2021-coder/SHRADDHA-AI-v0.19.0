@@ -77,7 +77,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).accessToken
             }.onSuccess { token ->
                 accessToken = token.orEmpty()
-                status = if (accessToken.length >= 20) "Google account authorized for YouTube uploads." else "Google returned no usable upload access token."
+                status = if (accessToken.length >= 20) "YouTube अपलोड के लिए Google खाते की अनुमति मिल गई।" else "Google returned no usable upload access token."
             }.onFailure { error ->
                 accessToken = ""
                 status = "Google authorization failed: ${error.localizedMessage ?: "permission not granted"}"
@@ -165,7 +165,7 @@ fun YouTubePublishScreen(navController: NavController) {
         }
         Button(
             onClick = {
-                status = "Requesting Google permission for YouTube uploads…"
+                status = "YouTube अपलोड के लिए Google अनुमति माँगी जा रही है…"
                 val request = AuthorizationRequest.builder()
                     .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/youtube.upload")))
                     .build()
@@ -175,19 +175,19 @@ fun YouTubePublishScreen(navController: NavController) {
                         if (authorization.hasResolution()) {
                             val pending = authorization.pendingIntent
                             if (pending == null) {
-                                status = "Google requires authorization but did not provide a consent screen."
+                                status = "Google को अनुमति चाहिए, लेकिन सहमति स्क्रीन उपलब्ध नहीं हुई।"
                             } else {
                                 googleAuthorization.launch(IntentSenderRequest.Builder(pending.intentSender).build())
                             }
                         } else {
                             accessToken = authorization.accessToken.orEmpty()
-                            status = if (accessToken.length >= 20) "Google account authorized for YouTube uploads."
-                                else "Google did not return an upload access token."
+                            status = if (accessToken.length >= 20) "YouTube अपलोड के लिए Google खाते की अनुमति मिल गई।"
+                                else "Google ने अपलोड एक्सेस टोकन नहीं दिया।"
                         }
                     }
                     .addOnFailureListener { error ->
                         accessToken = ""
-                        status = "Google authorization failed: ${error.localizedMessage ?: "check OAuth app configuration"}"
+                        status = "Google अनुमति विफल: ${error.localizedMessage ?: "OAuth ऐप सेटिंग जाँचें"}"
                     }
             },
             enabled = !busy
@@ -206,11 +206,11 @@ fun YouTubePublishScreen(navController: NavController) {
                     val record = pendingUpload ?: return@OutlinedButton
                     val selected = recovery.pendingFile(record)
                     if (selected == null) {
-                        status = "Original video is missing or changed. Check YouTube Studio before retrying."
+                        status = "मूल वीडियो उपलब्ध नहीं है या बदल गया है। दोबारा कोशिश से पहले YouTube Studio जाँचें।"
                         return@OutlinedButton
                     }
                     if (accessToken.length < 20) {
-                        status = "Reconnect your Google account before resuming."
+                        status = "अपलोड जारी रखने से पहले Google खाता फिर से कनेक्ट करें।"
                         return@OutlinedButton
                     }
                     busy = true
