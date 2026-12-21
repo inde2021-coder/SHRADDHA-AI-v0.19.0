@@ -206,7 +206,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     }
 
     if (!vaultAccess) {
-        Column(modifier = modifier.fillMaxSize().nightSky().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
