@@ -43,13 +43,13 @@ fun YouTubePublishScreen(navController: NavController) {
     var accessToken by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
-    var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
+    var status by remember { mutableStateOf("वीडियो चुनें। अपलोड के लिए आपके अपने Google OAuth खाते की अनुमति उपयोग होगी।") }
     var publishedUrl by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         val recoveryResult = recovery.load()
         if (recoveryResult.isFailure) {
-            status = "Saved YouTube recovery data could not be read. Check YouTube Studio before starting another upload."
+            status = "YouTube की सेव की गई रिकवरी जानकारी पढ़ी नहीं जा सकी। नया अपलोड शुरू करने से पहले YouTube Studio जाँचें।"
         } else {
             recoveryResult.getOrNull()?.let { record ->
                 pendingUpload = record
@@ -61,9 +61,9 @@ fun YouTubePublishScreen(navController: NavController) {
                     description = record.description
                     tags = record.tags.joinToString(", ")
                     privacy = record.privacyStatus
-                    status = "An interrupted YouTube upload was recovered. Reconnect Google, then resume safely."
+                    status = "बीच में रुका YouTube अपलोड मिल गया है। Google खाता फिर से कनेक्ट करें, फिर सुरक्षित रूप से जारी रखें।"
                 } else {
-                    status = "A saved YouTube upload session exists, but its original video file is missing or changed. Check YouTube Studio before starting a new upload."
+                    status = "YouTube अपलोड सेशन सेव है, लेकिन मूल वीडियो फ़ाइल नहीं मिली या बदल गई है। नया अपलोड शुरू करने से पहले YouTube Studio जाँचें।"
                 }
             }
         }
@@ -77,7 +77,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).accessToken
             }.onSuccess { token ->
                 accessToken = token.orEmpty()
-                status = if (accessToken.length >= 20) "YouTube अपलोड के लिए Google खाते की अनुमति मिल गई।" else "Google returned no usable upload access token."
+                status = if (accessToken.length >= 20) "YouTube अपलोड के लिए Google खाते की अनुमति मिल गई।" else "Google ने उपयोग योग्य अपलोड एक्सेस टोकन नहीं दिया।"
             }.onFailure { error ->
                 accessToken = ""
                 status = "Google authorization failed: ${error.localizedMessage ?: "permission not granted"}"
