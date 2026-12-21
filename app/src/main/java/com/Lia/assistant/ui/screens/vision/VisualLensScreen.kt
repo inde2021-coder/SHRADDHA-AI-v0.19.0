@@ -249,6 +249,8 @@ fun VisualLensScreen(navController: NavController) {
                     Text(
                         liveTranslationText,
                         color = colors.textPrimary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                             .background(colors.surface.copy(alpha = 0.94f)).padding(horizontal = 14.dp, vertical = 12.dp)
                     )
@@ -286,9 +288,9 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("लाइव आइज़ • बैकग्राउंड", color = colors.textPrimary)
-                Text("स्क्रीन बंद होने पर भी दृश्य पहचान चालू रहेगी; Android सूचना और कैमरा संकेतक दिखाई देते रहेंगे।", color = colors.textSecondary)
-                Text("आखिरी स्थानीय अवलोकन एन्क्रिप्टेड रहता है, अधिकतम 60 सेकंड बाद समाप्त होता है और Live Eyes बंद होने पर मिटा दिया जाता है।", color = colors.textSecondary)
+                Text("लाइव आइज़ • बैकग्राउंड कैमरा", color = colors.textPrimary)
+                Text("स्क्रीन बंद होने पर भी दृश्य पहचान चालू रहेगी। Android की सूचना और कैमरा संकेतक दिखाई देते रहेंगे।", color = colors.textSecondary)
+                Text("आखिरी स्थानीय अवलोकन एन्क्रिप्टेड रहता है, 60 सेकंड में समाप्त होता है और Live Eyes बंद करने पर मिट जाता है।", color = colors.textSecondary)
             }
             Switch(
                 checked = backgroundEyes,
@@ -336,12 +338,12 @@ fun VisualLensScreen(navController: NavController) {
                     if (enabled) {
                         val config = VoiceGatewaySettings.get(context)
                         if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
-                            answer = "Cloud analysis चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
+                            answer = "क्लाउड विश्लेषण चालू करने से पहले सुरक्षित HTTPS AI बैकएंड सेट करें।"
                         } else {
                             cloudAnalysisConsent = true
                             context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                                 .edit().putBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, true).apply()
-                            answer = "Cloud scene analysis की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
+                            answer = "क्लाउड दृश्य विश्लेषण की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
                             if (backgroundEyes) {
                                 runCatching {
                                     startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
@@ -353,7 +355,7 @@ fun VisualLensScreen(navController: NavController) {
                         cloudAnalysisConsent = false
                         context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                             .edit().putBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, false).apply()
-                        answer = "Cloud analysis बंद है। Live Eyes केवल on-device OCR और object tracking करेंगी।"
+                        answer = "क्लाउड विश्लेषण बंद है। Live Eyes केवल इसी डिवाइस पर OCR और ऑब्जेक्ट ट्रैकिंग करेंगी।"
                     }
                 }
             )
@@ -367,8 +369,8 @@ fun VisualLensScreen(navController: NavController) {
             Column(Modifier.weight(1f)) {
                 Text("लाइव अनुवाद ओवरले • हिंदी", color = colors.textPrimary)
                 Text(
-                    if (liveTranslationConsent) "Live Eyes के कैमरा frames सुरक्षित HTTPS AI backend पर भेजकर हिंदी में अनुवाद करेगा। Settings > Connections में Allow Online AI भी चालू होना चाहिए। Source auto-detect है।"
-                    else "Off: background camera frames का translation backend पर नहीं भेजा जाएगा।",
+                    if (liveTranslationConsent) "Live Eyes के कैमरा फ़्रेम सुरक्षित HTTPS AI बैकएंड पर भेजकर हिंदी में अनुवाद करेगी। सेटिंग्स > कनेक्शन में ऑनलाइन AI की अनुमति भी चालू होनी चाहिए। स्रोत भाषा अपने-आप पहचानी जाएगी।"
+                    else "बंद: बैकग्राउंड कैमरा फ़्रेम अनुवाद के लिए बैकएंड पर नहीं भेजे जाएँगे।",
                     color = colors.textSecondary
                 )
             }
@@ -378,7 +380,7 @@ fun VisualLensScreen(navController: NavController) {
                     if (enabled) {
                         val config = VoiceGatewaySettings.get(context)
                         if (!OnlineAiConsent.isAllowed(context)) {
-                            answer = "पहले Settings > Connections में Allow Online AI चालू करें। Live camera frames तभी cloud पर भेजे जाएँगे।"
+                            answer = "पहले सेटिंग्स > कनेक्शन में ऑनलाइन AI की अनुमति चालू करें। लाइव कैमरा फ़्रेम तभी क्लाउड पर भेजे जाएँगे।"
                         } else if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
                             answer = "Live translation चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
                         } else {
@@ -397,7 +399,7 @@ fun VisualLensScreen(navController: NavController) {
                         liveTranslationConsent = false
                         context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                             .edit().putBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, false).apply()
-                        answer = "Live translation बंद कर दिया गया है।"
+                        answer = "लाइव अनुवाद बंद कर दिया गया है।"
                         if (backgroundEyes) {
                             runCatching {
                                 startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
