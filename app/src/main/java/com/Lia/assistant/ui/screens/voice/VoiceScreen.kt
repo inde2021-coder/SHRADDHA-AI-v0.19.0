@@ -102,7 +102,7 @@ fun VoiceScreen(
             }
         )
     }
-    var voicePackRefreshKey by remember { mutableIntStateOf(0) }
+    var voicePackRefreshKey by remember { mutableStateOf(0) }
     var offlineModelStatus by remember { mutableStateOf("") }
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var allowPriyamvadaPrivateUse by remember { mutableStateOf(false) }
