@@ -212,7 +212,12 @@ PY
     capture_page "quick-actions-return"
     tap_accessible_node "$CAPTURE_DIR/quick-actions-return-hierarchy.xml" "AI लाइब्रेरी और डाउनलोड"
     capture_page "plugin-library"
-    echo "Captured Home, Assistant, Experts, More, Settings, Profile, Privacy, About, Voice Library and Plugin Library screenshots with UI hierarchies."
+    "$ADB" -s "$SERIAL" shell input keyevent 4
+    capture_page "quick-actions-data-vault-top"
+    for index in 1 2 3; do scroll_more_page down; capture_page "quick-actions-data-vault-scroll-$index"; done
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-data-vault-scroll-3-hierarchy.xml" "यादें और बैकअप"
+    capture_page "data-vault"
+    echo "Captured Home, Assistant, Experts, More, Settings, Profile, Privacy, About, Voice Library, Plugin Library and Data Vault screenshots with UI hierarchies."
     exit 0
   fi
   sleep 5
