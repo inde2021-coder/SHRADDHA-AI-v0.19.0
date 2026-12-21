@@ -152,7 +152,7 @@ fun ArMappingScreen(navController: NavController) {
     ) {
         NovaTopBar(title = "AR वर्ल्ड मैपिंग", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -185,7 +185,7 @@ fun ArMappingScreen(navController: NavController) {
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 NovaButton(
-                    text = if (running) "STOP & SAVE SURVEY" else if (cameraGranted) "START MAPPING" else "ALLOW CAMERA",
+                    text = if (running) "सर्वे रोकें और सेव करें" else if (cameraGranted) "मैपिंग शुरू करें" else "कैमरा अनुमति दें",
                     onClick = {
                         if (running) stopMapping() else startMapping()
                     },
@@ -194,11 +194,11 @@ fun ArMappingScreen(navController: NavController) {
                 )
                 if (survey.isNotBlank()) {
                     NovaButton(
-                        text = "COPY SURVEY JSON",
+                        text = "सर्वे JSON कॉपी करें",
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("श्रद्धा AR सर्वे", survey))
-                            status = "Survey JSON copied to clipboard."
+                            status = "सर्वे JSON क्लिपबोर्ड पर कॉपी हुआ।"
                         },
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.SECONDARY
