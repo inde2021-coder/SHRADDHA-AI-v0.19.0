@@ -141,7 +141,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text("समर्थित डिवाइस", color = colors.accent)
-            Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से इस phone के Android fabric में commission करें। Android Settings से supported ecosystems के साथ share करने के बाद Home Assistant integration में add करें; फिर यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
+            Text("Matter डिवाइस को ऊपर दिए Google Play services QR/कोड से इस फ़ोन के Android fabric में जोड़ें। Android सेटिंग्स से समर्थित ecosystem के साथ साझा करके Home Assistant integration में जोड़ें। इसके बाद यहाँ समर्थित लाइट, स्विच, पंखा, क्लाइमेट, कवर और केवल-पढ़ने योग्य सेंसर दिखेंगे।", color = colors.textSecondary)
             if (entities.isEmpty()) Text("कोई डिवाइस लोड नहीं है। कनेक्ट करके रीफ़्रेश करें।", color = colors.textSecondary)
             entities.forEach { entity ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -212,7 +212,7 @@ fun SmartHomeScreen(navController: NavController) {
     }
     if (mqttConfirm) {
         AlertDialog(onDismissRequest = { mqttConfirm = false }, title = { Text("MQTT कमांड की पुष्टि करें") },
-            text = { Text("Publish $mqttCommand to $mqttTopic/$mqttDevice/set? This sends a real command to your local broker.") },
+            text = { Text("क्या $mqttCommand को $mqttTopic/$mqttDevice/set पर भेजना है? इससे आपके लोकल broker को वास्तविक कमांड भेजी जाएगी।") },
             confirmButton = { NovaButton(text = "PUBLISH", onClick = {
                 mqttConfirm = false
                 mqtt.publishCommand(mqttDevice, mqttCommand, true) { reportStatus(it) }
@@ -222,7 +222,7 @@ fun SmartHomeScreen(navController: NavController) {
     }
     if (showConfirm) {
         AlertDialog(onDismissRequest = { showConfirm = false }, title = { Text("स्मार्ट-होम कार्रवाई की पुष्टि करें") },
-            text = { Text("Run $pendingService on ${selected?.entityId}? This sends a real command to your home.") },
+            text = { Text("क्या ${selected?.entityId} पर $pendingService चलाना है? इससे आपके स्मार्ट होम को वास्तविक कमांड भेजी जाएगी।") },
             confirmButton = { NovaButton(text = "CONFIRM", onClick = {
                 val target = selected
                 showConfirm = false
