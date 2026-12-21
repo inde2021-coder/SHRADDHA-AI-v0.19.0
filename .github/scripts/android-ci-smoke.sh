@@ -200,7 +200,9 @@ PY
     tap_accessible_node "$CAPTURE_DIR/settings-about-expanded-hierarchy.xml" "Shraddha AI के बारे में"
     capture_page "about"
 
-    # Return from Settings to Home before using Home's live More-tab bounds.
+    # About is opened from the Settings destination; return through Settings
+    # to the Home tab before resolving Home's live navigation bounds.
+    "$ADB" -s "$SERIAL" shell input keyevent 4
     "$ADB" -s "$SERIAL" shell input keyevent 4
     capture_page "home-after-settings"
     # Capture Voice and Library from their real in-app entry points as well.

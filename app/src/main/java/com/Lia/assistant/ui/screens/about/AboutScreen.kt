@@ -100,7 +100,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth()
-                        .heightIn(max = 420.dp)
+                        .height(320.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .shadow(8.dp, RoundedCornerShape(22.dp))
                         .padding(4.dp),
@@ -109,8 +109,8 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                     Image(
                         painter = painterResource(R.drawable.shraddha_developer),
                         contentDescription = "श्रद्धा AI डेवलपर का पूरा चित्र",
-                        contentScale = ContentScale.Inside,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
                 Spacer(Modifier.height(14.dp))
