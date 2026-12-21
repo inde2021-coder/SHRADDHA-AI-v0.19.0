@@ -203,20 +203,20 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(activeGlow))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = when (orbState) {
-                    NovaOrbState.LISTENING -> " सुन रही हूँ"
-                    NovaOrbState.THINKING -> " सोच रही हूँ"
-                    NovaOrbState.SPEAKING -> " जवाब दे रही हूँ"
-                    NovaOrbState.ERROR -> " कनेक्शन में समस्या"
-                    else -> " आपकी सहायता के लिए तैयार"
+                    NovaOrbState.LISTENING -> "सुन रही हूँ"
+                    NovaOrbState.THINKING -> "सोच रही हूँ"
+                    NovaOrbState.SPEAKING -> "जवाब दे रही हूँ"
+                    NovaOrbState.ERROR -> "कनेक्शन में समस्या"
+                    else -> "आपकी सहायता के लिए तैयार"
                 },
                 color = colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                textAlign = TextAlign.Center
             )
         }
 
