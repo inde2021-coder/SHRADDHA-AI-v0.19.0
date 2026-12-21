@@ -144,7 +144,7 @@ fun YouTubePublishScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popवापसStack() }) { Text("वापस") }
+            OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
             Text("YouTube पर प्रकाशित करें", modifier = Modifier.padding(top = 12.dp))
         }
         Text("YouTube Data API v3 • resumable upload")
