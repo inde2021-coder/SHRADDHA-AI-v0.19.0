@@ -130,14 +130,17 @@ fun HistoryScreen(
                                 text = item.title,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
-                                color = colors.textPrimary
+                                color = colors.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = item.preview,
                                 fontSize = 13.sp,
                                 color = colors.textSecondary,
-                                maxLines = 2
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
