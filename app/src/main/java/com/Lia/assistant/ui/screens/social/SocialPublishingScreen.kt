@@ -58,7 +58,7 @@ fun SocialPublishingScreen(navController: NavController) {
     val platforms = listOf("telegram", "mastodon", "bluesky", "linkedin", "facebook", "instagram", "x")
     var platform by remember { mutableStateOf("telegram") }
     var text by remember { mutableStateOf("") }
-    var scheduledAt by remember { mutableStateOf(Instant.now().plusSeconds(3600).toString()) }
+    var scheduledAt by remember { mutableStateOf("") }
     var mediaKind by remember { mutableStateOf("image") }
     var mediaUrl by remember { mutableStateOf("") }
     var mediaBase64 by remember { mutableStateOf("") }
@@ -446,7 +446,7 @@ fun SocialPublishingScreen(navController: NavController) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 NovaButton(text = "अभी प्रकाशित करें", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth())
-                NovaButton(text = "शेड्यूल करें", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                NovaButton(text = "शेड्यूल करें", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && scheduledAt.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
         }
     }
