@@ -325,7 +325,7 @@ fun AgentCouncilScreen(
 
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NovaButton(
-                text = if (isSubmitting) "Starting…" else "Start Agent Team",
+                text = if (isSubmitting) "शुरू हो रहा है…" else "एजेंट टीम शुरू करें",
                 onClick = {
                     if (goal.isBlank()) {
                         errorMessage = "पहले काम का लक्ष्य लिखें।"
@@ -357,8 +357,8 @@ fun AgentCouncilScreen(
                             result.onSuccess { id ->
                                 workId = id
                                 EncryptedFeatureStore(context.applicationContext).put(LAST_COUNCIL_WORK_ID, id.toString())
-                                    .onFailure { errorMessage = "Task started, but its recovery ID could not be saved: ${it.message}" }
-                            }.onFailure { errorMessage = it.message ?: "Could not start the agent team." }
+                                    .onFailure { errorMessage = "कार्य शुरू हुआ, लेकिन रिकवरी आईडी सेव नहीं हुई: ${it.message}" }
+                            }.onFailure { errorMessage = it.message ?: "एजेंट टीम शुरू नहीं हो सकी।" }
                             isSubmitting = false
                         }
                     }
@@ -368,7 +368,7 @@ fun AgentCouncilScreen(
             )
             if (isRunning && workId != null) {
                 NovaButton(
-                    text = "Cancel",
+                    text = "रद्द करें",
                     onClick = {
                         workId?.let { BackgroundTaskQueue.cancel(context.applicationContext, it) }
                     },
