@@ -79,7 +79,7 @@ fun PeopleMemoryScreen(navController: NavController) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "PEOPLE MEMORY", navigationIcon = {
+        NovaTopBar(title = "लोगों की मेमोरी", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
@@ -89,7 +89,7 @@ fun PeopleMemoryScreen(navController: NavController) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("सहमति से व्यक्तिगत नोट्स", color = colors.accent)
                 Text(
-                    "Save only details this person (or their authorized guardian) has agreed to share. This feature does not identify faces, match voices or record people automatically.",
+                    "केवल वही जानकारी सेव करें जिसे इस व्यक्ति या उसके अधिकृत अभिभावक ने साझा करने की अनुमति दी है। यह सुविधा चेहरा नहीं पहचानती, आवाज़ों का मिलान नहीं करती और लोगों की रिकॉर्डिंग अपने-आप नहीं करती।",
                     color = colors.textSecondary
                 )
                 OutlinedTextField(value = name, onValueChange = { name = it.take(100) },
@@ -119,7 +119,7 @@ fun PeopleMemoryScreen(navController: NavController) {
                 }
                 Text("डिफ़ॉल्ट रूप से बंद। किसी व्यक्ति को जोड़ने या बदलने पर सभी की अनुमति दोबारा जाँचने तक शेयरिंग बंद रहेगी।", color = colors.textSecondary)
                 NovaButton(
-                    text = if (busy) "SAVING…" else "SAVE WITH CONSENT",
+                    text = if (busy) "सेव हो रहा है…" else "सहमति के साथ सेव करें",
                     enabled = !busy && consent && name.isNotBlank(),
                     onClick = {
                         if (busy) return@NovaButton
@@ -135,9 +135,9 @@ fun PeopleMemoryScreen(navController: NavController) {
                                     store.isOnlineAiContextAllowed().getOrDefault(false)
                                 }
                                 status = if (allowOnlineAiContext) {
-                                    "Person saved. Online AI sharing permission is unchanged."
+                                    "व्यक्ति की जानकारी सेव हुई। ऑनलाइन AI के साथ साझा करने की अनुमति में बदलाव नहीं हुआ।"
                                 } else {
-                                    "Person saved in encrypted device storage. Review all-person permission again before online AI sharing."
+                                    "व्यक्ति की जानकारी डिवाइस की एन्क्रिप्टेड स्टोरेज में सेव हुई। ऑनलाइन AI शेयरिंग से पहले सभी व्यक्तियों की अनुमति फिर जाँचें।"
                                 }
                             }.onFailure { status = it.message ?: "इस व्यक्ति की जानकारी सेव नहीं हो सकी।" }
                             busy = false
