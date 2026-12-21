@@ -432,8 +432,8 @@ private fun SettingsScreenContent(
                                             PersistentChatMemory.syncToCloud(context.applicationContext, true, account, secret)
                                         }
                                         memoryCloudStatus = result.fold(
-                                            { "Conversation recap encrypted and saved to Firebase." },
-                                            { "Sync failed: ${it.localizedMessage ?: "unknown error"}" }
+                                            { "बातचीत का सारांश एन्क्रिप्ट करके Firebase में सेव किया गया।" },
+                                            { "सिंक विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                         )
                                     } finally {
                                         memoryCloudBusy = false
@@ -458,8 +458,8 @@ private fun SettingsScreenContent(
                                             PersistentChatMemory.restoreFromCloud(context.applicationContext, true, account, secret)
                                         }
                                         memoryCloudStatus = result.fold(
-                                            { found -> if (found) "Conversation recap restored to encrypted local memory." else "No conversation recap found for this Firebase account." },
-                                            { "Restore failed: ${it.localizedMessage ?: "unknown error"}" }
+                                            { found -> if (found) "बातचीत का सारांश एन्क्रिप्टेड लोकल मेमोरी में वापस लाया गया।" else "इस Firebase खाते के लिए बातचीत का कोई सारांश नहीं मिला।" },
+                                            { "रिस्टोर विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                         )
                                     } finally {
                                         memoryCloudBusy = false
@@ -486,8 +486,8 @@ private fun SettingsScreenContent(
                                             .createAccount(account, secret)
                                     }
                                     memoryCloudStatus = result.fold(
-                                        { "Firebase account created. You can now sync or restore this conversation recap." },
-                                        { "Account creation failed: ${it.localizedMessage ?: "unknown error"}" }
+                                        { "Firebase खाता बन गया। अब आप बातचीत का सारांश सिंक या रिस्टोर कर सकते हैं।" },
+                                        { "खाता बनाना विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                     )
                                 } finally {
                                     memoryCloudBusy = false
@@ -652,7 +652,7 @@ private fun SettingsScreenContent(
                         if (saved) {
                             preferLocalModelInChat = enabled
                         } else {
-                            android.widget.Toast.makeText(context, "Could not save offline-first preference.", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "ऑफ़लाइन-प्राथमिकता सेटिंग सेव नहीं हो सकी।", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
                 )
@@ -694,7 +694,7 @@ private fun SettingsScreenContent(
                             check(`in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(
                                 context,
                                 freeProviderSelection.toList()
-                            )) { "Could not save provider routing preferences." }
+                            )) { "AI प्रदाता रूटिंग सेटिंग सेव नहीं हो सकी।" }
                         }.onSuccess {
                             freeProviderStatus = if (freeProviderSelection.isEmpty()) {
                                 "मुफ़्त प्रदाता विकल्प बंद है।"
@@ -730,7 +730,7 @@ private fun SettingsScreenContent(
                             }
                         } else {
                             android.widget.Toast.makeText(context,
-                                "Online AI consent could not be saved. The previous setting remains active.",
+                                "ऑनलाइन AI की अनुमति सेव नहीं हो सकी। पिछली सेटिंग ही लागू है।",
                                 android.widget.Toast.LENGTH_LONG).show()
                             allowOnlineAi = `in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)
                         }
@@ -890,13 +890,13 @@ private fun SettingsScreenContent(
                     )
                     NovaSettingsRow(
                         title = "YouTube वीडियो प्रकाशित करें",
-                        subtitle = "Upload videos with your own Google OAuth authorization",
+                        subtitle = "अपने Google OAuth प्राधिकरण से वीडियो अपलोड करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("youtube_publisher") }
                     )
                     NovaSettingsRow(
                         title = "CAD / 3D एक्सपोर्ट",
-                        subtitle = "Import OBJ and export OBJ, STL or PLY locally",
+                        subtitle = "OBJ इम्पोर्ट करें और OBJ, STL या PLY फ़ाइल डिवाइस पर एक्सपोर्ट करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("cad_export") }
                     )
@@ -914,7 +914,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "${appState.assistantName} के बारे में",
-                    subtitle = "Version, developer contact and copyright",
+                    subtitle = "वर्ज़न, डेवलपर संपर्क और कॉपीराइट",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("about") }
                 )
@@ -926,7 +926,7 @@ private fun SettingsScreenContent(
 
     if (showHomeDesignDialog) {
         val designs = listOf(
-            "SHRADDHA_SIGNATURE" to ("Shraddha Signature" to "Elegant layered glass cards and spacious hero"),
+            "SHRADDHA_SIGNATURE" to ("Shraddha Signature" to "खूबसूरत लेयर्ड ग्लास कार्ड और खुला हीरो लेआउट"),
             "ROYAL_3D" to ("Royal 3D" to "Deep 3D panels, raised controls and premium depth"),
             "COSMIC_ORB" to ("Cosmic Orb" to "Large animated orb with immersive assistant focus"),
             "AI_ROBOT" to ("AI Robot" to "Avatar-led assistant layout with quick control dock"),
@@ -934,7 +934,7 @@ private fun SettingsScreenContent(
         )
         AlertDialog(
             onDismissRequest = { showHomeDesignDialog = false },
-            title = { Text("Choose Home Screen Design", color = colors.textPrimary) },
+            title = { Text("होम स्क्रीन डिज़ाइन चुनें", color = colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("These options change the screen layout and component arrangement—not just its colors.", color = colors.textSecondary, fontSize = 12.sp)
@@ -964,11 +964,11 @@ private fun SettingsScreenContent(
     if (showDeleteConversationCloudConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConversationCloudConfirm = false },
-            title = { Text("Delete Firebase conversation copy?", color = colors.textPrimary) },
-            text = { Text("This permanently deletes only the encrypted conversation recap from Firebase. The local encrypted recap on this phone will not be changed.", color = colors.textSecondary) },
+            title = { Text("Firebase में सेव बातचीत की कॉपी मिटाएँ?", color = colors.textPrimary) },
+            text = { Text("इससे केवल Firebase में सेव एन्क्रिप्टेड बातचीत का सारांश स्थायी रूप से मिटेगा। इस फ़ोन की लोकल एन्क्रिप्टेड मेमोरी नहीं बदलेगी।", color = colors.textSecondary) },
             confirmButton = {
                 NovaButton(
-                    text = "Delete cloud copy",
+                    text = "क्लाउड कॉपी मिटाएँ",
                     enabled = !memoryCloudBusy,
                     onClick = {
                         showDeleteConversationCloudConfirm = false
@@ -982,8 +982,8 @@ private fun SettingsScreenContent(
                                     PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
                                 }
                                 memoryCloudStatus = result.fold(
-                                    { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
-                                    { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
+                                    { deleted -> if (deleted) "Firebase में बातचीत की कॉपी मिटा दी गई। लोकल एन्क्रिप्टेड मेमोरी नहीं बदली।" else "Firebase में बातचीत की कोई कॉपी नहीं मिली।" },
+                                    { "क्लाउड से मिटाना विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                 )
                             } finally {
                                 memoryCloudBusy = false
@@ -1043,7 +1043,7 @@ private fun SettingsScreenContent(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             status,
-                            color = if (status.startsWith("Backend connected")) colors.success else colors.error,
+                            color = if (status.startsWith("बैकएंड जुड़ गया")) colors.success else colors.error,
                             fontSize = 12.sp
                         )
                     }
@@ -1062,7 +1062,7 @@ private fun SettingsScreenContent(
                         onClick = {
                             val saved = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
                             saved.onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
+                                gatewaySaveError = it.localizedMessage ?: "बैकएंड सेटिंग सेव नहीं हो सकी"
                             }.onSuccess {
                                 gatewayConfigured = true
                                 gatewayPasswordInput = ""
@@ -1075,16 +1075,16 @@ private fun SettingsScreenContent(
                                             val diagnostic = VoiceGatewaySettings.testConnection(context)
                                             val providers = VoiceGatewaySettings.configuredProviders(context).orEmpty()
                                             check("GEMINI" in providers) {
-                                                "Backend login OK, but GEMINI_API_KEY is not configured on the server. " + diagnostic
+                                                "बैकएंड लॉगिन सफल, लेकिन सर्वर पर GEMINI_API_KEY कॉन्फ़िगर नहीं है। " + diagnostic
                                             }
                                             diagnostic
                                         }
                                     }
                                     gatewayTestStatus = result.fold(
                                         onSuccess = { diagnostic ->
-                                            "Backend connected. Gemini Live is configured. $diagnostic"
+                                            "बैकएंड जुड़ गया. Gemini Live is configured. $diagnostic"
                                         },
-                                        onFailure = { "Backend connection failed: ${it.localizedMessage ?: "Unknown error"}" }
+                                        onFailure = { "बैकएंड कनेक्शन विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                     )
                                     gatewayTesting = false
                                 }
@@ -1103,7 +1103,7 @@ private fun SettingsScreenContent(
                                 gatewayTestStatus = null
                                 showGatewayDialog = false
                             }.onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "Could not save backend settings"
+                                gatewaySaveError = it.localizedMessage ?: "बैकएंड सेटिंग सेव नहीं हो सकी"
                             }
                         }
                     )
@@ -1122,7 +1122,7 @@ private fun SettingsScreenContent(
                                 showGatewayDialog = false
                             }
                             .onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "Could not clear saved backend settings"
+                                gatewaySaveError = it.localizedMessage ?: "सेव की गई बैकएंड सेटिंग हटाई नहीं जा सकी"
                             }
                     },
                     type = NovaButtonType.TEXT
@@ -1135,7 +1135,7 @@ private fun SettingsScreenContent(
     if (showCostBudgetDialog) {
         AlertDialog(
             onDismissRequest = { showCostBudgetDialog = false },
-            title = { Text("Main Brain API Cost Budget", color = colors.textPrimary) },
+            title = { Text("मुख्य AI API खर्च बजट", color = colors.textPrimary) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -1148,11 +1148,11 @@ private fun SettingsScreenContent(
                         value = monthlyBudgetInput,
                         onValueChange = { monthlyBudgetInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Monthly limit (USD)") },
+                        label = { Text("मासिक सीमा (USD)") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("Model prices (JSON)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("मॉडल की कीमतें (JSON)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                     Text(
                         "Use exact provider/model names and USD per 1 million tokens. Example: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]",
                         color = colors.textSecondary,
@@ -1163,7 +1163,7 @@ private fun SettingsScreenContent(
                         value = modelPricesInput,
                         onValueChange = { modelPricesInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Price table JSON") },
+                        label = { Text("कीमत तालिका JSON") },
                         minLines = 4,
                         maxLines = 8
                     )
@@ -1177,14 +1177,14 @@ private fun SettingsScreenContent(
                 NovaButton(text = "बजट सेव करें", onClick = {
                     val limit = monthlyBudgetInput.trim().ifBlank { "0" }.toDoubleOrNull()
                     if (limit == null) {
-                        costBudgetError = "Enter a valid monthly USD amount."
+                        costBudgetError = "मासिक USD सीमा की सही राशि दर्ज करें।"
                     } else {
                         runCatching { CouncilCostBudget.saveSettings(context, limit, modelPricesInput) }
                             .onSuccess {
                                 costBudgetError = null
                                 showCostBudgetDialog = false
                             }
-                            .onFailure { costBudgetError = it.localizedMessage ?: "Could not save API cost settings." }
+                            .onFailure { costBudgetError = it.localizedMessage ?: "API खर्च सेटिंग सेव नहीं हो सकी।" }
                     }
                 })
             },
@@ -1210,7 +1210,7 @@ private fun SettingsScreenContent(
                         voiceActionEntry = refreshed.getOrNull()
                         voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
                     } else {
-                        voiceActionError = "Could not save manual verification. The previous action remains unresolved."
+                        voiceActionError = "मैन्युअल पुष्टि सेव नहीं हो सकी। पिछली कार्रवाई अभी अनसुलझी है।"
                     }
                 })
             },
