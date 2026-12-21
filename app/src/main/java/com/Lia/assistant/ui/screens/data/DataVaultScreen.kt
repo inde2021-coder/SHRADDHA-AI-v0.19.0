@@ -262,8 +262,8 @@ fun DataVaultScreen(navController: NavController) {
         )
 
         NovaGlassCard {
-            Text("लोगों की मेमोरी", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("Shraddha की सेव की गई यादें यहाँ दिखती हैं। सूची से याद चुनें और उसे हटाएँ। Cloud copy के लिए Firebase अनुमति अलग से चाहिए।", color = colors.textSecondary, fontSize = 11.sp)
+            Text("लोगों की मेमोरी", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Shraddha की सेव की गई यादें यहाँ दिखती हैं। सूची से याद चुनें और उसे हटाएँ। Cloud copy के लिए Firebase अनुमति अलग से चाहिए।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
                 text = if (isBusy) "लोड हो रहा है…" else "यादें रीफ़्रेश करें",
                 onClick = {
@@ -282,11 +282,11 @@ fun DataVaultScreen(navController: NavController) {
                 type = NovaButtonType.SECONDARY
             )
             if (memoryRecords.isEmpty()) {
-                Text("अभी कोई स्थानीय याद नहीं मिली। यादें रीफ़्रेश करें।", color = colors.textTertiary, fontSize = 10.sp)
+                Text("अभी कोई स्थानीय याद नहीं मिली। यादें रीफ़्रेश करें।", color = colors.textTertiary, fontSize = 12.sp)
             } else {
                 memoryRecords.take(50).forEach { key ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(key, color = colors.textPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(key, color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         NovaButton(
                             text = if (selectedMemoryKey == key) "चुना गया" else "चुनें",
                             onClick = { selectedMemoryKey = key },
@@ -317,8 +317,8 @@ fun DataVaultScreen(navController: NavController) {
                 enabled = !isBusy && selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))
             )
             memoryConflict?.let { conflict ->
-                Text("Local: ${conflict.localValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 10.sp)
-                Text("Cloud: ${conflict.cloudValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 10.sp)
+                Text("Local: ${conflict.localValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
+                Text("Cloud: ${conflict.cloudValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
                 if (conflict.differs) {
                     NovaButton(text = "लोकल रखें • क्लाउड पर अपलोड करें", onClick = {
                         scope.launch {
@@ -346,7 +346,7 @@ fun DataVaultScreen(navController: NavController) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = cloudमिटाएँConsent, onCheckedChange = { cloudमिटाएँConsent = it; if (!it) cloudPassword = "" })
-                Text("प्रमाणित Firebase कार्रवाई की अनुमति दें (तुलना, टकराव समाधान या क्लाउड कॉपी हटाना)", color = colors.textSecondary, fontSize = 10.sp)
+                Text("प्रमाणित Firebase कार्रवाई की अनुमति दें (तुलना, टकराव समाधान या क्लाउड कॉपी हटाना)", color = colors.textSecondary, fontSize = 12.sp)
             }
             if (cloudमिटाएँConsent) {
                 NovaTextField(value = cloudEmail, onValueChange = { cloudEmail = it.take(254) }, modifier = Modifier.fillMaxWidth(), placeholder = "Firebase अकाउंट ईमेल")
@@ -380,8 +380,8 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("व्यक्तिगत ज्ञान केंद्र", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("Hindi/English OCR के साथ PDF इम्पोर्ट करें, स्रोत-आधारित एन्क्रिप्टेड नोट्स खोजें और चाहें तो रिकॉर्ड डिवाइसों के बीच सिंक करें।", color = colors.textSecondary, fontSize = 11.sp)
+            Text("व्यक्तिगत ज्ञान केंद्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Hindi/English OCR के साथ PDF इम्पोर्ट करें, स्रोत-आधारित एन्क्रिप्टेड नोट्स खोजें और चाहें तो रिकॉर्ड डिवाइसों के बीच सिंक करें।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
                 text = if (isBusy) "Installing curriculum…" else "INSTALL SHRADDHA TRAINING LIBRARY",
                 onClick = {
@@ -444,18 +444,18 @@ fun DataVaultScreen(navController: NavController) {
             knowledgeResults.forEach { hit ->
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(hit.title, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(hit.excerpt, color = colors.textSecondary, fontSize = 10.sp)
-                    Text(hit.citation, color = colors.accent, fontSize = 9.sp)
+                    Text(hit.excerpt, color = colors.textSecondary, fontSize = 12.sp)
+                    Text(hit.citation, color = colors.accent, fontSize = 12.sp)
                 }
             }
-            Text("दस्तावेज़: ${knowledgeDocuments.size}", color = colors.textSecondary, fontSize = 10.sp)
+            Text("दस्तावेज़: ${knowledgeDocuments.size}", color = colors.textSecondary, fontSize = 12.sp)
             knowledgeDocuments.forEach { document ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(document.title, color = colors.textPrimary, fontSize = 11.sp)
-                    Text(document.sourceLabel, color = colors.textTertiary, fontSize = 9.sp)
+                    Text(document.title, color = colors.textPrimary, fontSize = 12.sp)
+                    Text(document.sourceLabel, color = colors.textTertiary, fontSize = 12.sp)
                     NovaButton(text = "मिटाएँ", onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
@@ -473,7 +473,7 @@ fun DataVaultScreen(navController: NavController) {
                     knowledgeCloudConsent = it
                     if (!it) knowledgeCloudPassword = ""
                 })
-                Text("मैं एन्क्रिप्टेड Firebase ज्ञान सिंक की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 10.sp)
+                Text("मैं एन्क्रिप्टेड Firebase ज्ञान सिंक की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 12.sp)
             }
             if (knowledgeCloudConsent) {
                 NovaTextField(value = knowledgeCloudEmail, onValueChange = { knowledgeCloudEmail = it.take(254) },
@@ -513,29 +513,29 @@ fun DataVaultScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Security, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp)) {
-                    Text("Encrypted वापसup & Restore", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("पासफ़्रेज़ से सुरक्षित • फ़ाइल स्थान आपके नियंत्रण में", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("एन्क्रिप्टेड बैकअप और रिस्टोर", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("पासफ़्रेज़ से सुरक्षित • फ़ाइल स्थान आपके नियंत्रण में", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             Text(
                 "This creates an encrypted backup file at a location you choose. An optional manual Firebase Storage backup is available separately after explicit consent; it never starts automatic cloud sync.",
-                color = Color(0xFFFFC477), fontSize = 11.sp
+                color = Color(0xFFFFC477), fontSize = 12.sp
             )
             Text(
                 "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, Project Lab workflow checkpoints, multi-agent evidence, curriculum lesson completion, learned app profiles and encrypted app-workflow checkpoints (interrupted steps are restored non-resumable), local Personal Timeline/Skill/Routine memory records (up to 100 records / 250 KB), and opt-in daily research topics.",
-                color = colors.textSecondary, fontSize = 11.sp
+                color = colors.textSecondary, fontSize = 12.sp
             )
             Text(
                 "Excluded: API keys, gateway tokens, passwords, biometrics, guardian PINs, device-pairing secrets, Firebase cloud-vault records, local AI model/voice-pack files, and pending/in-flight device or network actions. Restoring a backup never replays queued actions.",
-                color = colors.textSecondary, fontSize = 11.sp
+                color = colors.textSecondary, fontSize = 12.sp
             )
         }
 
         NovaGlassCard {
-            Text("एन्क्रिप्टेड FIREBASE बैकअप", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("एन्क्रिप्टेड FIREBASE बैकअप", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
                 "Optional off-device copy. The backup is first encrypted with your backup passphrase, then encrypted again before Firebase Storage upload. Firebase credentials and backup passphrase are never included in the backup.",
-                color = colors.textSecondary, fontSize = 11.sp
+                color = colors.textSecondary, fontSize = 12.sp
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
@@ -549,7 +549,7 @@ fun DataVaultScreen(navController: NavController) {
                         }
                     }
                 )
-                Text("मैं अपने Firebase खाते से एन्क्रिप्टेड बैकअप अपलोड/डाउनलोड की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 10.sp)
+                Text("मैं अपने Firebase खाते से एन्क्रिप्टेड बैकअप अपलोड/डाउनलोड की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 12.sp)
             }
             if (cloudBackupConsent) {
                 NovaTextField(
@@ -639,8 +639,8 @@ fun DataVaultScreen(navController: NavController) {
                             onClick = { selectedCloudBackupRevision = revision.id }
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(revision.id, color = colors.textPrimary, fontSize = 10.sp)
-                            Text("${revision.sizeBytes} bytes • ${revision.updatedAt}", color = colors.textTertiary, fontSize = 9.sp)
+                            Text(revision.id, color = colors.textPrimary, fontSize = 12.sp)
+                            Text("${revision.sizeBytes} bytes • ${revision.updatedAt}", color = colors.textTertiary, fontSize = 12.sp)
                         }
                     }
                 }
@@ -686,7 +686,7 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("बैकअप पासफ़्रेज़", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("बैकअप पासफ़्रेज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
@@ -701,8 +701,8 @@ fun DataVaultScreen(navController: NavController) {
                 placeholder = "एक्सपोर्ट के लिए पासफ़्रेज़ की पुष्टि करें",
                 secret = true
             )
-            Text("पासफ़्रेज़ कभी सेव नहीं होता। SecureBackupCodec एन्क्रिप्शन/डिक्रिप्शन के बाद अपना CharArray साफ़ कर देता है।", color = colors.textTertiary, fontSize = 10.sp)
-            Text("सुरक्षा के लिए रिस्टोर सक्रिय माइक्रोफ़ोन सत्र रोकता है और माइक्रोफ़ोन या wake-word listener को अपने-आप शुरू नहीं करता। अनुमति जाँचने के बाद उन्हें स्वयं चालू करें।", color = colors.textSecondary, fontSize = 10.sp)
+            Text("पासफ़्रेज़ कभी सेव नहीं होता। SecureBackupCodec एन्क्रिप्शन/डिक्रिप्शन के बाद अपना CharArray साफ़ कर देता है।", color = colors.textTertiary, fontSize = 12.sp)
+            Text("सुरक्षा के लिए रिस्टोर सक्रिय माइक्रोफ़ोन सत्र रोकता है और माइक्रोफ़ोन या wake-word listener को अपने-आप शुरू नहीं करता। अनुमति जाँचने के बाद उन्हें स्वयं चालू करें।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
                 text = if (isBusy) "Preparing…" else "Create Encrypted वापसup",
                 onClick = {
@@ -739,8 +739,8 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("एन्क्रिप्टेड बैकअप रिस्टोर करें", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("पहले एक्सपोर्ट की गई .sba फ़ाइल चुनें। ऐप डेटा बदलने से पहले फ़ाइल डिक्रिप्ट और सत्यापित होगी।", color = colors.textSecondary, fontSize = 11.sp)
+            Text("एन्क्रिप्टेड बैकअप रिस्टोर करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("पहले एक्सपोर्ट की गई .sba फ़ाइल चुनें। ऐप डेटा बदलने से पहले फ़ाइल डिक्रिप्ट और सत्यापित होगी।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
                 text = "Choose वापसup File",
                 onClick = {
@@ -758,7 +758,7 @@ fun DataVaultScreen(navController: NavController) {
 
         if (status.isNotBlank()) {
             NovaGlassCard {
-                Text(status, color = colors.textSecondary, fontSize = 11.sp)
+                Text(status, color = colors.textSecondary, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(20.dp))
