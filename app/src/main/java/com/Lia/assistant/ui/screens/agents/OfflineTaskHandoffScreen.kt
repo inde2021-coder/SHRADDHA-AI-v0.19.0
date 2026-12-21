@@ -107,22 +107,22 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                                 val answer = records.lastOrNull { it.optString("status") == "COMPLETED" }
                                     ?.optString("finalAnswer").orEmpty()
                                 reports = reports + (item.task.id to answer)
-                                if (answer.isBlank()) status = "No verified final answer is saved for this task yet."
-                            }.onFailure { status = it.localizedMessage ?: "Could not read encrypted task result." }
+                                if (answer.isBlank()) status = "इस टास्क के लिए अभी कोई सत्यापित अंतिम जवाब सेव नहीं है।"
+                            }.onFailure { status = it.localizedMessage ?: "एन्क्रिप्टेड टास्क परिणाम पढ़ा नहीं जा सका।" }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (savedReport.isBlank()) "सहेजा परिणाम देखें" else "सहेजा परिणाम रीफ़्रेश करें") }
                     if (item.state == SharedTaskScheduler.State.PENDING || item.state == SharedTaskScheduler.State.RUNNING) {
                         OutlinedButton(onClick = {
                             val id = BackgroundTaskQueue.workIdFromSchedulerTaskId(item.task.id)
                             if (id == null) {
-                                status = "This task cannot be cancelled by the background-council adapter."
+                                status = "बैकग्राउंड-काउंसिल एडाप्टर इस टास्क को रद्द नहीं कर सकता।"
                             } else {
                                 busy = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching { BackgroundTaskQueue.cancel(context.applicationContext, id) }
                                     }
-                                    status = result.fold({ "Cancellation requested for ${item.task.title}." }, { it.localizedMessage ?: "Cancellation failed." })
+                                    status = result.fold({ "${item.task.title} को रद्द करने का अनुरोध भेजा गया।" }, { it.localizedMessage ?: "टास्क रद्द नहीं हो सका।" })
                                     busy = false
                                     refresh()
                                 }
