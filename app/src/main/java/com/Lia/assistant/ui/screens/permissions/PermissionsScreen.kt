@@ -150,7 +150,10 @@ fun PermissionsScreen(
         }
         Spacer(Modifier.height(12.dp))
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             items(rows, key = { it.id }) { row ->
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
