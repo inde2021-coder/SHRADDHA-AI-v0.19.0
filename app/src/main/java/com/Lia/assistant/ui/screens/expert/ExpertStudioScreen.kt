@@ -111,7 +111,7 @@ private fun formatExpertResponse(raw: String): String {
     return (0 until results.length()).mapNotNull { index ->
         val item = results.optJSONObject(index) ?: return@mapNotNull null
         val providerName = item.optString("provider").uppercase()
-        val content = item.optString("answer").ifBlank { item.optString("error", "No result returned.") }
+        val content = item.optString("answer").ifBlank { item.optString("error", "कोई परिणाम नहीं मिला।") }
         "### $providerName\n$content"
     }.joinToString("\n\n").ifBlank { raw }
 }
@@ -130,7 +130,7 @@ private fun EngineeringExportPanel() {
     var pendingScad by remember { mutableStateOf("") }
     var pendingDxf by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf("") }
-    var exportStatus by remember { mutableStateOf("Export real project files to your device. Review dimensions before manufacturing.") }
+    var exportStatus by remember { mutableStateOf("प्रोजेक्ट फ़ाइलें डिवाइस पर एक्सपोर्ट करें। निर्माण से पहले सभी माप जाँचें।") }
 
     val scadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
@@ -480,13 +480,13 @@ fun ExpertStudioScreen(navController: NavController) {
             Text("विशेषज्ञ कार्य शुरू करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
-                    text = if (isBusy) "Working…" else "Expert Assist",
+                    text = if (isBusy) "काम जारी…" else "विशेषज्ञ सहायता",
                     onClick = { runExpert() },
                     modifier = Modifier.weight(1f),
                     enabled = !isBusy && gatewayConfigured
                 )
                 NovaButton(
-                    text = "Studio Work",
+                    text = "स्टूडियो कार्य",
                     onClick = { runStudio() },
                     modifier = Modifier.weight(1f),
                     enabled = !isBusy && gatewayConfigured,
@@ -504,7 +504,7 @@ fun ExpertStudioScreen(navController: NavController) {
                                     item in compareSelection -> compareSelection - item
                                     compareSelection.size < 3 -> compareSelection + item
                                     else -> {
-                                        status = "Provider comparison supports at most three providers per request."
+                                        status = "एक अनुरोध में अधिकतम तीन प्रदाताओं की तुलना की जा सकती है।"
                                         compareSelection
                                     }
                                 }
@@ -515,7 +515,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 }
             }
             NovaButton(
-                text = "Compare Selected Providers",
+                text = "चुने गए प्रदाताओं की तुलना करें",
                 onClick = { compareSelectedProviders() },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isBusy && gatewayConfigured && compareSelection.size >= 2,
@@ -552,7 +552,7 @@ fun ExpertStudioScreen(navController: NavController) {
                             TextButton(onClick = {
                                 scope.launch {
                                     val updated = withContext(Dispatchers.IO) { ExpertProjectLibrary(context).delete(entry.id) }
-                                    updated.onSuccess { library = it }.onFailure { status = it.message ?: "Could not delete saved result." }
+                                    updated.onSuccess { library = it }.onFailure { status = it.message ?: "सेव किया गया परिणाम हटाया नहीं जा सका।" }
                                 }
                             }) { Text("हटाएँ") }
                         }
