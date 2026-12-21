@@ -322,18 +322,18 @@ fun PluginManagerScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        if (expandedLibraryName == library.name) "तकनीकी जानकारी छिपाएँ ▲" else "Version, size, license और सुरक्षा जानकारी देखें ▼",
+                        if (expandedLibraryName == library.name) "तकनीकी जानकारी छिपाएँ ▲" else "वर्ज़न, आकार, लाइसेंस और सुरक्षा जानकारी देखें ▼",
                         color = colors.accent
                     )
                 }
                 if (expandedLibraryName == library.name) {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("Version: ${library.versionInfo}", color = colors.textSecondary)
-                        Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
-                        Text("License: ${library.licenseInfo}", color = colors.textSecondary)
-                        Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
-                        Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
-                        Text("State: ${library.installState}", color = colors.textSecondary)
+                        Text("वर्ज़न: ${library.versionInfo}", color = colors.textSecondary)
+                        Text("आकार / अनुकूलता: ${library.sizeInfo}", color = colors.textSecondary)
+                        Text("लाइसेंस: ${library.licenseInfo}", color = colors.textSecondary)
+                        Text("अनुमतियाँ: ${library.permissionsInfo}", color = colors.textSecondary)
+                        Text("अखंडता जाँच: ${library.integrityInfo}", color = colors.textSecondary)
+                        Text("स्थिति: ${library.installState}", color = colors.textSecondary)
                     }
                 }
                 NovaButton(
@@ -345,7 +345,7 @@ fun PluginManagerScreen(navController: NavController) {
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
                             )
-                        }.onFailure { status = "Official page नहीं खुला: ${it.message}" }
+                        }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -357,8 +357,8 @@ fun PluginManagerScreen(navController: NavController) {
                             val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                                 ?: error("Clipboard उपलब्ध नहीं है")
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText(library.name, library.officialUrl))
-                            status = "${library.name} का official link clipboard में copy हो गया।"
-                        }.onFailure { status = "Link copy नहीं हुआ: ${it.message}" }
+                            status = "${library.name} का आधिकारिक लिंक क्लिपबोर्ड पर कॉपी हो गया।"
+                        }.onFailure { status = "लिंक कॉपी नहीं हुआ: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -373,9 +373,9 @@ fun PluginManagerScreen(navController: NavController) {
             OutlinedTextField(
                 value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
-                label = { Text("Signed plugin manifest JSON") }
+                label = { Text("हस्ताक्षरित प्लगइन manifest JSON") }
             )
-            NovaButton(text = if (busy) "Working…" else "VERIFY SIGNATURE", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
+            NovaButton(text = if (busy) "काम जारी…" else "हस्ताक्षर सत्यापित करें", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
             }
         }
         plugin?.let { verified ->
@@ -391,7 +391,7 @@ fun PluginManagerScreen(navController: NavController) {
                             Text("${i + 1}. ${action.optString("type")}", color = colors.textPrimary)
                             Text(action.optString("title") + " — " + action.optString("body") + if (action.has("url")) " — " + action.optString("url") else "", color = colors.textSecondary)
                             NovaButton(
-                                text = "Review & run this action",
+                                text = "कार्रवाई की समीक्षा करें",
                                 onClick = { pendingIndex = i },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
@@ -413,10 +413,10 @@ fun PluginManagerScreen(navController: NavController) {
         val action = manifest?.optJSONArray("actions")?.optJSONObject(index)
         AlertDialog(
             onDismissRequest = { if (!busy) pendingIndex = null },
-            title = { Text("Approve plugin action?") },
-            text = { Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "Action unavailable") },
-            confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("Approve & run") } },
-            dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("Cancel") } }
+            title = { Text("क्या प्लगइन कार्रवाई की अनुमति दें?") },
+            text = { Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "कार्रवाई उपलब्ध नहीं है") },
+            confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("अनुमति दें और चलाएँ") } },
+            dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("रद्द करें") } }
         )
     }
 }
