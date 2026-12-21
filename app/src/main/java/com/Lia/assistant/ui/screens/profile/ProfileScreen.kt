@@ -56,7 +56,7 @@ fun ProfileScreen(
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     val assistantName = appState.assistantName.ifBlank { AssistantBrand.FULL_NAME }
-    var nameInput by remember { mutableStateOf(appState.userName) }
+    var nameInput by remember { mutableStateOf("") }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
