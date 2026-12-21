@@ -587,7 +587,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 if (pcWorkflowActive) {
-                    Text("PC workflow • $pcWorkflowProgress", color = colors.accent, fontSize = 11.sp)
+                    Text("PC कार्यप्रवाह • $pcWorkflowProgress", color = colors.accent, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
                             text = if (pcWorkflowPaused) "Resume" else "Pause",
@@ -683,7 +683,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         Text("चरण", fontWeight = FontWeight.SemiBold)
                         task.steps.forEachIndexed { index, step -> Text((index + 1).toString() + ". " + step) }
                     }
-                    Text("यह केवल task handoff है। Accept करने से कोई action अपने-आप execute नहीं होगा।")
+                    Text("यह केवल टास्क भेजने की प्रक्रिया है। स्वीकार करने से कोई कार्रवाई अपने-आप शुरू नहीं होगी।")
                 }
             },
             confirmButton = {
@@ -709,7 +709,7 @@ fun DeviceCenterScreen(navController: NavController) {
             onDismissRequest = { showWellbeingShareConfirmation = false },
             title = { Text("वेलबीइंग सेटिंग्स साझा करें?") },
             text = {
-                Text("यह encrypted link से इस paired device को आपके saved primary/alternate phone numbers और reminder timing भेजेगा। आपकी local opt-in consent और SIM caller-device selection share नहीं होंगे। दूसरी तरफ settings लागू करने से पहले अलग approval माँगा जाएगा।")
+                Text("यह एन्क्रिप्टेड लिंक से इस पेयर किए डिवाइस को आपके सेव किए प्राथमिक/वैकल्पिक फोन नंबर और रिमाइंडर का समय भेजेगा। आपकी स्थानीय अनुमति और SIM caller-device चयन साझा नहीं होंगे। दूसरी ओर सेटिंग्स लागू करने से पहले अलग अनुमति माँगी जाएगी।")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -735,8 +735,8 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text("प्राथमिक नंबर: ${proposal.primaryNumber}")
                     Text("वैकल्पिक नंबर: ${proposal.alternateNumber.ifBlank { "नहीं दिया गया" }}")
                     Text("निष्क्रियता सीमा: ${proposal.thresholdHours} घंटे")
-                    Text("Quiet hours: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
-                    Text("Approve करने पर केवल number/timing update होंगे। यह phone की existing enable/disable consent और SIM caller selection नहीं बदलेगा। कोई call अपने-आप नहीं लगेगी।")
+                    Text("शांत समय: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
+                    Text("स्वीकार करने पर केवल नंबर और समय अपडेट होंगे। इससे फोन की मौजूदा चालू/बंद अनुमति या SIM caller चयन नहीं बदलेगा। कोई कॉल अपने-आप नहीं लगेगी।")
                 }
             },
             confirmButton = {
@@ -775,7 +775,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text("डिवाइस ID: $peerId")
                     Text("सुरक्षा फ़िंगरप्रिंट:", fontWeight = FontWeight.Bold)
                     Text(fingerprint, color = colors.accent)
-                    Text("Compare this fingerprint with the paired device using a trusted channel. Only confirm if both devices display the same value.")
+                    Text("इस फ़िंगरप्रिंट की तुलना किसी विश्वसनीय माध्यम से पेयर किए डिवाइस से करें। पुष्टि तभी करें जब दोनों डिवाइस पर एक जैसा मान दिखाई दे।")
                 }
             },
             confirmButton = {
@@ -796,7 +796,7 @@ fun DeviceCenterScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { showClearPairing = false },
             title = { Text("इस फोन की सेव पेयरिंग मिटाएँ?") },
-            text = { Text("This disconnects this phone and clears its local encrypted credentials. It does not revoke other paired devices from the relay session.") },
+            text = { Text("इससे यह फोन डिस्कनेक्ट होगा और इसके स्थानीय एन्क्रिप्टेड क्रेडेंशियल मिट जाएँगे। Relay session से अन्य पेयर किए डिवाइस की अनुमति रद्द नहीं होगी।") },
             confirmButton = {
                 TextButton(onClick = {
                     DeviceLinkManager.disconnect(context, clearSavedCredentials = true)
