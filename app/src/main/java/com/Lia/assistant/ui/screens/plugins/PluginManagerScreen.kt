@@ -262,7 +262,7 @@ fun PluginManagerScreen(navController: NavController) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("आधिकारिक लाइब्रेरी और डाउनलोड", color = colors.accent)
                 Text("आधिकारिक लाइब्रेरी के पेज इसी ऐप में खुलेंगे। डाउनलोड से पहले हर फ़ाइल की पुष्टि माँगी जाएगी। ऐप किसी बाहरी APK, JAR, DEX, script या binary को अपने-आप install या चलाएगा नहीं।", color = colors.textSecondary, fontSize = 12.sp)
-                Text("${officialLibraries.size} भरोसेमंद आधिकारिक स्रोत • Android और Desktop", color = colors.textSecondary, fontSize = 11.sp)
+                Text("${officialLibraries.size} भरोसेमंद आधिकारिक स्रोत • Android और Desktop", color = colors.textSecondary, fontSize = 12.sp)
             }
         }
         OutlinedTextField(
@@ -281,7 +281,7 @@ fun PluginManagerScreen(navController: NavController) {
         Text("AI एजेंट लाइब्रेरी • ${visibleAgents.size} / ${builtInAgents.size} मॉड्यूल", color = colors.accent)
         Text("ये एजेंट ऐप में पहले से उपलब्ध हैं। मॉड्यूल खोलने पर संबंधित सुविधा शुरू होगी; बाहरी कोड अपने-आप install या execute नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
         if (visibleAgents.isEmpty()) {
-            NovaGlassCard { Text("इस खोज से कोई built-in agent नहीं मिला।", color = colors.textSecondary) }
+            NovaGlassCard { Text("इस खोज से ऐप में पहले से मौजूद कोई एजेंट नहीं मिला।", color = colors.textSecondary) }
         }
         visibleAgents.forEach { agent ->
             NovaGlassCard {
@@ -304,7 +304,7 @@ fun PluginManagerScreen(navController: NavController) {
                 library.name, library.category, library.platforms, library.purpose, library.installNote
             ).any { it.contains(query, ignoreCase = true) }
         }
-        Text("${visibleLibraries.size} / ${officialLibraries.size} लाइब्रेरी दिखाई जा रही हैं", color = colors.textSecondary, fontSize = 11.sp)
+        Text("${visibleLibraries.size} / ${officialLibraries.size} लाइब्रेरी दिखाई जा रही हैं", color = colors.textSecondary, fontSize = 12.sp)
         if (visibleLibraries.isEmpty()) {
             NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
         }
