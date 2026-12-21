@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Arrowवापस
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,16 +78,16 @@ fun SmartHomeScreen(navController: NavController) {
     }
 
     Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NovaTopBar(title = "SMART HOME", navigationIcon = {
-            IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+        NovaTopBar(title = "स्मार्ट होम", navigationIcon = {
+            IconButton(onClick = { navController.popवापसStack() }) {
+                Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard {
-            Text("HOME ASSISTANT • SECURE CONNECTOR", color = colors.accent)
-            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS server URL") }, singleLine = true)
-            OutlinedTextField(value = token, onValueChange = { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("Long-lived access token") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            NovaButton(text = "SAVE ENCRYPTED CONNECTION", onClick = {
+            Text("HOME ASSISTANT • सुरक्षित कनेक्टर", color = colors.accent)
+            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS सर्वर URL") }, singleLine = true)
+            OutlinedTextField(value = token, onValueChange = { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("लंबी अवधि का एक्सेस टोकन") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            NovaButton(text = "एन्क्रिप्टेड कनेक्शन सेव करें", onClick = {
                 busy = true
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.saveConfig(baseUrl, token) }
@@ -96,8 +96,8 @@ fun SmartHomeScreen(navController: NavController) {
                     busy = false
                 }
             }, enabled = !busy && baseUrl.isNotBlank() && token.length >= 16, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "REFRESH DEVICES", onClick = { refresh() }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "DISCOVER COMMISSIONED MATTER DEVICES", onClick = {
+            NovaButton(text = "डिवाइस रीफ़्रेश करें", onClick = { refresh() }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+            NovaButton(text = "जोड़े गए Matter डिवाइस खोजें", onClick = {
                 busy = true
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.listMatterEntities() }
@@ -112,11 +112,11 @@ fun SmartHomeScreen(navController: NavController) {
                     busy = false
                 }
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "OPEN NATIVE MATTER QR / CODE SETUP", onClick = {
+            NovaButton(text = "Matter QR / कोड सेटअप खोलें", onClick = {
                 navController.navigate("matter_commissioning")
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             Text("Google Play services opens the native Matter QR scanner or accepts a manual setup code, then commissions the device to this phone's Android fabric. Share it to another ecosystem through Android Settings when supported, then refresh Home Assistant discovery.", color = colors.textSecondary)
-            NovaButton(text = "FORGET CONNECTION", onClick = {
+            NovaButton(text = "कनेक्शन हटाएँ", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
                     result.onSuccess { entities = emptyList(); matterEntities = emptyList(); matterDiscoveryAvailable = false; selected = null; status = "Encrypted smart-home credentials cleared." }
@@ -126,7 +126,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         if (matterDiscoveryAvailable) {
             NovaGlassCard {
-                Text("COMMISSIONED MATTER DEVICES", color = colors.accent)
+                Text("जोड़े गए Matter डिवाइस", color = colors.accent)
                 if (matterEntities.isEmpty()) {
                     Text("No supported Matter entities found. Pair devices through Home Assistant's Matter integration, then discover again.", color = colors.textSecondary)
                 }
@@ -134,15 +134,15 @@ fun SmartHomeScreen(navController: NavController) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(entity.name, color = colors.textPrimary)
                         Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
-                        NovaButton(text = "CONTROL", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                        NovaButton(text = "नियंत्रित करें", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                     }
                 }
             }
         }
         NovaGlassCard {
-            Text("SUPPORTED DEVICES", color = colors.accent)
+            Text("समर्थित डिवाइस", color = colors.accent)
             Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से इस phone के Android fabric में commission करें। Android Settings से supported ecosystems के साथ share करने के बाद Home Assistant integration में add करें; फिर यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
-            if (entities.isEmpty()) Text("No devices loaded. Connect and refresh.", color = colors.textSecondary)
+            if (entities.isEmpty()) Text("कोई डिवाइस लोड नहीं है। कनेक्ट करके रीफ़्रेश करें।", color = colors.textSecondary)
             entities.forEach { entity ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(entity.name, color = colors.textPrimary)
@@ -151,13 +151,13 @@ fun SmartHomeScreen(navController: NavController) {
                     if (entity.deviceClass.isNotBlank()) {
                         Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
                     }
-                    NovaButton(text = if (selected?.entityId == entity.entityId) "SELECTED" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "CONTROL" else "DETAILS", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                    NovaButton(text = if (selected?.entityId == entity.entityId) "SELECTED" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "विवरण", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 }
             }
         }
         selected?.let { entity ->
             NovaGlassCard {
-                Text((if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "CONTROL" else "SENSOR DETAILS") + " • ${entity.name}", color = colors.accent)
+                Text((if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "SENSOR विवरण") + " • ${entity.name}", color = colors.accent)
                 when (entity.domain) {
                     "light", "switch", "fan" -> listOf("turn_on", "turn_off", "toggle").forEach { service ->
                         NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -166,26 +166,26 @@ fun SmartHomeScreen(navController: NavController) {
                         NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                     }
                     "climate" -> {
-                        OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, label = { Text("Temperature °C (16–30)") })
-                        NovaButton(text = "SET TEMPERATURE", onClick = { pendingService = "set_temperature"; showConfirm = true }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, label = { Text("तापमान °C (16–30)") })
+                        NovaButton(text = "तापमान सेट करें", onClick = { pendingService = "set_temperature"; showConfirm = true }, modifier = Modifier.fillMaxWidth())
                     }
                     else -> Text("Read-only sensor • this entity can be observed but not controlled from Shraddha AI.", color = colors.textSecondary)
                 }
             }
         }
         NovaGlassCard {
-            Text("LOCAL MQTT • TLS BROKER", color = colors.accent)
+            Text("लोकल MQTT • TLS ब्रोकर", color = colors.accent)
             Text("Optional local-network broker adapter. The broker must expose TLS (ssl://host:8883) and implement the documented topic contract.", color = colors.textSecondary)
             OutlinedTextField(value = mqttUrl, onValueChange = { mqttUrl = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("TLS broker URL • ssl://host:8883") }, singleLine = true)
-            OutlinedTextField(value = mqttUser, onValueChange = { mqttUser = it.take(128) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT username") }, singleLine = true)
-            OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(value = mqttUser, onValueChange = { mqttUser = it.take(128) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT यूज़रनेम") }, singleLine = true)
+            OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT पासवर्ड") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
             OutlinedTextField(value = mqttTopic, onValueChange = { mqttTopic = it.take(120) }, modifier = Modifier.fillMaxWidth(), label = { Text("Base topic") }, singleLine = true)
-            NovaButton(text = "SAVE MQTT SETTINGS", onClick = {
+            NovaButton(text = "MQTT सेटिंग्स सेव करें", onClick = {
                 val saved = mqtt.saveConfig(mqttUrl, mqttUser, mqttPassword, mqttTopic)
                 saved.onSuccess { mqttPassword = ""; status = "MQTT credentials saved in encrypted storage." }
                     .onFailure { status = it.localizedMessage ?: "MQTT settings invalid." }
             }, modifier = Modifier.fillMaxWidth(), enabled = mqttPassword.length >= 8)
-            NovaButton(text = "CONNECT & SUBSCRIBE", onClick = {
+            NovaButton(text = "कनेक्ट करें और सब्सक्राइब करें", onClick = {
                 mqttSubscribed = false
                 mqtt.connect { message ->
                     scope.launch {
