@@ -152,7 +152,20 @@ PY
     scroll_settings_until() {
       local label="$1" direction="${2:-down}" attempt
       for attempt in 1 2 3 4 5; do
-        if grep -Fq "text=\\"$label\\"" "$CAPTURE_DIR/settings-current-hierarchy.xml" 2>/dev/null; then
+        if python3 - "$CAPTURE_DIR/settings-current-hierarchy.xml" "$label" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except (OSError, ET.ParseError):
+    raise SystemExit(1)
+needle = sys.argv[2].strip()
+raise SystemExit(0 if any(
+    node.attrib.get("text", "").strip() == needle
+    or node.attrib.get("content-desc", "").strip() == needle
+    for node in root.iter("node")
+) else 1)
+PY
+        then
           return 0
         fi
         if [[ "$direction" == "down" ]]; then
