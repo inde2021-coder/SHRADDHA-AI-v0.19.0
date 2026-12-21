@@ -480,7 +480,7 @@ fun VoiceScreen(
                     if (offlineTranscript.isNotBlank()) Text("पहचाना गया: $offlineTranscript", color = colors.textPrimary, fontSize = 12.sp)
                     if (offlineBrainResponse.isNotBlank()) {
                         Text(offlineBrainResponse, color = colors.textPrimary, fontSize = 12.sp)
-                        Text("Local Shraddha voice model वैकल्पिक है; Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
+                        Text("लोकल श्रद्धा वॉइस मॉडल वैकल्पिक है; Google या क्लाउड TTS का विकल्प अपने-आप उपयोग नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
                     }
                 } else if (!hasRecordAudioPermission) {
                     LiaOrb3D(
