@@ -120,14 +120,14 @@ private fun formatExpertResponse(raw: String): String {
 @Composable
 private fun EngineeringExportPanel() {
     val context = LocalContext.current
-    var plateWidth by remember { mutableStateOf("100") }
-    var plateHeight by remember { mutableStateOf("60") }
-    var plateThickness by remember { mutableStateOf("3") }
-    var holeDiameter by remember { mutableStateOf("4") }
-    var edgeOffset by remember { mutableStateOf("8") }
-    var boardWidth by remember { mutableStateOf("80") }
-    var boardHeight by remember { mutableStateOf("50") }
-    var ledCount by remember { mutableStateOf("3") }
+    var plateWidth by remember { mutableStateOf("") }
+    var plateHeight by remember { mutableStateOf("") }
+    var plateThickness by remember { mutableStateOf("") }
+    var holeDiameter by remember { mutableStateOf("") }
+    var edgeOffset by remember { mutableStateOf("") }
+    var boardWidth by remember { mutableStateOf("") }
+    var boardHeight by remember { mutableStateOf("") }
+    var ledCount by remember { mutableStateOf("") }
     var pendingScad by remember { mutableStateOf("") }
     var pendingDxf by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf("") }
