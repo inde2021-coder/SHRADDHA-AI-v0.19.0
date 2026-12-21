@@ -61,12 +61,12 @@ fun DebugScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "Voice Pipeline Debugger",
+                text = "वॉइस सिस्टम जाँच",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
@@ -79,14 +79,14 @@ fun DebugScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DebugRow("Live Connection State", state.name)
-                DebugRow("Active Personality", personality.displayName)
-                DebugRow("Configured Language", configuredLang.displayName)
-                DebugRow("Detected Spoken Language", detectedLang)
-                DebugRow("Voice Activity Detection (VAD)", if (vadActive) "ACTIVE" else "SILENT")
-                DebugRow("Microphone State", if (muted) "MUTED" else "UNMUTED")
-                DebugRow("Last Turn Latency", "$lastLatency ms")
-                DebugRow("Session Reconnects", "$reconnectCount")
+                DebugRow("लाइव कनेक्शन स्थिति", state.name)
+                DebugRow("सक्रिय व्यक्तित्व", personality.displayName)
+                DebugRow("चुनी गई भाषा", configuredLang.displayName)
+                DebugRow("पहचानी गई बोली की भाषा", detectedLang)
+                DebugRow("आवाज़ पहचान (VAD)", if (vadActive) "सक्रिय" else "निष्क्रिय")
+                DebugRow("माइक्रोफ़ोन स्थिति", if (muted) "म्यूट" else "अनम्यूट")
+                DebugRow("पिछले जवाब की देरी", "$lastLatency ms")
+                DebugRow("सेशन दोबारा कनेक्शन", "$reconnectCount")
             }
         }
     }
