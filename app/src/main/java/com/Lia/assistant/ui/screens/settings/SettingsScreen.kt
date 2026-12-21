@@ -928,10 +928,10 @@ private fun SettingsScreenContent(
     if (showHomeDesignDialog) {
         val designs = listOf(
             "SHRADDHA_SIGNATURE" to ("Shraddha Signature" to "खूबसूरत लेयर्ड ग्लास कार्ड और खुला हीरो लेआउट"),
-            "ROYAL_3D" to ("Royal 3D" to "Deep 3D panels, raised controls and premium depth"),
-            "COSMIC_ORB" to ("Cosmic Orb" to "Large animated orb with immersive assistant focus"),
-            "AI_ROBOT" to ("AI Robot" to "Avatar-led assistant layout with quick control dock"),
-            "EXECUTIVE" to ("Executive" to "Compact command dashboard with grouped tools")
+            "ROYAL_3D" to ("रॉयल 3D" to "गहराई वाले 3D पैनल, उभरे हुए कंट्रोल और प्रीमियम लुक"),
+            "COSMIC_ORB" to ("कॉस्मिक ऑर्ब" to "बड़ा एनिमेटेड ऑर्ब और सहायक पर केंद्रित अनुभव"),
+            "AI_ROBOT" to ("AI रोबोट" to "अवतार आधारित सहायक लेआउट और तुरंत कंट्रोल"),
+            "EXECUTIVE" to ("एग्जीक्यूटिव" to "समूहों में व्यवस्थित टूल वाला कॉम्पैक्ट कमांड डैशबोर्ड")
         )
         AlertDialog(
             onDismissRequest = { showHomeDesignDialog = false },
