@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -414,7 +415,13 @@ fun PluginManagerScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { if (!busy) pendingIndex = null },
             title = { Text("क्या प्लगइन कार्रवाई की अनुमति दें?") },
-            text = { Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "कार्रवाई उपलब्ध नहीं है") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "कार्रवाई उपलब्ध नहीं है")
+                }
+            },
             confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("अनुमति दें और चलाएँ") } },
             dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("रद्द करें") } }
         )
