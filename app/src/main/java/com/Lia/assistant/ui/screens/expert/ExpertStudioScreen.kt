@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -566,8 +567,12 @@ fun ExpertStudioScreen(navController: NavController) {
     expandedEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { expandedEntry = null },
-            title = { Text(entry.title) },
-            text = { Text(entry.content) },
+            title = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(entry.content, color = LocalNovaColors.current.textPrimary)
+                }
+            },
             confirmButton = { TextButton(onClick = { expandedEntry = null }) { Text("बंद करें") } }
         )
     }
