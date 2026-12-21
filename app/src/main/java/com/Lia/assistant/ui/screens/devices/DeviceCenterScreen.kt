@@ -303,7 +303,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "सुरक्षित रिमोट एक्सेस • इंटरनेट से भी काम करेगा",
+                        "सुरक्षित रिमोट एक्सेस • इंटरनेट के ज़रिए भी कनेक्शन",
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 2,
@@ -322,14 +322,14 @@ fun DeviceCenterScreen(navController: NavController) {
             Text("डिवाइस पेयर करें या सेशन से जुड़ें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(value = baseUrl, onValueChange = { baseUrl = it.trim() }, modifier = Modifier.fillMaxWidth(), placeholder = "https://your-secure-relay.example.com")
             NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = "इस डिवाइस का नाम")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = if (busy) "कनेक्ट हो रहा है…" else "सेशन बनाएँ",
                     onClick = {
                         if (!baseUrl.trim().startsWith("https://")) {
                             status = "केवल HTTPS relay URL स्वीकार किया जाता है।"
                         } else if (deviceName.isBlank()) {
-                            status = "इस device का नाम लिखें।"
+                            status = "इस डिवाइस का नाम लिखें।"
                         } else {
                             busy = true
                             DeviceLinkManager.createSession(context, baseUrl.trim(), deviceName.trim()) { result ->
@@ -457,7 +457,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = "जैसे: Open Notepad; double click at 50,40; drag text File A to Folder B; select dropdown Country to India; swipe up; read screen"
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
                         text = "🎙 बोलें",
                         onClick = { speechLauncher.launch(speechIntent) },
@@ -466,7 +466,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         enabled = connected && peer.online && peerTrusted
                     )
                     NovaButton(
-                        text = if (busy) "Workflow चल रहा है…" else "Send command",
+                        text = if (busy) "कार्यप्रवाह चल रहा है…" else "कमांड भेजें",
                         onClick = {
                             PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
                                 val supportedPcActions = setOf(
@@ -590,7 +590,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text("PC कार्यप्रवाह • $pcWorkflowProgress", color = colors.accent, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
-                            text = if (pcWorkflowPaused) "Resume" else "Pause",
+                            text = if (pcWorkflowPaused) "फिर शुरू करें" else "रोकें",
                             onClick = { pcWorkflowPaused = !pcWorkflowPaused },
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
@@ -605,45 +605,45 @@ fun DeviceCenterScreen(navController: NavController) {
                         )
                     }
                 }
-                Text("टास्क भेजें • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("टास्क भेजें • एंड्रॉइड ↔ विंडोज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "टास्क का शीर्षक")
                 NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "टास्क का विवरण")
                 NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "चरण (हर लाइन में एक, अधिकतम 12)")
                 NovaButton(
-                    text = "Send encrypted task handoff",
+                    text = "एन्क्रिप्टेड टास्क भेजें",
                     onClick = {
                         val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
                         val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
-                        status = if (sent) "Task handoff securely sent; paired device must review and accept it."
-                            else "Task नहीं भेजा गया। Title, description और secure connection जाँचें।"
+                        status = if (sent) "टास्क सुरक्षित रूप से भेजा गया। पेयर किया डिवाइस इसकी समीक्षा करके स्वीकार करे।"
+                            else "टास्क नहीं भेजा गया। शीर्षक, विवरण और सुरक्षित कनेक्शन जाँचें।"
                         if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
                     },
                     enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("हर टास्क एन्क्रिप्टेड डिवाइस चैनल से भेजा जाता है और 15 मिनट में समाप्त हो जाता है। दूसरे डिवाइस पर इसे अलग से स्वीकार या अस्वीकार करना होगा; कोई टास्क अपने-आप नहीं चलता।", color = colors.textSecondary, fontSize = 12.sp)
                 Text("ऑफ़लाइन अनुवाद • WINDOWS PC", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
+                NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए टेक्स्ट लिखें (अधिकतम 5000 अक्षर)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "स्रोत भाषा: hi")
-                    NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "लक्ष्य भाषा: mr")
+                    NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "मूल भाषा कोड: hi")
+                    NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "अनुवाद भाषा कोड: mr")
                 }
                 NovaButton(text = if (translationBusy) "अनुवाद हो रहा है…" else "पेयर किए PC पर अनुवाद करें", onClick = {
                     val requestId = DeviceLinkManager.requestPcTranslation(peer.id, translationInput, translationSource, translationTarget)
                     translationBusy = requestId != null
-                    status = if (requestId != null) "Translation request securely sent. Windows PC approval is required."
+                    status = if (requestId != null) "अनुवाद अनुरोध सुरक्षित रूप से भेजा गया। Windows PC की अनुमति आवश्यक है।"
                         else "Request नहीं भेजा गया। Language codes hi/en/mr/sa, connection और text जाँचें।"
                 }, enabled = connected && peer.online && peerTrusted && !translationBusy && translationInput.isNotBlank() && translationSource != translationTarget, modifier = Modifier.fillMaxWidth())
                 if (translationOutput.isNotBlank()) {
-                    NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद का परिणाम")
+                    NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद का परिणाम यहाँ दिखेगा")
                     NovaButton(text = "अनुवाद कॉपी करें", onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha translation", translationOutput))
-                        status = "Translation copied."
+                        status = "अनुवाद कॉपी हो गया।"
                     }, type = NovaButtonType.SECONDARY)
                 }
                 Text(
-                    "बोलकर या लिखकर PC चलाएँ। AKKPS voice उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
+                    "बोलकर या लिखकर PC चलाएँ। AKKPS आवाज़ के उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
                     color = colors.textSecondary, fontSize = 12.sp
                 )
             }
