@@ -153,9 +153,9 @@ fun YouTubePublishScreen(navController: NavController) {
             Text(if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें")
         }
         videoFile?.let { Text("चुनी गई फ़ाइल: ${it.length() / (1024 * 1024)} MB") }
-        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, label = { Text("वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("विवरण") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
-        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, placeholder = { Text("वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, placeholder = { Text("वीडियो का विवरण लिखें…") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
+        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, placeholder = { Text("टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
         Text("प्राइवेसी")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("private", "unlisted", "public").forEach { value ->
