@@ -317,8 +317,8 @@ fun DataVaultScreen(navController: NavController) {
                 enabled = !isBusy && selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))
             )
             memoryConflict?.let { conflict ->
-                Text("Local: ${conflict.localValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
-                Text("Cloud: ${conflict.cloudValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
+                Text("डिवाइस पर: ${conflict.localValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
+                Text("क्लाउड पर: ${conflict.cloudValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
                 if (conflict.differs) {
                     NovaButton(text = "लोकल रखें • क्लाउड पर अपलोड करें", onClick = {
                         scope.launch {
@@ -870,7 +870,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("यह बैकअप रिस्टोर करें?") },
             text = {
-                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints, multi-agent evidence, curriculum lesson completion and learned app profiles. Saved app workflows are restored as data only and are never auto-executed. Opt-in daily research topics are restored and rescheduled for 08:00; provider credentials remain device-local. In-flight workflows are restored paused/failed and are never replayed; pending device/network actions are excluded. API keys, gateway tokens, guardian PINs, biometrics, device-pairing secrets, Skill Factory packs, offline voice model files, Firebase cloud-vault records, contacts, messages and private media are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
+                Text("इससे सहायक की प्राथमिकताएँ, कार्य, नॉलेज ग्राफ़, सक्रिय प्रोजेक्ट, डिजिटल-ट्विन सेटिंग्स, बातचीत की मेमोरी, आयात किए गए व्यक्तिगत ज्ञान दस्तावेज़, Expert Studio के परिणाम, Project Lab की योजनाएँ और वर्कफ़्लो चेकपॉइंट, मल्टी-एजेंट प्रमाण, पाठ्यक्रम की पूर्णता और सीखे गए ऐप प्रोफ़ाइल बदल सकते हैं। सेव किए गए ऐप वर्कफ़्लो केवल डेटा के रूप में रिस्टोर होंगे; वे अपने-आप नहीं चलेंगे। आपकी सहमति वाले दैनिक शोध विषय रिस्टोर होकर सुबह 08:00 बजे के लिए फिर शेड्यूल होंगे; प्रदाता क्रेडेंशियल इसी डिवाइस पर रहेंगे। बीच में चल रहे वर्कफ़्लो रुकी/विफल स्थिति में रिस्टोर होंगे और दोबारा नहीं चलेंगे; लंबित डिवाइस/नेटवर्क कार्रवाइयाँ शामिल नहीं होंगी। API keys, gateway tokens, guardian PIN, बायोमेट्रिक्स, डिवाइस-पेयरिंग सीक्रेट, Skill Factory पैक, ऑफ़लाइन वॉइस मॉडल फ़ाइलें, Firebase cloud-vault रिकॉर्ड, संपर्क, संदेश और निजी मीडिया रिस्टोर नहीं होंगे। केवल भरोसेमंद फ़ाइल होने पर आगे बढ़ें। स्टोरेज लिखने में विफलता होने पर ऐप पिछला डेटा और रिमाइंडर वापस रखने का प्रयास करेगा।")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -886,8 +886,8 @@ fun DataVaultScreen(navController: NavController) {
                             try { UserBackupManager(context).restore(envelope, secret) } finally { secret.fill('\u0000') }
                         }
                         status = result.fold(
-                            onSuccess = { "वापसup restored. Reopen affected screens to refresh their state." },
-                            onFailure = { it.message ?: "वापसup restore failed. The app attempted rollback; review local data and reminders before continuing." }
+                            onSuccess = { "बैकअप रिस्टोर हो गया। स्थिति रीफ़्रेश करने के लिए प्रभावित स्क्रीन दोबारा खोलें।" },
+                            onFailure = { it.message ?: "बैकअप रिस्टोर विफल हुआ। ऐप ने पिछला डेटा वापस रखने का प्रयास किया है; आगे बढ़ने से पहले लोकल डेटा और रिमाइंडर जाँचें।" }
                         )
                         isBusy = false
                     }
