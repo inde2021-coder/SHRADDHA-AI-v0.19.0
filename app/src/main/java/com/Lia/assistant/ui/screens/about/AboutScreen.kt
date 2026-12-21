@@ -88,7 +88,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 Text(assistantName, fontFamily = SerifFontFamily, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                 Text("आपकी निजी AI सहायक", color = colors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("Version ${details.first}  •  Build ${details.second}", color = colors.textSecondary, fontSize = 11.sp)
+                Text("संस्करण ${details.first}  •  बिल्ड ${details.second}", color = colors.textSecondary, fontSize = 11.sp)
             }
         }
 
