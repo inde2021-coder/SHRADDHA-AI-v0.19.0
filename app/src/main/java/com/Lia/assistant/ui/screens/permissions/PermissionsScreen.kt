@@ -143,7 +143,7 @@ fun PermissionsScreen(
         Spacer(Modifier.height(12.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                "Only grant access to features you use. Special access opens Android Settings; runtime permissions use the Android permission prompt.",
+                "केवल उन्हीं सुविधाओं को अनुमति दें जिनका आप उपयोग करते हैं। विशेष अनुमति Android सेटिंग्स खोलेगी; सामान्य अनुमति के लिए Android का अनुमति पॉपअप आएगा।",
                 color = colors.textSecondary,
                 fontSize = 12.sp
             )
@@ -163,7 +163,7 @@ fun PermissionsScreen(
                                     val permanentlyDenied = alreadyAsked && activity != null &&
                                         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
                                     if (permanentlyDenied) {
-                                        Toast.makeText(context, "SMS अनुमति पहले अस्वीकार हो चुकी है। App info > Permissions में जाकर उपलब्ध हो तो अनुमति दें।", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "SMS अनुमति पहले अस्वीकार हो चुकी है। ऐप जानकारी > अनुमतियाँ में जाकर उपलब्ध होने पर अनुमति दें।", Toast.LENGTH_LONG).show()
                                         openSettings("app")
                                     } else {
                                         prefs.edit().putBoolean("sms_requested_before", true).apply()
@@ -194,10 +194,10 @@ fun PermissionsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             when {
-                                row.state == AccessState.GRANTED -> "Granted"
-                                row.state == AccessState.DENIED && row.runtimePermission != null -> "Allow"
-                                row.state == AccessState.DENIED -> "Enable"
-                                else -> "Not available"
+                                row.state == AccessState.GRANTED -> "अनुमति मिली"
+                                row.state == AccessState.DENIED && row.runtimePermission != null -> "अनुमति दें"
+                                row.state == AccessState.DENIED -> "चालू करें"
+                                else -> "उपलब्ध नहीं"
                             },
                             color = when (row.state) {
                                 AccessState.GRANTED -> colors.lagoon
@@ -216,8 +216,8 @@ fun PermissionsScreen(
                     else openSettings("accessibility")
                 }) {
                     Text(
-                        if (Build.VERSION.SDK_INT >= 33) "Accessibility blocked? Open app info → ⋮ → Allow restricted settings"
-                        else "Accessibility help",
+                        if (Build.VERSION.SDK_INT >= 33) "Accessibility बंद है? ऐप जानकारी → ⋮ → प्रतिबंधित सेटिंग्स की अनुमति दें"
+                        else "Accessibility सहायता",
                         color = colors.accent,
                         fontWeight = FontWeight.Bold
                     )
