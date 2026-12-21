@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Arrowवापस
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -67,7 +67,7 @@ fun ProjectLabScreen(navController: NavController) {
     var plans by remember { mutableStateOf(emptyList<ProjectPlan>()) }
     var status by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
-    var pendingहटाएँ by remember { mutableStateOf<ProjectPlan?>(null) }
+    var pendingDelete by remember { mutableStateOf<ProjectPlan?>(null) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
     var workflowSnapshots by remember { mutableStateOf<Map<String, ProjectWorkflowSnapshot>>(emptyMap()) }
 
@@ -84,7 +84,7 @@ fun ProjectLabScreen(navController: NavController) {
                             ?: error("Could not open the selected backup destination.")
                     }
                 }
-                status = result.fold({ "प्रोजेक्ट बैकअप exported successfully." }, { "वापसup export failed: ${it.message}" })
+                status = result.fold({ "प्रोजेक्ट बैकअप exported successfully." }, { "backup export failed: ${it.message}" })
             }
         }
     }
@@ -105,9 +105,9 @@ fun ProjectLabScreen(navController: NavController) {
                 }
                 result.onSuccess {
                     plans = it
-                    status = "वापसup restored. Existing projects were preserved."
+                    status = "backup restored. Existing projects were preserved."
                 }.onFailure {
-                    status = "वापसup import failed: ${it.message ?: "invalid backup"}"
+                    status = "backup import failed: ${it.message ?: "invalid backup"}"
                 }
                 isSaving = false
             }
@@ -174,8 +174,8 @@ fun ProjectLabScreen(navController: NavController) {
         NovaTopBar(
             title = "प्रोजेक्ट लैब",
             navigationIcon = {
-                IconButton(onClick = { navController.popवापसStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -253,7 +253,7 @@ fun ProjectLabScreen(navController: NavController) {
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
-                            }.onFailure { status = "वापसup export failed: ${it.message}" }
+                            }.onFailure { status = "backup export failed: ${it.message}" }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -286,7 +286,7 @@ fun ProjectLabScreen(navController: NavController) {
                             Text(plan.title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text("${ProjectWorkspace.progress(plan)}% complete • ${plan.milestones.size} milestones", color = colors.textSecondary, fontSize = 10.sp)
                         }
-                        TextButton(onClick = { pendingहटाएँ = plan }) {
+                        TextButton(onClick = { pendingDelete = plan }) {
                             Text("हटाएँ", color = Color(0xFFFF9A9A))
                         }
                     }
@@ -408,9 +408,9 @@ fun ProjectLabScreen(navController: NavController) {
         Spacer(Modifier.height(20.dp))
     }
 
-    pendingहटाएँ?.let { plan ->
+    pendingDelete?.let { plan ->
         AlertDialog(
-            onDismissRequest = { pendingहटाएँ = null },
+            onDismissRequest = { pendingDelete = null },
             title = { Text("हटाएँ project plan?") },
             text = { Text("This permanently deletes ‘${plan.title}’ and its saved milestones from this device.") },
             confirmButton = {
@@ -419,12 +419,12 @@ fun ProjectLabScreen(navController: NavController) {
                         val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
                         result.onSuccess { plans = it; status = "Project deleted." }
                             .onFailure { status = it.message ?: "Could not delete project." }
-                        pendingहटाएँ = null
+                        pendingDelete = null
                     }
                 }) { Text("हटाएँ") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingहटाएँ = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             }
         )
     }
@@ -439,7 +439,7 @@ private fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "वापसup file exceeds the 1 MB limit." }
+        require(total <= maxBytes) { "backup file exceeds the 1 MB limit." }
         output.write(buffer, 0, count)
     }
     return output.toString(Charsets.UTF_8.name())
