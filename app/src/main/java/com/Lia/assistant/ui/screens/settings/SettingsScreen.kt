@@ -1110,7 +1110,7 @@ private fun SettingsScreenContent(
                         text = "सेव करें",
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            val result = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
+                            val result = VoiceGatewaySettings.login(context, gatewayUrlInput.trim().ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }, gatewayUsernameInput, gatewayPasswordInput)
                             result.onSuccess {
                                 gatewayConfigured = true
                                 gatewayPasswordInput = ""
