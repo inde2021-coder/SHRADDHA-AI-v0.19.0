@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Arrowवापस
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +54,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     var gatewayToken by remember { mutableStateOf(savedGateway.token) }
     var loading by remember { mutableStateOf(false) }
     var resultText by remember {
-        mutableStateOf(savedGateway.readError ?: "वापसend readiness has not been checked yet.")
+        mutableStateOf(savedGateway.readError ?: "backend readiness has not been checked yet.")
     }
     var callRows by remember { mutableStateOf(emptyList<String>()) }
 
@@ -81,8 +81,8 @@ fun PhoneCallAgentScreen(navController: NavController) {
         NovaTopBar(
             title = "फोन कॉल एजेंट",
             navigationIcon = {
-                IconButton(onClick = { navController.popवापसStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -142,7 +142,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 NovaTextField(value = backendUrl, onValueChange = { backendUrl = it },
                     modifier = Modifier.fillMaxWidth(), placeholder = TelephonyGatewayStore.get(context).baseUrl.ifBlank { com.Lia.assistant.data.VoiceGatewaySettings.DEFAULT_BASE_URL })
                 NovaTextField(value = gatewayToken, onValueChange = { gatewayToken = it },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "वापसend GATEWAY_TOKEN", secret = true)
+                    modifier = Modifier.fillMaxWidth(), placeholder = "backend GATEWAY_TOKEN", secret = true)
                 Text(
                     "URL और gateway token इस फोन पर Android Keystore-backed encrypted storage में रखे जाते हैं.",
                     color = colors.textSecondary, fontSize = 12.sp
@@ -150,7 +150,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 NovaButton(text = "सुरक्षित कनेक्शन सेव करें", onClick = {
                     try {
                         TelephonyGatewayStore.save(context, backendUrl, gatewayToken)
-                        resultText = "वापसend connection saved securely."
+                        resultText = "backend connection saved securely."
                     } catch (error: Exception) {
                         resultText = error.message ?: "Could not save backend connection."
                     }
