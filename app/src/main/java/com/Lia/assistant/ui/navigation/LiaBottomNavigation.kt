@@ -75,14 +75,16 @@ fun ShraddhaBottomNavigation(
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Home,
-                label = "Home",
+                label = "होम",
+                accessibilityLabel = "Home",
                 isSelected = currentRoute == "home",
                 onClick = { navigateTopLevel(navController, "home") }
             )
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.AutoMirrored.Filled.Chat,
-                label = "Assistant",
+                label = "सहायक",
+                accessibilityLabel = "Assistant",
                 isSelected = currentRoute == "chat",
                 onClick = { navigateTopLevel(navController, "chat") }
             )
@@ -90,14 +92,16 @@ fun ShraddhaBottomNavigation(
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Psychology,
-                label = "Experts",
+                label = "विशेषज्ञ",
+                accessibilityLabel = "Experts",
                 isSelected = currentRoute == "expert_studio",
                 onClick = { navigateTopLevel(navController, "expert_studio") }
             )
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Apps,
-                label = "More",
+                label = "और",
+                accessibilityLabel = "More",
                 isSelected = currentRoute == "quick_actions",
                 onClick = { navigateTopLevel(navController, "quick_actions") }
             )
@@ -131,6 +135,7 @@ private fun NavItem(
     modifier: Modifier = Modifier,
     icon: ImageVector,
     label: String,
+    accessibilityLabel: String = label,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
@@ -146,7 +151,7 @@ private fun NavItem(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
+            contentDescription = accessibilityLabel,
             tint = if (isSelected) colors.accent else colors.textSecondary,
             modifier = Modifier.size(22.dp)
         )
