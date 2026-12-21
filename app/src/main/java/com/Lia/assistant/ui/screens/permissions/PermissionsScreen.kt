@@ -131,11 +131,11 @@ fun PermissionsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
             Column {
-                Text("Permission dashboard", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Live status • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                Text("अनुमति डैशबोर्ड", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("लाइव स्थिति • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     color = colors.textSecondary, fontSize = 12.sp)
             }
         }
@@ -163,7 +163,7 @@ fun PermissionsScreen(
                                     val permanentlyDenied = alreadyAsked && activity != null &&
                                         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
                                     if (permanentlyDenied) {
-                                        Toast.makeText(context, "SMS permission पहले अस्वीकार हो चुकी है। App info > Permissions में जाकर उपलब्ध हो तो Allow करें।", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "SMS अनुमति पहले अस्वीकार हो चुकी है। App info > Permissions में जाकर उपलब्ध हो तो अनुमति दें।", Toast.LENGTH_LONG).show()
                                         openSettings("app")
                                     } else {
                                         prefs.edit().putBoolean("sms_requested_before", true).apply()
@@ -225,7 +225,7 @@ fun PermissionsScreen(
             }
             item {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth().clickable { openSettings("app") }) {
-                    Text("Open app settings", color = colors.accent, fontWeight = FontWeight.Bold)
+                    Text("ऐप सेटिंग्स खोलें", color = colors.accent, fontWeight = FontWeight.Bold)
                 }
             }
         }
