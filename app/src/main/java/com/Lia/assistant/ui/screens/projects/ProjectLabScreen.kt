@@ -191,7 +191,7 @@ fun ProjectLabScreen(navController: NavController) {
                 Icon(Icons.Default.AccountTree, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text("लोकल-फर्स्ट प्रोजेक्ट प्लानर", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("माइलस्टोन • निर्भरताएँ • प्रगति • एन्क्रिप्टेड स्टोरेज", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("माइलस्टोन • निर्भरताएँ • प्रगति • एन्क्रिप्टेड स्टोरेज", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             Text("प्रोजेक्ट का नाम", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -217,8 +217,8 @@ fun ProjectLabScreen(navController: NavController) {
                     enabled = !isSaving
                 )
                 Column(Modifier.weight(1f)) {
-                    Text("माइलस्टोन क्रम से पूरे करना अनिवार्य करें", color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("पिछला चरण DONE होने पर ही अगला चरण खुलेगा।", color = colors.textSecondary, fontSize = 9.sp)
+                    Text("माइलस्टोन क्रम से पूरे करना अनिवार्य करें", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("पिछला चरण DONE होने पर ही अगला चरण खुलेगा।", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             NovaButton(
@@ -243,7 +243,7 @@ fun ProjectLabScreen(navController: NavController) {
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
             Text("प्रोजेक्ट बैकअप", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("JSON कॉपी एक्सपोर्ट करें या बैकअप रीस्टोर करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 10.sp)
+            Text("JSON कॉपी एक्सपोर्ट करें या बैकअप रीस्टोर करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "Export backup",
@@ -270,7 +270,7 @@ fun ProjectLabScreen(navController: NavController) {
 
         if (status.isNotBlank()) {
             NovaGlassCard {
-                Text(status, color = colors.textSecondary, fontSize = 11.sp)
+                Text(status, color = colors.textSecondary, fontSize = 12.sp)
             }
         }
 
@@ -284,7 +284,7 @@ fun ProjectLabScreen(navController: NavController) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(plan.title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("${ProjectWorkspace.progress(plan)}% complete • ${plan.milestones.size} milestones", color = colors.textSecondary, fontSize = 10.sp)
+                            Text("${ProjectWorkspace.progress(plan)}% पूरा • ${plan.milestones.size} माइलस्टोन", color = colors.textSecondary, fontSize = 12.sp)
                         }
                         TextButton(onClick = { pendingDelete = plan }) {
                             Text("हटाएँ", color = Color(0xFFFF9A9A))
@@ -294,10 +294,10 @@ fun ProjectLabScreen(navController: NavController) {
                     val workflowStore = remember(plan.id) { ProjectWorkflowStore(context) }
                     Text(
                         "Workflow: ${workflow?.state?.name ?: "NOT STARTED"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} checkpoints",
-                        color = colors.textSecondary, fontSize = 10.sp
+                        color = colors.textSecondary, fontSize = 12.sp
                     )
                     if (workflow?.message?.isNotBlank() == true) {
-                        Text(workflow.message, color = colors.textTertiary, fontSize = 9.sp)
+                        Text(workflow.message, color = colors.textTertiary, fontSize = 12.sp)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
@@ -343,14 +343,14 @@ fun ProjectLabScreen(navController: NavController) {
                     }
                     Text(
                         "Workflow records checkpoints and recovers interrupted sessions as PAUSED. It does not silently replay external actions; milestone completion still needs explicit confirmation.",
-                        color = colors.textTertiary, fontSize = 9.sp
+                        color = colors.textTertiary, fontSize = 12.sp
                     )
 
                                         plan.milestones.forEach { milestone ->
                         Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                             Text(milestone.title, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             if (milestone.note.isNotBlank()) {
-                                Text(milestone.note, color = colors.textTertiary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(milestone.note, color = colors.textTertiary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             if (workflow?.state == ProjectWorkflowState.RUNNING && workflow.currentMilestoneId == milestone.id) {
                                 NovaButton(
@@ -394,14 +394,14 @@ fun ProjectLabScreen(navController: NavController) {
                                             updated.onSuccess { persist(it) }
                                                 .onFailure { status = it.message ?: "Milestone update failed." }
                                         },
-                                        label = { Text(label, fontSize = 9.sp) },
+                                        label = { Text(label, fontSize = 12.sp) },
                                         enabled = !isSaving
                                     )
                                 }
                             }
                         }
                     }
-                    Text("DONE का अर्थ है कि आपने माइलस्टोन पूरा चिह्नित किया है; श्रद्धा ने इसकी स्वतंत्र पुष्टि नहीं की है।", color = colors.textTertiary, fontSize = 9.sp)
+                    Text("DONE का अर्थ है कि आपने माइलस्टोन पूरा चिह्नित किया है; श्रद्धा ने इसकी स्वतंत्र पुष्टि नहीं की है।", color = colors.textTertiary, fontSize = 12.sp)
                 }
             }
         }
