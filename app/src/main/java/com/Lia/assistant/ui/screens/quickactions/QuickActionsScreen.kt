@@ -124,7 +124,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
                 Column {
                     Text("आप क्या करना चाहते हैं?", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
