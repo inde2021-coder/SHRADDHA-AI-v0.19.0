@@ -20,12 +20,12 @@ import java.util.zip.ZipOutputStream
 /** Visual screen composer. Parent navigation supplies the route and handles project persistence/export. */
 @Composable
 fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String) -> Unit = { _, _ -> }) {
-    var projectName by remember { mutableStateOf("My Shraddha App") }
-    var screenTitle by remember { mutableStateOf("Welcome") }
+    var projectName by remember { mutableStateOf("मेरा श्रद्धा ऐप") }
+    var screenTitle by remember { mutableStateOf("स्वागत है") }
     var packageName by remember { mutableStateOf("in.shraddha.generated") }
     var selectedType by remember { mutableStateOf(AppComponent.Type.TEXT) }
     val components = remember { mutableStateListOf<AppComponent>() }
-    var status by remember { mutableStateOf("Add components, preview your screen, then export the project and Compose source.") }
+    var status by remember { mutableStateOf("कंपोनेंट जोड़ें, स्क्रीन का प्रीव्यू देखें और फिर प्रोजेक्ट व Compose source एक्सपोर्ट करें।") }
     var showCode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember(context) { EncryptedFeatureStore(context.applicationContext) }
@@ -48,7 +48,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
             value = if (selectedType == AppComponent.Type.TEXT_FIELD) "" else "",
             action = if (selectedType == AppComponent.Type.BUTTON) "on" + id.replaceFirstChar { it.uppercase() } else ""
         ))
-        status = "Added $selectedType. Tap an item to edit its text."
+        status = "$selectedType जोड़ा गया। टेक्स्ट बदलने के लिए आइटम चुनें।"
     }
 
     val project = AppBuilderProject(
@@ -58,14 +58,14 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         screenTitle = screenTitle,
         components = components.toList()
     )
-    val encoded = if (components.isNotEmpty()) AppBuilderProjectCodec.encode(project) else Result.failure(IllegalStateException("Add at least one component."))
-    val generated = if (components.isNotEmpty()) AppBuilderProjectCodec.generateCompose(project) else Result.failure(IllegalStateException("Add at least one component."))
+    val encoded = if (components.isNotEmpty()) AppBuilderProjectCodec.encode(project) else Result.failure(IllegalStateException("कम से कम एक कंपोनेंट जोड़ें।"))
+    val generated = if (components.isNotEmpty()) AppBuilderProjectCodec.generateCompose(project) else Result.failure(IllegalStateException("कम से कम एक कंपोनेंट जोड़ें।"))
     val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val payload = encoded.getOrNull()
         if (uri != null && payload != null) {
             runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write project file.") }
-                .onSuccess { status = "Project JSON exported." }
-                .onFailure { status = "Project export failed: ${it.message}" }
+                .onSuccess { status = "प्रोजेक्ट JSON एक्सपोर्ट हो गया।" }
+                .onFailure { status = "प्रोजेक्ट एक्सपोर्ट विफल: ${it.message}" }
         }
     }
     val projectImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -77,11 +77,11 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                     while (true) {
                         val count = reader.read(buffer)
                         if (count < 0) break
-                        require(output.length + count <= 256_000) { "Project file exceeds 256 KB." }
+                        require(output.length + count <= 256_000) { "प्रोजेक्ट फ़ाइल 256 KB से बड़ी है।" }
                         output.append(buffer, 0, count)
                     }
                     output.toString()
-                } ?: error("Cannot open the selected project file.")
+                } ?: error("चुनी गई प्रोजेक्ट फ़ाइल नहीं खुल सकी।")
                 AppBuilderProjectCodec.decode(raw).getOrThrow()
             }.onSuccess { saved ->
                 projectName = saved.name
@@ -89,8 +89,8 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 packageName = saved.packageName
                 components.clear()
                 components.addAll(saved.components)
-                status = "Project imported and validated. Save locally to keep an encrypted copy."
-            }.onFailure { status = "Project import failed: ${it.localizedMessage ?: "invalid project file"}" }
+                status = "प्रोजेक्ट इम्पोर्ट और सत्यापित हो गया। एन्क्रिप्टेड कॉपी के लिए इसे लोकल सेव करें।"
+            }.onFailure { status = "प्रोजेक्ट इम्पोर्ट विफल: ${it.localizedMessage ?: "अमान्य प्रोजेक्ट फ़ाइल"}" }
         }
     }
     val androidProjectExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -121,11 +121,11 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Visual App Builder", style = MaterialTheme.typography.headlineSmall)
-        Text("Compose a screen from reusable Android UI components.")
-        OutlinedTextField(projectName, { projectName = it.take(80) }, label = { Text("App / project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, label = { Text("Screen title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(packageName, { packageName = it.take(100) }, label = { Text("Generated package") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Text("विज़ुअल ऐप बिल्डर", style = MaterialTheme.typography.headlineSmall)
+        Text("दोबारा उपयोग होने वाले Android UI कंपोनेंट से अपनी स्क्रीन बनाएँ।")
+        OutlinedTextField(projectName, { projectName = it.take(80) }, label = { Text("ऐप / प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, label = { Text("स्क्रीन शीर्षक") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(packageName, { packageName = it.take(100) }, label = { Text("जनरेटेड पैकेज") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
@@ -136,9 +136,9 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                     }
                 }
             }
-            Button(onClick = { addComponent() }, enabled = components.size < 100, modifier = Modifier.fillMaxWidth()) { Text("Add component") }
+            Button(onClick = { addComponent() }, enabled = components.size < 100, modifier = Modifier.fillMaxWidth()) { Text("कंपोनेंट जोड़ें") }
         }
-        Text("Live screen preview • ${components.size}/100 components", style = MaterialTheme.typography.titleMedium)
+        Text("लाइव स्क्रीन प्रीव्यू • ${components.size}/100 कंपोनेंट", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(screenTitle, style = MaterialTheme.typography.titleLarge)
@@ -153,7 +153,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                     OutlinedTextField(
                         value = item.label,
                         onValueChange = { value -> components[index] = item.copy(label = value.take(120)) },
-                        label = { Text("Component ${index + 1} label") },
+                        label = { Text("कंपोनेंट ${index + 1} का लेबल") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -161,7 +161,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         OutlinedTextField(
                             value = item.value,
                             onValueChange = { value -> components[index] = item.copy(value = value.take(500)) },
-                            label = { Text("Initial field value") },
+                            label = { Text("फ़ील्ड की शुरुआती वैल्यू") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -170,7 +170,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         OutlinedTextField(
                             value = item.action,
                             onValueChange = { value -> components[index] = item.copy(action = value.take(80)) },
-                            label = { Text("Button action key") },
+                            label = { Text("बटन एक्शन की") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -182,7 +182,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                                 val current = components.removeAt(index)
                                 components.add(index - 1, current)
                             }
-                        }, enabled = index > 0, modifier = Modifier.fillMaxWidth()) { Text("Move up") }
+                        }, enabled = index > 0, modifier = Modifier.fillMaxWidth()) { Text("ऊपर करें") }
                         TextButton(onClick = {
                             if (index < components.lastIndex) {
                                 val current = components.removeAt(index)
