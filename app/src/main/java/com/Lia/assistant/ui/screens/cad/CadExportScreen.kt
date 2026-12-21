@@ -376,7 +376,7 @@ fun CadExportScreen(navController: NavController) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popवापसStack() }) { Text("वापस") }
+            OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
             Text("CAD / 3D स्टूडियो", modifier = Modifier.padding(top = 12.dp))
         }
         Text("Local parametric mesh authoring • OBJ import • OBJ / STL / PLY export")
@@ -407,10 +407,10 @@ fun CadExportScreen(navController: NavController) {
                     OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createबॉक्स(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createसिलेंडर(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("सिलेंडर") }
-                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createगोला(modelName, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("गोला") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createशंकु(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("शंकु") }
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("सिलेंडर") }
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("गोला") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("शंकु") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("OBJ इम्पोर्ट करें") }
                 OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("सिंगल-मेश प्रोजेक्ट खोलें") }
@@ -461,7 +461,7 @@ fun CadExportScreen(navController: NavController) {
                             }
                             var parentMenuOpen by remember(item.id) { mutableStateOf(false) }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                बॉक्स {
+                                Box {
                                     OutlinedButton(onClick = { parentMenuOpen = true }, enabled = !item.locked) { Text("Parent सेट करें") }
                                     DropdownMenu(expanded = parentMenuOpen, onDismissRequest = { parentMenuOpen = false }) {
                                         DropdownMenuItem(text = { Text("कोई Parent नहीं (मुख्य)") }, onClick = {
