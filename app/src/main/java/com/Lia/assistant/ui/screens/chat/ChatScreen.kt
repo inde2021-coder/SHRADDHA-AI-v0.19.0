@@ -290,7 +290,7 @@ fun ChatScreen(
                                 speechResult.exceptionOrNull()?.let { error ->
                                     android.widget.Toast.makeText(
                                         context,
-                                        error.localizedMessage ?: "Offline voice is not ready. Install the phone voice data.",
+                                        error.localizedMessage ?: "ऑफलाइन आवाज़ अभी तैयार नहीं है। Install the phone voice data.",
                                         android.widget.Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -368,7 +368,7 @@ fun ChatScreen(
                 )
                 Text(
                     text = if (isTyping) "जवाब तैयार हो रहा है" else "${appState.aiProvider}  •  तैयार",
-                    fontSize = 9.sp,
+                    fontSize = 12.sp,
                     color = colors.textTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -420,7 +420,7 @@ fun ChatScreen(
                                                 suggestion,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
-                                                fontSize = 11.sp
+                                                fontSize = 12.sp
                                             )
                                         },
                                         modifier = Modifier.weight(1f)
