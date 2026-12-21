@@ -296,14 +296,14 @@ private fun SettingsScreenContent(
                     onClick = {
                         android.widget.Toast.makeText(
                             context,
-                            "Configure a licensed Hindi-English voice model at SHRADDHA_TTS_URL on your secure backend.",
+                            "अपने सुरक्षित बैकएंड पर SHRADDHA_TTS_URL में लाइसेंस प्राप्त हिंदी-अंग्रेज़ी वॉइस मॉडल कॉन्फ़िगर करें।",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
                 )
                 NovaSettingsRow(
                     title = "लाइव वॉइस बैकएंड",
-                    subtitle = if (gatewayConfigured) "Secure HTTPS backend configured" else "Set up secure live voice access",
+                    subtitle = if (gatewayConfigured) "सुरक्षित HTTPS बैकएंड कॉन्फ़िगर है" else "सुरक्षित लाइव वॉइस एक्सेस सेट करें",
                     icon = Icons.Default.Security,
                     onClick = {
                         val current = VoiceGatewaySettings.get(context)
@@ -329,7 +329,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "एन्क्रिप्टेड बातचीत मेमोरी",
-                    subtitle = if (voiceMemoryEnabled) "Recent voice turns are saved encrypted on this phone" else "Off • voice turns stay in this session",
+                    subtitle = if (voiceMemoryEnabled) "हाल की वॉइस बातचीत इस फ़ोन पर एन्क्रिप्ट करके सेव होती है" else "बंद • वॉइस बातचीत केवल इसी सत्र में रहेगी",
                     icon = Icons.Default.Speed,
                     switch = voiceMemoryEnabled,
                     onCheckedChange = { enabled ->
@@ -359,8 +359,8 @@ private fun SettingsScreenContent(
                     Text(error, color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
                 NovaSettingsRow(
-                    title = "Allow saved memory in cloud AI prompts",
-                    subtitle = if (shareMemoryWithCloudAi) "On • relevant saved recap may be sent with online AI requests" else "Off • saved recap stays on this device and is not added to cloud prompts",
+                    title = "क्लाउड AI प्रॉम्प्ट में सेव की गई मेमोरी की अनुमति",
+                    subtitle = if (shareMemoryWithCloudAi) "चालू • संबंधित सेव सारांश ऑनलाइन AI अनुरोधों के साथ भेजा जा सकता है" else "बंद • सेव सारांश इसी डिवाइस पर रहेगा और क्लाउड प्रॉम्प्ट में नहीं जाएगा",
                     icon = Icons.Default.Security,
                     switch = shareMemoryWithCloudAi,
                     onCheckedChange = { enabled ->
@@ -377,21 +377,21 @@ private fun SettingsScreenContent(
                     }
                 )
                 Text(
-                    "Turning off local memory clears this device's recap. Any Firebase copy remains until you explicitly delete it below.",
+                    "लोकल मेमोरी बंद करने पर इस डिवाइस का सारांश मिट जाएगा। Firebase की कॉपी नीचे से अलग से मिटाने तक बनी रहेगी।",
                     color = colors.textSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
                 Text(
-                    "Firebase backup for conversation recap",
+                    "बातचीत के सारांश का Firebase बैकअप",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp)
                 )
                 NovaSettingsRow(
-                    title = "Allow conversation cloud sync",
-                    subtitle = "Separate permission • manual upload/restore only • no background sync",
+                    title = "बातचीत का क्लाउड सिंक चालू करें",
+                    subtitle = "अलग अनुमति • केवल मैन्युअल अपलोड/रिस्टोर • बैकग्राउंड सिंक नहीं",
                     icon = Icons.Default.Security,
                     switch = memoryCloudConsent,
                     onCheckedChange = {
@@ -404,13 +404,13 @@ private fun SettingsScreenContent(
                         value = memoryCloudEmail,
                         onValueChange = { memoryCloudEmail = it.take(254) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        placeholder = "Firebase account email"
+                        placeholder = "Firebase खाते का ईमेल"
                     )
                     NovaTextField(
                         value = memoryCloudPassword,
                         onValueChange = { memoryCloudPassword = it.take(128) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        placeholder = "Firebase account password",
+                        placeholder = "Firebase खाते का पासवर्ड",
                         secret = true
                     )
                     Row(
@@ -443,7 +443,7 @@ private fun SettingsScreenContent(
                             }
                         )
                         NovaButton(
-                            text = "RESTORE",
+                            text = "रिस्टोर करें",
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
                             enabled = PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
@@ -470,7 +470,7 @@ private fun SettingsScreenContent(
                         )
                     }
                     NovaButton(
-                        text = "CREATE FIREBASE ACCOUNT",
+                        text = "FIREBASE खाता बनाएँ",
                         type = NovaButtonType.SECONDARY,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         enabled = !memoryCloudBusy && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
@@ -497,7 +497,7 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaButton(
-                        text = "DELETE FIREBASE COPY",
+                        text = "FIREBASE कॉपी मिटाएँ",
                         type = NovaButtonType.TEXT,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
@@ -508,14 +508,14 @@ private fun SettingsScreenContent(
                     }
                 }
                 NovaSettingsRow(
-                    title = "Chat History",
-                    subtitle = "Review saved conversations",
+                    title = "चैट इतिहास",
+                    subtitle = "सेव की गई बातचीत देखें",
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("history") }
                 )
                 NovaSettingsRow(
-                    title = "People Memory",
-                    subtitle = "Consent-based encrypted people notes",
+                    title = "लोगों की मेमोरी",
+                    subtitle = "अनुमति-आधारित एन्क्रिप्टेड संपर्क नोट्स",
                     icon = Icons.Default.Person,
                     onClick = { navController.navigate("people_memory") }
                 )
@@ -525,11 +525,11 @@ private fun SettingsScreenContent(
         }
 
         if (voiceActionError != null || voiceActionEntry?.state in setOf("EXECUTING", "FAILED")) {
-            NovaSectionHeader(title = "Voice Action Recovery")
+            NovaSectionHeader(title = "वॉइस कार्रवाई की जाँच")
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
                     Text(
-                        text = voiceActionError ?: "A previous voice action may not have a confirmed result.",
+                        text = voiceActionError ?: "पिछली वॉइस कार्रवाई का परिणाम अभी पुष्ट नहीं है।",
                         color = if (voiceActionError != null) colors.error else colors.textPrimary,
                         fontSize = 13.sp
                     )
@@ -541,7 +541,7 @@ private fun SettingsScreenContent(
                             fontSize = 12.sp
                         )
                         Text(
-                            text = "Check the target app yourself before confirming. This does not repeat or execute the action.",
+                            text = "पुष्टि करने से पहले लक्ष्य ऐप में स्वयं जाँचें। इससे कार्रवाई दोबारा नहीं चलेगी।",
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )
@@ -568,18 +568,18 @@ private fun SettingsScreenContent(
                 NovaSettingsRow(
                     title = "होम स्क्रीन डिज़ाइन",
                     subtitle = when (appState.homeDesign) {
-                        "ROYAL_3D" -> "Royal 3D • layered premium dashboard"
-                        "COSMIC_ORB" -> "Cosmic Orb • immersive orb-first layout"
-                        "AI_ROBOT" -> "AI Robot • avatar and assistant controls"
-                        "EXECUTIVE" -> "Executive • compact command dashboard"
-                        else -> "Shraddha Signature • elegant glass layout"
+                        "ROYAL_3D" -> "रॉयल 3D • प्रीमियम लेयर्ड डैशबोर्ड"
+                        "COSMIC_ORB" -> "कॉस्मिक ऑर्ब • ऑर्ब-केंद्रित लेआउट"
+                        "AI_ROBOT" -> "AI रोबोट • अवतार और सहायक नियंत्रण"
+                        "EXECUTIVE" -> "एग्ज़ीक्यूटिव • कॉम्पैक्ट कमांड डैशबोर्ड"
+                        else -> "श्रद्धा सिग्नेचर • आकर्षक ग्लास लेआउट"
                     },
                     icon = Icons.Default.ColorLens,
                     onClick = { showHomeDesignDialog = true }
                 )
                 NovaSettingsRow(
                     title = "सहायक की तस्वीर और प्रोफ़ाइल",
-                    subtitle = "Change the ${appState.assistantName} avatar and profile details",
+                    subtitle = "${appState.assistantName} का अवतार और प्रोफ़ाइल विवरण बदलें",
                     icon = Icons.Default.Person,
                     onClick = { navController.navigate("profile") }
                 )
@@ -624,13 +624,13 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "API कीज़",
-                    subtitle = "Create and securely add keys for Gemini, OpenAI, Groq, Claude and Perplexity",
+                    subtitle = "Gemini, OpenAI, Groq, Claude और Perplexity की API keys सुरक्षित रूप से जोड़ें",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("api_keys") }
                 )
                 NovaSettingsRow(
                     title = "AI प्रदाता",
-                    subtitle = "Tap to switch between supported providers",
+                    subtitle = "उपलब्ध AI प्रदाताओं में बदलने के लिए टैप करें",
                     icon = Icons.Default.Key,
                     value = appState.aiProvider,
                     onClick = {
@@ -643,7 +643,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = "चैट में ऑफ़लाइन मॉडल को प्राथमिकता दें",
-                    subtitle = if (preferLocalModelInChat) "Imported on-device model runs before cloud AI; local failure never uploads your prompt" else "Use the selected AI provider when local knowledge cannot answer",
+                    subtitle = if (preferLocalModelInChat) "क्लाउड AI से पहले डिवाइस का इम्पोर्ट किया मॉडल चलेगा; लोकल विफल होने पर प्रॉम्प्ट अपलोड नहीं होगा" else "लोकल जानकारी से उत्तर न मिलने पर चुना हुआ AI प्रदाता इस्तेमाल करें",
                     icon = Icons.Default.Speed,
                     switch = preferLocalModelInChat,
                     onCheckedChange = { enabled ->
@@ -657,14 +657,14 @@ private fun SettingsScreenContent(
                     }
                 )
                 Text(
-                    "Free API failover",
+                    "मुफ़्त API वैकल्पिक प्रदाता",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
                 )
                 Text(
-                    "Select only providers whose free quota you have personally verified. Paid providers are never added automatically.",
+                    "केवल उन्हीं प्रदाताओं को चुनें जिनका मुफ़्त कोटा आपने स्वयं जाँचा है। भुगतान वाले प्रदाता अपने-आप नहीं जुड़ेंगे।",
                     color = colors.textSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -678,7 +678,7 @@ private fun SettingsScreenContent(
                 listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY").forEach { provider ->
                     NovaSettingsRow(
                         title = provider,
-                        subtitle = if (provider in freeProviderSelection) "Eligible for user-approved transient-failure fallback" else "Not selected for free fallback",
+                        subtitle = if (provider in freeProviderSelection) "अस्थायी विफलता पर आपकी अनुमति से विकल्प के रूप में उपयोग होगा" else "मुफ़्त विकल्प के रूप में चयनित नहीं",
                         switch = provider in freeProviderSelection,
                         onCheckedChange = { enabled ->
                             freeProviderSelection = if (enabled) freeProviderSelection + provider else freeProviderSelection - provider
@@ -687,7 +687,7 @@ private fun SettingsScreenContent(
                     )
                 }
                 NovaButton(
-                    text = "SAVE FREE PROVIDER SELECTION",
+                    text = "मुफ़्त प्रदाता चयन सेव करें",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     onClick = {
                         runCatching {
@@ -697,7 +697,7 @@ private fun SettingsScreenContent(
                             )) { "Could not save provider routing preferences." }
                         }.onSuccess {
                             freeProviderStatus = if (freeProviderSelection.isEmpty()) {
-                                "Free provider failover is off."
+                                "मुफ़्त प्रदाता विकल्प बंद है।"
                             } else if (freeProviderSelection.size == 1) {
                                 "Saved: ${freeProviderSelection.sorted().joinToString()}. Add another verified free provider to enable failover."
                             } else if (appState.aiProvider !in freeProviderSelection) {
@@ -715,7 +715,7 @@ private fun SettingsScreenContent(
                 }
                 NovaSettingsRow(
                     title = "ऑनलाइन AI की अनुमति",
-                    subtitle = "Off by default. When enabled, cloud AI features may send the content needed for that feature to the configured provider. Provider pricing and quotas vary; this is consent, not a spending cap.",
+                    subtitle = "डिफ़ॉल्ट रूप से बंद। चालू करने पर क्लाउड AI सुविधा के लिए आवश्यक सामग्री चुने गए प्रदाता को भेजी जा सकती है। प्रदाता की कीमत और सीमा अलग-अलग होती है; यह अनुमति है, खर्च की सीमा नहीं।",
                     icon = Icons.Default.Security,
                     switch = allowOnlineAi,
                     onCheckedChange = { enabled ->
@@ -738,7 +738,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = "डिवाइस अनुमतियाँ",
-                    subtitle = "Microphone, Contacts, Camera and Calls",
+                    subtitle = "माइक्रोफ़ोन, संपर्क, कैमरा और कॉल",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("permissions") }
                 )
@@ -759,7 +759,7 @@ private fun SettingsScreenContent(
                 NovaSettingsRow(
                     title = "मासिक API खर्च सीमा",
                     subtitle = if (monthlyBudgetInput.isBlank() || monthlyBudgetInput.toDoubleOrNull() == 0.0)
-                        "Disabled • enter a USD limit to stop calls automatically"
+                        "बंद • अनुरोध अपने-आप रोकने के लिए USD सीमा दर्ज करें"
                     else "Limit: USD $monthlyBudgetInput • spent this month: USD ${"%.4f".format(CouncilCostBudget.monthlySpendUsd(context))}",
                     icon = Icons.Default.Speed,
                     onClick = {
@@ -785,7 +785,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "डिवाइस पर स्क्रीन पढ़ना",
-                    subtitle = if (screenOcrEnabled) "Hindi + English • processed on this phone" else "Off • optional screen text recognition",
+                    subtitle = if (screenOcrEnabled) "हिंदी + अंग्रेज़ी • इसी फ़ोन पर प्रोसेस होगा" else "बंद • वैकल्पिक स्क्रीन टेक्स्ट पहचान",
                     icon = Icons.Default.Visibility,
                     switch = screenOcrEnabled,
                     onCheckedChange = {
@@ -796,13 +796,13 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = "गोपनीयता केंद्र",
-                    subtitle = "Review privacy information and controls",
+                    subtitle = "गोपनीयता जानकारी और नियंत्रण देखें",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("privacy") }
                 )
                 NovaSettingsRow(
                     title = "Windows पर वापसी रिमाइंडर",
-                    subtitle = if (proactiveReturnEnabled) "Enabled • paired Windows device may suggest resuming a conversation" else "Off by default • no proactive notifications",
+                    subtitle = if (proactiveReturnEnabled) "चालू • जुड़ा Windows डिवाइस बातचीत फिर शुरू करने का सुझाव दे सकता है" else "डिफ़ॉल्ट रूप से बंद • पहले से कोई सूचना नहीं भेजी जाएगी",
                     icon = Icons.Default.Notifications,
                     switch = proactiveReturnEnabled,
                     onCheckedChange = { enabled ->
@@ -835,13 +835,13 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "लाइव वॉइस खोलें",
-                    subtitle = "Start a voice session • mute or end it anytime",
+                    subtitle = "वॉइस सत्र शुरू करें • कभी भी म्यूट या समाप्त करें",
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("voice") }
                 )
                 NovaSettingsRow(
                     title = "WhatsApp, SMS और कॉल",
-                    subtitle = "Review and confirm messages or open the phone dialer",
+                    subtitle = "संदेशों की समीक्षा कर पुष्टि करें या फ़ोन डायलर खोलें",
                     icon = Icons.Default.Call,
                     onClick = { navController.navigate("communication_hub") }
                 )
@@ -860,13 +860,13 @@ private fun SettingsScreenContent(
                 Column {
                     NovaSettingsRow(
                         title = "ऑफ़लाइन टास्क हैंडऑफ़",
-                        subtitle = "Queue, track and cancel background AI work",
+                        subtitle = "बैकग्राउंड AI कार्य कतार में रखें, ट्रैक करें और रद्द करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("offline_task_handoff") }
                     )
                     NovaSettingsRow(
                         title = "लाइब्रेरी और प्लगइन केंद्र",
-                        subtitle = "Official downloads for OCR, voice, local AI and PC automation libraries",
+                        subtitle = "OCR, वॉइस, लोकल AI और PC ऑटोमेशन लाइब्रेरी के आधिकारिक डाउनलोड",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("plugins") }
                     )
@@ -884,7 +884,7 @@ private fun SettingsScreenContent(
                 Column {
                     NovaSettingsRow(
                         title = "वेबसाइट / ऐप बिल्डर",
-                        subtitle = "Generate and refine a website project",
+                        subtitle = "वेबसाइट प्रोजेक्ट बनाएँ और बेहतर करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("forge") }
                     )
@@ -1004,7 +1004,7 @@ private fun SettingsScreenContent(
     if (showGatewayDialog) {
         AlertDialog(
             onDismissRequest = { showGatewayDialog = false },
-            title = { Text(text = "Secure Voice Backend", color = colors.textPrimary) },
+            title = { Text(text = "सुरक्षित वॉइस बैकएंड", color = colors.textPrimary) },
             text = {
                 Column {
                     Text(
@@ -1023,7 +1023,7 @@ private fun SettingsScreenContent(
                         value = gatewayUsernameInput,
                         onValueChange = { gatewayUsernameInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Login username") },
+                        label = { Text("लॉगिन यूज़रनेम") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1031,7 +1031,7 @@ private fun SettingsScreenContent(
                         value = gatewayPasswordInput,
                         onValueChange = { gatewayPasswordInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Login password") },
+                        label = { Text("लॉगिन पासवर्ड") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
@@ -1055,7 +1055,7 @@ private fun SettingsScreenContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     NovaButton(
-                        text = if (gatewayTesting) "Testing…" else "Test Backend",
+                        text = if (gatewayTesting) "जाँच जारी…" else "बैकएंड जाँचें",
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.SECONDARY,
                         enabled = !gatewayTesting,
@@ -1111,7 +1111,7 @@ private fun SettingsScreenContent(
             },
             dismissButton = {
                 NovaButton(
-                    text = "Clear",
+                    text = "हटाएँ",
                     onClick = {
                         runCatching { VoiceGatewaySettings.clear(context) }
                             .onSuccess {
@@ -1199,10 +1199,10 @@ private fun SettingsScreenContent(
     if (showVoiceActionConfirm) {
         AlertDialog(
             onDismissRequest = { showVoiceActionConfirm = false },
-            title = { Text("Confirm voice action recovery") },
-            text = { Text("Have you personally checked the target app and confirmed whether the previous action completed? This only records your confirmation; it will not run the action again.") },
+            title = { Text("वॉइस कार्रवाई की पुष्टि करें") },
+            text = { Text("क्या आपने लक्ष्य ऐप में स्वयं जाँचकर पुष्टि की है कि पिछली कार्रवाई पूरी हुई? इससे केवल आपकी पुष्टि सेव होगी; कार्रवाई दोबारा नहीं चलेगी।") },
             confirmButton = {
-                NovaButton(text = "Yes, I checked", onClick = {
+                NovaButton(text = "हाँ, मैंने जाँच लिया", onClick = {
                     showVoiceActionConfirm = false
                     val entry = voiceActionEntry
                     if (entry != null && voiceActionJournal.markManuallyVerified(entry.taskId)) {
@@ -1232,7 +1232,7 @@ private fun SettingsScreenContent(
         )
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
-            title = { Text("Choose spoken language", color = colors.textPrimary) },
+            title = { Text("बोलने की भाषा चुनें", color = colors.textPrimary) },
             text = {
                 Column {
                     languageOptions.forEach { language ->
@@ -1277,7 +1277,7 @@ private fun SettingsScreenContent(
     if (showNameDialog) {
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
-            title = { Text(text = "Rename Assistant", color = colors.textPrimary) },
+            title = { Text(text = "सहायक का नाम बदलें", color = colors.textPrimary) },
             text = {
                 NovaTextField(
                     value = nameInput,
