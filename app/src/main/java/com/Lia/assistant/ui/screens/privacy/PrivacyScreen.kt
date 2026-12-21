@@ -81,7 +81,7 @@ fun PrivacyScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("लोकल मेमोरी और API keys", color = colors.accent, fontSize = 16.sp)
+                Text("लोकल मेमोरी और API कुंजियाँ", color = colors.accent, fontSize = 16.sp)
                 Text(
                     "बातचीत की मेमोरी ऐप के एन्क्रिप्टेड स्टोरेज में स्थानीय रूप से रखी जा सकती है। वैकल्पिक क्लाउड मेमोरी सिंक के लिए कॉन्फ़िगर किया गया Firebase प्रोजेक्ट, अकाउंट/रूल्स सेटअप और आपकी अनुमति आवश्यक है। Gemini key, Android Keystore AES-GCM से एन्क्रिप्ट होती है; अन्य प्रदाताओं की key storage अलग से जाँची जानी चाहिए। API keys, बायोमेट्रिक टेम्पलेट और pairing secrets सामान्य बैकअप में शामिल नहीं होते।",
                     color = colors.textPrimary,
@@ -107,7 +107,7 @@ fun PrivacyScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("डिवाइस पेयरिंग और फ़ाइल ट्रांसफ़र", color = colors.accent, fontSize = 16.sp)
                 Text(
-                    "Fingerprint सत्यापन के बाद paired device के दृश्य फ़्रेम, clipboard टेक्स्ट, quick-share attachments और बड़ी फ़ाइलों के हिस्से ECDH से बनी AES-GCM encryption का उपयोग करते हैं। Relay category permissions और one-time grants लागू करता है, लेकिन एन्क्रिप्टेड अटैचमेंट की सामग्री नहीं पढ़ सकता। Remote actions के लिए लक्ष्य डिवाइस की अनुमति आवश्यक है। सेव करने से पहले फ़ाइल ट्रांसफ़र में chunk indexes, byte lengths और SHA-256 जाँचे जाते हैं; Android पर वर्तमान ट्रांसफ़र सीमा 100 MiB है। Malware scanning और कई वास्तविक डिवाइसों पर interruption testing अभी सत्यापित नहीं हैं। इस फोन को disconnect करने से दूसरे डिवाइस की सेव फ़ाइलें नहीं मिटतीं।",
+                    "फिंगरप्रिंट सत्यापन के बाद जुड़े डिवाइस के दृश्य फ़्रेम, क्लिपबोर्ड टेक्स्ट, क्विक-शेयर अटैचमेंट और बड़ी फ़ाइलों के हिस्से ECDH से बनी AES-GCM एन्क्रिप्शन का उपयोग करते हैं। रिले श्रेणी की अनुमतियाँ और एक बार की अनुमति लागू करता है, लेकिन एन्क्रिप्टेड अटैचमेंट की सामग्री नहीं पढ़ सकता। रिमोट एक्शन के लिए लक्ष्य डिवाइस की अनुमति आवश्यक है। सेव करने से पहले फ़ाइल ट्रांसफ़र में हिस्सों के क्रमांक, बाइट आकार और SHA-256 जाँचे जाते हैं; Android पर वर्तमान ट्रांसफ़र सीमा 100 MiB है। मैलवेयर स्कैनिंग और कई वास्तविक डिवाइसों पर बाधित ट्रांसफ़र की जाँच अभी सत्यापित नहीं है। इस फ़ोन को डिस्कनेक्ट करने से दूसरे डिवाइस की सेव फ़ाइलें नहीं मिटतीं।",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
