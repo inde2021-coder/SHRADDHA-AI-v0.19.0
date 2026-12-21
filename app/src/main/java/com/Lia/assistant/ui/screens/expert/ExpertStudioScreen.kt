@@ -140,17 +140,17 @@ private fun EngineeringExportPanel() {
     }
 
     NovaGlassCard {
-        Text("ENGINEERING FILE EXPORTS", color = LocalNovaColors.current.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text("Generate editable files, then open them in OpenSCAD or KiCad. These are starter designs, not certified manufacturing drawings.", color = LocalNovaColors.current.textSecondary, fontSize = 10.sp)
-        Text("PARAMETRIC OPENSCAD MOUNTING PLATE (mm)", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("इंजीनियरिंग फ़ाइल एक्सपोर्ट", color = LocalNovaColors.current.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("एडिट की जा सकने वाली फ़ाइलें बनाएँ और OpenSCAD या KiCad में खोलें। ये शुरुआती डिज़ाइन हैं, प्रमाणित निर्माण ड्रॉइंग नहीं।", color = LocalNovaColors.current.textSecondary, fontSize = 10.sp)
+        Text("पैरामीट्रिक OpenSCAD माउंटिंग प्लेट (mm)", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = plateWidth, onValueChange = { plateWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Width", singleLine = true)
-            NovaTextField(value = plateHeight, onValueChange = { plateHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Height", singleLine = true)
-            NovaTextField(value = plateThickness, onValueChange = { plateThickness = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Thickness", singleLine = true)
-            NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Hole Ø", singleLine = true)
-            NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Edge offset", singleLine = true)
+            NovaTextField(value = plateWidth, onValueChange = { plateWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "चौड़ाई", singleLine = true)
+            NovaTextField(value = plateHeight, onValueChange = { plateHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "ऊँचाई", singleLine = true)
+            NovaTextField(value = plateThickness, onValueChange = { plateThickness = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "मोटाई", singleLine = true)
+            NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "छेद का व्यास", singleLine = true)
+            NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "किनारे से दूरी", singleLine = true)
         }
-        NovaButton(text = "EXPORT .SCAD", onClick = {
+        NovaButton(text = " .SCAD एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.openScadMountingPlate(
                 plateWidth.toDoubleOrNull() ?: Double.NaN,
                 plateHeight.toDoubleOrNull() ?: Double.NaN,
@@ -162,7 +162,7 @@ private fun EngineeringExportPanel() {
                 .onFailure { exportStatus = "SCAD export blocked: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
-        NovaButton(text = "EXPORT 2D .DXF", onClick = {
+        NovaButton(text = "2D .DXF एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.dxfMountingPlate(
                 plateWidth.toDoubleOrNull() ?: Double.NaN,
                 plateHeight.toDoubleOrNull() ?: Double.NaN,
@@ -174,13 +174,13 @@ private fun EngineeringExportPanel() {
                 .onFailure { exportStatus = "DXF export blocked: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
-        Text("KICAD COMPONENT PLACEMENT CSV", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("KiCad कंपोनेंट प्लेसमेंट CSV", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = boardWidth, onValueChange = { boardWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Board width", singleLine = true)
-            NovaTextField(value = boardHeight, onValueChange = { boardHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Board height", singleLine = true)
-            NovaTextField(value = ledCount, onValueChange = { ledCount = it.take(3) }, modifier = Modifier.fillMaxWidth(), placeholder = "LEDs", singleLine = true)
+            NovaTextField(value = boardWidth, onValueChange = { boardWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "बोर्ड की चौड़ाई", singleLine = true)
+            NovaTextField(value = boardHeight, onValueChange = { boardHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "बोर्ड की ऊँचाई", singleLine = true)
+            NovaTextField(value = ledCount, onValueChange = { ledCount = it.take(3) }, modifier = Modifier.fillMaxWidth(), placeholder = "LED की संख्या", singleLine = true)
         }
-        NovaButton(text = "EXPORT KICAD .CSV", onClick = {
+        NovaButton(text = "KiCad .CSV एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.kicadPlacementCsv(
                 boardWidth.toDoubleOrNull() ?: Double.NaN,
                 boardHeight.toDoubleOrNull() ?: Double.NaN,
@@ -244,11 +244,11 @@ fun ExpertStudioScreen(navController: NavController) {
 
     fun runExpert() {
         if (!gatewayConfigured) {
-            status = "Secure backend URL and gateway token must be configured in Settings."
+            status = "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
             return
         }
         if (question.isBlank()) {
-            status = "Write a question or task first."
+            status = "पहले अपना सवाल या कार्य लिखें।"
             return
         }
         if (isBusy) return
@@ -278,11 +278,11 @@ fun ExpertStudioScreen(navController: NavController) {
 
     fun runStudio() {
         if (!gatewayConfigured) {
-            status = "Secure backend URL and gateway token must be configured in Settings."
+            status = "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
             return
         }
         if (question.isBlank()) {
-            status = "Write a project request first."
+            status = "पहले प्रोजेक्ट का अनुरोध लिखें।"
             return
         }
         if (isBusy) return
@@ -312,11 +312,11 @@ fun ExpertStudioScreen(navController: NavController) {
 
     fun compareSelectedProviders() {
         if (!gatewayConfigured) {
-            status = "Secure backend URL and gateway token must be configured in Settings."
+            status = "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
             return
         }
         if (question.isBlank() || compareSelection.size < 2) {
-            status = "Choose at least two providers and enter a question to compare."
+            status = "तुलना के लिए कम से कम दो प्रदाता चुनें और सवाल लिखें।"
             return
         }
         if (isBusy) return
@@ -351,10 +351,10 @@ fun ExpertStudioScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "EXPERT STUDIO",
+            title = "विशेषज्ञ स्टूडियो",
             navigationIcon = {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -363,8 +363,8 @@ fun ExpertStudioScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                    Text("Expert Course • Repair • Creator Studio", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("Real backend requests • encrypted local project library", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("विशेषज्ञ कोर्स • रिपेयर • क्रिएटर स्टूडियो", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("वास्तविक बैकएंड अनुरोध • एन्क्रिप्टेड स्थानीय प्रोजेक्ट लाइब्रेरी", color = colors.textSecondary, fontSize = 10.sp)
                 }
             }
             Row(
@@ -384,7 +384,7 @@ fun ExpertStudioScreen(navController: NavController) {
                             gatewayConfigured = withContext(Dispatchers.IO) { VoiceGatewaySettings.isConfigured(context) }
                         }
                     }
-                ) { Text("Refresh") }
+                ) { Text("रीफ़्रेश करें") }
             }
             if (!gatewayConfigured) {
                 Text(
@@ -392,7 +392,7 @@ fun ExpertStudioScreen(navController: NavController) {
                     color = colors.textSecondary,
                     fontSize = 11.sp
                 )
-                NovaButton("Configure in Settings", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+                NovaButton("सेटिंग्स में कॉन्फ़िगर करें", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             }
             NovaButton(
                 text = "OPEN ENGINEERING WORKBENCH",
@@ -405,7 +405,7 @@ fun ExpertStudioScreen(navController: NavController) {
         EngineeringExportPanel()
 
         NovaGlassCard {
-            Text("AI PROVIDER", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("AI प्रदाता", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.take(3).forEach { item ->
                     FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
@@ -416,12 +416,12 @@ fun ExpertStudioScreen(navController: NavController) {
                     FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
                 }
             }
-            Text("The selected provider must also be enabled on your secure backend.", color = colors.textTertiary, fontSize = 10.sp)
+            Text("चुने गए प्रदाता को सुरक्षित बैकएंड पर भी सक्षम करना होगा।", color = colors.textTertiary, fontSize = 10.sp)
             Text("Medical output is educational only; legal output is general information; engineering/civil work is conceptual and is not professional certification.", color = colors.textSecondary, fontSize = 10.sp)
         }
 
         NovaGlassCard {
-            Text("EXPERT DOMAIN", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("विशेषज्ञ क्षेत्र", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             EXPERT_DOMAINS.chunked(2).forEach { row ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
@@ -433,7 +433,7 @@ fun ExpertStudioScreen(navController: NavController) {
                     }
                 }
             }
-            Text("MODE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("कार्य मोड", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_MODES.take(3).forEach { item ->
                     FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item) })
@@ -455,7 +455,7 @@ fun ExpertStudioScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("RUN REAL EXPERT TASK", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("विशेषज्ञ कार्य शुरू करें", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = if (isBusy) "Working…" else "Expert Assist",
@@ -471,7 +471,7 @@ fun ExpertStudioScreen(navController: NavController) {
                     type = NovaButtonType.SECONDARY
                 )
             }
-            Text("COMPARE PROVIDERS (UP TO 3)", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("प्रदाताओं की तुलना करें (अधिकतम 3)", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             EXPERT_PROVIDERS.chunked(2).forEach { row ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
@@ -509,16 +509,16 @@ fun ExpertStudioScreen(navController: NavController) {
 
         if (response.isNotBlank()) {
             NovaGlassCard {
-                Text("LATEST RESULT", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("नवीनतम परिणाम", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(response, color = colors.textPrimary, fontSize = 12.sp)
-                Text("Saved locally when the secure library write succeeds.", color = colors.textTertiary, fontSize = 9.sp)
+                Text("सुरक्षित लाइब्रेरी में सेव होने पर परिणाम स्थानीय रूप से सुरक्षित रहेगा।", color = colors.textTertiary, fontSize = 9.sp)
             }
         }
 
         NovaGlassCard {
-            Text("ENCRYPTED PROJECT LIBRARY", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("एन्क्रिप्टेड प्रोजेक्ट लाइब्रेरी", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (library.isEmpty()) {
-                Text("No saved Expert Studio results yet.", color = colors.textSecondary, fontSize = 11.sp)
+                Text("अभी तक कोई विशेषज्ञ स्टूडियो परिणाम सेव नहीं है।", color = colors.textSecondary, fontSize = 11.sp)
             } else {
                 library.forEach { entry ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
@@ -526,13 +526,13 @@ fun ExpertStudioScreen(navController: NavController) {
                         Text("${entry.workspace} • ${entry.task} • ${entry.provider}", color = colors.textTertiary, fontSize = 9.sp)
                         Text(entry.content, color = colors.textSecondary, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { expandedEntry = entry }) { Text("Open") }
+                            TextButton(onClick = { expandedEntry = entry }) { Text("खोलें") }
                             TextButton(onClick = {
                                 scope.launch {
                                     val updated = withContext(Dispatchers.IO) { ExpertProjectLibrary(context).delete(entry.id) }
                                     updated.onSuccess { library = it }.onFailure { status = it.message ?: "Could not delete saved result." }
                                 }
-                            }) { Text("Delete") }
+                            }) { Text("हटाएँ") }
                         }
                     }
                 }
@@ -546,7 +546,7 @@ fun ExpertStudioScreen(navController: NavController) {
             onDismissRequest = { expandedEntry = null },
             title = { Text(entry.title) },
             text = { Text(entry.content) },
-            confirmButton = { TextButton(onClick = { expandedEntry = null }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { expandedEntry = null }) { Text("बंद करें") } }
         )
     }
 }
