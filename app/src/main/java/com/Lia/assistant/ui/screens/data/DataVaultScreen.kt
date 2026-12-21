@@ -166,7 +166,7 @@ fun DataVaultScreen(navController: NavController) {
         val envelope = pendingExport
         pendingExport = null
         if (uri == null || envelope == null) {
-            status = "वापसup export cancelled. No file was written."
+            status = "बैकअप एक्सपोर्ट रद्द हुआ। कोई फ़ाइल नहीं लिखी गई।"
             isBusy = false
         } else {
             scope.launch {
@@ -194,7 +194,7 @@ fun DataVaultScreen(navController: NavController) {
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) {
-            status = "वापसup import cancelled."
+            status = "बैकअप इम्पोर्ट रद्द हुआ।"
         } else {
             scope.launch {
                 isBusy = true
@@ -237,7 +237,7 @@ fun DataVaultScreen(navController: NavController) {
                 result.onSuccess {
                     pendingImport = it
                     showRestoreConfirmation = true
-                    status = "Encrypted file loaded. Confirm restore only if you trust this backup and know its passphrase."
+                    status = "एन्क्रिप्टेड फ़ाइल खुल गई। केवल भरोसेमंद बैकअप और सही पासफ़्रेज़ होने पर ही रिस्टोर की पुष्टि करें।"
                 }.onFailure {
                     status = it.message ?: "Could not read the encrypted backup."
                 }
@@ -704,7 +704,7 @@ fun DataVaultScreen(navController: NavController) {
             Text("पासफ़्रेज़ कभी सेव नहीं होता। SecureBackupCodec एन्क्रिप्शन/डिक्रिप्शन के बाद अपना CharArray साफ़ कर देता है।", color = colors.textTertiary, fontSize = 12.sp)
             Text("सुरक्षा के लिए रिस्टोर सक्रिय माइक्रोफ़ोन सत्र रोकता है और माइक्रोफ़ोन या wake-word listener को अपने-आप शुरू नहीं करता। अनुमति जाँचने के बाद उन्हें स्वयं चालू करें।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
-                text = if (isBusy) "Preparing…" else "Create Encrypted वापसup",
+                text = if (isBusy) "Preparing…" else "एन्क्रिप्टेड बैकअप बनाएँ",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                         status = "Passphrase must contain 12–128 characters."
@@ -727,7 +727,7 @@ fun DataVaultScreen(navController: NavController) {
                                 status = "Choose where to save the encrypted backup file."
                                 exportLauncher.launch(backupFileName)
                             }.onFailure {
-                                status = it.message ?: "वापसup creation failed."
+                                status = it.message ?: "बैकअप बनाना विफल हुआ।"
                                 isBusy = false
                             }
                         }
@@ -742,7 +742,7 @@ fun DataVaultScreen(navController: NavController) {
             Text("एन्क्रिप्टेड बैकअप रिस्टोर करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text("पहले एक्सपोर्ट की गई .sba फ़ाइल चुनें। ऐप डेटा बदलने से पहले फ़ाइल डिक्रिप्ट और सत्यापित होगी।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
-                text = "Choose वापसup File",
+                text = "बैकअप फ़ाइल चुनें",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                         status = "Enter the backup passphrase first (12–128 characters)."
