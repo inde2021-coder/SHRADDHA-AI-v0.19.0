@@ -395,7 +395,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (gatewayConfigured) "● Secure backend ready" else "● Backend not configured",
+                    if (gatewayConfigured) "● सुरक्षित बैकएंड तैयार" else "● बैकएंड कॉन्फ़िगर नहीं है",
                     color = if (gatewayConfigured) Color(0xFF58D6A5) else Color(0xFFFFB86B),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -410,14 +410,14 @@ fun ExpertStudioScreen(navController: NavController) {
             }
             if (!gatewayConfigured) {
                 Text(
-                    "Expert requests need an HTTPS backend URL and gateway token.",
+                    "Expert अनुरोधों के लिए HTTPS backend URL और gateway token सेटिंग्स में जोड़ें।",
                     color = colors.textSecondary,
                     fontSize = 11.sp
                 )
                 NovaButton("सेटिंग्स में कॉन्फ़िगर करें", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             }
             NovaButton(
-                text = "OPEN ENGINEERING WORKBENCH",
+                text = "इंजीनियरिंग वर्कबेंच खोलें",
                 onClick = { navController.navigate("engineering_workbench") },
                 type = NovaButtonType.SECONDARY,
                 modifier = Modifier.fillMaxWidth()
@@ -430,7 +430,7 @@ fun ExpertStudioScreen(navController: NavController) {
             Text("AI प्रदाता", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.take(3).forEach { item ->
-                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(expertModeLabel(item)) })
+                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
