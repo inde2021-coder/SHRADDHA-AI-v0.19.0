@@ -176,7 +176,7 @@ PY
     scroll_settings_until "ऐप की जानकारी और सहायता"
     tap_accessible_node "$CAPTURE_DIR/settings-current-hierarchy.xml" "ऐप की जानकारी और सहायता"
     capture_page "settings-about-expanded"
-    tap_accessible_node "$CAPTURE_DIR/settings-about-expanded-hierarchy.xml" "Shraddha AI के बारे में"
+    tap_accessible_node "$CAPTURE_DIR/settings-about-expanded-hierarchy.xml" "श्रद्धा AI के बारे में"
     capture_page "about"
 
     # Return from Settings to Home before using Home's live More-tab bounds.
@@ -212,7 +212,7 @@ PY
     capture_page "quick-actions-return"
     tap_accessible_node "$CAPTURE_DIR/quick-actions-return-hierarchy.xml" "AI लाइब्रेरी और डाउनलोड"
     capture_page "plugin-library"
-    echo "Captured Home, Assistant, Experts, More, Settings, Voice Library and Plugin Library screenshots with UI hierarchies."
+    echo "Captured Home, Assistant, Experts, More, Settings, Profile, Privacy, About, Voice Library and Plugin Library screenshots with UI hierarchies."
     exit 0
   fi
   sleep 5
