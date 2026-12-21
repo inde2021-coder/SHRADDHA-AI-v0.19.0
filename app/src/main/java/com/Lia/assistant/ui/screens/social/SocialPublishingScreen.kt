@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Arrowवापस
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.net.Uri
 import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,7 +72,7 @@ fun SocialPublishingScreen(navController: NavController) {
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
     var needsManualReview by remember { mutableStateOf(false) }
-    var showManualRetryपुष्टि करें by remember { mutableStateOf(false) }
+    var showManualRetryConfirmation करें by remember { mutableStateOf(false) }
     var xConnected by remember { mutableStateOf(false) }
 
     LaunchedEffect(platform) {
@@ -228,8 +228,8 @@ fun SocialPublishingScreen(navController: NavController) {
 
     Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NovaTopBar(title = "सोशल पब्लिशर", navigationIcon = {
-            IconButton(onClick = { navController.popवापसStack() }) {
-                Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
+            IconButton(onClick = { navController.popBackStack() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaButton(
@@ -383,7 +383,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 Text("दोबारा प्रयास करने से पहले मैन्युअल जाँच आवश्यक है।", color = colors.textSecondary)
                 NovaButton(
                     text = "I CHECKED THE ACCOUNT — ALLOW ONE NEW ATTEMPT",
-                    onClick = { showManualRetryपुष्टि करें = true },
+                    onClick = { showManualRetryConfirmation करें = true },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -416,9 +416,9 @@ fun SocialPublishingScreen(navController: NavController) {
         }
     }
 
-    if (showManualRetryपुष्टि करें) {
+    if (showManualRetryConfirmation करें) {
         AlertDialog(
-            onDismissRequest = { if (!busy) showManualRetryपुष्टि करें = false },
+            onDismissRequest = { if (!busy) showManualRetryConfirmation करें = false },
             title = { Text("अकाउंट जाँच की पुष्टि करें") },
             text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
             confirmButton = {
@@ -440,7 +440,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     val voiceCleared = runCatching {
                         DeviceLinkManager.clearUncertainVoiceSocialRequest(context, platform, text.trim(), true)
                     }.getOrDefault(false)
-                    showManualRetryपुष्टि करें = false
+                    showManualRetryConfirmation करें = false
                     if (uiCleared || voiceCleared) {
                         needsManualReview = false
                         status = "Local retry ID cleared after your account inspection. Review the post again and tap अभी प्रकाशित करें for a fresh confirmation."
@@ -449,7 +449,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                 }, enabled = !busy) { Text("मैंने जाँच लिया, पोस्ट मौजूद नहीं है") }
             },
-            dismissButton = { TextButton(onClick = { showManualRetryपुष्टि करें = false }, enabled = !busy) { Text("रद्द करें") } }
+            dismissButton = { TextButton(onClick = { showManualRetryConfirmation करें = false }, enabled = !busy) { Text("रद्द करें") } }
         )
     }
 
