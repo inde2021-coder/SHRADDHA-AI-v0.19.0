@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -37,7 +38,7 @@ fun MatterCommissioningScreen(navController: NavController) {
     val context = LocalContext.current
     var pairingPayload by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Connect a Matter device by scanning its QR code or entering its setup code. Google Play services performs secure commissioning.") }
+    var status by remember { mutableStateOf("QR कोड स्कैन करके या सेटअप कोड दर्ज करके Matter डिवाइस जोड़ें। सुरक्षित कमीशनिंग Google Play services के माध्यम से होगी।") }
 
     val commissioningLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -48,16 +49,16 @@ fun MatterCommissioningScreen(navController: NavController) {
         }.onSuccess { completed ->
             val deviceName = completed.deviceName.orEmpty()
             status = if (deviceName.isNotBlank()) {
-                "Matter commissioning completed successfully: " + deviceName
+                "Matter डिवाइस सफलतापूर्वक जुड़ गया: " + deviceName
             } else {
-                "Matter commissioning completed. The device is now in this phone's Android fabric; manage or share it from Android Settings."
+                "Matter कमीशनिंग पूरी हुई। डिवाइस अब इस फ़ोन के Android फ़ैब्रिक में है; इसे Android सेटिंग्स से प्रबंधित या साझा करें।"
             }
             pairingPayload = ""
         }.onFailure { error ->
             status = if (error is ApiException) {
                 "Matter commissioning was not completed (Google Play services status " + error.statusCode + "). Check Wi-Fi, Bluetooth and device setup mode before retrying."
             } else {
-                "Matter commissioning was cancelled or failed: " + (error.localizedMessage ?: "unknown error")
+                "Matter कमीशनिंग रद्द हुई या विफल रही: " + (error.localizedMessage ?: "अज्ञात त्रुटि")
             }
         }
     }
@@ -73,12 +74,12 @@ fun MatterCommissioningScreen(navController: NavController) {
             val valid = payload.startsWith("MT:", ignoreCase = true) ||
                 payload.matches(Regex("[0-9]{11}|[0-9]{21}"))
             if (!valid || payload.length > 128) {
-                status = "Enter a Matter QR payload beginning with MT: or an 11/21 digit setup code."
+                status = "MT: से शुरू होने वाला Matter QR payload या 11/21 अंकों का सेटअप कोड दर्ज करें।"
                 return
             }
         }
         busy = true
-        status = "Preparing secure Matter commissioning…"
+        status = "सुरक्षित Matter कमीशनिंग तैयार हो रही है…"
         val request = runCatching {
             val builder = CommissioningRequest.builder()
             if (payload != null) builder.setOnboardingPayload(payload)
@@ -110,7 +111,7 @@ fun MatterCommissioningScreen(navController: NavController) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("वापस") }
-            Text("Matter डिवाइस सेटअप", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
+            Text("Matter डिवाइस सेटअप", modifier = Modifier.weight(1f).padding(top = 8.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2)
         }
         Text("नेटिव QR कमीशनिंग • Android फ़ैब्रिक", style = MaterialTheme.typography.titleMedium)
         Text("Google का QR स्कैनर खोलने के लिए फ़ील्ड खाली छोड़ें, या Matter QR टेक्स्ट (MT:…) / 11 या 21 अंकों का सेटअप कोड दर्ज करें।")
@@ -126,8 +127,8 @@ fun MatterCommissioningScreen(navController: NavController) {
             Text(if (busy) "कमीशनिंग शुरू हो रही है…" else if (pairingPayload.isBlank()) "Matter QR कोड स्कैन करें" else "इस Matter डिवाइस को कमीशन करें")
         }
         Text(status, style = MaterialTheme.typography.bodyMedium)
-        Text("आपका सेटअप कोड केवल इस कमीशनिंग अनुरोध में उपयोग होगा और Shraddha AI इसे सेव नहीं करता।")
+        Text("आपका सेटअप कोड केवल इसी कमीशनिंग अनुरोध में उपयोग होगा। Shraddha AI इसे सेव नहीं करता।")
         Text("आवश्यकताएँ: पेयरिंग मोड में संगत Matter डिवाइस, Bluetooth/Wi-Fi चालू और Matter मॉड्यूल सहित अपडेटेड Google Play services।")
-        Text("यह प्रक्रिया डिवाइस को Google fabric से जोड़ती है। अभी Shraddha AI के भीतर इसे सीधे नियंत्रित नहीं किया जा सकता; Home Assistant में खोज अलग integration चरण है।")
+        Text("यह प्रक्रिया डिवाइस को Google फ़ैब्रिक से जोड़ती है। अभी Shraddha AI के भीतर इसे सीधे नियंत्रित नहीं किया जा सकता; Home Assistant में जोड़ना अलग चरण है।")
     }
 }
