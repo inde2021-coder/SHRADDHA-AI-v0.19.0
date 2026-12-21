@@ -89,7 +89,7 @@ fun ForgeScreen(
                         value = promptInput,
                         onValueChange = { promptInput = it.take(6000) },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("अपने ऐप या वेबसाइट का विवरण दें") },
+                        
                         placeholder = { Text("उदाहरण: प्रोडक्ट कैटलॉग, कार्ट और एडमिन डैशबोर्ड वाली responsive शॉप वेबसाइट बनाएँ…") },
                         minLines = 4
                     )
