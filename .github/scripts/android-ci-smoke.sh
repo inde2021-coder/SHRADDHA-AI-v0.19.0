@@ -149,7 +149,28 @@ PY
     # Capture Voice and Library from their real in-app entry points as well.
     tap_accessible_node "$CAPTURE_DIR/home-after-settings-hierarchy.xml" "More"
     capture_page "quick-actions"
-    tap_accessible_node "$CAPTURE_DIR/quick-actions-hierarchy.xml" "ऑफ़लाइन Voice Packs"
+
+    # The More destination is a long, scrollable list. Capture its lower
+    # content as well; a single top-of-screen screenshot falsely makes the
+    # last card look clipped and never verifies the secondary tools.
+    scroll_more_page() {
+      local direction="$1"
+      if [[ "$direction" == "down" ]]; then
+        "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 620 450
+      else
+        "$ADB" -s "$SERIAL" shell input swipe 540 620 540 1480 450
+      fi
+      sleep 1
+    }
+    for index in 1 2 3; do
+      scroll_more_page down
+      capture_page "quick-actions-scroll-$index"
+    done
+    # Return to the top so the existing accessible Voice Packs tap remains
+    # deterministic and uses a fresh hierarchy from the initial viewport.
+    for index in 1 2 3; do scroll_more_page up; done
+    capture_page "quick-actions-top"
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-top-hierarchy.xml" "ऑफ़लाइन Voice Packs"
     capture_page "voice-library"
     "$ADB" -s "$SERIAL" shell input keyevent 4
     capture_page "quick-actions-return"
