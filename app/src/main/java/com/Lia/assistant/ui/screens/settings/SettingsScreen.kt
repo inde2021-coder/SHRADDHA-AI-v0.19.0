@@ -118,8 +118,8 @@ private fun SettingsScreenContent(
     var modelPricesInput by remember { mutableStateOf(initialCostSettings.pricesJson) }
     var costBudgetError by remember { mutableStateOf<String?>(null) }
     val savedGateway = remember { VoiceGatewaySettings.get(context) }
-    var gatewayUrlInput by remember { mutableStateOf(savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }) }
-    var gatewayUsernameInput by remember { mutableStateOf("admin") }
+    var gatewayUrlInput by remember { mutableStateOf("") }
+    var gatewayUsernameInput by remember { mutableStateOf("") }
     var gatewayPasswordInput by remember { mutableStateOf("") }
     var gatewaySaveError by remember { mutableStateOf(savedGateway.readError) }
     var gatewayConfigured by remember { mutableStateOf(VoiceGatewaySettings.isConfigured(context)) }
@@ -320,8 +320,8 @@ private fun SettingsScreenContent(
                     icon = Icons.Default.Security,
                     onClick = {
                         val current = VoiceGatewaySettings.get(context)
-                        gatewayUrlInput = current.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }
-                        gatewayUsernameInput = "admin"
+                        gatewayUrlInput = ""
+                        gatewayUsernameInput = ""
                         gatewayPasswordInput = ""
                         gatewaySaveError = current.readError
                         showGatewayDialog = true
@@ -1023,7 +1023,7 @@ private fun SettingsScreenContent(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
                 ) {
                     Text(
-                        text = "The HTTPS backend URL is prefilled. Sign in with the Shraddha AI username and password. The password is sent only to the secure backend for verification; the app stores the signed, short-lived session token encrypted on this device. Gemini Live voice requires GEMINI_API_KEY on the server.",
+                        text = "सुरक्षित HTTPS बैकएंड पर अपने यूज़रनेम और पासवर्ड से लॉगिन करें। पासवर्ड केवल सत्यापन के लिए सुरक्षित बैकएंड को भेजा जाता है; ऐप इस डिवाइस पर केवल हस्ताक्षरित, सीमित अवधि का सेशन टोकन एन्क्रिप्ट करके रखता है। Gemini Live वॉइस के लिए सर्वर पर GEMINI_API_KEY आवश्यक है।",
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
@@ -1075,7 +1075,7 @@ private fun SettingsScreenContent(
                         type = NovaButtonType.SECONDARY,
                         enabled = !gatewayTesting,
                         onClick = {
-                            val saved = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
+                            val saved = VoiceGatewaySettings.login(context, gatewayUrlInput.trim().ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }, gatewayUsernameInput, gatewayPasswordInput)
                             saved.onFailure {
                                 gatewaySaveError = it.localizedMessage ?: "बैकएंड सेटिंग सेव नहीं हो सकी"
                             }.onSuccess {
@@ -1131,6 +1131,7 @@ private fun SettingsScreenContent(
                         runCatching { VoiceGatewaySettings.clear(context) }
                             .onSuccess {
                                 gatewayUrlInput = ""
+                                gatewayUsernameInput = ""
                                 gatewayPasswordInput = ""
                                 gatewayConfigured = false
                                 gatewaySaveError = null
