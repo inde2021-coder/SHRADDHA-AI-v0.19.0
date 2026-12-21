@@ -184,6 +184,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         modifier = Modifier
                             .size((screenWidth * 0.40f).coerceIn(132.dp, 164.dp))
                             .padding(8.dp)
+                            .clip(CircleShape)
                     )
                 }
 
