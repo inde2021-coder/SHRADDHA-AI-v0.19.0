@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.forge.ForgeIntent
@@ -89,11 +90,20 @@ fun ChatScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val initialGreeting = when (appState.language) {
+        LanguagePreference.AUTO,
+        LanguagePreference.HINDI,
+        LanguagePreference.PAWARI -> "नमस्कार! मैं ${appState.assistantName} हूँ। आज मैं आपकी कैसे मदद कर सकती हूँ?"
+        LanguagePreference.HINGLISH -> "Hi! Main ${appState.assistantName} hoon. Aaj main aapki kis tarah madad kar sakti hoon?"
+        LanguagePreference.ENGLISH -> "Hello! I am ${appState.assistantName}. How can I assist you today?"
+        LanguagePreference.MARATHI -> "नमस्कार! मी ${appState.assistantName} आहे. आज मी तुमची कशी मदत करू शकते?"
+        LanguagePreference.SANSKRIT -> "नमस्ते! अहं ${appState.assistantName} अस्मि। अद्य किं साहाय्यम् आवश्यकम्?"
+    }
 
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                text = "Hello! I am ${appState.assistantName}. How can I assist you today?",
+                text = initialGreeting,
                 isUser = false
             )
         )
