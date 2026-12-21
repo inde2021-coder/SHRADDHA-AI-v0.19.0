@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -870,7 +871,10 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("यह बैकअप रिस्टोर करें?") },
             text = {
-                Text("इससे सहायक की प्राथमिकताएँ, कार्य, नॉलेज ग्राफ़, सक्रिय प्रोजेक्ट, डिजिटल-ट्विन सेटिंग्स, बातचीत की मेमोरी, आयात किए गए व्यक्तिगत ज्ञान दस्तावेज़, Expert Studio के परिणाम, Project Lab की योजनाएँ और वर्कफ़्लो चेकपॉइंट, मल्टी-एजेंट प्रमाण, पाठ्यक्रम की पूर्णता और सीखे गए ऐप प्रोफ़ाइल बदल सकते हैं। सेव किए गए ऐप वर्कफ़्लो केवल डेटा के रूप में रिस्टोर होंगे; वे अपने-आप नहीं चलेंगे। आपकी सहमति वाले दैनिक शोध विषय रिस्टोर होकर सुबह 08:00 बजे के लिए फिर शेड्यूल होंगे; प्रदाता क्रेडेंशियल इसी डिवाइस पर रहेंगे। बीच में चल रहे वर्कफ़्लो रुकी/विफल स्थिति में रिस्टोर होंगे और दोबारा नहीं चलेंगे; लंबित डिवाइस/नेटवर्क कार्रवाइयाँ शामिल नहीं होंगी। API keys, gateway tokens, guardian PIN, बायोमेट्रिक्स, डिवाइस-पेयरिंग सीक्रेट, Skill Factory पैक, ऑफ़लाइन वॉइस मॉडल फ़ाइलें, Firebase cloud-vault रिकॉर्ड, संपर्क, संदेश और निजी मीडिया रिस्टोर नहीं होंगे। केवल भरोसेमंद फ़ाइल होने पर आगे बढ़ें। स्टोरेज लिखने में विफलता होने पर ऐप पिछला डेटा और रिमाइंडर वापस रखने का प्रयास करेगा।")
+                Text(
+                    "इससे सहायक की प्राथमिकताएँ, कार्य, नॉलेज ग्राफ़, सक्रिय प्रोजेक्ट, डिजिटल-ट्विन सेटिंग्स, बातचीत की मेमोरी, आयात किए गए व्यक्तिगत ज्ञान दस्तावेज़, Expert Studio के परिणाम, Project Lab की योजनाएँ और वर्कफ़्लो चेकपॉइंट, मल्टी-एजेंट प्रमाण, पाठ्यक्रम की पूर्णता और सीखे गए ऐप प्रोफ़ाइल बदल सकते हैं। सेव किए गए ऐप वर्कफ़्लो केवल डेटा के रूप में रिस्टोर होंगे; वे अपने-आप नहीं चलेंगे। आपकी सहमति वाले दैनिक शोध विषय रिस्टोर होकर सुबह 08:00 बजे के लिए फिर शेड्यूल होंगे; प्रदाता क्रेडेंशियल इसी डिवाइस पर रहेंगे। बीच में चल रहे वर्कफ़्लो रुकी/विफल स्थिति में रिस्टोर होंगे और दोबारा नहीं चलेंगे; लंबित डिवाइस/नेटवर्क कार्रवाइयाँ शामिल नहीं होंगी। API keys, gateway tokens, guardian PIN, बायोमेट्रिक्स, डिवाइस-पेयरिंग सीक्रेट, Skill Factory पैक, ऑफ़लाइन वॉइस मॉडल फ़ाइलें, Firebase cloud-vault रिकॉर्ड, संपर्क, संदेश और निजी मीडिया रिस्टोर नहीं होंगे। केवल भरोसेमंद फ़ाइल होने पर आगे बढ़ें। स्टोरेज लिखने में विफलता होने पर ऐप पिछला डेटा और रिमाइंडर वापस रखने का प्रयास करेगा।",
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
