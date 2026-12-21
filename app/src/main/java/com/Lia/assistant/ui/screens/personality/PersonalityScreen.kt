@@ -59,12 +59,12 @@ fun PersonalityScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "Select Personality",
+                text = "व्यक्तित्व चुनें",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -73,7 +73,7 @@ fun PersonalityScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Changes take effect immediately in voice and chat.",
+            text = "बदलाव वॉइस और चैट में तुरंत लागू होंगे।",
             fontSize = 13.sp,
             color = colors.accent,
             modifier = Modifier.padding(start = 12.dp)
