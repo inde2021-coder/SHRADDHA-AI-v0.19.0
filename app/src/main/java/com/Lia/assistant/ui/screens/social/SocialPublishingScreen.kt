@@ -87,7 +87,7 @@ fun SocialPublishingScreen(navController: NavController) {
         if (SocialShareHandoff.pendingPaths.isNotEmpty()) {
             sharedFiles = SocialShareHandoff.consumeFiles()
             attachedSharedPath = ""
-            status = if (sharedFiles.isEmpty()) "Shared files are no longer available in the private inbox."
+            status = if (sharedFiles.isEmpty()) "शेयर की गई फ़ाइलें अब निजी इनबॉक्स में उपलब्ध नहीं हैं।"
                 else "${sharedFiles.size} shared file(s) ready. Choose a platform, then attach one file to the post."
         }
     }
@@ -106,17 +106,17 @@ fun SocialPublishingScreen(navController: NavController) {
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
-                        status = "Media uploaded to your Firebase storage. Meta receives its URL only when you confirm publishing."
+                        status = "मीडिया आपकी Firebase स्टोरेज में अपलोड हो गया। Meta को इसका URL तभी मिलेगा जब आप पब्लिश करने की पुष्टि करेंगे।"
                     } else {
                         val payload = SocialPublishingClient.encodeBinaryMedia(context, uri, selectedPlatform, selectedMediaKind)
                         mediaBase64 = payload.getString("mediaBase64")
                         mediaMimeType = payload.getString("mimeType")
                         mediaFileName = payload.getString("fileName")
                         mediaUrl = ""
-                        status = "Media prepared locally (${(mediaBase64.length * 3L / 4L / 1024L)} KiB). It is sent to the selected provider only after final confirmation."
+                        status = "मीडिया डिवाइस पर तैयार है (${(mediaBase64.length * 3L / 4L / 1024L)} KiB)। अंतिम पुष्टि के बाद ही चुने गए प्लेटफ़ॉर्म को भेजा जाएगा।"
                     }
                 }
-                result.onFailure { status = "Media preparation failed: " + (it.message ?: "unknown error") }
+                result.onFailure { status = "मीडिया तैयार करना विफल: " + (it.message ?: "अज्ञात त्रुटि") }
                 busy = false
             }
         }
@@ -152,8 +152,8 @@ fun SocialPublishingScreen(navController: NavController) {
             result.onSuccess {
                 mediaKind = selectedKind
                 attachedSharedPath = file.absolutePath
-                status = "Shared media attached to the draft. Review the exact post and confirm before publishing."
-            }.onFailure { status = "Could not attach shared media: ${it.message ?: "unsupported file"}" }
+                status = "शेयर किया गया मीडिया ड्राफ़्ट में जुड़ गया। पब्लिश करने से पहले पोस्ट जाँचकर पुष्टि करें।"
+            }.onFailure { status = "शेयर किया गया मीडिया नहीं जुड़ सका: ${it.message ?: "असमर्थित फ़ाइल"}" }
             busy = false
         }
     }
@@ -164,7 +164,7 @@ fun SocialPublishingScreen(navController: NavController) {
         scope.launch {
             val result = runCatching { SocialPublishingClient.list(context) }
             result.onSuccess { scheduledPosts = it.optJSONArray("posts") ?: JSONArray(); status = "Loaded scheduled post history." }
-                .onFailure { status = "Could not load schedule: ${it.message}" }
+                .onFailure { status = "शेड्यूल लोड नहीं हो सका: ${it.message}" }
             busy = false
         }
     }
@@ -174,7 +174,7 @@ fun SocialPublishingScreen(navController: NavController) {
         busy = true
         scope.launch {
             val result = runCatching { SocialPublishingClient.cancel(context, id) }
-            status = result.fold({ "Scheduled post cancelled." }, { "रद्द करें failed: ${it.message}" })
+            status = result.fold({ "शेड्यूल पोस्ट रद्द कर दी गई।" }, { "पोस्ट रद्द करना विफल: ${it.message}" })
             busy = false
             loadPosts()
         }
@@ -217,7 +217,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         needsManualReview = true
                         "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open the selected platform account and check whether this exact post already exists. Do not retry until you have inspected it."
                     } else {
-                        "Not submitted: ${error.message ?: "unknown error"}"
+                        "Not submitted: ${error.message ?: "अज्ञात त्रुटि"}"
                     }
                 }
             )
@@ -257,9 +257,9 @@ fun SocialPublishingScreen(navController: NavController) {
                         val result = runCatching { SocialPublishingClient.startXOAuth(context) }
                         result.onSuccess { authUrl ->
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))) }
-                                .onSuccess { status = "Complete X authorization in the browser, then return and tap कनेक्शन जाँचें." }
-                                .onFailure { status = "Could not open the X authorization page: " + (it.message ?: "unknown error") }
-                        }.onFailure { status = "X OAuth could not start: " + (it.message ?: "check gateway OAuth configuration") }
+                                .onSuccess { status = "ब्राउज़र में X की अनुमति पूरी करें, फिर वापस आकर 'कनेक्शन जाँचें' दबाएँ।" }
+                                .onFailure { status = "X अनुमति पेज नहीं खुला: " + (it.message ?: "अज्ञात त्रुटि") }
+                        }.onFailure { status = "X OAuth शुरू नहीं हो सका: " + (it.message ?: "गेटवे की OAuth सेटिंग जाँचें") }
                         busy = false
                     }
                 }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -268,8 +268,8 @@ fun SocialPublishingScreen(navController: NavController) {
                         busy = true
                         scope.launch {
                             runCatching { SocialPublishingClient.xOAuthStatus(context) }
-                                .onSuccess { xConnected = it; status = if (it) "X account connection verified. Publishing uses your encrypted server-side OAuth session." else "X account is not connected yet. Complete the browser consent flow first." }
-                                .onFailure { status = "Could not check X connection: " + (it.message ?: "unknown error") }
+                                .onSuccess { xConnected = it; status = if (it) "X अकाउंट कनेक्शन सत्यापित है। पब्लिश करने के लिए सर्वर पर सुरक्षित OAuth सेशन उपयोग होगा।" else "X अकाउंट अभी कनेक्ट नहीं है। पहले ब्राउज़र में अनुमति प्रक्रिया पूरी करें।" }
+                                .onFailure { status = "X कनेक्शन जाँचा नहीं जा सका: " + (it.message ?: "अज्ञात त्रुटि") }
                             busy = false
                         }
                     }, enabled = !busy, modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
@@ -277,8 +277,8 @@ fun SocialPublishingScreen(navController: NavController) {
                         busy = true
                         scope.launch {
                             runCatching { SocialPublishingClient.disconnectXOAuth(context) }
-                                .onSuccess { xConnected = false; status = "X disconnected; encrypted tokens deleted from the gateway. For provider-side revocation, remove Shraddha AI from your X account's connected apps." }
-                                .onFailure { status = "Could not disconnect X: " + (it.message ?: "unknown error") }
+                                .onSuccess { xConnected = false; status = "X डिस्कनेक्ट हो गया; गेटवे से एन्क्रिप्टेड टोकन हटा दिए गए। X की ओर से अनुमति रद्द करने के लिए कनेक्टेड ऐप्स से Shraddha AI हटाएँ।" }
+                                .onFailure { status = "X डिस्कनेक्ट नहीं हो सका: " + (it.message ?: "अज्ञात त्रुटि") }
                             busy = false
                         }
                     }, enabled = !busy && xConnected, modifier = Modifier.weight(1f), type = NovaButtonType.TEXT)
@@ -300,17 +300,17 @@ fun SocialPublishingScreen(navController: NavController) {
                     runCatching { mediaPicker.launch(types) }
                         .onFailure {
                             mediaPickerOpen = false
-                            status = "Could not open media picker: ${it.message ?: "unknown error"}"
+                            status = "Could not open media picker: ${it.message ?: "अज्ञात त्रुटि"}"
                         }
                 }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-                Text("Maximum 100 MiB. Files are stored under your Firebase account; the download URL is shared with the selected social provider only when you publish or schedule.", color = colors.textSecondary)
+                Text("अधिकतम 100 MiB। फ़ाइलें आपके Firebase अकाउंट में रहेंगी; डाउनलोड URL केवल पब्लिश या शेड्यूल की पुष्टि पर चुने गए प्लेटफ़ॉर्म से साझा होगा।", color = colors.textSecondary)
                 Text("Meta must be able to fetch this public HTTPS URL. Instagram supports Feed, Reel and Story; Facebook Pages support image and video posts. Credentials stay on the backend.", color = colors.textSecondary)
             }
         }
         if (sharedFiles.isNotEmpty()) {
             NovaGlassCard {
                 Text("दूसरे ऐप से साझा", color = colors.accent)
-                Text("Files are copied into Shraddha AI private storage first. Select the destination platform above, then attach a file. Only one file is attached per post.", color = colors.textSecondary)
+                Text("फ़ाइलें पहले Shraddha AI की निजी स्टोरेज में कॉपी होती हैं। ऊपर प्लेटफ़ॉर्म चुनकर फ़ाइल जोड़ें। हर पोस्ट में केवल एक फ़ाइल जोड़ी जा सकती है।", color = colors.textSecondary)
                 sharedFiles.forEach { file ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -338,7 +338,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             mediaBase64 = ""
                             mediaMimeType = ""
                             mediaFileName = ""
-                            status = "Choose a new ${kind} file to attach."
+                            status = "जोड़ने के लिए नई ${kind} फ़ाइल चुनें।"
                         }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replaceFirstChar { it.uppercase() }) })
                     }
                 }
@@ -361,7 +361,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     runCatching { mediaPicker.launch(types) }
                         .onFailure {
                             mediaPickerOpen = false
-                            status = "Could not open media picker: ${it.message ?: "unknown error"}"
+                            status = "Could not open media picker: ${it.message ?: "अज्ञात त्रुटि"}"
                         }
                 }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 Text(
@@ -401,7 +401,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         if (post.optString("status") == "needs_review" && post.optString("lastError").isNotBlank()) {
                             Text("MANUAL REVIEW REQUIRED: ${post.optString("lastError")}", color = colors.textSecondary)
                         }
-                        if (post.optString("mediaKind").isNotBlank()) Text("Media: ${post.optString("mediaKind")} • ${post.optString("mediaUrl")}", color = colors.textSecondary)
+                        if (post.optString("mediaKind").isNotBlank()) Text("मीडिया: ${post.optString("mediaKind")} • ${post.optString("mediaUrl")}", color = colors.textSecondary)
                         Text(post.optString("text"), color = colors.textPrimary)
                         if (post.optString("status") == "pending") {
                             NovaButton(text = "शेड्यूल पोस्ट रद्द करें", onClick = { cancelPost(post.optString("id")) }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -420,7 +420,7 @@ fun SocialPublishingScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { if (!busy) showManualRetryConfirmation = false },
             title = { Text("अकाउंट जाँच की पुष्टि करें") },
-            text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
+            text = { Text("आगे तभी बढ़ें जब आपने स्वयं ${platform.uppercase()} खोलकर पुष्टि कर ली हो कि यही पोस्ट पहले से मौजूद नहीं है। इससे इस सामग्री की लोकल retry ID हटेगी; अगली बार पब्लिश करने से पहले नए प्रीव्यू की पुष्टि फिर भी ज़रूरी होगी। संदेह हो तो रद्द करें।") },
             confirmButton = {
                 TextButton(onClick = {
                     val selectedKind = mediaKind.takeIf {
@@ -443,9 +443,9 @@ fun SocialPublishingScreen(navController: NavController) {
                     showManualRetryConfirmation = false
                     if (uiCleared || voiceCleared) {
                         needsManualReview = false
-                        status = "Local retry ID cleared after your account inspection. Review the post again and tap अभी प्रकाशित करें for a fresh confirmation."
+                        status = "अकाउंट जाँच के बाद लोकल retry ID हटा दी गई। पोस्ट दोबारा जाँचें और नई पुष्टि के लिए 'अभी प्रकाशित करें' दबाएँ।"
                     } else {
-                        status = "Could not clear the local retry key. No new publish request was created."
+                        status = "लोकल retry key नहीं हट सकी। पब्लिश करने का कोई नया अनुरोध नहीं भेजा गया।"
                     }
                 }, enabled = !busy) { Text("मैंने जाँच लिया, पोस्ट मौजूद नहीं है") }
             },
