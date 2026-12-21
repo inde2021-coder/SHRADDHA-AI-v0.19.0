@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Arrowवापस
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,8 +79,8 @@ fun SmartHomeScreen(navController: NavController) {
 
     Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NovaTopBar(title = "स्मार्ट होम", navigationIcon = {
-            IconButton(onClick = { navController.popवापसStack() }) {
-                Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
+            IconButton(onClick = { navController.popBackStack() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard {
