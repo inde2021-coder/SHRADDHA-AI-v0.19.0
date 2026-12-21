@@ -61,7 +61,7 @@ fun ForgeHud(
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             Text(
-                text = "Forging: ${state.prompt}",
+                text = "तैयार हो रहा है: ${state.prompt}",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.textPrimary,
@@ -168,7 +168,7 @@ fun ForgeHud(
                         color = colors.textSecondary
                     )
                     Text(
-                        text = "${state.metrics.elapsedSec}से",
+                        text = "${state.metrics.elapsedSec} सेकंड",
                         modifier = Modifier.weight(1f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         maxLines = 1,
