@@ -49,8 +49,8 @@ fun SmartHomeScreen(navController: NavController) {
     var mqttUrl by remember { mutableStateOf("") }
     var mqttUser by remember { mutableStateOf("") }
     var mqttPassword by remember { mutableStateOf("") }
-    var mqttTopic by remember { mutableStateOf("homeassistant") }
-    var mqttDevice by remember { mutableStateOf("living_room_light") }
+    var mqttTopic by remember { mutableStateOf("") }
+    var mqttDevice by remember { mutableStateOf("") }
     var mqttCommand by remember { mutableStateOf("ON") }
     var mqttConfirm by remember { mutableStateOf(false) }
     var mqttSubscribed by remember { mutableStateOf(false) }
