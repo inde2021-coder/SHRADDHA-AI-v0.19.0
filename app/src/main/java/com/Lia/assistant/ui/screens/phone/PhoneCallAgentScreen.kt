@@ -107,7 +107,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     Icon(Icons.Default.Call, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(30.dp))
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("$assistantName कॉल एजेंट", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("$assistantName कॉल एजेंट", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text("लाइव कॉल नियंत्रण केंद्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(
                         if (savedGateway.baseUrl.isNotBlank() && savedGateway.token.isNotBlank()) "सुरक्षित गेटवे विवरण इस फ़ोन पर सेव हैं"
