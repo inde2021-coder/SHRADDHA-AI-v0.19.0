@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Arrowवापस
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -67,7 +67,7 @@ fun ProjectLabScreen(navController: NavController) {
     var plans by remember { mutableStateOf(emptyList<ProjectPlan>()) }
     var status by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<ProjectPlan?>(null) }
+    var pendingहटाएँ by remember { mutableStateOf<ProjectPlan?>(null) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
     var workflowSnapshots by remember { mutableStateOf<Map<String, ProjectWorkflowSnapshot>>(emptyMap()) }
 
@@ -84,7 +84,7 @@ fun ProjectLabScreen(navController: NavController) {
                             ?: error("Could not open the selected backup destination.")
                     }
                 }
-                status = result.fold({ "Project backup exported successfully." }, { "Backup export failed: ${it.message}" })
+                status = result.fold({ "प्रोजेक्ट बैकअप exported successfully." }, { "वापसup export failed: ${it.message}" })
             }
         }
     }
@@ -105,9 +105,9 @@ fun ProjectLabScreen(navController: NavController) {
                 }
                 result.onSuccess {
                     plans = it
-                    status = "Backup restored. Existing projects were preserved."
+                    status = "वापसup restored. Existing projects were preserved."
                 }.onFailure {
-                    status = "Backup import failed: ${it.message ?: "invalid backup"}"
+                    status = "वापसup import failed: ${it.message ?: "invalid backup"}"
                 }
                 isSaving = false
             }
@@ -172,10 +172,10 @@ fun ProjectLabScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "PROJECT LAB",
+            title = "प्रोजेक्ट लैब",
             navigationIcon = {
-                IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                IconButton(onClick = { navController.popवापसStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -190,19 +190,19 @@ fun ProjectLabScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AccountTree, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp)) {
-                    Text("Local-first Project Planner", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("Milestones • Dependencies • Progress • Encrypted storage", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("लोकल-फर्स्ट प्रोजेक्ट प्लानर", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("माइलस्टोन • निर्भरताएँ • प्रगति • एन्क्रिप्टेड स्टोरेज", color = colors.textSecondary, fontSize = 10.sp)
                 }
             }
-            Text("Project title", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("प्रोजेक्ट का नाम", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             NovaTextField(
                 value = title,
                 onValueChange = { title = it.take(160) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "e.g. Build my business website",
+                placeholder = "उदाहरण: मेरी बिज़नेस वेबसाइट बनाएँ",
                 singleLine = true
             )
-            Text("Milestones (one per line, maximum 30)", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("माइलस्टोन (हर लाइन में एक, अधिकतम 30)", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             NovaTextField(
                 value = milestoneText,
                 onValueChange = { milestoneText = it.take(5_000) },
@@ -217,15 +217,15 @@ fun ProjectLabScreen(navController: NavController) {
                     enabled = !isSaving
                 )
                 Column(Modifier.weight(1f)) {
-                    Text("Require milestones in order", color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Each step unlocks after the previous step is marked DONE.", color = colors.textSecondary, fontSize = 9.sp)
+                    Text("माइलस्टोन क्रम से पूरे करना अनिवार्य करें", color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("पिछला चरण DONE होने पर ही अगला चरण खुलेगा।", color = colors.textSecondary, fontSize = 9.sp)
                 }
             }
             NovaButton(
                 text = if (isSaving) "Saving…" else "Create Project Plan",
                 onClick = {
                     val milestones = milestoneText.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                    if (title.isBlank()) status = "Project title is required."
+                    if (title.isBlank()) status = "प्रोजेक्ट का नाम is required."
                     else if (milestones.isEmpty() || milestones.size > 30) status = "Add between 1 and 30 unique milestones."
                     else {
                         val created = runCatching { ProjectWorkspace.create(title, milestones, sequentialDependencies) }
@@ -242,8 +242,8 @@ fun ProjectLabScreen(navController: NavController) {
         }
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
-            Text("Project backup", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Export a portable JSON copy or restore one. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
+            Text("प्रोजेक्ट बैकअप", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("JSON कॉपी एक्सपोर्ट करें या बैकअप रीस्टोर करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 10.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = "Export backup",
@@ -253,7 +253,7 @@ fun ProjectLabScreen(navController: NavController) {
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
-                            }.onFailure { status = "Backup export failed: ${it.message}" }
+                            }.onFailure { status = "वापसup export failed: ${it.message}" }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -276,7 +276,7 @@ fun ProjectLabScreen(navController: NavController) {
 
         if (plans.isEmpty()) {
             NovaGlassCard {
-                Text("No project plans yet. Create one above; plans stay encrypted on this device.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("अभी कोई प्रोजेक्ट प्लान नहीं है। ऊपर नया प्लान बनाएँ; प्लान इसी डिवाइस पर एन्क्रिप्टेड रहेंगे।", color = colors.textSecondary, fontSize = 12.sp)
             }
         } else {
             plans.forEach { plan ->
@@ -286,8 +286,8 @@ fun ProjectLabScreen(navController: NavController) {
                             Text(plan.title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text("${ProjectWorkspace.progress(plan)}% complete • ${plan.milestones.size} milestones", color = colors.textSecondary, fontSize = 10.sp)
                         }
-                        TextButton(onClick = { pendingDelete = plan }) {
-                            Text("Delete", color = Color(0xFFFF9A9A))
+                        TextButton(onClick = { pendingहटाएँ = plan }) {
+                            Text("हटाएँ", color = Color(0xFFFF9A9A))
                         }
                     }
                     val workflow = workflowSnapshots[plan.id]
@@ -401,17 +401,17 @@ fun ProjectLabScreen(navController: NavController) {
                             }
                         }
                     }
-                    Text("DONE means you marked this milestone complete; it is not an independent verification by Shraddha.", color = colors.textTertiary, fontSize = 9.sp)
+                    Text("DONE का अर्थ है कि आपने माइलस्टोन पूरा चिह्नित किया है; श्रद्धा ने इसकी स्वतंत्र पुष्टि नहीं की है।", color = colors.textTertiary, fontSize = 9.sp)
                 }
             }
         }
         Spacer(Modifier.height(20.dp))
     }
 
-    pendingDelete?.let { plan ->
+    pendingहटाएँ?.let { plan ->
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete project plan?") },
+            onDismissRequest = { pendingहटाएँ = null },
+            title = { Text("हटाएँ project plan?") },
             text = { Text("This permanently deletes ‘${plan.title}’ and its saved milestones from this device.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -419,12 +419,12 @@ fun ProjectLabScreen(navController: NavController) {
                         val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
                         result.onSuccess { plans = it; status = "Project deleted." }
                             .onFailure { status = it.message ?: "Could not delete project." }
-                        pendingDelete = null
+                        pendingहटाएँ = null
                     }
-                }) { Text("Delete") }
+                }) { Text("हटाएँ") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingहटाएँ = null }) { Text("Cancel") }
             }
         )
     }
@@ -439,7 +439,7 @@ private fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "Backup file exceeds the 1 MB limit." }
+        require(total <= maxBytes) { "वापसup file exceeds the 1 MB limit." }
         output.write(buffer, 0, count)
     }
     return output.toString(Charsets.UTF_8.name())
