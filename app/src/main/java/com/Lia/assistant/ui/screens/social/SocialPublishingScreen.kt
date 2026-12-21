@@ -204,8 +204,8 @@ fun SocialPublishingScreen(navController: NavController) {
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
-                        "Provider accepted the post: $it"
-                    } else "Scheduled post saved: $it"
+                        "प्लेटफ़ॉर्म ने पोस्ट स्वीकार की: $it"
+                    } else "शेड्यूल पोस्ट सेव हो गई: $it"
                 },
                 { error ->
                     val uncertain = when (error) {
@@ -215,9 +215,9 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                     if (action == "publish" && uncertain) {
                         needsManualReview = true
-                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open the selected platform account and check whether this exact post already exists. Do not retry until you have inspected it."
+                        "पब्लिश परिणाम स्पष्ट नहीं / डुप्लिकेट रोक दिया गया: चुना हुआ प्लेटफ़ॉर्म खोलकर जाँचें कि यही पोस्ट पहले से मौजूद है या नहीं। जाँच पूरी होने तक दोबारा प्रयास न करें।"
                     } else {
-                        "Not submitted: ${error.message ?: "अज्ञात त्रुटि"}"
+                        "अनुरोध नहीं भेजा गया: ${error.message ?: "अज्ञात त्रुटि"}"
                     }
                 }
             )
@@ -233,7 +233,7 @@ fun SocialPublishingScreen(navController: NavController) {
             }
         })
         NovaButton(
-            text = "OPEN YOUTUBE VIDEO PUBLISHER",
+            text = "YouTube वीडियो पब्लिशर खोलें",
             onClick = { navController.navigate("youtube_publisher") { launchSingleTop = true } },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
@@ -247,10 +247,10 @@ fun SocialPublishingScreen(navController: NavController) {
                 }
             }
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("पोस्ट का टेक्स्ट") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
-            Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 अक्षर • X के weighted-length नियम अधिक सख्त हो सकते हैं" else "${text.length}/5000 characters", color = colors.textSecondary)
-            if (platform == "x") Text("X supports text, JPEG/PNG images, MP4 video and GIF attachments (up to 8 MiB per media file in this build). Connect your X account below; OAuth tokens stay encrypted on the backend.", color = colors.textSecondary)
+            Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 अक्षर • X के weighted-length नियम अधिक सख्त हो सकते हैं" else "${text.length}/5000 अक्षर", color = colors.textSecondary)
+            if (platform == "x") Text("X पर टेक्स्ट, JPEG/PNG इमेज, MP4 वीडियो और GIF अटैचमेंट (इस संस्करण में हर मीडिया फ़ाइल अधिकतम 8 MiB) समर्थित हैं। नीचे X अकाउंट कनेक्ट करें; OAuth टोकन बैकएंड पर एन्क्रिप्टेड रहते हैं।", color = colors.textSecondary)
             if (platform == "x") {
-                Text(if (xConnected) "X account is connected with OAuth 2.0." else "Connect your X account with OAuth 2.0 PKCE. Shraddha never asks you to paste an X password or access token.", color = colors.textSecondary)
+                Text(if (xConnected) "X अकाउंट OAuth 2.0 से कनेक्ट है।" else "X अकाउंट को OAuth 2.0 PKCE से कनेक्ट करें। Shraddha आपसे X पासवर्ड या access token कॉपी-पेस्ट करने को नहीं कहता।", color = colors.textSecondary)
                 NovaButton(text = if (xConnected) "X अकाउंट फिर कनेक्ट करें" else "X अकाउंट कनेक्ट करें", onClick = {
                     busy = true
                     scope.launch {
@@ -292,7 +292,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                 }
                 OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, label = { Text("पब्लिक HTTPS मीडिया URL") }, modifier = Modifier.fillMaxWidth())
-                NovaButton(text = if (busy) "UPLOADING…" else "मीडिया चुनें और अपलोड करें", onClick = {
+                NovaButton(text = if (busy) "अपलोड हो रहा है…" else "मीडिया चुनें और अपलोड करें", onClick = {
                     val types = if (mediaKind in setOf("image", "story_image")) arrayOf("image/jpeg", "image/png", "image/webp") else arrayOf("video/mp4")
                     pickerPlatform = platform
                     pickerMediaKind = mediaKind
@@ -300,11 +300,11 @@ fun SocialPublishingScreen(navController: NavController) {
                     runCatching { mediaPicker.launch(types) }
                         .onFailure {
                             mediaPickerOpen = false
-                            status = "Could not open media picker: ${it.message ?: "अज्ञात त्रुटि"}"
+                            status = "मीडिया चुनने का विकल्प नहीं खुला: ${it.message ?: "अज्ञात त्रुटि"}"
                         }
                 }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 Text("अधिकतम 100 MiB। फ़ाइलें आपके Firebase अकाउंट में रहेंगी; डाउनलोड URL केवल पब्लिश या शेड्यूल की पुष्टि पर चुने गए प्लेटफ़ॉर्म से साझा होगा।", color = colors.textSecondary)
-                Text("Meta must be able to fetch this public HTTPS URL. Instagram supports Feed, Reel and Story; Facebook Pages support image and video posts. Credentials stay on the backend.", color = colors.textSecondary)
+                Text("Meta इस सार्वजनिक HTTPS URL को एक्सेस कर सके, यह ज़रूरी है। Instagram पर Feed, Reel और Story; Facebook Pages पर इमेज और वीडियो पोस्ट समर्थित हैं। लॉगिन जानकारी बैकएंड पर सुरक्षित रहती है।", color = colors.textSecondary)
             }
         }
         if (sharedFiles.isNotEmpty()) {
@@ -318,7 +318,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             Text("${(file.length() / 1024L)} KiB", color = colors.textSecondary)
                         }
                         NovaButton(
-                            text = if (attachedSharedPath == file.absolutePath) "ATTACHED" else "ATTACH",
+                            text = if (attachedSharedPath == file.absolutePath) "जुड़ गया" else "जोड़ें",
                             onClick = { attachSharedFile(file) },
                             enabled = !busy && attachedSharedPath != file.absolutePath,
                             type = NovaButtonType.SECONDARY
@@ -342,7 +342,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replaceFirstChar { it.uppercase() }) })
                     }
                 }
-                NovaButton(text = if (busy) "PREPARING…" else "इमेज / वीडियो चुनें (अधिकतम 8 MiB)", onClick = {
+                NovaButton(text = if (busy) "तैयार हो रहा है…" else "इमेज / वीडियो चुनें (अधिकतम 8 MiB)", onClick = {
                     val types = when {
                         platform == "x" && mediaKind == "image" -> arrayOf("image/jpeg", "image/png")
                         platform == "x" && mediaKind == "video" -> arrayOf("video/mp4")
@@ -361,28 +361,28 @@ fun SocialPublishingScreen(navController: NavController) {
                     runCatching { mediaPicker.launch(types) }
                         .onFailure {
                             mediaPickerOpen = false
-                            status = "Could not open media picker: ${it.message ?: "अज्ञात त्रुटि"}"
+                            status = "मीडिया चुनने का विकल्प नहीं खुला: ${it.message ?: "अज्ञात त्रुटि"}"
                         }
                 }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 Text(
-                    if (mediaBase64.isNotBlank()) "Attached: ${mediaFileName} • ${mediaMimeType}" else "Image/video is encoded on-device and uploaded only after you confirm the exact post.",
+                    if (mediaBase64.isNotBlank()) "अटैच फ़ाइल: ${mediaFileName} • ${mediaMimeType}" else "इमेज/वीडियो डिवाइस पर तैयार होगा और पोस्ट की पुष्टि के बाद ही अपलोड होगा।",
                     color = colors.textSecondary
                 )
-                Text("Binary media is limited to 8 MiB for X, Telegram and Mastodon. X supports JPEG/PNG images, MP4 video and GIF; Telegram/Mastodon formats follow their provider limits. Scheduled binary-media posts are not supported yet.", color = colors.textSecondary)
+                Text("X, Telegram और Mastodon के लिए मीडिया फ़ाइल की सीमा 8 MiB है। X पर JPEG/PNG इमेज, MP4 वीडियो और GIF समर्थित हैं; Telegram/Mastodon की सीमा उनके नियमों के अनुसार है। मीडिया अटैचमेंट वाली शेड्यूल पोस्ट अभी समर्थित नहीं हैं।", color = colors.textSecondary)
             }
         }
 
         NovaGlassCard {
             Text("स्थायी शेड्यूल", color = colors.accent)
             OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, label = { Text("टाइमज़ोन सहित ISO-8601 तारीख/समय") }, modifier = Modifier.fillMaxWidth())
-            Text("Use ISO-8601 with a timezone. Instagram Feed/Reel/Story and Facebook Page image/video scheduling use the selected media type and a public HTTPS media URL. Telegram and Mastodon currently schedule text-only posts; attached binary media must be published immediately. Scheduling requires Firebase sign-in and backend Firebase Admin credentials. Ambiguous provider outcomes are not blindly retried.", color = colors.textSecondary)
+            Text("टाइमज़ोन सहित ISO-8601 फ़ॉर्मेट उपयोग करें। Instagram Feed/Reel/Story और Facebook Page इमेज/वीडियो शेड्यूल करने के लिए चुना गया मीडिया प्रकार और सार्वजनिक HTTPS URL चाहिए। Telegram और Mastodon पर अभी केवल टेक्स्ट पोस्ट शेड्यूल होती हैं; अटैच मीडिया तुरंत पब्लिश करना होगा। शेड्यूलिंग के लिए Firebase साइन-इन और बैकएंड Firebase Admin क्रेडेंशियल ज़रूरी हैं। अस्पष्ट परिणाम पर बिना जाँच दोबारा अनुरोध नहीं भेजा जाता।", color = colors.textSecondary)
         }
         NovaGlassCard {
             Text(status, color = colors.textSecondary)
             if (needsManualReview) {
                 Text("दोबारा प्रयास करने से पहले मैन्युअल जाँच आवश्यक है।", color = colors.textSecondary)
                 NovaButton(
-                    text = "I CHECKED THE ACCOUNT — ALLOW ONE NEW ATTEMPT",
+                    text = "मैंने अकाउंट जाँच लिया — एक नया प्रयास करने दें",
                     onClick = { showManualRetryConfirmation = true },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
@@ -399,7 +399,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         Text("${post.optString("platform").uppercase()} • ${post.optString("status").uppercase()}", color = colors.accent)
                         Text(post.optString("scheduledAt"), color = colors.textSecondary)
                         if (post.optString("status") == "needs_review" && post.optString("lastError").isNotBlank()) {
-                            Text("MANUAL REVIEW REQUIRED: ${post.optString("lastError")}", color = colors.textSecondary)
+                            Text("मैन्युअल जाँच ज़रूरी: ${post.optString("lastError")}", color = colors.textSecondary)
                         }
                         if (post.optString("mediaKind").isNotBlank()) Text("मीडिया: ${post.optString("mediaKind")} • ${post.optString("mediaUrl")}", color = colors.textSecondary)
                         Text(post.optString("text"), color = colors.textPrimary)
