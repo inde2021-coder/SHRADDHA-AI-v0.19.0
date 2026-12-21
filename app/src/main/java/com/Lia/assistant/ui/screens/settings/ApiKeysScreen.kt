@@ -294,7 +294,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                             Text(provider.title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             Text(provider.description, color = colors.textSecondary, fontSize = 12.sp)
                             keyReadWarnings[provider.id]?.let { warning ->
-                                Text(warning, color = colors.error, fontSize = 10.sp)
+                                Text(warning, color = colors.error, fontSize = 12.sp)
                             }
                         }
                         if (configured[provider.id] == true) {
@@ -323,7 +323,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                             ?: if (configured[provider.id] == true) "Key saved securely on this phone. Enter a new key to replace it."
                             else "Key is hidden while typing. Tap the eye icon to view it.",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         NovaButton(
@@ -393,7 +393,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                         Text(
                             message,
                             color = when { message.startsWith("कनेक्शन सफल") -> colors.success; message.startsWith("Connection failed") -> colors.error; else -> colors.textSecondary },
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                     }
                     NovaButton(
@@ -412,7 +412,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     Text(
                         if (configured[provider.id] == true) "Status: Key saved securely on this device • full key stays hidden" else "Status: API key not added",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -444,7 +444,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     placeholder = { Text("Render से मिला निजी टोकन पेस्ट करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
-                Text(gatewayStatus, color = if (gatewayStatus.startsWith("कनेक्शन सफल") || gatewayStatus.startsWith("बैकएंड जुड़ गया")) colors.success else colors.textSecondary, fontSize = 11.sp)
+                Text(gatewayStatus, color = if (gatewayStatus.startsWith("कनेक्शन सफल") || gatewayStatus.startsWith("बैकएंड जुड़ गया")) colors.success else colors.textSecondary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
                         text = "Save Gateway",
@@ -491,7 +491,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
         NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("API डायग्नोस्टिक रिपोर्ट", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("Share a safe report with support. It includes provider test results, app/device details and backend configuration status — never API keys or gateway tokens.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("सपोर्ट टीम के साथ सुरक्षित रिपोर्ट साझा करें। इसमें प्रदाता जाँच, ऐप/डिवाइस विवरण और बैकएंड स्थिति शामिल होगी—API keys या gateway tokens कभी शामिल नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
                 NovaButton(
                     text = "Generate & Share Diagnostic Report",
                     type = NovaButtonType.SECONDARY,
@@ -510,7 +510,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (diagnosticReport.isNotBlank()) Text("रिपोर्ट बन गई। शेयर करने से पहले इसकी समीक्षा करें।", color = colors.success, fontSize = 11.sp)
+                if (diagnosticReport.isNotBlank()) Text("रिपोर्ट बन गई। शेयर करने से पहले इसकी समीक्षा करें।", color = colors.success, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(96.dp))
