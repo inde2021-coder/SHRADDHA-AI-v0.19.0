@@ -433,7 +433,6 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     onValueChange = { gatewayBaseUrl = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("सुरक्षित बैकएंड URL") },
                     placeholder = { Text(VoiceGatewaySettings.DEFAULT_BASE_URL) }
                 )
                 OutlinedTextField(
@@ -441,7 +440,6 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     onValueChange = { gatewayToken = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("सर्वर GATEWAY_TOKEN") },
                     placeholder = { Text("Render से मिला निजी टोकन पेस्ट करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
