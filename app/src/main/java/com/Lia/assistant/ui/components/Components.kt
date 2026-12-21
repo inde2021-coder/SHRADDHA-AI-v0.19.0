@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -315,8 +316,9 @@ fun NovaSettingsRow(
                 Text(
                     text = subtitle,
                     fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = colors.textSecondary,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -327,7 +329,12 @@ fun NovaSettingsRow(
                 text = value,
                 fontSize = 13.sp,
                 color = colors.accent,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = TextAlign.End,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 112.dp)
             )
         }
 
@@ -400,27 +407,36 @@ fun NovaEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = title,
-            style = androidx.compose.material3.MaterialTheme.typography.displayMedium,
-            color = colors.textPrimary
+            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            lineHeight = 28.sp,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = subtitle,
             fontSize = 14.sp,
-            color = colors.textSecondary
+            lineHeight = 20.sp,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
         if (actionText != null && onActionClick != null) {
             Spacer(modifier = Modifier.height(20.dp))
             NovaButton(
                 text = actionText,
                 onClick = onActionClick,
-                type = NovaButtonType.PRIMARY
+                type = NovaButtonType.PRIMARY,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
