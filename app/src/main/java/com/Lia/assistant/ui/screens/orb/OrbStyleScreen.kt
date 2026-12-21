@@ -104,7 +104,7 @@ fun OrbStyleScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Text("TODAY: ${dailyTheme.dayName.uppercase()} • ${dailyTheme.style.displayName.uppercase()}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text("आज: ${dailyTheme.dayName.uppercase()} • ${dailyTheme.style.displayName.uppercase()}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Text("होम ऑर्ब आपके फ़ोन के स्थानीय कैलेंडर के अनुसार हर दिन अपने आप बदलता है।", color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
 
         Spacer(modifier = Modifier.height(20.dp))
