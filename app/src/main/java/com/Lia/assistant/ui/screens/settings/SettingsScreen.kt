@@ -183,7 +183,7 @@ private fun SettingsScreenContent(
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 100.dp)
+            .padding(bottom = 28.dp)
     ) {
         // Top Bar
         Row(
@@ -214,7 +214,10 @@ private fun SettingsScreenContent(
                 .clickable { navController.navigate("profile") },
             elevation = 6.dp
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(54.dp)
@@ -229,18 +232,27 @@ private fun SettingsScreenContent(
                         modifier = Modifier.size(28.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = appState.userName,
+                        text = if (appState.userName.equals("Friend", ignoreCase = true)) "मित्र" else appState.userName,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
+                    val personalityLabel = when (appState.personality.displayName.trim().lowercase()) {
+                        "normal" -> "सामान्य"
+                        "friend" -> "मित्रवत"
+                        else -> appState.personality.displayName
+                    }
                     Text(
-                        text = "सहायक: ${appState.assistantName} (${appState.personality.displayName})",
+                        text = "सहायक: ${appState.assistantName} ($personalityLabel)",
                         fontSize = 13.sp,
-                        color = colors.textSecondary
+                        color = colors.textSecondary,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }
