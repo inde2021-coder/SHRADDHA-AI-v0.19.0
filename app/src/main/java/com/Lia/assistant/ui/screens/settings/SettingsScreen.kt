@@ -194,12 +194,12 @@ private fun SettingsScreenContent(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "Settings",
+                text = "सेटिंग्स",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -237,7 +237,7 @@ private fun SettingsScreenContent(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "Assistant: ${appState.assistantName} (${appState.personality.displayName})",
+                        text = "सहायक: ${appState.assistantName} (${appState.personality.displayName})",
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
@@ -247,7 +247,7 @@ private fun SettingsScreenContent(
 
         // Shraddha AI settings, grouped around its own design system and capabilities.
         SettingsGroupHeader(
-            title = "Personality",
+            title = "व्यक्तित्व",
             expanded = expandedSettingsGroup == "Personality",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Personality") null else "Personality" }
         )
@@ -255,7 +255,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "Assistant Name",
+                    title = "सहायक का नाम",
                     subtitle = appState.assistantName,
                     icon = Icons.Default.Mic,
                     onClick = {
@@ -264,7 +264,7 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
-                    title = "Personality",
+                    title = "व्यक्तित्व",
                     subtitle = appState.personality.displayName,
                     icon = Icons.Default.Person,
                     value = appState.personality.icon,
@@ -276,7 +276,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Voice & Language",
+            title = "आवाज़ और भाषा",
             expanded = expandedSettingsGroup == "Voice & Language",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Voice & Language") null else "Voice & Language" }
         )
@@ -284,14 +284,14 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "Spoken Language",
+                    title = "बोलने की भाषा",
                     subtitle = appState.language.displayName,
                     icon = Icons.Default.Language,
                     onClick = { showLanguageDialog = true }
                 )
                 NovaSettingsRow(
                     title = "${appState.assistantName} Voice Engine",
-                    subtitle = "Custom Hindi-English voice • backend setup required",
+                    subtitle = "कस्टम हिंदी-अंग्रेज़ी आवाज़ • बैकएंड सेटअप आवश्यक",
                     icon = Icons.Default.RecordVoiceOver,
                     onClick = {
                         android.widget.Toast.makeText(
@@ -302,7 +302,7 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
-                    title = "Live Voice Backend",
+                    title = "लाइव वॉइस बैकएंड",
                     subtitle = if (gatewayConfigured) "Secure HTTPS backend configured" else "Set up secure live voice access",
                     icon = Icons.Default.Security,
                     onClick = {
@@ -320,7 +320,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Chats & Memory",
+            title = "चैट और मेमोरी",
             expanded = expandedSettingsGroup == "Chats & Memory",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Chats & Memory") null else "Chats & Memory" }
         )
@@ -328,7 +328,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "Encrypted Conversation Memory",
+                    title = "एन्क्रिप्टेड बातचीत मेमोरी",
                     subtitle = if (voiceMemoryEnabled) "Recent voice turns are saved encrypted on this phone" else "Off • voice turns stay in this session",
                     icon = Icons.Default.Speed,
                     switch = voiceMemoryEnabled,
@@ -558,7 +558,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Look & Feel",
+            title = "रूप और अनुभव",
             expanded = expandedSettingsGroup == "Look & Feel",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Look & Feel") null else "Look & Feel" }
         )
@@ -566,7 +566,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "Home Screen Design",
+                    title = "होम स्क्रीन डिज़ाइन",
                     subtitle = when (appState.homeDesign) {
                         "ROYAL_3D" -> "Royal 3D • layered premium dashboard"
                         "COSMIC_ORB" -> "Cosmic Orb • immersive orb-first layout"
@@ -578,19 +578,19 @@ private fun SettingsScreenContent(
                     onClick = { showHomeDesignDialog = true }
                 )
                 NovaSettingsRow(
-                    title = "Assistant Picture & Profile",
+                    title = "सहायक की तस्वीर और प्रोफ़ाइल",
                     subtitle = "Change the ${appState.assistantName} avatar and profile details",
                     icon = Icons.Default.Person,
                     onClick = { navController.navigate("profile") }
                 )
                 NovaSettingsRow(
-                    title = "3D Orb Style",
+                    title = "3D ऑर्ब शैली",
                     subtitle = appState.orbStyle,
                     icon = Icons.Default.ColorLens,
                     onClick = { navController.navigate("orb_style") }
                 )
                 NovaSettingsRow(
-                    title = "Theme Mode",
+                    title = "थीम मोड",
                     subtitle = appState.themeMode,
                     icon = Icons.Default.DarkMode,
                     onClick = {
@@ -603,8 +603,8 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
-                    title = "Reduced Motion",
-                    subtitle = "Minimize particle and parallax motion",
+                    title = "कम एनिमेशन",
+                    subtitle = "पार्टिकल और पैरालैक्स मूवमेंट कम करें",
                     icon = Icons.Default.Animation,
                     switch = appState.reducedMotion,
                     onCheckedChange = { appState.applyReducedMotion(context, it) }
@@ -615,7 +615,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Connections",
+            title = "कनेक्शन",
             expanded = expandedSettingsGroup == "Connections",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Connections") null else "Connections" }
         )
@@ -623,13 +623,13 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "API Keys",
+                    title = "API कीज़",
                     subtitle = "Create and securely add keys for Gemini, OpenAI, Groq, Claude and Perplexity",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("api_keys") }
                 )
                 NovaSettingsRow(
-                    title = "AI Provider",
+                    title = "AI प्रदाता",
                     subtitle = "Tap to switch between supported providers",
                     icon = Icons.Default.Key,
                     value = appState.aiProvider,
@@ -642,7 +642,7 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
-                    title = "Prefer Offline Model in Chat",
+                    title = "चैट में ऑफ़लाइन मॉडल को प्राथमिकता दें",
                     subtitle = if (preferLocalModelInChat) "Imported on-device model runs before cloud AI; local failure never uploads your prompt" else "Use the selected AI provider when local knowledge cannot answer",
                     icon = Icons.Default.Speed,
                     switch = preferLocalModelInChat,
@@ -714,7 +714,7 @@ private fun SettingsScreenContent(
                     Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
                 NovaSettingsRow(
-                    title = "Allow Online AI",
+                    title = "ऑनलाइन AI की अनुमति",
                     subtitle = "Off by default. When enabled, cloud AI features may send the content needed for that feature to the configured provider. Provider pricing and quotas vary; this is consent, not a spending cap.",
                     icon = Icons.Default.Security,
                     switch = allowOnlineAi,
@@ -737,7 +737,7 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
-                    title = "Device Permissions",
+                    title = "डिवाइस अनुमतियाँ",
                     subtitle = "Microphone, Contacts, Camera and Calls",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("permissions") }
@@ -749,7 +749,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Main Brain • API Cost Control",
+            title = "मुख्य AI • API खर्च नियंत्रण",
             expanded = expandedSettingsGroup == "Main Brain • API Cost Control",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Main Brain • API Cost Control") null else "Main Brain • API Cost Control" }
         )
@@ -757,7 +757,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "Monthly API Spend Limit",
+                    title = "मासिक API खर्च सीमा",
                     subtitle = if (monthlyBudgetInput.isBlank() || monthlyBudgetInput.toDoubleOrNull() == 0.0)
                         "Disabled • enter a USD limit to stop calls automatically"
                     else "Limit: USD $monthlyBudgetInput • spent this month: USD ${"%.4f".format(CouncilCostBudget.monthlySpendUsd(context))}",
@@ -776,7 +776,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Privacy & Security",
+            title = "गोपनीयता और सुरक्षा",
             expanded = expandedSettingsGroup == "Privacy & Security",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Privacy & Security") null else "Privacy & Security" }
         )
@@ -784,7 +784,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "On-device Screen Reading",
+                    title = "डिवाइस पर स्क्रीन पढ़ना",
                     subtitle = if (screenOcrEnabled) "Hindi + English • processed on this phone" else "Off • optional screen text recognition",
                     icon = Icons.Default.Visibility,
                     switch = screenOcrEnabled,
@@ -795,13 +795,13 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
-                    title = "Privacy Center",
+                    title = "गोपनीयता केंद्र",
                     subtitle = "Review privacy information and controls",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("privacy") }
                 )
                 NovaSettingsRow(
-                    title = "Windows proactive return nudges",
+                    title = "Windows पर वापसी रिमाइंडर",
                     subtitle = if (proactiveReturnEnabled) "Enabled • paired Windows device may suggest resuming a conversation" else "Off by default • no proactive notifications",
                     icon = Icons.Default.Notifications,
                     switch = proactiveReturnEnabled,
@@ -826,7 +826,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Broadcast & Voice Rooms",
+            title = "ब्रॉडकास्ट और वॉइस रूम",
             expanded = expandedSettingsGroup == "Broadcast & Voice Rooms",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Broadcast & Voice Rooms") null else "Broadcast & Voice Rooms" }
         )
@@ -834,13 +834,13 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "Open Live Voice",
+                    title = "लाइव वॉइस खोलें",
                     subtitle = "Start a voice session • mute or end it anytime",
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("voice") }
                 )
                 NovaSettingsRow(
-                    title = "WhatsApp, SMS & Calls",
+                    title = "WhatsApp, SMS और कॉल",
                     subtitle = "Review and confirm messages or open the phone dialer",
                     icon = Icons.Default.Call,
                     onClick = { navController.navigate("communication_hub") }
@@ -851,7 +851,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "AI Automation",
+            title = "AI ऑटोमेशन",
             expanded = expandedSettingsGroup == "AI Automation",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "AI Automation") null else "AI Automation" }
         )
@@ -859,13 +859,13 @@ private fun SettingsScreenContent(
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
                     NovaSettingsRow(
-                        title = "Offline Task Handoff",
+                        title = "ऑफ़लाइन टास्क हैंडऑफ़",
                         subtitle = "Queue, track and cancel background AI work",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("offline_task_handoff") }
                     )
                     NovaSettingsRow(
-                        title = "Library & Plugin Center",
+                        title = "लाइब्रेरी और प्लगइन केंद्र",
                         subtitle = "Official downloads for OCR, voice, local AI and PC automation libraries",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("plugins") }
@@ -875,7 +875,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "Creation & 3D Tools",
+            title = "क्रिएशन और 3D टूल्स",
             expanded = expandedSettingsGroup == "Creation & 3D Tools",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Creation & 3D Tools") null else "Creation & 3D Tools" }
         )
@@ -883,19 +883,19 @@ private fun SettingsScreenContent(
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
                     NovaSettingsRow(
-                        title = "Website / App Builder",
+                        title = "वेबसाइट / ऐप बिल्डर",
                         subtitle = "Generate and refine a website project",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("forge") }
                     )
                     NovaSettingsRow(
-                        title = "YouTube Video Publishing",
+                        title = "YouTube वीडियो प्रकाशित करें",
                         subtitle = "Upload videos with your own Google OAuth authorization",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("youtube_publisher") }
                     )
                     NovaSettingsRow(
-                        title = "CAD / 3D Export",
+                        title = "CAD / 3D एक्सपोर्ट",
                         subtitle = "Import OBJ and export OBJ, STL or PLY locally",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("cad_export") }
@@ -905,7 +905,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "About & Support",
+            title = "ऐप की जानकारी और सहायता",
             expanded = expandedSettingsGroup == "About & Support",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "About & Support") null else "About & Support" }
         )
@@ -913,7 +913,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "About ${appState.assistantName}",
+                    title = "${appState.assistantName} के बारे में",
                     subtitle = "Version, developer contact and copyright",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("about") }
@@ -957,7 +957,7 @@ private fun SettingsScreenContent(
                     }
                 }
             },
-            confirmButton = { NovaButton(text = "Done", onClick = { showHomeDesignDialog = false }) }
+            confirmButton = { NovaButton(text = "हो गया", onClick = { showHomeDesignDialog = false }) }
         )
     }
 
@@ -994,7 +994,7 @@ private fun SettingsScreenContent(
                 )
             },
             dismissButton = {
-                NovaButton(text = "Cancel", type = NovaButtonType.TEXT, onClick = { showDeleteConversationCloudConfirm = false })
+                NovaButton(text = "रद्द करें", type = NovaButtonType.TEXT, onClick = { showDeleteConversationCloudConfirm = false })
             },
             containerColor = colors.surfaceRaised
         )
@@ -1092,7 +1092,7 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaButton(
-                        text = "Save",
+                        text = "सेव करें",
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             val result = VoiceGatewaySettings.login(context, gatewayUrlInput, gatewayUsernameInput, gatewayPasswordInput)
@@ -1174,7 +1174,7 @@ private fun SettingsScreenContent(
                 }
             },
             confirmButton = {
-                NovaButton(text = "Save Budget", onClick = {
+                NovaButton(text = "बजट सेव करें", onClick = {
                     val limit = monthlyBudgetInput.trim().ifBlank { "0" }.toDoubleOrNull()
                     if (limit == null) {
                         costBudgetError = "Enter a valid monthly USD amount."
@@ -1189,7 +1189,7 @@ private fun SettingsScreenContent(
                 })
             },
             dismissButton = {
-                NovaButton(text = "Close", onClick = { showCostBudgetDialog = false }, type = NovaButtonType.TEXT)
+                NovaButton(text = "बंद करें", onClick = { showCostBudgetDialog = false }, type = NovaButtonType.TEXT)
             },
             containerColor = colors.surfaceRaised
         )
@@ -1215,7 +1215,7 @@ private fun SettingsScreenContent(
                 })
             },
             dismissButton = {
-                NovaButton(text = "Cancel", onClick = { showVoiceActionConfirm = false }, type = NovaButtonType.TEXT)
+                NovaButton(text = "रद्द करें", onClick = { showVoiceActionConfirm = false }, type = NovaButtonType.TEXT)
             }
         )
     }
@@ -1265,7 +1265,7 @@ private fun SettingsScreenContent(
             },
             confirmButton = {
                 NovaButton(
-                    text = "Close",
+                    text = "बंद करें",
                     onClick = { showLanguageDialog = false },
                     type = NovaButtonType.TEXT
                 )
@@ -1287,7 +1287,7 @@ private fun SettingsScreenContent(
             },
             confirmButton = {
                 NovaButton(
-                    text = "Save",
+                    text = "सेव करें",
                     onClick = {
                         appState.applyAssistantName(context, nameInput)
                         showNameDialog = false
@@ -1296,7 +1296,7 @@ private fun SettingsScreenContent(
             },
             dismissButton = {
                 NovaButton(
-                    text = "Cancel",
+                    text = "रद्द करें",
                     onClick = { showNameDialog = false },
                     type = NovaButtonType.TEXT
                 )
