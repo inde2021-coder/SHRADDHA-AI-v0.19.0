@@ -49,7 +49,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val assistantName = NovaPreferences.getString(context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME).trim().ifBlank { AssistantBrand.FULL_NAME }
     val scope = rememberCoroutineScope()
-    val savedGateway = remember { TelephonyGatewayStore.get(context) }
+    var savedGateway by remember { mutableStateOf(TelephonyGatewayStore.get(context)) }
     var backendUrl by remember { mutableStateOf("") }
     var gatewayToken by remember { mutableStateOf("") }
     val effectiveGatewayUrl = backendUrl.trim().ifBlank { savedGateway.baseUrl }
@@ -153,6 +153,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     try {
                         require(backendUrl.isNotBlank() && gatewayToken.isNotBlank()) { "सेव करने के लिए URL और गेटवे टोकन दोनों दर्ज करें।" }
                         TelephonyGatewayStore.save(context, backendUrl.trim(), gatewayToken)
+                        savedGateway = TelephonyGatewayStore.get(context)
                         resultText = "बैकएंड कनेक्शन सुरक्षित रूप से सेव हुआ।"
                     } catch (error: Exception) {
                         resultText = error.message ?: "बैकएंड कनेक्शन सेव नहीं हो सका।"
@@ -161,6 +162,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 NovaButton(text = "सेव किया कनेक्शन हटाएँ", onClick = {
                     try {
                         TelephonyGatewayStore.clear(context)
+                        savedGateway = TelephonyGatewayStore.get(context)
                         backendUrl = ""
                         gatewayToken = ""
                         callRows = emptyList()
