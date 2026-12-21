@@ -110,7 +110,7 @@ fun PeopleMemoryScreen(navController: NavController) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy)
-                    Text("मेरे पास इस व्यक्ति की अनुमति (या अभिभावक की स्वीकृति) है।", color = colors.textSecondary)
+                    Text("मेरे पास इस व्यक्ति की अनुमति (या अभिभावक की स्वीकृति) है।", color = colors.textSecondary, modifier = Modifier.weight(1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowOnlineAiContext, onCheckedChange = { enabled ->
@@ -125,9 +125,9 @@ fun PeopleMemoryScreen(navController: NavController) {
                             busy = false
                         }
                     }, enabled = !busy)
-                    Text("हर सेव किए गए व्यक्ति (या अभिभावक) से उनके नोट्स ऑनलाइन AI के साथ साझा करने की अलग अनुमति है।", color = colors.textSecondary)
+                    Text("हर सेव किए गए व्यक्ति (या अभिभावक) से उनके नोट्स ऑनलाइन AI के साथ साझा करने की अलग अनुमति है।", color = colors.textSecondary, modifier = Modifier.weight(1f))
                 }
-                Text("डिफ़ॉल्ट रूप से बंद। किसी व्यक्ति को जोड़ने या बदलने पर सभी की अनुमति दोबारा जाँचने तक शेयरिंग बंद रहेगी।", color = colors.textSecondary)
+                Text("डिफ़ॉल्ट रूप से बंद। किसी व्यक्ति को जोड़ने या बदलने पर सभी की अनुमति दोबारा जाँचने तक शेयरिंग बंद रहेगी।", color = colors.textSecondary, lineHeight = 18.sp)
                 NovaButton(
                     text = if (busy) "सेव हो रहा है…" else "सहमति के साथ सेव करें",
                     enabled = !busy && consent && name.isNotBlank(),
@@ -155,7 +155,7 @@ fun PeopleMemoryScreen(navController: NavController) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(status, color = colors.textSecondary)
+                Text(status, color = colors.textSecondary, lineHeight = 19.sp)
             }
         }
 
