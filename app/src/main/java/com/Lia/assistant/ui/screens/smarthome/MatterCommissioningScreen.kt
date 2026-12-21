@@ -110,24 +110,24 @@ fun MatterCommissioningScreen(navController: NavController) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
-            Text("Matter Device Setup", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
+            Text("Matter डिवाइस सेटअप", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
         }
-        Text("Native QR commissioning • Android fabric", style = MaterialTheme.typography.titleMedium)
+        Text("नेटिव QR कमीशनिंग • Android फ़ैब्रिक", style = MaterialTheme.typography.titleMedium)
         Text("Leave the field empty to open Google's built-in QR scanner, or enter the exact Matter QR text (MT:…) / 11- or 21-digit setup code.")
         OutlinedTextField(
             value = pairingPayload,
             onValueChange = { pairingPayload = it.take(128) },
-            label = { Text("Matter QR payload or setup code (optional)") },
+            label = { Text("Matter QR payload या सेटअप कोड (वैकल्पिक)") },
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy,
             singleLine = true
         )
         Button(onClick = { startCommissioning() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(if (busy) "Starting commissioning…" else if (pairingPayload.isBlank()) "Scan Matter QR code" else "Commission this Matter device")
+            Text(if (busy) "कमीशनिंग शुरू हो रही है…" else if (pairingPayload.isBlank()) "Matter QR कोड स्कैन करें" else "इस Matter डिवाइस को कमीशन करें")
         }
         Text(status, style = MaterialTheme.typography.bodyMedium)
-        Text("Your setup code is used only for this commissioning request and is not saved by Shraddha AI.")
-        Text("Requirements: compatible Matter device in pairing mode, Bluetooth/Wi-Fi enabled, and updated Google Play services with Matter modules.")
+        Text("आपका सेटअप कोड केवल इस कमीशनिंग अनुरोध में उपयोग होगा और Shraddha AI इसे सेव नहीं करता।")
+        Text("आवश्यकताएँ: पेयरिंग मोड में संगत Matter डिवाइस, Bluetooth/Wi-Fi चालू और Matter मॉड्यूल सहित अपडेटेड Google Play services।")
         Text("This flow commissions the device to the Google fabric. It does not yet expose the device for direct control inside Shraddha AI; Home Assistant discovery remains a separate integration.")
     }
 }
