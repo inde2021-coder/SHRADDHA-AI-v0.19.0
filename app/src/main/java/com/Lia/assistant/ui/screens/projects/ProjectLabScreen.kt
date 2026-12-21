@@ -207,7 +207,7 @@ fun ProjectLabScreen(navController: NavController) {
                 value = milestoneText,
                 onValueChange = { milestoneText = it.take(5_000) },
                 modifier = Modifier.fillMaxWidth().height(140.dp),
-                placeholder = "Research requirements\nCreate design\nBuild first version\nReview and publish",
+                placeholder = "ज़रूरतों पर शोध करें\nडिज़ाइन बनाएँ\nपहला संस्करण तैयार करें\nसमीक्षा करके प्रकाशित करें",
                 singleLine = false
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -222,7 +222,7 @@ fun ProjectLabScreen(navController: NavController) {
                 }
             }
             NovaButton(
-                text = if (isSaving) "Saving…" else "Create Project Plan",
+                text = if (isSaving) "सेव हो रहा है…" else "प्रोजेक्ट प्लान बनाएँ",
                 onClick = {
                     val milestones = milestoneText.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
                     if (title.isBlank()) status = "प्रोजेक्ट का नाम is required."
@@ -411,14 +411,14 @@ fun ProjectLabScreen(navController: NavController) {
     pendingDelete?.let { plan ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("हटाएँ project plan?") },
-            text = { Text("This permanently deletes ‘${plan.title}’ and its saved milestones from this device.") },
+            title = { Text("प्रोजेक्ट प्लान हटाएँ?") },
+            text = { Text("इससे ‘${plan.title}’ और उसके सेव किए गए माइलस्टोन इस डिवाइस से स्थायी रूप से हट जाएँगे।") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
-                        result.onSuccess { plans = it; status = "Project deleted." }
-                            .onFailure { status = it.message ?: "Could not delete project." }
+                        result.onSuccess { plans = it; status = "प्रोजेक्ट हटा दिया गया।" }
+                            .onFailure { status = it.message ?: "प्रोजेक्ट हटाया नहीं जा सका।" }
                         pendingDelete = null
                     }
                 }) { Text("हटाएँ") }
