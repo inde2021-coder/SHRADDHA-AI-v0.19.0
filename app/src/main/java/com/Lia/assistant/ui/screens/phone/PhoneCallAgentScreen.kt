@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Arrowवापस
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +54,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     var gatewayToken by remember { mutableStateOf(savedGateway.token) }
     var loading by remember { mutableStateOf(false) }
     var resultText by remember {
-        mutableStateOf(savedGateway.readError ?: "Backend readiness has not been checked yet.")
+        mutableStateOf(savedGateway.readError ?: "वापसend readiness has not been checked yet.")
     }
     var callRows by remember { mutableStateOf(emptyList<String>()) }
 
@@ -79,10 +79,10 @@ fun PhoneCallAgentScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "PHONE CALL AGENT",
+            title = "फोन कॉल एजेंट",
             navigationIcon = {
-                IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                IconButton(onClick = { navController.popवापसStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -108,7 +108,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("$assistantName Phone Agent", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("LIVE CALL CONTROL CENTER", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("लाइव कॉल नियंत्रण केंद्र", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(
                         if (savedGateway.baseUrl.isNotBlank() && savedGateway.token.isNotBlank()) "Secure gateway details saved on this phone"
                         else "Secure gateway setup required",
@@ -123,7 +123,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Call, contentDescription = null, tint = colors.accent)
-                    Text("INBOUND AI CALL ROUTING", color = colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp), fontSize = 13.sp)
+                    Text("AI इनकमिंग कॉल रूटिंग", color = colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp), fontSize = 13.sp)
                 }
                 Text(
                     "Caller पहले आपके Jio SIM पर ring करेगा. जवाब न देने पर carrier call को Edesy DID पर forward करेगा, जहाँ $assistantName बातचीत संभालेगी. यह Android द्वारा SIM audio intercept नहीं करता.",
@@ -138,24 +138,24 @@ fun PhoneCallAgentScreen(navController: NavController) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("01  •  SECURE GATEWAY", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                Text("01  •  सुरक्षित गेटवे", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                 NovaTextField(value = backendUrl, onValueChange = { backendUrl = it },
                     modifier = Modifier.fillMaxWidth(), placeholder = TelephonyGatewayStore.get(context).baseUrl.ifBlank { com.Lia.assistant.data.VoiceGatewaySettings.DEFAULT_BASE_URL })
                 NovaTextField(value = gatewayToken, onValueChange = { gatewayToken = it },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "Backend GATEWAY_TOKEN", secret = true)
+                    modifier = Modifier.fillMaxWidth(), placeholder = "वापसend GATEWAY_TOKEN", secret = true)
                 Text(
                     "URL और gateway token इस फोन पर Android Keystore-backed encrypted storage में रखे जाते हैं.",
                     color = colors.textSecondary, fontSize = 12.sp
                 )
-                NovaButton(text = "Save Secure Connection", onClick = {
+                NovaButton(text = "सुरक्षित कनेक्शन सेव करें", onClick = {
                     try {
                         TelephonyGatewayStore.save(context, backendUrl, gatewayToken)
-                        resultText = "Backend connection saved securely."
+                        resultText = "वापसend connection saved securely."
                     } catch (error: Exception) {
                         resultText = error.message ?: "Could not save backend connection."
                     }
                 }, modifier = Modifier.fillMaxWidth())
-                NovaButton(text = "Clear Saved Connection", onClick = {
+                NovaButton(text = "सेव किया कनेक्शन हटाएँ", onClick = {
                     try {
                         TelephonyGatewayStore.clear(context)
                         backendUrl = ""
@@ -171,10 +171,10 @@ fun PhoneCallAgentScreen(navController: NavController) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("02  •  LIVE AUDIO READINESS", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                Text("02  •  लाइव ऑडियो तैयारी", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                 Text(resultText, color = colors.textSecondary, fontSize = 13.sp)
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NovaButton(text = "Check Readiness", onClick = {
+                    NovaButton(text = "तैयारी जाँचें", onClick = {
                         runRequest({ EdesyCallAgentClient.status(backendUrl, gatewayToken) }) { body ->
                             val missing = body.optJSONArray("missing")
                             val missingText = (0 until (missing?.length() ?: 0)).mapNotNull { missing?.optString(it) }
@@ -193,7 +193,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                             }
                         }
                     }, modifier = Modifier.fillMaxWidth(), enabled = !loading)
-                    NovaButton(text = "Run Preflight", onClick = {
+                    NovaButton(text = "प्री-फ्लाइट जाँच चलाएँ", onClick = {
                         runRequest({ EdesyCallAgentClient.preflight(backendUrl, gatewayToken) }) { body ->
                             val steps = body.optJSONArray("steps")
                             val details = (0 until (steps?.length() ?: 0)).mapNotNull { index ->
@@ -204,7 +204,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                         }
                     }, modifier = Modifier.fillMaxWidth(), enabled = !loading)
                 }
-                NovaButton(text = "Refresh Call History", onClick = {
+                NovaButton(text = "कॉल इतिहास रीफ़्रेश करें", onClick = {
                     runRequest({ EdesyCallAgentClient.calls(backendUrl, gatewayToken) }) { body ->
                         val calls = body.optJSONArray("calls")
                         callRows = (0 until (calls?.length() ?: 0)).mapNotNull { index ->
@@ -222,14 +222,14 @@ fun PhoneCallAgentScreen(navController: NavController) {
                         resultText = "Loaded ${callRows.size} recent call record(s). Storage: ${if (body.optBoolean("durable")) "encrypted Firestore" else "not durable / unavailable"}." + if (body.optString("warning").isNotBlank()) "\\n" + body.optString("warning") else ""
                     }
                 }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY, enabled = !loading)
-                if (loading) Text("Connecting securely…", color = colors.accent, fontSize = 12.sp)
+                if (loading) Text("सुरक्षित कनेक्शन हो रहा है…", color = colors.accent, fontSize = 12.sp)
             }
         }
 
         if (callRows.isNotEmpty()) {
             NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("03  •  RECENT AI CALLS", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                    Text("03  •  हाल की AI कॉल", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                     callRows.forEach { Text(it, color = colors.textSecondary, fontSize = 12.sp) }
                 }
             }
