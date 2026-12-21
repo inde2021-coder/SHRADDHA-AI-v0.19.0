@@ -305,7 +305,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text(
                         "सुरक्षित रिमोट एक्सेस • इंटरनेट से भी काम करेगा",
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -314,12 +314,12 @@ fun DeviceCenterScreen(navController: NavController) {
             Text(status, color = if (connected) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
             Text(
                 "पहले PC पेयर करें। PC पर Remote Control चालू रखें और हर कार्रवाई की स्थानीय अनुमति आवश्यक है।",
-                color = colors.textSecondary, fontSize = 11.sp
+                color = colors.textSecondary, fontSize = 12.sp
             )
         }
 
         NovaGlassCard {
-            Text("डिवाइस पेयर करें या सेशन से जुड़ें", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("डिवाइस पेयर करें या सेशन से जुड़ें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(value = baseUrl, onValueChange = { baseUrl = it.trim() }, modifier = Modifier.fillMaxWidth(), placeholder = "https://your-secure-relay.example.com")
             NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = "इस डिवाइस का नाम")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -366,7 +366,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 )
             }
             if (pairingCode.isNotBlank()) {
-                Text("पेयरिंग कोड", color = colors.textTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("पेयरिंग कोड", color = colors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(pairingCode, color = colors.accent, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 NovaButton(
                     text = "पेयरिंग कोड कॉपी करें",
@@ -402,7 +402,7 @@ fun DeviceCenterScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("पेयर किए गए डिवाइस", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("पेयर किए गए डिवाइस", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (peers.isEmpty()) {
                 Text("Relay ने अभी किसी पेयर किए गए डिवाइस की जानकारी नहीं दी है। Companion चालू रखें और रीफ़्रेश या दोबारा कनेक्ट करें।", color = colors.textSecondary, fontSize = 12.sp)
             } else {
@@ -413,8 +413,8 @@ fun DeviceCenterScreen(navController: NavController) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(peer.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(peer.id, color = colors.textTertiary, fontSize = 9.sp)
-                            Text(if (peer.online) "ऑनलाइन" else "ऑफ़लाइन", color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 9.sp)
+                            Text(peer.id, color = colors.textTertiary, fontSize = 12.sp)
+                            Text(if (peer.online) "ऑनलाइन" else "ऑफ़लाइन", color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
                         }
                         NovaButton(
                             text = if (selectedPeerId == peer.id) "चुना गया" else "चुनें",
@@ -428,11 +428,11 @@ fun DeviceCenterScreen(navController: NavController) {
 
         selectedPeer?.let { peer ->
             NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
-                Text("कनेक्टेड डिवाइस", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("कनेक्टेड डिवाइस", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(peer.name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (peerTrusted) "सुरक्षित लिंक सत्यापित" else "पहले दोनों devices पर एक जैसा security fingerprint verify करें।",
-                    color = if (peerTrusted) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 11.sp
+                    color = if (peerTrusted) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp
                 )
                 NovaButton(
                     text = "वेलबीइंग चेक-इन सेटिंग्स साझा करें",
@@ -587,7 +587,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 if (pcWorkflowActive) {
-                    Text("PC कार्यप्रवाह • $pcWorkflowProgress", color = colors.accent, fontSize = 11.sp)
+                    Text("PC कार्यप्रवाह • $pcWorkflowProgress", color = colors.accent, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
                             text = if (pcWorkflowPaused) "Resume" else "Pause",
@@ -605,7 +605,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         )
                     }
                 }
-                Text("टास्क भेजें • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("टास्क भेजें • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "टास्क का शीर्षक")
                 NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "टास्क का विवरण")
                 NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "चरण (हर लाइन में एक, अधिकतम 12)")
@@ -621,8 +621,8 @@ fun DeviceCenterScreen(navController: NavController) {
                     enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 10.sp)
-                Text("ऑफ़लाइन अनुवाद • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("ऑफ़लाइन अनुवाद • WINDOWS PC", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "स्रोत भाषा: hi")
@@ -644,13 +644,13 @@ fun DeviceCenterScreen(navController: NavController) {
                 }
                 Text(
                     "बोलकर या लिखकर PC चलाएँ। AKKPS voice उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
-                    color = colors.textSecondary, fontSize = 10.sp
+                    color = colors.textSecondary, fontSize = 12.sp
                 )
             }
         }
 
         NovaGlassCard {
-            Text("सेशन की सुरक्षा", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("सेशन की सुरक्षा", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaButton(
                 text = "डिस्कनेक्ट करें (पेयरिंग सेव रखें)",
                 onClick = {
