@@ -121,25 +121,25 @@ fun OfflineModelScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "OFFLINE AI MODEL", navigationIcon = {
+        NovaTopBar(title = "ऑफलाइन AI मॉडल", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("ON-DEVICE MODEL", color = colors.accent)
-                Text(if (modelPath.isBlank()) "No model imported" else File(modelPath).name, color = colors.textPrimary)
+                Text("डिवाइस पर AI मॉडल", color = colors.accent)
+                Text(if (modelPath.isBlank()) "कोई मॉडल इम्पोर्ट नहीं हुआ" else File(modelPath).name, color = colors.textPrimary)
                 Text(status, color = colors.textSecondary)
                 NovaButton(
-                    text = "IMPORT .LITERTLM MODEL",
+                    text = ".LITERTLM मॉडल इम्पोर्ट करें",
                     onClick = { picker.launch(arrayOf("*/*")) },
                     enabled = !working,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (modelPath.isNotBlank()) {
                     NovaButton(
-                        text = "CHECK DEVICE RAM & STORAGE",
+                        text = "डिवाइस RAM और स्टोरेज जाँचें",
                         onClick = {
                             working = true
                             scope.launch {
@@ -154,7 +154,7 @@ fun OfflineModelScreen(navController: NavController) {
                         type = NovaButtonType.SECONDARY
                     )
                     NovaButton(
-                        text = "REMOVE IMPORTED MODEL",
+                        text = "इम्पोर्ट किया मॉडल हटाएँ",
                         onClick = { showRemove = true },
                         enabled = !working,
                         modifier = Modifier.fillMaxWidth(),
@@ -166,16 +166,16 @@ fun OfflineModelScreen(navController: NavController) {
         }
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("LOCAL INFERENCE • NO CLOUD FALLBACK", color = colors.accent)
+                Text("लोकल AI • Cloud fallback नहीं", color = colors.accent)
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it.take(6000) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Hindi / English prompt") },
+                    label = { Text("हिंदी / English निर्देश") },
                     minLines = 2
                 )
                 NovaButton(
-                    text = if (working) "PROCESSING…" else "RUN OFFLINE MODEL",
+                    text = if (working) "प्रोसेस हो रहा है…" else "ऑफलाइन मॉडल चलाएँ",
                     onClick = {
                         if (modelPath.isBlank()) {
                             status = "पहले .litertlm model import करें।"
@@ -204,10 +204,10 @@ fun OfflineModelScreen(navController: NavController) {
     if (showRemove) {
         AlertDialog(
             onDismissRequest = { showRemove = false },
-            title = { Text("Remove offline model?") },
+            title = { Text("ऑफलाइन मॉडल हटाएँ?") },
             text = { Text("This deletes the imported model file from this app's private storage and closes the active local model.") },
             confirmButton = {
-                NovaButton(text = "Remove", onClick = {
+                NovaButton(text = "हटाएँ", onClick = {
                     showRemove = false
                     working = true
                     scope.launch {
@@ -229,7 +229,7 @@ fun OfflineModelScreen(navController: NavController) {
                     }
                 })
             },
-            dismissButton = { NovaButton(text = "Cancel", onClick = { showRemove = false }, type = NovaButtonType.TEXT) }
+            dismissButton = { NovaButton(text = "रद्द करें", onClick = { showRemove = false }, type = NovaButtonType.TEXT) }
         )
     }
 }
