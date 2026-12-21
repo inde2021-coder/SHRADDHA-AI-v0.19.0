@@ -150,17 +150,17 @@ fun ArMappingScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "AR WORLD MAPPING", navigationIcon = {
+        NovaTopBar(title = "AR वर्ल्ड मैपिंग", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
         })
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Optional AR world mapping", color = colors.textPrimary)
+                Text("वैकल्पिक AR वर्ल्ड मैपिंग", color = colors.textPrimary)
                 Text(status, color = colors.textSecondary)
                 Text(stats, color = colors.textSecondary)
-                Text("ARCore is optional and only used for 3D world mapping. Shraddha Visual Lens camera, OCR and AI scene understanding work independently without ARCore.", color = colors.textSecondary)
+                Text("ARCore वैकल्पिक है और केवल 3D वर्ल्ड मैपिंग के लिए उपयोग होता है। Shraddha Visual Lens का कैमरा, OCR और AI दृश्य समझ ARCore के बिना भी काम करते हैं।", color = colors.textSecondary)
             }
         }
         if (running) {
@@ -197,7 +197,7 @@ fun ArMappingScreen(navController: NavController) {
                         text = "COPY SURVEY JSON",
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha AR survey", survey))
+                            clipboard.setPrimaryClip(ClipData.newPlainText("श्रद्धा AR सर्वे", survey))
                             status = "Survey JSON copied to clipboard."
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -206,7 +206,7 @@ fun ArMappingScreen(navController: NavController) {
                 }
             }
         }
-        Text("This screen records ARCore camera pose, detected planes, point-cloud counts and supported depth ranges. It does not create a dense textured 3D mesh or CAD-grade scan.", color = colors.textSecondary)
+        Text("यह स्क्रीन ARCore कैमरा पोज़, पहचाने गए प्लेन, पॉइंट-क्लाउड संख्या और समर्थित डेप्थ रेंज रिकॉर्ड करती है। यह घना टेक्सचर्ड 3D मेश या CAD-स्तर का स्कैन नहीं बनाती।", color = colors.textSecondary)
     }
 }
 
