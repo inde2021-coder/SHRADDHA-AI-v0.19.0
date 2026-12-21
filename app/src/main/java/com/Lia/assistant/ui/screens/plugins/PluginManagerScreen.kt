@@ -204,6 +204,7 @@ fun PluginManagerScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
     var libraryQuery by remember { mutableStateOf("") }
+    var expandedLibraryName by remember { mutableStateOf<String?>(null) }
     var rawManifest by remember { mutableStateOf("") }
     var manifest by remember { mutableStateOf<JSONObject?>(null) }
     var plugin by remember { mutableStateOf<JSONObject?>(null) }
@@ -258,7 +259,7 @@ fun PluginManagerScreen(navController: NavController) {
         })
         NovaGlassCard {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("OFFICIAL LIBRARY DOWNLOADS", color = colors.accent)
+                Text("आधिकारिक लाइब्रेरी और डाउनलोड", color = colors.accent)
                 Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
                 Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
             }
@@ -276,7 +277,7 @@ fun PluginManagerScreen(navController: NavController) {
                 it.contains(query, ignoreCase = true)
             }
         }
-        Text("AI AGENT LIBRARY • ${visibleAgents.size} / ${builtInAgents.size} modules", color = colors.accent)
+        Text("AI एजेंट लाइब्रेरी • ${visibleAgents.size} / ${builtInAgents.size} मॉड्यूल", color = colors.accent)
         Text("ये built-in agents ऐप के अंदर उपलब्ध हैं। OPEN MODULE सीधे संबंधित सुविधा खोलेगा; external code चुपचाप install या execute नहीं होता।", color = colors.textSecondary)
         if (visibleAgents.isEmpty()) {
             NovaGlassCard { Text("इस खोज से कोई built-in agent नहीं मिला।", color = colors.textSecondary) }
@@ -296,7 +297,7 @@ fun PluginManagerScreen(navController: NavController) {
                 }
             }
         }
-        Text("OFFICIAL LIBRARY & MODEL DOWNLOADS", color = colors.accent)
+        Text("आधिकारिक लाइब्रेरी और मॉडल डाउनलोड", color = colors.accent)
         val visibleLibraries = officialLibraries.filter { library ->
             query.isBlank() || listOf(
                 library.name, library.category, library.platforms, library.purpose, library.installNote
@@ -312,15 +313,30 @@ fun PluginManagerScreen(navController: NavController) {
                 Text(library.name, color = colors.textPrimary)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
-                Text("Install: ${library.installNote}", color = colors.textSecondary)
-                Text("Version: ${library.versionInfo}", color = colors.textSecondary)
-                Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
-                Text("License: ${library.licenseInfo}", color = colors.textSecondary)
-                Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
-                Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
-                Text("State: ${library.installState}", color = colors.textSecondary)
+                Text("कैसे जोड़ें: ${library.installNote}", color = colors.textSecondary)
+                TextButton(
+                    onClick = {
+                        expandedLibraryName = if (expandedLibraryName == library.name) null else library.name
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (expandedLibraryName == library.name) "तकनीकी जानकारी छिपाएँ ▲" else "Version, size, license और सुरक्षा जानकारी देखें ▼",
+                        color = colors.accent
+                    )
+                }
+                if (expandedLibraryName == library.name) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Version: ${library.versionInfo}", color = colors.textSecondary)
+                        Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
+                        Text("License: ${library.licenseInfo}", color = colors.textSecondary)
+                        Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
+                        Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
+                        Text("State: ${library.installState}", color = colors.textSecondary)
+                    }
+                }
                 NovaButton(
-                    text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
+                    text = "आधिकारिक डाउनलोड / इंस्टॉल पेज खोलें",
                     onClick = {
                         runCatching {
                             context.startActivity(
@@ -334,7 +350,7 @@ fun PluginManagerScreen(navController: NavController) {
                     type = NovaButtonType.SECONDARY
                 )
                 NovaButton(
-                    text = "COPY OFFICIAL LINK",
+                    text = "आधिकारिक लिंक कॉपी करें",
                     onClick = {
                         runCatching {
                             val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
