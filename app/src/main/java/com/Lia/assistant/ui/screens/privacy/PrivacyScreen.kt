@@ -69,11 +69,11 @@ fun PrivacyScreen(
         modifier = modifier.fillMaxSize().nightSky().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        NovaTopBar(title = "PRIVACY & SECURITY", navigationIcon = {
+        NovaTopBar(title = "गोपनीयता और सुरक्षा", navigationIcon = {
             androidx.compose.material3.IconButton(onClick = { navController.popBackStack() }) {
                 androidx.compose.material3.Icon(
                     androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
@@ -81,9 +81,9 @@ fun PrivacyScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Local-first memory & API keys", color = colors.accent, fontSize = 16.sp)
+                Text("लोकल मेमोरी और API keys", color = colors.accent, fontSize = 16.sp)
                 Text(
-                    "Conversation memory can be stored locally in encrypted app storage. Optional cloud memory sync uses the configured Firebase project and requires its account/rules setup and user consent. The Gemini key is encrypted with Android Keystore AES-GCM; provider-specific key storage must be reviewed separately. API keys, biometric templates and pairing secrets are intentionally excluded from normal backups.",
+                    "बातचीत की मेमोरी ऐप के एन्क्रिप्टेड स्टोरेज में स्थानीय रूप से रखी जा सकती है। वैकल्पिक क्लाउड मेमोरी सिंक के लिए कॉन्फ़िगर किया गया Firebase प्रोजेक्ट, अकाउंट/रूल्स सेटअप और आपकी अनुमति आवश्यक है। Gemini key, Android Keystore AES-GCM से एन्क्रिप्ट होती है; अन्य प्रदाताओं की key storage अलग से जाँची जानी चाहिए। API keys, बायोमेट्रिक टेम्पलेट और pairing secrets सामान्य बैकअप में शामिल नहीं होते।",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
@@ -93,9 +93,9 @@ fun PrivacyScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Voice, camera & screen data", color = colors.accent, fontSize = 16.sp)
+                Text("आवाज़, कैमरा और स्क्रीन डेटा", color = colors.accent, fontSize = 16.sp)
                 Text(
-                    "Voice audio is sent to the provider/backend configured for the active voice mode over its supported secure connection. Visual Lens sends selected camera frames to the configured HTTPS AI backend only while its foreground service is running. Accessibility actions run on-device, but user-requested screen/visual sharing may send encrypted frames to a verified paired device. Android permission indicators and foreground notifications remain visible while capture services run.",
+                    "आवाज़ का ऑडियो सक्रिय voice mode के लिए चुने गए प्रदाता/बैकएंड को उसके समर्थित सुरक्षित कनेक्शन से भेजा जाता है। Visual Lens, foreground service चालू रहने पर ही चुने गए कैमरा फ़्रेम कॉन्फ़िगर किए HTTPS AI बैकएंड को भेजता है। Accessibility actions डिवाइस पर चलते हैं, लेकिन आपके अनुरोध पर स्क्रीन/दृश्य साझा करने से एन्क्रिप्टेड फ़्रेम सत्यापित paired device को भेजे जा सकते हैं। कैप्चर सेवाएँ चलने के दौरान Android अनुमति संकेतक और foreground notifications दिखाई देते हैं।",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
@@ -105,7 +105,7 @@ fun PrivacyScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Device pairing & file transfer", color = colors.accent, fontSize = 16.sp)
+                Text("डिवाइस पेयरिंग और फ़ाइल ट्रांसफ़र", color = colors.accent, fontSize = 16.sp)
                 Text(
                     "Paired-device visual frames, clipboard text, quick-share attachments and large-file chunks use ECDH-derived AES-GCM encryption after fingerprint verification. The relay enforces category permissions and one-time grants but cannot inspect encrypted attachment contents. Remote actions require target-side approval. File transfers verify chunk indexes, byte lengths and SHA-256 before saving; the current Android transfer limit is 100 MiB. Malware scanning and physical multi-device interruption testing are not yet verified. Disconnecting this phone does not erase the other device's stored files.",
                     color = colors.textPrimary,
@@ -117,15 +117,15 @@ fun PrivacyScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Audit & user control", color = colors.accent, fontSize = 16.sp)
+                Text("ऑडिट और उपयोगकर्ता नियंत्रण", color = colors.accent, fontSize = 16.sp)
                 Text(
-                    "The local audit trail stores encrypted event metadata and is designed not to store passwords, API tokens, raw biometrics, screen frames or message bodies. You can stop capture and disconnect the current device's relay session below. To revoke a paired device permanently, use the Device Center's owner-authorized revoke control.",
+                    "स्थानीय audit trail एन्क्रिप्टेड event metadata रखती है और इसमें passwords, API tokens, raw biometrics, screen frames या संदेशों की सामग्री सेव नहीं की जाती। नीचे से capture रोकें और इस डिवाइस का relay session disconnect करें। किसी paired device को स्थायी रूप से हटाने के लिए Device Center का owner-authorized revoke विकल्प उपयोग करें।",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
                 )
                 NovaButton(
-                    text = "STOP ALL LOCAL LIVE SESSIONS",
+                    text = "सभी स्थानीय लाइव सेशन रोकें",
                     onClick = { showStopConfirmation = true },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -139,16 +139,16 @@ fun PrivacyScreen(
     if (showStopConfirmation) {
         AlertDialog(
             onDismissRequest = { showStopConfirmation = false },
-            title = { Text("Stop all live sessions?") },
-            text = { Text("Voice, live camera, remote camera, screen sharing and this phone's device relay will stop. This does not delete paired-device records or revoke the other device.") },
+            title = { Text("सभी लाइव सेशन रोकें?") },
+            text = { Text("आवाज़, लाइव कैमरा, रिमोट कैमरा, स्क्रीन शेयरिंग और इस फोन का device relay बंद हो जाएगा। इससे paired-device रिकॉर्ड नहीं मिटेंगे और न ही दूसरे डिवाइस की अनुमति रद्द होगी।") },
             confirmButton = {
                 TextButton(onClick = {
                     stopAllLocalSessions()
                     showStopConfirmation = false
-                }) { Text("Stop all") }
+                }) { Text("सभी रोकें") }
             },
             dismissButton = {
-                TextButton(onClick = { showStopConfirmation = false }) { Text("Cancel") }
+                TextButton(onClick = { showStopConfirmation = false }) { Text("रद्द करें") }
             }
         )
     }
