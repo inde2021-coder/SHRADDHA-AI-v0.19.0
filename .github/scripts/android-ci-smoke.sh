@@ -193,6 +193,10 @@ PY
     scroll_settings_until "ऐप की जानकारी और सहायता"
     tap_accessible_node "$CAPTURE_DIR/settings-current-hierarchy.xml" "ऐप की जानकारी और सहायता"
     capture_page "settings-about-expanded"
+    # The About entry is nested inside the expanded Settings card and can
+    # sit below the viewport on smaller devices. Scroll before resolving it.
+    "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 650 450
+    capture_page "settings-about-expanded"
     tap_accessible_node "$CAPTURE_DIR/settings-about-expanded-hierarchy.xml" "श्रद्धा AI के बारे में"
     capture_page "about"
 
