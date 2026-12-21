@@ -118,7 +118,6 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 10.dp)
             )
-            Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(42.dp).clip(CircleShape)
                     .background(colors.surfaceRaised)
