@@ -140,7 +140,7 @@ PY
     done
     tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Home"
     capture_page "home-return"
-    tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Settings"
+    tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "सेटिंग्स"
     capture_page "settings"
 
     # Return from Settings to Home before using Home's live More-tab bounds.
