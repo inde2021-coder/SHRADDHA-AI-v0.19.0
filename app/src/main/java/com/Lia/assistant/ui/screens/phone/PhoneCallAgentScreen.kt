@@ -200,7 +200,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 val step = steps?.optJSONObject(index) ?: return@mapNotNull null
                                 "${step.optString("step")}: ${if (step.optBoolean("ok")) "सफल" else "विफल"} — ${step.optString("detail")}"
                             }
-                            resultText = "Edesy audio preflight: ${if (body.optBoolean("ok")) "सफल" else "तैयार नहीं"}\n" + details.joinToString("\n")
+                            resultText = "Edesy ऑडियो प्री-फ़्लाइट: ${if (body.optBoolean("ok")) "सफल" else "तैयार नहीं"}\n" + details.joinToString("\n")
                         }
                     }, modifier = Modifier.fillMaxWidth(), enabled = !loading)
                 }
