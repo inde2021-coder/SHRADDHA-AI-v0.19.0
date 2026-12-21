@@ -126,8 +126,22 @@ fun AccessKeySection(modifier: Modifier = Modifier) {
                 color = colors.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val planLabel = when (info.plan.trim().lowercase()) {
+                "direct" -> "डायरेक्ट"
+                "pro" -> "प्रो"
+                else -> info.plan
+            }
+            val statusLabel = when (info.statusText) {
+                "Direct edition active" -> "डायरेक्ट संस्करण सक्रिय"
+                "Access Blocked by Administrator" -> "प्रशासक द्वारा एक्सेस रोका गया"
+                "No Access Key Configured" -> "एक्सेस कुंजी सेट नहीं है"
+                "License Key Not Verified" -> "लाइसेंस कुंजी सत्यापित नहीं है"
+                "Subscription Expired" -> "सदस्यता समाप्त हो गई"
+                "${info.plan} Plan Active" -> "योजना सक्रिय"
+                else -> info.statusText
+            }
             Text(
-                text = "योजना: ${info.plan}  •  स्थिति: ${info.statusText}",
+                text = "योजना: $planLabel  •  स्थिति: $statusLabel",
                 fontSize = 13.sp,
                 color = colors.textSecondary
             )
