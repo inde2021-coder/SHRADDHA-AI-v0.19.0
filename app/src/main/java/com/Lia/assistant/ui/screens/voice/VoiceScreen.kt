@@ -243,7 +243,7 @@ fun VoiceScreen(
 
             if (hasKey && !showOfflinePanel) {
                 NovaButton(
-                    text = "OPEN OFFLINE VOICE LIBRARY & DOWNLOADS",
+                    text = "ऑफ़लाइन आवाज़ लाइब्रेरी और डाउनलोड खोलें",
                     onClick = { showOfflinePanel = true },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -264,17 +264,17 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Offline Speech Input • Phone-only mode",
+                        text = "ऑफ़लाइन आवाज़ पहचान • केवल फ़ोन पर",
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = 15.sp,
                         color = colors.textPrimary
                     )
                     if (hasKey) {
-                        NovaButton(text = "USE ONLINE VOICE", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
+                        NovaButton(text = "ऑनलाइन आवाज़ इस्तेमाल करें", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
+                    Text("माइक्रोफोन से बिना इंटरनेट आवाज़ पहचानें", color = colors.textSecondary, fontSize = 12.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         IndicConformerRuntime.Language.entries.forEach { language ->
                             Text(
@@ -289,11 +289,11 @@ fun VoiceScreen(
                             )
                         }
                     }
-                    Text("Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("पावरी/पोवारी अभी ऑफ़लाइन समर्थित नहीं है। इसके लिए समुदाय से आवाज़ के नमूने और मूल वक्ताओं द्वारा जाँच आवश्यक है।", color = colors.textSecondary, fontSize = 10.sp)
                     val selectedStatus = selectedModelStatus
                     NovaGlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("HINDI OFFLINE VOICE DOWNLOAD", color = colors.accent, fontSize = 13.sp)
+                            Text("हिंदी ऑफ़लाइन आवाज़ डाउनलोड", color = colors.accent, fontSize = 13.sp)
                             Text(
                                 "Priyamvada Hindi Piper voice pack • लगभग 67 MB डाउनलोड। यह अलग offline बोलने वाला model है; Gemini API या speech recognition model से अलग है।",
                                 color = colors.textSecondary,
