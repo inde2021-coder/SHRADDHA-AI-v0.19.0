@@ -60,7 +60,7 @@ fun OfflineModelScreen(navController: NavController) {
 
     fun importModel(uri: Uri) {
         working = true
-        status = "Copying model into private app storage…"
+        status = "मॉडल को ऐप की निजी स्टोरेज में कॉपी किया जा रहा है…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -104,7 +104,7 @@ fun OfflineModelScreen(navController: NavController) {
             result.onSuccess { path ->
                 modelPath = path
                 prefs.edit().putString(MODEL_PATH_KEY, path).apply()
-                status = "Model imported into private app storage. Run the RAM/storage preflight before loading it."
+                status = "मॉडल ऐप की निजी स्टोरेज में इम्पोर्ट हो गया। लोड करने से पहले RAM और स्टोरेज की जाँच करें।"
                 answer = ""
             }.onFailure { error ->
                 runCatching { File(context.filesDir, "offline-models/active.litertlm.part").delete() }
@@ -145,8 +145,8 @@ fun OfflineModelScreen(navController: NavController) {
                             scope.launch {
                                 val check = withContext(Dispatchers.IO) { runCatching { LocalOfflineLlm.checkDevice(context, modelPath) } }
                                 working = false
-                                check.onSuccess { report = it.report; status = if (it.allowed) "Preflight passed. Runtime initialization can still fail on unsupported hardware." else "Preflight blocked. Use a smaller quantized model or free memory." }
-                                    .onFailure { status = it.localizedMessage ?: "Device check failed." }
+                                check.onSuccess { report = it.report; status = if (it.allowed) "डिवाइस की शुरुआती जाँच सफल। असमर्थित हार्डवेयर पर मॉडल फिर भी शुरू न हो पाए।" else "डिवाइस की जाँच में रुकावट आई। छोटा quantized मॉडल चुनें या मेमोरी खाली करें।" }
+                                    .onFailure { status = it.localizedMessage ?: "डिवाइस जाँच विफल।" }
                             }
                         },
                         enabled = !working,
@@ -188,7 +188,7 @@ fun OfflineModelScreen(navController: NavController) {
                                 }
                                 working = false
                                 result.onSuccess { answer = it; status = LocalOfflineLlm.lastRuntimeInfo }
-                                    .onFailure { status = it.localizedMessage ?: "Offline inference failed." }
+                                    .onFailure { status = it.localizedMessage ?: "ऑफलाइन AI प्रक्रिया विफल।" }
                             }
                         }
                     },
@@ -205,7 +205,7 @@ fun OfflineModelScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { showRemove = false },
             title = { Text("ऑफलाइन मॉडल हटाएँ?") },
-            text = { Text("This deletes the imported model file from this app's private storage and closes the active local model.") },
+            text = { Text("इससे ऐप की निजी स्टोरेज में मौजूद इम्पोर्ट किया गया मॉडल हटेगा और सक्रिय लोकल मॉडल बंद हो जाएगा।") },
             confirmButton = {
                 NovaButton(text = "हटाएँ", onClick = {
                     showRemove = false
@@ -224,8 +224,8 @@ fun OfflineModelScreen(navController: NavController) {
                             modelPath = ""
                             report = ""
                             answer = ""
-                            status = "Imported model removed."
-                        }.onFailure { status = it.localizedMessage ?: "Model could not be removed." }
+                            status = "इम्पोर्ट किया गया मॉडल हटा दिया गया।"
+                        }.onFailure { status = it.localizedMessage ?: "मॉडल हटाया नहीं जा सका।" }
                     }
                 })
             },
