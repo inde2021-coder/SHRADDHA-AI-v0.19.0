@@ -120,14 +120,14 @@ fun AccessKeySection(modifier: Modifier = Modifier) {
     ) {
         Column {
             Text(
-                text = "License & Access Key",
+                text = "लाइसेंस और एक्सेस कुंजी",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Plan: ${info.plan} (${info.statusText})",
+                text = "योजना: ${info.plan}  •  स्थिति: ${info.statusText}",
                 fontSize = 13.sp,
                 color = colors.textSecondary
             )
