@@ -98,10 +98,10 @@ fun DataVaultScreen(navController: NavController) {
     var showRestoreConfirmation by remember { mutableStateOf(false) }
     var memoryRecords by remember { mutableStateOf(emptyList<String>()) }
     var selectedMemoryKey by remember { mutableStateOf("") }
-    var cloudमिटाएँConsent by remember { mutableStateOf(false) }
+    var cloudDeleteConsent by remember { mutableStateOf(false) }
     var cloudEmail by remember { mutableStateOf("") }
     var cloudPassword by remember { mutableStateOf("") }
-    var showMemoryमिटाएँConfirmation by remember { mutableStateOf(false) }
+    var showMemoryDeleteConfirmation by remember { mutableStateOf(false) }
     var showClearLocalMemoryConfirmation by remember { mutableStateOf(false) }
     var showClearAllMemoriesConfirmation by remember { mutableStateOf(false) }
     var memoryConflict by remember { mutableStateOf<UnifiedMemoryRepository.ConflictPreview?>(null) }
@@ -299,7 +299,7 @@ fun DataVaultScreen(navController: NavController) {
             NovaButton(
                 text = "COMPARE LOCAL & CLOUD COPIES",
                 onClick = {
-                    if (!cloudमिटाएँConsent) status = "Enable explicit Firebase consent and enter credentials before comparing cloud copies."
+                    if (!cloudDeleteConsent) status = "Enable explicit Firebase consent and enter credentials before comparing cloud copies."
                     else if (!selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) status = "Select a valid memory record key first."
                     else scope.launch {
                         isBusy = true
@@ -346,10 +346,10 @@ fun DataVaultScreen(navController: NavController) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = cloudमिटाएँConsent, onCheckedChange = { cloudमिटाएँConsent = it; if (!it) cloudPassword = "" })
+                Checkbox(checked = cloudDeleteConsent, onCheckedChange = { cloudDeleteConsent = it; if (!it) cloudPassword = "" })
                 Text("प्रमाणित Firebase कार्रवाई की अनुमति दें (तुलना, टकराव समाधान या क्लाउड कॉपी हटाना)", color = colors.textSecondary, fontSize = 12.sp)
             }
-            if (cloudमिटाएँConsent) {
+            if (cloudDeleteConsent) {
                 NovaTextField(value = cloudEmail, onValueChange = { cloudEmail = it.take(254) }, modifier = Modifier.fillMaxWidth(), placeholder = "Firebase अकाउंट ईमेल")
                 NovaTextField(value = cloudPassword, onValueChange = { cloudPassword = it.take(128) }, modifier = Modifier.fillMaxWidth(), placeholder = "Firebase पासवर्ड", secret = true)
             }
@@ -363,17 +363,17 @@ fun DataVaultScreen(navController: NavController) {
             NovaButton(
                 text = "DELETE ALL LOCAL + FIREBASE MEMORY",
                 onClick = {
-                    if (!cloudमिटाएँConsent || cloudEmail.isBlank() || cloudPassword.length < 8) {
+                    if (!cloudDeleteConsent || cloudEmail.isBlank() || cloudPassword.length < 8) {
                         status = "Enable Firebase operations and enter the account email/password before full cloud deletion."
                     } else showClearAllMemoriesConfirmation = true
                 },
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.TEXT,
-                enabled = !isBusy && cloudमिटाएँConsent && cloudEmail.isNotBlank() && cloudPassword.length >= 8
+                enabled = !isBusy && cloudDeleteConsent && cloudEmail.isNotBlank() && cloudPassword.length >= 8
             )
             NovaButton(
                 text = "चुनी हुई याद हटाएँ",
-                onClick = { if (selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) showMemoryमिटाएँConfirmation = true else status = "Select a valid memory record key first." },
+                onClick = { if (selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) showMemoryDeleteConfirmation = true else status = "Select a valid memory record key first." },
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.TEXT,
                 enabled = !isBusy && selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))
@@ -765,29 +765,29 @@ fun DataVaultScreen(navController: NavController) {
         Spacer(Modifier.height(20.dp))
     }
 
-    if (showMemoryमिटाएँConfirmation) {
+    if (showMemoryDeleteConfirmation) {
         AlertDialog(
-            onDismissRequest = { showMemoryमिटाएँConfirmation = false },
+            onDismissRequest = { showMemoryDeleteConfirmation = false },
             title = { Text("मेमोरी रिकॉर्ड मिटाएँ?") },
             text = {
                 Text(
-                    if (cloudमिटाएँConsent) "This deletes the selected encrypted record from Firebase mirrors and this device. The remote account will be authenticated first."
+                    if (cloudDeleteConsent) "This deletes the selected encrypted record from Firebase mirrors and this device. The remote account will be authenticated first."
                     else "This deletes only the selected local encrypted record. Any cloud copy remains untouched."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    showMemoryमिटाएँConfirmation = false
+                    showMemoryDeleteConfirmation = false
                     val key = selectedMemoryKey
                     scope.launch {
                         isBusy = true
                         val result = withContext(Dispatchers.IO) {
                             UnifiedMemoryRepository(context.applicationContext).delete(
-                                key, cloudमिटाएँConsent, cloudEmail.takeIf { cloudमिटाएँConsent },
-                                cloudPassword.takeIf { cloudमिटाएँConsent }
+                                key, cloudDeleteConsent, cloudEmail.takeIf { cloudDeleteConsent },
+                                cloudPassword.takeIf { cloudDeleteConsent }
                             )
                         }
-                        if (cloudमिटाएँConsent) cloudPassword = ""
+                        if (cloudDeleteConsent) cloudPassword = ""
                         status = result.fold(
                             onSuccess = { if (it) "Memory record deleted." else "Memory record was not found." },
                             onFailure = { "Memory deletion failed: ${it.message}" }
@@ -804,7 +804,7 @@ fun DataVaultScreen(navController: NavController) {
                     }
                 }) { Text("मिटाएँ") }
             },
-            dismissButton = { TextButton(onClick = { showMemoryमिटाएँConfirmation = false }) { Text("रद्द करें") } }
+            dismissButton = { TextButton(onClick = { showMemoryDeleteConfirmation = false }) { Text("रद्द करें") } }
         )
     }
 
