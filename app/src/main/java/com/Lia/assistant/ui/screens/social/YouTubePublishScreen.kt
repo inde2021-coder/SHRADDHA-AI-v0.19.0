@@ -147,8 +147,8 @@ fun YouTubePublishScreen(navController: NavController) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
             Text("YouTube पर प्रकाशित करें", modifier = Modifier.padding(top = 12.dp))
         }
-        Text("YouTube Data API v3 • resumable upload")
-        Text("Google OAuth scope required: https://www.googleapis.com/auth/youtube.upload. Access token is used only in memory and is not saved.")
+        Text("YouTube Data API v3 • दोबारा जारी किया जा सकने वाला अपलोड")
+        Text("आवश्यक Google OAuth scope: https://www.googleapis.com/auth/youtube.upload। Access token केवल मेमोरी में उपयोग होता है और सेव नहीं किया जाता।")
         Button(onClick = { chooseVideo.launch(arrayOf("video/mp4", "video/webm", "video/quicktime")) }, enabled = !busy) {
             Text(if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें")
         }
@@ -198,7 +198,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 Text("Google डिस्कनेक्ट करें")
             }
         } else {
-            Text("Google account permission is requested securely when you connect. The access token stays in memory only.")
+            Text("कनेक्ट करते समय Google खाते की अनुमति सुरक्षित रूप से माँगी जाती है। Access token केवल मेमोरी में रहता है।")
         }
         if (pendingUpload != null) {
             OutlinedButton(
