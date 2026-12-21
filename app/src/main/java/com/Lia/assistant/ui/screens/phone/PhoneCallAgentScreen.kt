@@ -107,11 +107,11 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     Icon(Icons.Default.Call, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(30.dp))
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("$assistantName Phone Agent", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("$assistantName कॉल एजेंट", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text("लाइव कॉल नियंत्रण केंद्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(
-                        if (savedGateway.baseUrl.isNotBlank() && savedGateway.token.isNotBlank()) "Secure gateway details saved on this phone"
-                        else "Secure gateway setup required",
+                        if (savedGateway.baseUrl.isNotBlank() && savedGateway.token.isNotBlank()) "सुरक्षित गेटवे विवरण इस फ़ोन पर सेव हैं"
+                        else "सुरक्षित गेटवे सेटअप आवश्यक है",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
@@ -126,11 +126,11 @@ fun PhoneCallAgentScreen(navController: NavController) {
                     Text("AI इनकमिंग कॉल रूटिंग", color = colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp), fontSize = 13.sp)
                 }
                 Text(
-                    "Caller पहले आपके Jio SIM पर ring करेगा. जवाब न देने पर carrier call को Edesy DID पर forward करेगा, जहाँ $assistantName बातचीत संभालेगी. यह Android द्वारा SIM audio intercept नहीं करता.",
+                    "कॉलर पहले आपके Jio SIM पर कॉल करेगा। जवाब न देने पर टेलीकॉम नेटवर्क कॉल को Edesy DID पर फ़ॉरवर्ड करेगा, जहाँ $assistantName बातचीत संभालेगी। यह सुविधा Android के ज़रिए SIM ऑडियो को इंटरसेप्ट नहीं करती।",
                     color = colors.textSecondary, fontSize = 13.sp
                 )
                 Text(
-                    "पहले Edesy DID और inbound Media Stream configure करें. Two-way call test सफल होने से पहले Jio forwarding चालू न करें.",
+                    "पहले Edesy DID और इनकमिंग Media Stream कॉन्फ़िगर करें। दोनों तरफ़ की आवाज़ का परीक्षण सफल होने से पहले Jio कॉल फ़ॉरवर्डिंग चालू न करें।",
                     color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium
                 )
             }
@@ -142,17 +142,17 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 NovaTextField(value = backendUrl, onValueChange = { backendUrl = it },
                     modifier = Modifier.fillMaxWidth(), placeholder = TelephonyGatewayStore.get(context).baseUrl.ifBlank { com.Lia.assistant.data.VoiceGatewaySettings.DEFAULT_BASE_URL })
                 NovaTextField(value = gatewayToken, onValueChange = { gatewayToken = it },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "backend GATEWAY_TOKEN", secret = true)
+                    modifier = Modifier.fillMaxWidth(), placeholder = "बैकएंड GATEWAY_TOKEN", secret = true)
                 Text(
-                    "URL और gateway token इस फोन पर Android Keystore-backed encrypted storage में रखे जाते हैं.",
+                    "URL और गेटवे टोकन इस फ़ोन पर Android Keystore-सुरक्षित एन्क्रिप्टेड स्टोरेज में रखे जाते हैं।",
                     color = colors.textSecondary, fontSize = 12.sp
                 )
                 NovaButton(text = "सुरक्षित कनेक्शन सेव करें", onClick = {
                     try {
                         TelephonyGatewayStore.save(context, backendUrl, gatewayToken)
-                        resultText = "backend connection saved securely."
+                        resultText = "बैकएंड कनेक्शन सुरक्षित रूप से सेव हुआ।"
                     } catch (error: Exception) {
-                        resultText = error.message ?: "Could not save backend connection."
+                        resultText = error.message ?: "बैकएंड कनेक्शन सेव नहीं हो सका।"
                     }
                 }, modifier = Modifier.fillMaxWidth())
                 NovaButton(text = "सेव किया कनेक्शन हटाएँ", onClick = {
@@ -161,9 +161,9 @@ fun PhoneCallAgentScreen(navController: NavController) {
                         backendUrl = ""
                         gatewayToken = ""
                         callRows = emptyList()
-                        resultText = "Saved backend URL and gateway token were cleared."
+                        resultText = "सेव किया गया बैकएंड URL और गेटवे टोकन हटा दिए गए।"
                     } catch (error: Exception) {
-                        resultText = error.message ?: "Could not clear saved backend connection."
+                        resultText = error.message ?: "सेव किया गया बैकएंड कनेक्शन हटाया नहीं जा सका।"
                     }
                 }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
@@ -179,16 +179,16 @@ fun PhoneCallAgentScreen(navController: NavController) {
                             val missing = body.optJSONArray("missing")
                             val missingText = (0 until (missing?.length() ?: 0)).mapNotNull { missing?.optString(it) }
                             resultText = buildString {
-                                append("Provider configured: ").append(body.optBoolean("configured"))
-                                append("\nPreflight ready: ").append(body.optBoolean("preflightReady"))
-                                append("\nAI name: ").append(assistantName)
+                                append("प्रदाता कॉन्फ़िगर है: ").append(body.optBoolean("configured"))
+                                append("\nप्री-फ़्लाइट तैयार: ").append(body.optBoolean("preflightReady"))
+                                append("\nAI का नाम: ").append(assistantName)
                                 val history = body.optJSONObject("callHistory")
-                                append("\nEncrypted durable call history: ").append(if (history?.optBoolean("durable") == true) "READY" else "not configured")
+                                append("\nएन्क्रिप्टेड स्थायी कॉल इतिहास: ").append(if (history?.optBoolean("durable") == true) "READY" else "कॉन्फ़िगर नहीं है")
                                 val historyMissing = history?.optJSONArray("missing")
-                                if (historyMissing != null && historyMissing.length() > 0) append("\nCall-history secrets missing: ").append((0 until historyMissing.length()).joinToString(", ") { historyMissing.optString(it) })
+                                if (historyMissing != null && historyMissing.length() > 0) append("\nकॉल इतिहास के लिए आवश्यक secrets नहीं मिले: ").append((0 until historyMissing.length()).joinToString(", ") { historyMissing.optString(it) })
                                 val historyError = history?.optString("error").orEmpty()
-                                if (historyError.isNotBlank()) append("\nCall-history error: ").append(historyError)
-                                if (missingText.isNotEmpty()) append("\nMissing provider config: ").append(missingText.joinToString(", "))
+                                if (historyError.isNotBlank()) append("\nकॉल इतिहास त्रुटि: ").append(historyError)
+                                if (missingText.isNotEmpty()) append("\nप्रदाता कॉन्फ़िगरेशन अधूरा: ").append(missingText.joinToString(", "))
                                 append("\n").append(body.optString("note"))
                             }
                         }
@@ -198,9 +198,9 @@ fun PhoneCallAgentScreen(navController: NavController) {
                             val steps = body.optJSONArray("steps")
                             val details = (0 until (steps?.length() ?: 0)).mapNotNull { index ->
                                 val step = steps?.optJSONObject(index) ?: return@mapNotNull null
-                                "${step.optString("step")}: ${if (step.optBoolean("ok")) "PASS" else "FAIL"} — ${step.optString("detail")}"
+                                "${step.optString("step")}: ${if (step.optBoolean("ok")) "सफल" else "विफल"} — ${step.optString("detail")}"
                             }
-                            resultText = "Edesy audio preflight: ${if (body.optBoolean("ok")) "PASS" else "NOT READY"}\n" + details.joinToString("\n")
+                            resultText = "Edesy audio preflight: ${if (body.optBoolean("ok")) "सफल" else "तैयार नहीं"}\n" + details.joinToString("\n")
                         }
                     }, modifier = Modifier.fillMaxWidth(), enabled = !loading)
                 }
@@ -210,16 +210,16 @@ fun PhoneCallAgentScreen(navController: NavController) {
                         callRows = (0 until (calls?.length() ?: 0)).mapNotNull { index ->
                             val item = calls?.optJSONObject(index) ?: return@mapNotNull null
                             buildString {
-                                append(item.optString("startedAt", "Time unavailable"))
-                                append(" • ").append(item.optString("caller", "Unknown caller"))
-                                append(" • ").append(item.optString("status", "unknown"))
+                                append(item.optString("startedAt", "समय उपलब्ध नहीं"))
+                                append(" • ").append(item.optString("caller", "अज्ञात कॉलर"))
+                                append(" • ").append(item.optString("status", "अज्ञात"))
                                 val transcript = item.optJSONArray("transcript")
-                                append(" • Transcript: ").append(transcript?.length() ?: 0).append(" lines")
+                                append(" • ट्रांसक्रिप्ट: ").append(transcript?.length() ?: 0).append(" पंक्तियाँ")
                                 val summary = item.optString("summary").trim()
-                                if (summary.isNotBlank()) append("\nSummary: ").append(summary.take(500))
+                                if (summary.isNotBlank()) append("\nसारांश: ").append(summary.take(500))
                             }
                         }
-                        resultText = "Loaded ${callRows.size} recent call record(s). Storage: ${if (body.optBoolean("durable")) "encrypted Firestore" else "not durable / unavailable"}." + if (body.optString("warning").isNotBlank()) "\\n" + body.optString("warning") else ""
+                        resultText = "हाल की ${callRows.size} कॉल प्रविष्टियाँ लोड हुईं। स्टोरेज: ${if (body.optBoolean("durable")) "एन्क्रिप्टेड Firestore" else "स्थायी स्टोरेज उपलब्ध नहीं"}." + if (body.optString("warning").isNotBlank()) "\\n" + body.optString("warning") else ""
                     }
                 }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY, enabled = !loading)
                 if (loading) Text("सुरक्षित कनेक्शन हो रहा है…", color = colors.accent, fontSize = 12.sp)
@@ -236,7 +236,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
         }
 
         Text(
-            "Safety: forwarding is controlled by Jio, not this app. Keep unconditional forwarding off. First test the Edesy number directly, including two-way audio and hang-up, then ask Jio to enable no-answer forwarding with a ring delay.",
+            "सुरक्षा: कॉल फ़ॉरवर्डिंग Jio नियंत्रित करता है, यह ऐप नहीं। बिना शर्त फ़ॉरवर्डिंग बंद रखें। पहले Edesy नंबर पर दोनों तरफ़ की आवाज़ और कॉल समाप्त करने का परीक्षण करें; उसके बाद Jio से रिंग विलंब के साथ केवल जवाब न मिलने पर फ़ॉरवर्डिंग चालू करने को कहें।",
             color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 24.dp)
         )
     }
