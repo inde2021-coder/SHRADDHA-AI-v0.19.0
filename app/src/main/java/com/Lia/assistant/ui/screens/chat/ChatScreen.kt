@@ -67,7 +67,6 @@ import `in`.shraddha.ai.future.OnlineAiConsent
 import com.Lia.assistant.voice.MobileSpeechOutput
 import com.Lia.assistant.voice.LanguageDetector
 import `in`.shraddha.ai.brain.PersistentChatMemory
-import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.brain.LocalKnowledgeAnswer
