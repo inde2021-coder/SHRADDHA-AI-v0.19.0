@@ -181,6 +181,10 @@ PY
     scroll_settings_until "गोपनीयता और सुरक्षा"
     tap_accessible_node "$CAPTURE_DIR/settings-current-hierarchy.xml" "गोपनीयता और सुरक्षा"
     capture_page "settings-privacy-expanded"
+    # Expanded Settings content continues below the viewport. Scroll the
+    # Settings container before looking for the nested Privacy Center action.
+    "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 650 450
+    capture_page "settings-privacy-expanded"
     tap_accessible_node "$CAPTURE_DIR/settings-privacy-expanded-hierarchy.xml" "गोपनीयता केंद्र"
     capture_page "privacy"
     "$ADB" -s "$SERIAL" shell input keyevent 4
