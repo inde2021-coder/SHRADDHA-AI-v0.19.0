@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Arrowवापस
 import android.net.Uri
 import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,7 +72,7 @@ fun SocialPublishingScreen(navController: NavController) {
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
     var needsManualReview by remember { mutableStateOf(false) }
-    var showManualRetryConfirm by remember { mutableStateOf(false) }
+    var showManualRetryपुष्टि करें by remember { mutableStateOf(false) }
     var xConnected by remember { mutableStateOf(false) }
 
     LaunchedEffect(platform) {
@@ -174,7 +174,7 @@ fun SocialPublishingScreen(navController: NavController) {
         busy = true
         scope.launch {
             val result = runCatching { SocialPublishingClient.cancel(context, id) }
-            status = result.fold({ "Scheduled post cancelled." }, { "Cancel failed: ${it.message}" })
+            status = result.fold({ "Scheduled post cancelled." }, { "रद्द करें failed: ${it.message}" })
             busy = false
             loadPosts()
         }
@@ -227,9 +227,9 @@ fun SocialPublishingScreen(navController: NavController) {
     }
 
     Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NovaTopBar(title = "SOCIAL PUBLISHER", navigationIcon = {
-            IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+        NovaTopBar(title = "सोशल पब्लिशर", navigationIcon = {
+            IconButton(onClick = { navController.popवापसStack() }) {
+                Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaButton(
@@ -240,31 +240,31 @@ fun SocialPublishingScreen(navController: NavController) {
             type = NovaButtonType.SECONDARY
         )
         NovaGlassCard {
-            Text("PLATFORM", color = colors.accent)
+            Text("प्लेटफ़ॉर्म", color = colors.accent)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 platforms.forEach { item ->
                     FilterChip(selected = platform == item, onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), label = { Text(item.replaceFirstChar { it.uppercase() }) })
                 }
             }
-            OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
-            Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 characters • X weighted-length rules may be stricter" else "${text.length}/5000 characters", color = colors.textSecondary)
+            OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("पोस्ट का टेक्स्ट") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
+            Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 अक्षर • X के weighted-length नियम अधिक सख्त हो सकते हैं" else "${text.length}/5000 characters", color = colors.textSecondary)
             if (platform == "x") Text("X supports text, JPEG/PNG images, MP4 video and GIF attachments (up to 8 MiB per media file in this build). Connect your X account below; OAuth tokens stay encrypted on the backend.", color = colors.textSecondary)
             if (platform == "x") {
                 Text(if (xConnected) "X account is connected with OAuth 2.0." else "Connect your X account with OAuth 2.0 PKCE. Shraddha never asks you to paste an X password or access token.", color = colors.textSecondary)
-                NovaButton(text = if (xConnected) "RECONNECT X ACCOUNT" else "CONNECT X ACCOUNT", onClick = {
+                NovaButton(text = if (xConnected) "X अकाउंट फिर कनेक्ट करें" else "X अकाउंट कनेक्ट करें", onClick = {
                     busy = true
                     scope.launch {
                         val result = runCatching { SocialPublishingClient.startXOAuth(context) }
                         result.onSuccess { authUrl ->
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))) }
-                                .onSuccess { status = "Complete X authorization in the browser, then return and tap CHECK CONNECTION." }
+                                .onSuccess { status = "Complete X authorization in the browser, then return and tap कनेक्शन जाँचें." }
                                 .onFailure { status = "Could not open the X authorization page: " + (it.message ?: "unknown error") }
                         }.onFailure { status = "X OAuth could not start: " + (it.message ?: "check gateway OAuth configuration") }
                         busy = false
                     }
                 }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NovaButton(text = "CHECK CONNECTION", onClick = {
+                    NovaButton(text = "कनेक्शन जाँचें", onClick = {
                         busy = true
                         scope.launch {
                             runCatching { SocialPublishingClient.xOAuthStatus(context) }
@@ -273,7 +273,7 @@ fun SocialPublishingScreen(navController: NavController) {
                             busy = false
                         }
                     }, enabled = !busy, modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
-                    NovaButton(text = "DISCONNECT", onClick = {
+                    NovaButton(text = "डिस्कनेक्ट करें", onClick = {
                         busy = true
                         scope.launch {
                             runCatching { SocialPublishingClient.disconnectXOAuth(context) }
@@ -285,14 +285,14 @@ fun SocialPublishingScreen(navController: NavController) {
                 }
             }
             if (platform == "instagram" || platform == "facebook") {
-                Text(if (platform == "instagram") "Instagram media type" else "Facebook Page media type", color = colors.accent)
+                Text(if (platform == "instagram") "Instagram मीडिया प्रकार" else "Facebook Page मीडिया प्रकार", color = colors.accent)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     (if (platform == "instagram") listOf("image", "reel", "story_image", "story_video") else listOf("image", "video")).forEach { kind ->
                         FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = { mediaKind = kind }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replace('_', ' ').replaceFirstChar { it.uppercase() }) })
                     }
                 }
-                OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, label = { Text("Public HTTPS media URL") }, modifier = Modifier.fillMaxWidth())
-                NovaButton(text = if (busy) "UPLOADING…" else "SELECT & UPLOAD MEDIA", onClick = {
+                OutlinedTextField(value = mediaUrl, onValueChange = { mediaUrl = it.take(2048) }, label = { Text("पब्लिक HTTPS मीडिया URL") }, modifier = Modifier.fillMaxWidth())
+                NovaButton(text = if (busy) "UPLOADING…" else "मीडिया चुनें और अपलोड करें", onClick = {
                     val types = if (mediaKind in setOf("image", "story_image")) arrayOf("image/jpeg", "image/png", "image/webp") else arrayOf("video/mp4")
                     pickerPlatform = platform
                     pickerMediaKind = mediaKind
@@ -309,7 +309,7 @@ fun SocialPublishingScreen(navController: NavController) {
         }
         if (sharedFiles.isNotEmpty()) {
             NovaGlassCard {
-                Text("SHARED FROM ANOTHER APP", color = colors.accent)
+                Text("दूसरे ऐप से साझा", color = colors.accent)
                 Text("Files are copied into Shraddha AI private storage first. Select the destination platform above, then attach a file. Only one file is attached per post.", color = colors.textSecondary)
                 sharedFiles.forEach { file ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -330,7 +330,7 @@ fun SocialPublishingScreen(navController: NavController) {
 
         if (platform in setOf("telegram", "mastodon", "x")) {
             NovaGlassCard {
-                Text("POST MEDIA", color = colors.accent)
+                Text("मीडिया पोस्ट करें", color = colors.accent)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     (if (platform == "x") listOf("image", "video", "gif") else listOf("image", "video")).forEach { kind ->
                         FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = {
@@ -342,7 +342,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         }, modifier = Modifier.fillMaxWidth(), label = { Text(kind.replaceFirstChar { it.uppercase() }) })
                     }
                 }
-                NovaButton(text = if (busy) "PREPARING…" else "SELECT IMAGE / VIDEO (MAX 8 MiB)", onClick = {
+                NovaButton(text = if (busy) "PREPARING…" else "इमेज / वीडियो चुनें (अधिकतम 8 MiB)", onClick = {
                     val types = when {
                         platform == "x" && mediaKind == "image" -> arrayOf("image/jpeg", "image/png")
                         platform == "x" && mediaKind == "video" -> arrayOf("video/mp4")
@@ -373,24 +373,24 @@ fun SocialPublishingScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("DURABLE SCHEDULE", color = colors.accent)
-            OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, label = { Text("ISO-8601 date/time with timezone") }, modifier = Modifier.fillMaxWidth())
+            Text("स्थायी शेड्यूल", color = colors.accent)
+            OutlinedTextField(value = scheduledAt, onValueChange = { scheduledAt = it.take(48) }, label = { Text("टाइमज़ोन सहित ISO-8601 तारीख/समय") }, modifier = Modifier.fillMaxWidth())
             Text("Use ISO-8601 with a timezone. Instagram Feed/Reel/Story and Facebook Page image/video scheduling use the selected media type and a public HTTPS media URL. Telegram and Mastodon currently schedule text-only posts; attached binary media must be published immediately. Scheduling requires Firebase sign-in and backend Firebase Admin credentials. Ambiguous provider outcomes are not blindly retried.", color = colors.textSecondary)
         }
         NovaGlassCard {
             Text(status, color = colors.textSecondary)
             if (needsManualReview) {
-                Text("Manual inspection is required before another attempt.", color = colors.textSecondary)
+                Text("दोबारा प्रयास करने से पहले मैन्युअल जाँच आवश्यक है।", color = colors.textSecondary)
                 NovaButton(
                     text = "I CHECKED THE ACCOUNT — ALLOW ONE NEW ATTEMPT",
-                    onClick = { showManualRetryConfirm = true },
+                    onClick = { showManualRetryपुष्टि करें = true },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NovaButton(text = "REFRESH SCHEDULE", onClick = { loadPosts() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                NovaButton(text = "शेड्यूल रीफ़्रेश करें", onClick = { loadPosts() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
             scheduledPosts?.let { posts ->
                 for (i in 0 until posts.length()) {
@@ -404,22 +404,22 @@ fun SocialPublishingScreen(navController: NavController) {
                         if (post.optString("mediaKind").isNotBlank()) Text("Media: ${post.optString("mediaKind")} • ${post.optString("mediaUrl")}", color = colors.textSecondary)
                         Text(post.optString("text"), color = colors.textPrimary)
                         if (post.optString("status") == "pending") {
-                            NovaButton(text = "CANCEL SCHEDULED POST", onClick = { cancelPost(post.optString("id")) }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                            NovaButton(text = "शेड्यूल पोस्ट रद्द करें", onClick = { cancelPost(post.optString("id")) }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                         }
                     }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                NovaButton(text = "PUBLISH NOW", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth())
-                NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                NovaButton(text = "अभी प्रकाशित करें", onClick = { pendingAction = "publish" }, enabled = !busy && text.isNotBlank() && ( platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth())
+                NovaButton(text = "शेड्यूल करें", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
         }
     }
 
-    if (showManualRetryConfirm) {
+    if (showManualRetryपुष्टि करें) {
         AlertDialog(
-            onDismissRequest = { if (!busy) showManualRetryConfirm = false },
-            title = { Text("Confirm account inspection") },
+            onDismissRequest = { if (!busy) showManualRetryपुष्टि करें = false },
+            title = { Text("अकाउंट जाँच की पुष्टि करें") },
             text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -440,31 +440,31 @@ fun SocialPublishingScreen(navController: NavController) {
                     val voiceCleared = runCatching {
                         DeviceLinkManager.clearUncertainVoiceSocialRequest(context, platform, text.trim(), true)
                     }.getOrDefault(false)
-                    showManualRetryConfirm = false
+                    showManualRetryपुष्टि करें = false
                     if (uiCleared || voiceCleared) {
                         needsManualReview = false
-                        status = "Local retry ID cleared after your account inspection. Review the post again and tap PUBLISH NOW for a fresh confirmation."
+                        status = "Local retry ID cleared after your account inspection. Review the post again and tap अभी प्रकाशित करें for a fresh confirmation."
                     } else {
                         status = "Could not clear the local retry key. No new publish request was created."
                     }
-                }, enabled = !busy) { Text("I VERIFIED NO POST EXISTS") }
+                }, enabled = !busy) { Text("मैंने जाँच लिया, पोस्ट मौजूद नहीं है") }
             },
-            dismissButton = { TextButton(onClick = { showManualRetryConfirm = false }, enabled = !busy) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showManualRetryपुष्टि करें = false }, enabled = !busy) { Text("रद्द करें") } }
         )
     }
 
     if (pendingAction.isNotBlank()) {
         AlertDialog(
             onDismissRequest = { if (!busy) pendingAction = "" },
-            title = { Text(if (pendingAction == "publish") "Confirm exact post" else "Confirm scheduled post") },
+            title = { Text(if (pendingAction == "publish") "सटीक पोस्ट की पुष्टि करें" else "शेड्यूल पोस्ट की पुष्टि करें") },
             text = { Text(
                 "Platform: ${platform.uppercase()}\n" +
                     (if (platform == "instagram" || platform == "facebook") "Media: $mediaKind\nURL: $mediaUrl\n" else if (mediaBase64.isNotBlank()) "Attachment: $mediaKind • $mediaFileName • $mediaMimeType\n" else "") +
                     "\n${text.trim()}\n\n" +
                     (if (pendingAction == "schedule") "Scheduled at: $scheduledAt" else "Publish immediately")
             ) },
-            confirmButton = { TextButton(onClick = { run(pendingAction) }, enabled = !busy) { Text("Confirm") } },
-            dismissButton = { TextButton(onClick = { pendingAction = "" }, enabled = !busy) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { run(pendingAction) }, enabled = !busy) { Text("पुष्टि करें") } },
+            dismissButton = { TextButton(onClick = { pendingAction = "" }, enabled = !busy) { Text("रद्द करें") } }
         )
     }
 }
