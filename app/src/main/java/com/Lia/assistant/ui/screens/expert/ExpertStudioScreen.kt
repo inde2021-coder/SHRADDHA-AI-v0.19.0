@@ -136,18 +136,18 @@ private fun EngineeringExportPanel() {
         if (uri != null) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pendingScad.toByteArray(Charsets.UTF_8)) }
-                    ?: error("Could not open the selected destination.")
+                    ?: error("चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
             }
-            exportStatus = result.fold({ "OpenSCAD file saved successfully." }, { "SCAD export failed: ${it.message}" })
+            exportStatus = result.fold({ "OpenSCAD फ़ाइल सफलतापूर्वक सेव हुई।" }, { "SCAD एक्सपोर्ट विफल: ${it.message}" })
         }
     }
     val dxfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/dxf")) { uri ->
         if (uri != null) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pendingDxf.toByteArray(Charsets.UTF_8)) }
-                    ?: error("Could not open the selected destination.")
+                    ?: error("चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
             }
-            exportStatus = result.fold({ "DXF outline saved successfully. Units: millimetres." }, { "DXF export failed: ${it.message}" })
+            exportStatus = result.fold({ "DXF आउटलाइन सेव हुई। माप की इकाई: मिलीमीटर।" }, { "DXF एक्सपोर्ट विफल: ${it.message}" })
         }
     }
 
@@ -155,9 +155,9 @@ private fun EngineeringExportPanel() {
         if (uri != null) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pendingCsv.toByteArray(Charsets.UTF_8)) }
-                    ?: error("Could not open the selected destination.")
+                    ?: error("चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
             }
-            exportStatus = result.fold({ "KiCad placement CSV saved successfully." }, { "CSV export failed: ${it.message}" })
+            exportStatus = result.fold({ "KiCad प्लेसमेंट CSV सफलतापूर्वक सेव हुई।" }, { "CSV एक्सपोर्ट विफल: ${it.message}" })
         }
     }
 
@@ -172,7 +172,7 @@ private fun EngineeringExportPanel() {
             NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "छेद का व्यास", singleLine = true)
             NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "किनारे से दूरी", singleLine = true)
         }
-        NovaButton(text = " .SCAD एक्सपोर्ट करें", onClick = {
+        NovaButton(text = ".SCAD एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.openScadMountingPlate(
                 plateWidth.toDoubleOrNull() ?: Double.NaN,
                 plateHeight.toDoubleOrNull() ?: Double.NaN,
@@ -181,7 +181,7 @@ private fun EngineeringExportPanel() {
                 edgeOffset.toDoubleOrNull() ?: Double.NaN
             )
             result.onSuccess { pendingScad = it; scadLauncher.launch("shraddha-mounting-plate.scad") }
-                .onFailure { exportStatus = "SCAD export blocked: ${it.message}" }
+                .onFailure { exportStatus = "SCAD एक्सपोर्ट रोका गया: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
         NovaButton(text = "2D .DXF एक्सपोर्ट करें", onClick = {
@@ -193,7 +193,7 @@ private fun EngineeringExportPanel() {
                 edgeOffset.toDoubleOrNull() ?: Double.NaN
             )
             result.onSuccess { pendingDxf = it; dxfLauncher.launch("shraddha-mounting-plate.dxf") }
-                .onFailure { exportStatus = "DXF export blocked: ${it.message}" }
+                .onFailure { exportStatus = "DXF एक्सपोर्ट रोका गया: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
         Text("KiCad कंपोनेंट प्लेसमेंट CSV", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -209,7 +209,7 @@ private fun EngineeringExportPanel() {
                 ledCount.toIntOrNull() ?: -1
             )
             result.onSuccess { pendingCsv = it; csvLauncher.launch("shraddha-kicad-placement.csv") }
-                .onFailure { exportStatus = "CSV export blocked: ${it.message}" }
+                .onFailure { exportStatus = "CSV एक्सपोर्ट रोका गया: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
         Text(exportStatus, color = LocalNovaColors.current.textSecondary, fontSize = 12.sp)
     }
@@ -258,7 +258,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 ExpertProjectLibrary(context).save(title, content, workspace, task, usedProvider)
             }
             mainHandler.post {
-                saved.onSuccess { library = it; status = "Result saved to encrypted Expert Project Library." }
+                saved.onSuccess { library = it; status = "परिणाम एन्क्रिप्टेड विशेषज्ञ प्रोजेक्ट लाइब्रेरी में सेव हो गया।" }
                     .onFailure { status = "Result received, but secure library save failed: ${it.message}" }
             }
         }
@@ -276,7 +276,7 @@ fun ExpertStudioScreen(navController: NavController) {
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "कॉन्फ़िगर किए गए Expert API को अनुरोध भेजा जा रहा है…"
+        status = "कॉन्फ़िगर किए गए विशेषज्ञ API को अनुरोध भेजा जा रहा है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.expertAssist(
             config.baseUrl, config.gatewayToken, apiProviderKey(provider), domain, mode, question.trim()
@@ -304,13 +304,13 @@ fun ExpertStudioScreen(navController: NavController) {
             return
         }
         if (question.isBlank()) {
-            status = "पहले प्रोजेक्ट का अनुरोध लिखें।"
+            status = "पहले प्रोजेक्ट का विवरण लिखें।"
             return
         }
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "Studio Work अनुरोध चल रहा है…"
+        status = "स्टूडियो कार्य चल रहा है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.studioWork(
             config.baseUrl, config.gatewayToken, apiProviderKey(provider), studioWorkspaceKey(domain), studioTaskKey(mode), question.trim()
@@ -470,7 +470,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 value = question,
                 onValueChange = { question = it.take(16_000) },
                 modifier = Modifier.fillMaxWidth().height(150.dp),
-                placeholder = "अपना सवाल, project brief या troubleshooting request लिखें…",
+                placeholder = "अपना सवाल, प्रोजेक्ट विवरण या समस्या का वर्णन लिखें…",
                 singleLine = false
             )
             Text("${question.length}/16000", color = colors.textTertiary, fontSize = 12.sp)
