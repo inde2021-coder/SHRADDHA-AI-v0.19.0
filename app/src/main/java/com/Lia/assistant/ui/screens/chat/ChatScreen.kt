@@ -112,14 +112,6 @@ fun ChatScreen(
     var inputText by remember { mutableStateOf("") }
     var isTyping by remember { mutableStateOf(false) }
 
-    // A paired-PC suggestion is prefilled for review only; sending still requires
-    // the user's normal Send action.
-    LaunchedEffect(Unit) {
-        ProactiveConversationHandoff.consume()?.let { suggestion ->
-            inputText = suggestion
-        }
-    }
-
     // Auto-scroll on new message
     LaunchedEffect(messages.size, isTyping) {
         if (messages.isNotEmpty()) {
