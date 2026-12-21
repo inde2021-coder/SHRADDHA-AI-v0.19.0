@@ -99,7 +99,7 @@ private fun DebugRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = colors.textSecondary, modifier = Modifier.weight(1f))
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.accent, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text(text = label, fontSize = 13.sp, color = colors.textSecondary, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.accent, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
