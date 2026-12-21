@@ -1036,7 +1036,7 @@ private fun SettingsScreenContent(
                         value = gatewayUsernameInput,
                         onValueChange = { gatewayUsernameInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("लॉगिन यूज़रनेम") },
+                        placeholder = { Text("लॉगिन यूज़रनेम") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1044,7 +1044,7 @@ private fun SettingsScreenContent(
                         value = gatewayPasswordInput,
                         onValueChange = { gatewayPasswordInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("लॉगिन पासवर्ड") },
+                        placeholder = { Text("लॉगिन पासवर्ड") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
@@ -1161,7 +1161,7 @@ private fun SettingsScreenContent(
                         value = monthlyBudgetInput,
                         onValueChange = { monthlyBudgetInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("मासिक सीमा (USD)") },
+                        placeholder = { Text("मासिक सीमा (USD)") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -1176,7 +1176,7 @@ private fun SettingsScreenContent(
                         value = modelPricesInput,
                         onValueChange = { modelPricesInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("कीमत तालिका JSON") },
+                        placeholder = { Text("कीमत तालिका JSON") },
                         minLines = 4,
                         maxLines = 8
                     )
