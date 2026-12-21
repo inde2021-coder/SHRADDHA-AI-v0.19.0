@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ fun OnboardingScreen(
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val orbSize = (LocalConfiguration.current.screenHeightDp.dp * 0.22f).coerceIn(128.dp, 190.dp)
     val assistantName = NovaPreferences.getString(
         context,
         NovaPreferences.Keys.ASSISTANT_NAME,
@@ -134,18 +136,18 @@ fun OnboardingScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    modifier = Modifier.size(190.dp),
+                    modifier = Modifier.size(orbSize),
                     contentAlignment = Alignment.Center
                 ) {
                     LiaOrb3D(
                         state = page.orbState,
-                        size = 190.dp,
+                        size = orbSize,
                         amplitude = if (page.orbState == NovaOrbState.SPEAKING) 0.5f else 0.1f,
                         style = page.orbStyle
                     )
                 }
 
-                Spacer(modifier = Modifier.height(36.dp))
+                Spacer(modifier = Modifier.height((orbSize * 0.16f).coerceIn(16.dp, 28.dp)))
 
                 Text(
                     text = page.title,
@@ -153,7 +155,10 @@ fun OnboardingScreen(
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    lineHeight = 32.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -163,7 +168,8 @@ fun OnboardingScreen(
                     fontSize = 14.sp,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
-                    lineHeight = 22.sp
+                    lineHeight = 22.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
