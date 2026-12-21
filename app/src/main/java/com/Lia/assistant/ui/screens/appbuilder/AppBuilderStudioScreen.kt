@@ -20,8 +20,8 @@ import java.util.zip.ZipOutputStream
 /** Visual screen composer. Parent navigation supplies the route and handles project persistence/export. */
 @Composable
 fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String) -> Unit = { _, _ -> }) {
-    var projectName by remember { mutableStateOf("मेरा श्रद्धा ऐप") }
-    var screenTitle by remember { mutableStateOf("स्वागत है") }
+    var projectName by remember { mutableStateOf("") }
+    var screenTitle by remember { mutableStateOf("") }
     var packageName by remember { mutableStateOf("in.shraddha.generated") }
     var selectedType by remember { mutableStateOf(AppComponent.Type.TEXT) }
     val components = remember { mutableStateListOf<AppComponent>() }
@@ -153,7 +153,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                     OutlinedTextField(
                         value = item.label,
                         onValueChange = { value -> components[index] = item.copy(label = value.take(120)) },
-                        label = { Text("कंपोनेंट ${index + 1} का लेबल") },
+                        placeholder = { Text("कंपोनेंट ${index + 1} का लेबल") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -161,7 +161,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         OutlinedTextField(
                             value = item.value,
                             onValueChange = { value -> components[index] = item.copy(value = value.take(500)) },
-                            label = { Text("फ़ील्ड की शुरुआती वैल्यू") },
+                            placeholder = { Text("फ़ील्ड की शुरुआती वैल्यू") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -170,7 +170,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         OutlinedTextField(
                             value = item.action,
                             onValueChange = { value -> components[index] = item.copy(action = value.take(80)) },
-                            label = { Text("बटन एक्शन की") },
+                            placeholder = { Text("बटन एक्शन की") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
