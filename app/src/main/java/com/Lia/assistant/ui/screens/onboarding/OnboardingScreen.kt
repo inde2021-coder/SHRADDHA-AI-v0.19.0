@@ -63,26 +63,26 @@ fun OnboardingScreen(
 
     val pages = listOf(
         OnboardingPageData(
-            title = "A Pearl of Light in the Night",
-            description = "Welcome to $assistantName. Hindi, Hinglish and English voice intelligence with personal memory and device assistance.",
+            title = "अँधेरी रात में रोशनी का मोती",
+            description = "$assistantName में आपका स्वागत है। हिंदी, Hinglish और English में बातचीत, personal memory और फोन की मदद—सब एक ही जगह।",
             orbStyle = NovaOrbStyle.NOVA,
             orbState = NovaOrbState.IDLE
         ),
         OnboardingPageData(
-            title = "Speak Hindi, Hinglish or English",
-            description = "Naturally switch between languages. $assistantName automatically matches your tone, language, and nuance turn by turn.",
+            title = "हिंदी, Hinglish या English में बात करें",
+            description = "आप जिस भाषा में बात करेंगे, $assistantName उसी भाषा और अंदाज़ में जवाब देने की कोशिश करेगा।",
             orbStyle = NovaOrbStyle.AURORA,
             orbState = NovaOrbState.LISTENING
         ),
         OnboardingPageData(
-            title = "Your Phone, Hands-Free",
-            description = "Open apps, make calls, and send WhatsApp messages seamlessly with real-time on-device voice assistance.",
+            title = "बिना हाथ लगाए फोन चलाएँ",
+            description = "आवाज़ से ऐप खोलें, कॉल करें और WhatsApp संदेश भेजें—अनुमति मिलने पर फोन पर ही voice assistance के साथ।",
             orbStyle = NovaOrbStyle.ENERGY,
             orbState = NovaOrbState.SPEAKING
         ),
         OnboardingPageData(
-            title = "Website Forge 3D",
-            description = "Say '$assistantName, ek cafe ki website banao' and watch a complete animated 3D website come alive in the Forge Reactor.",
+            title = "3D Website Forge",
+            description = "कहें, '$assistantName, ek cafe ki website banao' और Forge Reactor में अपनी 3D animated website बनते देखें।",
             orbStyle = NovaOrbStyle.ARCHER,
             orbState = NovaOrbState.CONNECTING
         )
@@ -111,7 +111,7 @@ fun OnboardingScreen(
             horizontalArrangement = Arrangement.End
         ) {
             NovaButton(
-                text = "Skip",
+                text = "छोड़ें",
                 onClick = { completeOnboarding() },
                 type = NovaButtonType.TEXT
             )
@@ -192,7 +192,7 @@ fun OnboardingScreen(
 
             val isLastPage = pagerState.currentPage == pages.size - 1
             NovaButton(
-                text = if (isLastPage) "Get Started" else "Next",
+                text = if (isLastPage) "शुरू करें" else "आगे बढ़ें",
                 onClick = {
                     if (isLastPage) {
                         completeOnboarding()
