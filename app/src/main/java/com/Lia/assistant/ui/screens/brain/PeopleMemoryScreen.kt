@@ -81,26 +81,26 @@ fun PeopleMemoryScreen(navController: NavController) {
     ) {
         NovaTopBar(title = "PEOPLE MEMORY", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("CONSENT-BASED PERSONAL NOTES", color = colors.accent)
+                Text("सहमति से व्यक्तिगत नोट्स", color = colors.accent)
                 Text(
                     "Save only details this person (or their authorized guardian) has agreed to share. This feature does not identify faces, match voices or record people automatically.",
                     color = colors.textSecondary
                 )
                 OutlinedTextField(value = name, onValueChange = { name = it.take(100) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Person name") }, singleLine = true)
+                    modifier = Modifier.fillMaxWidth(), label = { Text("व्यक्ति का नाम") }, singleLine = true)
                 OutlinedTextField(value = relationship, onValueChange = { relationship = it.take(60) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Relationship (optional)") }, singleLine = true)
+                    modifier = Modifier.fillMaxWidth(), label = { Text("रिश्ता (वैकल्पिक)") }, singleLine = true)
                 OutlinedTextField(value = notes, onValueChange = { notes = it.take(1000) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Notes (optional)") }, minLines = 3)
+                    modifier = Modifier.fillMaxWidth(), label = { Text("नोट्स (वैकल्पिक)") }, minLines = 3)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy)
-                    Text("I have this person's permission (or guardian authorization).", color = colors.textSecondary)
+                    Text("मेरे पास इस व्यक्ति की अनुमति (या अभिभावक की स्वीकृति) है।", color = colors.textSecondary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowOnlineAiContext, onCheckedChange = { enabled ->
@@ -115,9 +115,9 @@ fun PeopleMemoryScreen(navController: NavController) {
                             busy = false
                         }
                     }, enabled = !busy)
-                    Text("I have separate permission from every saved person (or guardian) to share their notes with online AI.", color = colors.textSecondary)
+                    Text("हर सेव किए गए व्यक्ति (या अभिभावक) से उनके नोट्स ऑनलाइन AI के साथ साझा करने की अलग अनुमति है।", color = colors.textSecondary)
                 }
-                Text("Off by default. Adding or editing a person turns sharing off again until you review permission for everyone.", color = colors.textSecondary)
+                Text("डिफ़ॉल्ट रूप से बंद। किसी व्यक्ति को जोड़ने या बदलने पर सभी की अनुमति दोबारा जाँचने तक शेयरिंग बंद रहेगी।", color = colors.textSecondary)
                 NovaButton(
                     text = if (busy) "SAVING…" else "SAVE WITH CONSENT",
                     enabled = !busy && consent && name.isNotBlank(),
@@ -151,9 +151,9 @@ fun PeopleMemoryScreen(navController: NavController) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("SAVED PEOPLE", color = colors.accent)
+                Text("सेव किए गए लोग", color = colors.accent)
                 if (people.isEmpty()) {
-                    Text("Your saved people will appear here.", color = colors.textSecondary)
+                    Text("आपके सेव किए गए लोग यहाँ दिखाई देंगे।", color = colors.textSecondary)
                 }
                 people.forEach { person ->
                     Row(
@@ -165,7 +165,7 @@ fun PeopleMemoryScreen(navController: NavController) {
                             Text(person.name, color = colors.textPrimary)
                             if (person.relationship.isNotBlank()) Text(person.relationship, color = colors.textSecondary)
                             if (person.notes.isNotBlank()) Text(person.notes, color = colors.textSecondary)
-                            Text("Consent recorded • ${java.text.DateFormat.getDateInstance().format(java.util.Date(person.consentedAt))}", color = colors.textSecondary)
+                            Text("सहमति दर्ज • ${java.text.DateFormat.getDateInstance().format(java.util.Date(person.consentedAt))}", color = colors.textSecondary)
                         }
                         IconButton(onClick = {
                             if (busy) return@IconButton
