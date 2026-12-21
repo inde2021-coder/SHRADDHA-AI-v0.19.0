@@ -194,7 +194,7 @@ fun ForgeScreen(
                 },
                 dismissButton = {
                     NovaButton(
-                        text = "Cancel",
+                        text = "रद्द करें",
                         onClick = { showEditDialog = false },
                         type = NovaButtonType.TEXT
                     )
