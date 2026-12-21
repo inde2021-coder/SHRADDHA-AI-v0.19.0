@@ -1140,7 +1140,7 @@ private fun SettingsScreenContent(
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Set an estimated monthly USD spend ceiling for metered Main Brain text-provider calls. Provider-reported tokens are priced after each response; once the estimate reaches the limit, further metered calls are blocked. The response that crosses the limit may already have been billed. Calls without reliable token counters (including Live voice and custom TTS) are blocked while a limit is enabled. A zero/blank limit disables enforcement. This is not a provider-side hard spending cap.",
+                        "Main Brain के टेक्स्ट प्रदाता कॉल के लिए अनुमानित मासिक USD खर्च सीमा तय करें। हर जवाब के बाद प्रदाता से मिले टोकन के आधार पर लागत जोड़ी जाती है। अनुमानित खर्च सीमा तक पहुँचने पर आगे के मापे जाने वाले कॉल रोक दिए जाते हैं। जिस जवाब से सीमा पार होती है, उसका शुल्क पहले ही लग सकता है। जिन कॉल में भरोसेमंद टोकन गणना उपलब्ध नहीं है (जैसे Live Voice और कस्टम TTS), वे सीमा चालू रहने पर रोक दिए जाएँगे। शून्य या खाली सीमा से नियंत्रण बंद रहता है। यह प्रदाता की ओर से लागू की गई कठोर खर्च सीमा नहीं है।",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
@@ -1155,7 +1155,7 @@ private fun SettingsScreenContent(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("मॉडल की कीमतें (JSON)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Use exact provider/model names and USD per 1 million tokens. Example: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]",
+                        "प्रदाता और मॉडल का सटीक नाम तथा प्रति 10 लाख टोकन की USD कीमत दें। उदाहरण: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
