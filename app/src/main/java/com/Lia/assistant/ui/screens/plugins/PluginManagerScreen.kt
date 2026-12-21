@@ -270,7 +270,7 @@ fun PluginManagerScreen(navController: NavController) {
             onValueChange = { libraryQuery = it.take(80) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("एजेंट या लाइब्रेरी खोजें — आवाज़, AI, कैमरा, OCR…") }
+            placeholder = { Text("एजेंट या लाइब्रेरी खोजें — आवाज़, AI, कैमरा, OCR…") }
         )
         val query = libraryQuery.trim()
         val visibleAgents = builtInAgents.filter { agent ->
@@ -373,7 +373,7 @@ fun PluginManagerScreen(navController: NavController) {
             OutlinedTextField(
                 value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
-                label = { Text("हस्ताक्षरित प्लगइन manifest JSON") }
+                placeholder = { Text("हस्ताक्षरित प्लगइन manifest JSON पेस्ट करें") }
             )
             NovaButton(text = if (busy) "काम जारी…" else "हस्ताक्षर सत्यापित करें", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
             }
