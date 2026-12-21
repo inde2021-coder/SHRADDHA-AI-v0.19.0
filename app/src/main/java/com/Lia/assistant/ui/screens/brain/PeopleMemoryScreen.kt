@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -92,12 +93,21 @@ fun PeopleMemoryScreen(navController: NavController) {
                     "केवल वही जानकारी सेव करें जिसे इस व्यक्ति या उसके अधिकृत अभिभावक ने साझा करने की अनुमति दी है। यह सुविधा चेहरा नहीं पहचानती, आवाज़ों का मिलान नहीं करती और लोगों की रिकॉर्डिंग अपने-आप नहीं करती।",
                     color = colors.textSecondary
                 )
-                OutlinedTextField(value = name, onValueChange = { name = it.take(100) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("व्यक्ति का नाम") }, singleLine = true)
-                OutlinedTextField(value = relationship, onValueChange = { relationship = it.take(60) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("रिश्ता (वैकल्पिक)") }, singleLine = true)
-                OutlinedTextField(value = notes, onValueChange = { notes = it.take(1000) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("नोट्स (वैकल्पिक)") }, minLines = 3)
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(100) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("व्यक्ति का नाम") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = relationship, onValueChange = { relationship = it.take(60) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("रिश्ता (वैकल्पिक)") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = notes, onValueChange = { notes = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("ज़रूरी नोट्स लिखें…") }, minLines = 3, maxLines = 5
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy)
                     Text("मेरे पास इस व्यक्ति की अनुमति (या अभिभावक की स्वीकृति) है।", color = colors.textSecondary)
@@ -164,7 +174,10 @@ fun PeopleMemoryScreen(navController: NavController) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(person.name, color = colors.textPrimary)
                             if (person.relationship.isNotBlank()) Text(person.relationship, color = colors.textSecondary)
-                            if (person.notes.isNotBlank()) Text(person.notes, color = colors.textSecondary)
+                            if (person.notes.isNotBlank()) Text(
+                                person.notes, color = colors.textSecondary,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis
+                            )
                             Text("सहमति दर्ज • ${java.text.DateFormat.getDateInstance().format(java.util.Date(person.consentedAt))}", color = colors.textSecondary)
                         }
                         IconButton(onClick = {
