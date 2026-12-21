@@ -138,8 +138,11 @@ PY
     tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Settings"
     capture_page "settings"
 
+    # Return from Settings to Home before using Home's live More-tab bounds.
+    "$ADB" -s "$SERIAL" shell input keyevent 4
+    capture_page "home-after-settings"
     # Capture Voice and Library from their real in-app entry points as well.
-    tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "More"
+    tap_accessible_node "$CAPTURE_DIR/home-after-settings-hierarchy.xml" "More"
     capture_page "quick-actions"
     tap_accessible_node "$CAPTURE_DIR/quick-actions-hierarchy.xml" "ऑफ़लाइन Voice Packs"
     capture_page "voice-library"
