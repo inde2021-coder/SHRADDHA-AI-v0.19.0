@@ -114,7 +114,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     val sourceExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-kotlin")) { uri ->
         val payload = generated.getOrNull()
         if (uri != null && payload != null) {
-            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write Kotlin source.") }
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Kotlin सोर्स फ़ाइल नहीं लिखी जा सकी।") }
                 .onSuccess { status = "Compose Kotlin सोर्स एक्सपोर्ट हो गया। बटन एक्शन के लिए ऐप-विशिष्ट कोड अभी जोड़ना होगा।" }
                 .onFailure { status = "सोर्स एक्सपोर्ट विफल: ${it.message}" }
         }
@@ -145,7 +145,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 components.forEachIndexed { index, item ->
                     when (item.type) {
                         AppComponent.Type.TEXT -> Text(item.label)
-                        AppComponent.Type.BUTTON -> Button(onClick = { status = "Preview only: wire action ${item.action} in your app logic." }) { Text(item.label) }
+                        AppComponent.Type.BUTTON -> Button(onClick = { status = "यह केवल प्रीव्यू है: ${item.action} एक्शन को अपने ऐप की लॉजिक से जोड़ें।" }) { Text(item.label) }
                         AppComponent.Type.TEXT_FIELD -> OutlinedTextField(value = item.value, onValueChange = {}, label = { Text(item.label) }, enabled = false, modifier = Modifier.fillMaxWidth())
                         AppComponent.Type.SPACER -> Spacer(Modifier.height(12.dp))
                         AppComponent.Type.DIVIDER -> HorizontalDivider()
@@ -196,7 +196,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
             }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { projectImport.launch(arrayOf("application/json", "text/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) { Text("Import JSON") }
+            OutlinedButton(onClick = { projectImport.launch(arrayOf("application/json", "text/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) { Text("JSON इम्पोर्ट करें") }
             OutlinedButton(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "प्रोजेक्ट सत्यापन विफल।"; return@OutlinedButton }
                 store.put("app_builder_project_v1", json).onSuccess { status = "प्रोजेक्ट डिवाइस की एन्क्रिप्टेड स्टोरेज में सेव हो गया।" }
@@ -222,7 +222,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 val source = generated.getOrElse { status = it.message ?: "कोड जनरेट नहीं हो सका।"; return@Button }
                 onExport(json, source)
                 jsonExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}.shraddha.json")
-            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Export JSON") }
+            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("JSON एक्सपोर्ट करें") }
             OutlinedButton(onClick = {
                 generated.getOrElse { status = it.message ?: "कोड जनरेट नहीं हो सका।"; return@OutlinedButton }
                 sourceExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}Screen.kt")
