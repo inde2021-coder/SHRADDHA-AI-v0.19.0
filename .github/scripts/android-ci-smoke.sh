@@ -143,6 +143,42 @@ PY
     tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "सेटिंग्स"
     capture_page "settings"
 
+    # Capture secondary Settings destinations using live accessibility bounds.
+    tap_accessible_node "$CAPTURE_DIR/settings-hierarchy.xml" "मित्र"
+    capture_page "profile"
+    "$ADB" -s "$SERIAL" shell input keyevent 4
+    capture_page "settings-return-profile"
+
+    scroll_settings_until() {
+      local label="$1" direction="${2:-down}" attempt
+      for attempt in 1 2 3 4 5; do
+        if grep -Fq "text="$label"" "$CAPTURE_DIR/settings-return-profile-hierarchy.xml" 2>/dev/null; then
+          return 0
+        fi
+        if [[ "$direction" == "down" ]]; then
+          "$ADB" -s "$SERIAL" shell input swipe 540 1450 540 650 450
+        else
+          "$ADB" -s "$SERIAL" shell input swipe 540 650 540 1450 450
+        fi
+        capture_page "settings-return-profile"
+      done
+      echo "ERROR: Settings section '$label' was not found after scrolling."
+      return 1
+    }
+    scroll_settings_until "गोपनीयता और सुरक्षा"
+    tap_accessible_node "$CAPTURE_DIR/settings-return-profile-hierarchy.xml" "गोपनीयता और सुरक्षा"
+    capture_page "settings-privacy-expanded"
+    tap_accessible_node "$CAPTURE_DIR/settings-privacy-expanded-hierarchy.xml" "गोपनीयता केंद्र"
+    capture_page "privacy"
+    "$ADB" -s "$SERIAL" shell input keyevent 4
+    capture_page "settings-after-privacy"
+
+    scroll_settings_until "ऐप की जानकारी और सहायता"
+    tap_accessible_node "$CAPTURE_DIR/settings-return-profile-hierarchy.xml" "ऐप की जानकारी और सहायता"
+    capture_page "settings-about-expanded"
+    tap_accessible_node "$CAPTURE_DIR/settings-about-expanded-hierarchy.xml" "Shraddha AI के बारे में"
+    capture_page "about"
+
     # Return from Settings to Home before using Home's live More-tab bounds.
     "$ADB" -s "$SERIAL" shell input keyevent 4
     capture_page "home-after-settings"
