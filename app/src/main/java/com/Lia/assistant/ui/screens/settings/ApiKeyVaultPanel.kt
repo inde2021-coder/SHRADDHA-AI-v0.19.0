@@ -190,7 +190,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            if (message.isNotBlank()) Text(message, color = if (message.contains("not") || message.contains("Incorrect") || message.contains("Could not")) colors.error else colors.textSecondary)
+            if (message.isNotBlank()) Text(message, color = if (message.contains("नहीं") || message.contains("विफल") || message.contains("गलत") || message.contains("क्षतिग्रस्त") || message.contains("not") || message.contains("Incorrect") || message.contains("Could not")) colors.error else colors.textSecondary)
             Text(
                 "महत्वपूर्ण: पासवर्ड भूलने पर सुरक्षित कुंजियाँ वापस नहीं मिल सकतीं। रीसेट तभी करें जब आप कुंजियों को स्थायी रूप से हटाने के लिए तैयार हों।",
                 color = colors.textSecondary
@@ -218,7 +218,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                 }) { Text("कुंजियाँ हटाएँ और रीसेट करें") }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetConfirm = false }) { Text("रद्द करें") }
             }
         )
     }
