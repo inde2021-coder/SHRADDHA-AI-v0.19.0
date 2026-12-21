@@ -147,12 +147,12 @@ fun YouTubePublishScreen(navController: NavController) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
             Text("YouTube पर प्रकाशित करें", modifier = Modifier.padding(top = 12.dp))
         }
-        Text("YouTube Data API v3 • दोबारा जारी किया जा सकने वाला अपलोड")
+        Text("YouTube Data API v3 • बाधित अपलोड फिर से जारी किया जा सकता है")
         Text("आवश्यक Google OAuth scope: https://www.googleapis.com/auth/youtube.upload। Access token केवल मेमोरी में उपयोग होता है और सेव नहीं किया जाता।")
         Button(onClick = { chooseVideo.launch(arrayOf("video/mp4", "video/webm", "video/quicktime")) }, enabled = !busy) {
             Text(if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें")
         }
-        videoFile?.let { Text("Selected: ${it.length() / (1024 * 1024)} MB") }
+        videoFile?.let { Text("चुनी गई फ़ाइल: ${it.length() / (1024 * 1024)} MB") }
         OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, label = { Text("वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
         OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("विवरण") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
         OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
@@ -306,6 +306,6 @@ fun YouTubePublishScreen(navController: NavController) {
         if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
         Text(status)
         if (publishedUrl.isNotBlank()) Text(publishedUrl)
-        Text("प्रकाशित करना वास्तविक बाहरी कार्रवाई है। प्राइवेसी सोचकर चुनें; Public वीडियो कोई भी देख सकता है।")
+        Text("वीडियो प्रकाशित करना वास्तविक बाहरी कार्रवाई है। प्राइवेसी सोचकर चुनें; सार्वजनिक वीडियो कोई भी देख सकता है।")
     }
 }
