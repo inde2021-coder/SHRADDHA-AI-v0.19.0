@@ -169,7 +169,7 @@ fun AgentCouncilScreen(
             NovaGlassCard {
                 Text("आख़िरी वॉइस-निर्धारित वर्कफ़्लो", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (voicePlanLoadError.isNotBlank()) {
-                    Text("Encrypted recovery record could not be opened: $voicePlanLoadError", color = Color(0xFFFF8585), fontSize = 12.sp)
+                    Text("एन्क्रिप्टेड रिकवरी रिकॉर्ड नहीं खुला: $voicePlanLoadError", color = Color(0xFFFF8585), fontSize = 12.sp)
                 } else {
                     val saved = voicePlanSession!!
                     Text(saved.workflow.title, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -200,13 +200,13 @@ fun AgentCouncilScreen(
                 fontSize = 12.sp
             )
             NovaButton(
-                text = "OPEN AI LIBRARY & DOWNLOADS",
+                text = "AI लाइब्रेरी और डाउनलोड खोलें",
                 onClick = onOpenLibrary,
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.SECONDARY
             )
             NovaButton(
-                text = "OPEN VOICE & OFFLINE VOICE DOWNLOAD",
+                text = "वॉइस और ऑफलाइन डाउनलोड खोलें",
                 onClick = onOpenVoice,
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.SECONDARY
@@ -239,7 +239,7 @@ fun AgentCouncilScreen(
             Text("AI प्रदाता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (configuredProviders.isEmpty()) {
                 Text("अभी कोई Provider API key configured नहीं मिली है। पहले अपनी API key जोड़ें।", color = colors.textSecondary, fontSize = 12.sp)
-                NovaButton("Open API Keys", onOpenApiKeys, type = NovaButtonType.SECONDARY)
+                NovaButton("API Keys खोलें", onOpenApiKeys, type = NovaButtonType.SECONDARY)
             } else {
                 configuredProviders.forEach { provider ->
                     Row(
