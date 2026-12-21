@@ -131,9 +131,9 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                     Text("काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।", color = colors.textSecondary, fontSize = 13.sp)
                 }
             }
-            Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             libraryActions.forEach { ActionCard(it) }
-            Text("रोज़ के काम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("रोज़ के काम", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             mainActions.forEach { ActionCard(it) }
             Column(
                 Modifier.fillMaxWidth().animateContentSize()
