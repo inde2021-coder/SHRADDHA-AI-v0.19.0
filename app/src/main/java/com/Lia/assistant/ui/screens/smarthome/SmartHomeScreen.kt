@@ -115,7 +115,7 @@ fun SmartHomeScreen(navController: NavController) {
             NovaButton(text = "Matter QR / कोड सेटअप खोलें", onClick = {
                 navController.navigate("matter_commissioning")
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            Text("Google Play services नेटिव Matter QR स्कैनर खोलता है या मैन्युअल सेटअप कोड लेता है, फिर डिवाइस को इस फ़ोन के Android फ़ैब्रिक से जोड़ता है। समर्थित होने पर Android Settings से इसे दूसरे इकोसिस्टम में साझा करें, फिर Home Assistant डिवाइस खोज दोबारा चलाएँ।", color = colors.textSecondary)
+            Text("Google Play services का Matter QR स्कैनर खोलें या मैन्युअल सेटअप कोड दर्ज करें। इसके बाद डिवाइस इस फ़ोन के Android fabric से जुड़ेगा। समर्थित होने पर Android सेटिंग्स से इसे दूसरे ecosystem के साथ साझा करें और Home Assistant में डिवाइस फिर खोजें।", color = colors.textSecondary)
             NovaButton(text = "कनेक्शन हटाएँ", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
@@ -128,7 +128,7 @@ fun SmartHomeScreen(navController: NavController) {
             NovaGlassCard {
                 Text("जोड़े गए Matter डिवाइस", color = colors.accent)
                 if (matterEntities.isEmpty()) {
-                    Text("कोई समर्थित Matter entity नहीं मिली। Home Assistant के Matter integration से डिवाइस पेयर करें, फिर दोबारा खोजें।", color = colors.textSecondary)
+                    Text("कोई समर्थित Matter entity नहीं मिली। Home Assistant के Matter integration से डिवाइस पेयर करके फिर खोजें।", color = colors.textSecondary)
                 }
                 matterEntities.forEach { entity ->
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -175,7 +175,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text("लोकल MQTT • TLS ब्रोकर", color = colors.accent)
-            Text("वैकल्पिक लोकल-नेटवर्क broker adapter। Broker में TLS (ssl://host:8883) उपलब्ध होना और निर्धारित topic contract लागू होना चाहिए।", color = colors.textSecondary)
+            Text("वैकल्पिक लोकल-नेटवर्क broker adapter। Broker पर TLS (ssl://host:8883) और तय topic contract उपलब्ध होना चाहिए।", color = colors.textSecondary)
             OutlinedTextField(value = mqttUrl, onValueChange = { mqttUrl = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("TLS broker URL • ssl://host:8883") }, singleLine = true)
             OutlinedTextField(value = mqttUser, onValueChange = { mqttUser = it.take(128) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT यूज़रनेम") }, singleLine = true)
             OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT पासवर्ड") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
