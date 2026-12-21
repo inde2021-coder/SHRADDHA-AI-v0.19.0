@@ -97,15 +97,15 @@ fun CommunicationHubScreen(navController: NavController) {
                         runCatching { context.startActivity(review) }
                             .onSuccess {
                                 confirmed = false
-                                status = "Final review opened. Provider send happens only after the separate confirmation on that screen."
+                                status = "अंतिम समीक्षा खुल गई है। संदेश तभी भेजा जाएगा जब उस स्क्रीन पर अलग से पुष्टि करेंगे।"
                             }
-                            .onFailure { status = "Could not open final review: ${it.message ?: "unknown error"}" }
+                            .onFailure { status = "अंतिम समीक्षा नहीं खुली: ${it.message ?: "अज्ञात त्रुटि"}" }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(status, color = colors.textSecondary)
                 Text(
-                    "Final review uses one-time approval and the Firebase-authenticated provider gateway. Delivery depends on configured Twilio credentials and, for WhatsApp, approved templates and the recipient messaging window.",
+                    "अंतिम समीक्षा में एक बार की अनुमति और Firebase-प्रमाणित प्रदाता गेटवे उपयोग होता है। संदेश पहुँचने के लिए Twilio क्रेडेंशियल और WhatsApp पर स्वीकृत टेम्पलेट व प्राप्तकर्ता की संदेश विंडो आवश्यक है।",
                     color = colors.textSecondary
                 )
             }
@@ -116,18 +116,18 @@ fun CommunicationHubScreen(navController: NavController) {
                 Text("फोन कॉल", color = colors.accent)
                 Text("इससे नंबर भरा हुआ Android डायलर खुलेगा। कॉल करने से पहले फोन ऐप में विवरण जाँचें।", color = colors.textSecondary)
                 NovaButton(
-                    text = "OPEN DIALER",
+                    text = "डायलर खोलें",
                     enabled = recipient.trim().matches(Regex("^\\+[1-9][0-9]{7,14}$")),
                     onClick = {
                         val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(recipient.trim())))
                         runCatching { context.startActivity(dial) }
-                            .onFailure { status = "Dialer could not be opened: ${it.message}" }
+                            .onFailure { status = "डायलर नहीं खुला: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
                 Text("AI इनकमिंग कॉल रूटिंग और कॉल नियंत्रण Phone Call Agent में उपलब्ध हैं।", color = colors.textSecondary)
-                NovaButton(text = "OPEN फोन कॉल AGENT", onClick = { navController.navigate("phone_call_agent") },
+                NovaButton(text = "फोन कॉल एजेंट खोलें", onClick = { navController.navigate("phone_call_agent") },
                     modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
         }
