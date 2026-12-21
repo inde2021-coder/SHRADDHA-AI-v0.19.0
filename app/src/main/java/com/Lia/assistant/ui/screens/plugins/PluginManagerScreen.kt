@@ -255,7 +255,7 @@ fun PluginManagerScreen(navController: NavController) {
     ) {
         NovaTopBar(title = "लाइब्रेरी और प्लगइन केंद्र", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard {
@@ -382,7 +382,7 @@ fun PluginManagerScreen(navController: NavController) {
             NovaGlassCard {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(verified.optString("name"), color = colors.textPrimary)
-                Text("ID: ${verified.optString("id")} • Version: ${verified.optString("version")}", color = colors.textSecondary)
+                Text("ID: ${verified.optString("id")} • वर्ज़न: ${verified.optString("version")}", color = colors.textSecondary)
                 val actions = verified.optJSONArray("actions")
                 if (actions != null) {
                     for (i in 0 until actions.length()) {
