@@ -677,7 +677,10 @@ fun DeviceCenterScreen(navController: NavController) {
             onDismissRequest = { incomingTask = null },
             title = { Text("आए हुए टास्क की समीक्षा करें") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(task.title, fontWeight = FontWeight.Bold)
                     Text(task.description)
                     if (task.steps.isNotEmpty()) {
