@@ -144,19 +144,19 @@ fun YouTubePublishScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text("YouTube Publishing", modifier = Modifier.padding(top = 12.dp))
+            OutlinedButton(onClick = { navController.popवापसStack() }) { Text("वापस") }
+            Text("YouTube पर प्रकाशित करें", modifier = Modifier.padding(top = 12.dp))
         }
         Text("YouTube Data API v3 • resumable upload")
         Text("Google OAuth scope required: https://www.googleapis.com/auth/youtube.upload. Access token is used only in memory and is not saved.")
         Button(onClick = { chooseVideo.launch(arrayOf("video/mp4", "video/webm", "video/quicktime")) }, enabled = !busy) {
-            Text(if (videoFile == null) "Choose video" else "Replace video")
+            Text(if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें")
         }
         videoFile?.let { Text("Selected: ${it.length() / (1024 * 1024)} MB") }
-        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, label = { Text("Video title") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
-        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("Tags (comma separated)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        Text("Privacy")
+        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, label = { Text("वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("विवरण") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
+        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        Text("प्राइवेसी")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("private", "unlisted", "public").forEach { value ->
                 if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
@@ -191,11 +191,11 @@ fun YouTubePublishScreen(navController: NavController) {
                     }
             },
             enabled = !busy
-        ) { Text(if (accessToken.length >= 20) "REAUTHORIZE GOOGLE ACCOUNT" else "CONNECT GOOGLE ACCOUNT") }
+        ) { Text(if (accessToken.length >= 20) "Google अकाउंट की अनुमति फिर लें" else "Google अकाउंट कनेक्ट करें") }
         if (accessToken.length >= 20) {
-            Text("Google upload permission granted for this screen session.")
-            OutlinedButton(onClick = { accessToken = ""; status = "Google account disconnected from this screen." }, enabled = !busy) {
-                Text("Disconnect Google")
+            Text("इस स्क्रीन सत्र के लिए Google अपलोड अनुमति मिल गई है।")
+            OutlinedButton(onClick = { accessToken = ""; status = "इस स्क्रीन से Google अकाउंट डिस्कनेक्ट हो गया।" }, enabled = !busy) {
+                Text("Google डिस्कनेक्ट करें")
             }
         } else {
             Text("Google account permission is requested securely when you connect. The access token stays in memory only.")
@@ -241,7 +241,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 },
                 enabled = !busy && pendingUpload != null && videoFile != null && accessToken.length >= 20,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Resume interrupted upload") }
+            ) { Text("रुका हुआ अपलोड जारी रखें") }
         }
         Button(
             onClick = {
@@ -302,10 +302,10 @@ fun YouTubePublishScreen(navController: NavController) {
             },
             enabled = !busy && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Publish video") }
+        ) { Text("वीडियो प्रकाशित करें") }
         if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
         Text(status)
         if (publishedUrl.isNotBlank()) Text(publishedUrl)
-        Text("Publishing is a real external action. Choose privacy carefully; Public videos can be seen by anyone.")
+        Text("प्रकाशित करना वास्तविक बाहरी कार्रवाई है। प्राइवेसी सोचकर चुनें; Public वीडियो कोई भी देख सकता है।")
     }
 }
