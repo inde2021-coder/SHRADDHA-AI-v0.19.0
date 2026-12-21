@@ -85,8 +85,8 @@ fun SmartHomeScreen(navController: NavController) {
         })
         NovaGlassCard {
             Text("HOME ASSISTANT • सुरक्षित कनेक्टर", color = colors.accent)
-            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS सर्वर URL") }, singleLine = true)
-            OutlinedTextField(value = token, onValueChange = { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("लंबी अवधि का एक्सेस टोकन") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://आपका-सर्वर") }, singleLine = true)
+            OutlinedTextField(value = token, onValueChange = { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("एक्सेस टोकन पेस्ट करें") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
             NovaButton(text = "एन्क्रिप्टेड कनेक्शन सेव करें", onClick = {
                 busy = true
                 scope.launch {
@@ -166,7 +166,7 @@ fun SmartHomeScreen(navController: NavController) {
                         NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                     }
                     "climate" -> {
-                        OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, label = { Text("तापमान °C (16–30)") })
+                        OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, placeholder = { Text("तापमान °C (16–30)") })
                         NovaButton(text = "तापमान सेट करें", onClick = { pendingService = "set_temperature"; showConfirm = true }, modifier = Modifier.fillMaxWidth())
                     }
                     else -> Text("केवल पढ़ने योग्य सेंसर • इसे देखा जा सकता है, लेकिन Shraddha AI से नियंत्रित नहीं किया जा सकता।", color = colors.textSecondary)
@@ -176,10 +176,10 @@ fun SmartHomeScreen(navController: NavController) {
         NovaGlassCard {
             Text("लोकल MQTT • TLS ब्रोकर", color = colors.accent)
             Text("वैकल्पिक लोकल नेटवर्क ब्रोकर कनेक्टर। ब्रोकर पर TLS (ssl://host:8883) और तय topic contract उपलब्ध होना चाहिए।", color = colors.textSecondary)
-            OutlinedTextField(value = mqttUrl, onValueChange = { mqttUrl = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("TLS broker URL • ssl://host:8883") }, singleLine = true)
-            OutlinedTextField(value = mqttUser, onValueChange = { mqttUser = it.take(128) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT यूज़रनेम") }, singleLine = true)
-            OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("MQTT पासवर्ड") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(value = mqttTopic, onValueChange = { mqttTopic = it.take(120) }, modifier = Modifier.fillMaxWidth(), label = { Text("बेस topic") }, singleLine = true)
+            OutlinedTextField(value = mqttUrl, onValueChange = { mqttUrl = it.take(300) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("TLS broker URL • ssl://host:8883") }, singleLine = true)
+            OutlinedTextField(value = mqttUser, onValueChange = { mqttUser = it.take(128) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("MQTT यूज़रनेम") }, singleLine = true)
+            OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it.take(512) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("MQTT पासवर्ड") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(value = mqttTopic, onValueChange = { mqttTopic = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("बेस topic") }, singleLine = true)
             NovaButton(text = "MQTT सेटिंग्स सेव करें", onClick = {
                 val saved = mqtt.saveConfig(mqttUrl, mqttUser, mqttPassword, mqttTopic)
                 saved.onSuccess { mqttPassword = ""; status = "MQTT credentials saved in encrypted storage." }
@@ -198,7 +198,7 @@ fun SmartHomeScreen(navController: NavController) {
                     }
                 }.onFailure { reportStatus(it.localizedMessage ?: "MQTT connection failed.") }
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-            OutlinedTextField(value = mqttDevice, onValueChange = { mqttDevice = it.take(48) }, modifier = Modifier.fillMaxWidth(), label = { Text("डिवाइस ID") }, singleLine = true)
+            OutlinedTextField(value = mqttDevice, onValueChange = { mqttDevice = it.take(48) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("डिवाइस ID") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(text = "ON", onClick = { mqttCommand = "ON"; mqttConfirm = true }, modifier = Modifier.weight(1f), enabled = mqttDevice.isNotBlank())
                 NovaButton(text = "OFF", onClick = { mqttCommand = "OFF"; mqttConfirm = true }, modifier = Modifier.weight(1f), enabled = mqttDevice.isNotBlank(), type = NovaButtonType.SECONDARY)
