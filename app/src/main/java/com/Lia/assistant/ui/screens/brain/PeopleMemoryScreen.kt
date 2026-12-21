@@ -51,7 +51,7 @@ fun PeopleMemoryScreen(navController: NavController) {
     var consent by remember { mutableStateOf(false) }
     var allowOnlineAiContext by remember { mutableStateOf(false) }
     var people by remember { mutableStateOf(emptyList<PersonMemoryStore.Person>()) }
-    var status by remember { mutableStateOf("People Memory is encrypted on this device and requires explicit permission.") }
+    var status by remember { mutableStateOf("लोगों की मेमोरी इस डिवाइस पर एन्क्रिप्टेड रहती है और इसके लिए स्पष्ट अनुमति आवश्यक है।") }
     var busy by remember { mutableStateOf(false) }
 
     fun refresh() {
@@ -62,7 +62,7 @@ fun PeopleMemoryScreen(navController: NavController) {
             result.onSuccess {
                 people = it
                 status = if (it.isEmpty()) "अभी तक किसी व्यक्ति की जानकारी सेव नहीं है।" else "${it.size} सहमति वाले रिकॉर्ड सुरक्षित रूप से सेव हैं।"
-            }.onFailure { status = it.message ?: "People Memory की जानकारी पढ़ी नहीं जा सकी।" }
+            }.onFailure { status = it.message ?: "लोगों की मेमोरी पढ़ी नहीं जा सकी।" }
             busy = false
         }
     }
@@ -183,7 +183,7 @@ fun PeopleMemoryScreen(navController: NavController) {
                         }
                     }
                 }
-                NovaButton(text = "REFRESH", onClick = { refresh() }, enabled = !busy,
+                NovaButton(text = "रिफ़्रेश करें", onClick = { refresh() }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
         }
