@@ -137,7 +137,17 @@ PY
     capture_page "home-return"
     tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "Settings"
     capture_page "settings"
-    echo "Captured Home, Assistant, Experts, More and Settings screenshots with UI hierarchies."
+
+    # Capture Voice and Library from their real in-app entry points as well.
+    tap_accessible_node "$CAPTURE_DIR/home-hierarchy.xml" "More"
+    capture_page "quick-actions"
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-hierarchy.xml" "ऑफ़लाइन Voice Packs"
+    capture_page "voice-library"
+    "$ADB" -s "$SERIAL" shell input keyevent 4
+    capture_page "quick-actions-return"
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-return-hierarchy.xml" "AI लाइब्रेरी और डाउनलोड"
+    capture_page "plugin-library"
+    echo "Captured Home, Assistant, Experts, More, Settings, Voice Library and Plugin Library screenshots with UI hierarchies."
     exit 0
   fi
   sleep 5
