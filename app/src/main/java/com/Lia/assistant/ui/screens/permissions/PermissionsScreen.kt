@@ -187,9 +187,9 @@ fun PermissionsScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(row.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(row.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Spacer(Modifier.height(3.dp))
-                            Text(row.detail, color = colors.textSecondary, fontSize = 12.sp)
+                            Text(row.detail, color = colors.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
