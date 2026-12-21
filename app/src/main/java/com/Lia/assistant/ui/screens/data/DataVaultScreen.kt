@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Arrowवापस
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -49,9 +49,9 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.cloud.FirebaseCloudVault
-import `in`.shraddha.ai.cloud.CloudStorageवापसupRevision
-import `in`.shraddha.ai.future.SecureवापसupCodec
-import `in`.shraddha.ai.future.UserवापसupManager
+import `in`.shraddha.ai.cloud.CloudStorageBackupRevision
+import `in`.shraddha.ai.future.SecureBackupCodec
+import `in`.shraddha.ai.future.UserBackupManager
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
@@ -86,13 +86,13 @@ fun DataVaultScreen(navController: NavController) {
     var isBusy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var pendingImport by remember { mutableStateOf<String?>(null) }
-    var cloudवापसupConsent by remember { mutableStateOf(false) }
-    var cloudवापसupEmail by remember { mutableStateOf("") }
-    var cloudवापसupPassword by remember { mutableStateOf("") }
-    var cloudवापसupRevisions by remember { mutableStateOf(emptyList<CloudStorageवापसupRevision>()) }
-    var selectedCloudवापसupRevision by remember { mutableStateOf("") }
+    var cloudBackupConsent by remember { mutableStateOf(false) }
+    var cloudBackupEmail by remember { mutableStateOf("") }
+    var cloudBackupPassword by remember { mutableStateOf("") }
+    var cloudBackupRevisions by remember { mutableStateOf(emptyList<CloudStorageBackupRevision>()) }
+    var selectedCloudBackupRevision by remember { mutableStateOf("") }
     DisposableEffect(Unit) {
-        onDispose { cloudवापसupPassword = "" }
+        onDispose { cloudBackupPassword = "" }
     }
     var showRestoreConfirmation by remember { mutableStateOf(false) }
     var memoryRecords by remember { mutableStateOf(emptyList<String>()) }
@@ -255,8 +255,8 @@ fun DataVaultScreen(navController: NavController) {
         NovaTopBar(
             title = "डेटा वॉल्ट",
             navigationIcon = {
-                IconButton(onClick = { navController.popवापसStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -539,28 +539,28 @@ fun DataVaultScreen(navController: NavController) {
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
-                    checked = cloudवापसupConsent,
+                    checked = cloudBackupConsent,
                     onCheckedChange = {
-                        cloudवापसupConsent = it
+                        cloudBackupConsent = it
                         if (!it) {
-                            cloudवापसupPassword = ""
-                            cloudवापसupRevisions = emptyList()
-                            selectedCloudवापसupRevision = ""
+                            cloudBackupPassword = ""
+                            cloudBackupRevisions = emptyList()
+                            selectedCloudBackupRevision = ""
                         }
                     }
                 )
                 Text("I explicitly approve encrypted backup upload/download using my Firebase account", color = colors.textSecondary, fontSize = 10.sp)
             }
-            if (cloudवापसupConsent) {
+            if (cloudBackupConsent) {
                 NovaTextField(
-                    value = cloudवापसupEmail,
-                    onValueChange = { cloudवापसupEmail = it.take(254) },
+                    value = cloudBackupEmail,
+                    onValueChange = { cloudBackupEmail = it.take(254) },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = "Firebase अकाउंट ईमेल"
                 )
                 NovaTextField(
-                    value = cloudवापसupPassword,
-                    onValueChange = { cloudवापसupPassword = it.take(128) },
+                    value = cloudBackupPassword,
+                    onValueChange = { cloudBackupPassword = it.take(128) },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = "Firebase account password",
                     secret = true
@@ -568,21 +568,21 @@ fun DataVaultScreen(navController: NavController) {
                 NovaButton(
                     text = if (isBusy) "Uploading encrypted backup…" else "UPLOAD NEW CLOUD BACKUP",
                     onClick = {
-                        if (cloudवापसupEmail.isBlank() || cloudवापसupPassword.length < 8) {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
                             status = "Enter valid Firebase account credentials first."
-                        } else if (passphrase.length < SecureवापसupCodec.MIN_PASSPHRASE_LENGTH || passphrase != confirmation) {
+                        } else if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH || passphrase != confirmation) {
                             status = "Enter and confirm the 12–128 character backup passphrase first."
                         } else {
                             val backupSecret = passphrase.toCharArray()
-                            val account = cloudवापसupEmail
-                            val accountSecret = cloudवापसupPassword
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
                             passphrase = ""
                             confirmation = ""
                             isBusy = true
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     try {
-                                        val encryptedEnvelope = UserवापसupManager(context).export(backupSecret)
+                                        val encryptedEnvelope = UserBackupManager(context).export(backupSecret)
                                         FirebaseCloudVault(context.applicationContext)
                                             .signInAndUploadStorageBundle(account, accountSecret, encryptedEnvelope)
                                     } finally {
@@ -604,21 +604,21 @@ fun DataVaultScreen(navController: NavController) {
                 NovaButton(
                     text = if (isBusy) "Loading cloud revisions…" else "REFRESH CLOUD BACKUP HISTORY",
                     onClick = {
-                        if (cloudवापसupEmail.isBlank() || cloudवापसupPassword.length < 8) {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
                             status = "Enter Firebase account credentials first."
                         } else {
                             isBusy = true
-                            val account = cloudवापसupEmail
-                            val accountSecret = cloudवापसupPassword
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     FirebaseCloudVault(context.applicationContext)
                                         .signInAndListStorageRevisions(account, accountSecret)
                                 }
                                 result.onSuccess {
-                                    cloudवापसupRevisions = it
-                                    if (selectedCloudवापसupRevision !in it.map { revision -> revision.id }) {
-                                        selectedCloudवापसupRevision = it.firstOrNull()?.id.orEmpty()
+                                    cloudBackupRevisions = it
+                                    if (selectedCloudBackupRevision !in it.map { revision -> revision.id }) {
+                                        selectedCloudBackupRevision = it.firstOrNull()?.id.orEmpty()
                                     }
                                     status = "Loaded ${it.size} encrypted cloud backup revision(s)."
                                 }.onFailure {
@@ -632,11 +632,11 @@ fun DataVaultScreen(navController: NavController) {
                     enabled = !isBusy,
                     type = NovaButtonType.SECONDARY
                 )
-                cloudवापसupRevisions.forEach { revision ->
+                cloudBackupRevisions.forEach { revision ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RadioButton(
-                            selected = selectedCloudवापसupRevision == revision.id,
-                            onClick = { selectedCloudवापसupRevision = revision.id }
+                            selected = selectedCloudBackupRevision == revision.id,
+                            onClick = { selectedCloudBackupRevision = revision.id }
                         )
                         Column(Modifier.weight(1f)) {
                             Text(revision.id, color = colors.textPrimary, fontSize = 10.sp)
@@ -647,16 +647,16 @@ fun DataVaultScreen(navController: NavController) {
                 NovaButton(
                     text = if (isBusy) "Downloading encrypted backup…" else "RESTORE SELECTED CLOUD REVISION",
                     onClick = {
-                        if (cloudवापसupEmail.isBlank() || cloudवापसupPassword.length < 8) {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
                             status = "Enter Firebase account credentials first."
-                        } else if (selectedCloudवापसupRevision.isBlank()) {
+                        } else if (selectedCloudBackupRevision.isBlank()) {
                             status = "Select a cloud backup revision first."
-                        } else if (passphrase.length < SecureवापसupCodec.MIN_PASSPHRASE_LENGTH) {
+                        } else if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                             status = "Enter the original backup passphrase before downloading a revision."
                         } else {
-                            val account = cloudवापसupEmail
-                            val accountSecret = cloudवापसupPassword
-                            val revisionId = selectedCloudवापसupRevision
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            val revisionId = selectedCloudBackupRevision
                             isBusy = true
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
@@ -679,7 +679,7 @@ fun DataVaultScreen(navController: NavController) {
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !isBusy && selectedCloudवापसupRevision.isNotBlank(),
+                    enabled = !isBusy && selectedCloudBackupRevision.isNotBlank(),
                     type = NovaButtonType.SECONDARY
                 )
             }
@@ -691,7 +691,7 @@ fun DataVaultScreen(navController: NavController) {
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "${SecureवापसupCodec.MIN_PASSPHRASE_LENGTH}-${SecureवापसupCodec.MAX_PASSPHRASE_LENGTH} characters",
+                placeholder = "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} characters",
                 secret = true
             )
             NovaTextField(
@@ -701,12 +701,12 @@ fun DataVaultScreen(navController: NavController) {
                 placeholder = "Confirm passphrase for export",
                 secret = true
             )
-            Text("The passphrase is never stored. SecureवापसupCodec clears its CharArray after encryption/decryption.", color = colors.textTertiary, fontSize = 10.sp)
+            Text("The passphrase is never stored. SecureBackupCodec clears its CharArray after encryption/decryption.", color = colors.textTertiary, fontSize = 10.sp)
             Text("For safety, restore stops any active microphone session and never auto-starts the microphone or wake-word listener. Re-enable them manually after checking permissions.", color = colors.textSecondary, fontSize = 10.sp)
             NovaButton(
                 text = if (isBusy) "Preparing…" else "Create Encrypted वापसup",
                 onClick = {
-                    if (passphrase.length < SecureवापसupCodec.MIN_PASSPHRASE_LENGTH) {
+                    if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                         status = "Passphrase must contain 12–128 characters."
                     } else if (passphrase != confirmation) {
                         status = "Passphrase confirmation does not match."
@@ -718,7 +718,7 @@ fun DataVaultScreen(navController: NavController) {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    try { UserवापसupManager(context).export(secret) }
+                                    try { UserBackupManager(context).export(secret) }
                                     finally { secret.fill('\u0000') }
                                 }
                             }
@@ -744,7 +744,7 @@ fun DataVaultScreen(navController: NavController) {
             NovaButton(
                 text = "Choose वापसup File",
                 onClick = {
-                    if (passphrase.length < SecureवापसupCodec.MIN_PASSPHRASE_LENGTH) {
+                    if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                         status = "Enter the backup passphrase first (12–128 characters)."
                     } else {
                         importLauncher.launch(arrayOf("application/octet-stream", "application/*", "text/plain", "*/*"))
@@ -883,7 +883,7 @@ fun DataVaultScreen(navController: NavController) {
                     isBusy = true
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
-                            try { UserवापसupManager(context).restore(envelope, secret) } finally { secret.fill('\u0000') }
+                            try { UserBackupManager(context).restore(envelope, secret) } finally { secret.fill('\u0000') }
                         }
                         status = result.fold(
                             onSuccess = { "वापसup restored. Reopen affected screens to refresh their state." },
