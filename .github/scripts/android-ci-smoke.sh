@@ -229,7 +229,7 @@ PY
     # deterministic and uses a fresh hierarchy from the initial viewport.
     for index in 1 2 3; do scroll_more_page up; done
     capture_page "quick-actions-top"
-    tap_accessible_node "$CAPTURE_DIR/quick-actions-top-hierarchy.xml" "ऑफ़लाइन Voice Packs"
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-top-hierarchy.xml" "ऑफ़लाइन आवाज़ पैक"
     capture_page "voice-library"
     "$ADB" -s "$SERIAL" shell input keyevent 4
     capture_page "quick-actions-return"
