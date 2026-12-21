@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import android.Manifest
@@ -109,6 +110,7 @@ private fun SettingsScreenContent(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showGatewayDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
     var showCostBudgetDialog by remember { mutableStateOf(false) }
     val initialCostSettings = remember { CouncilCostBudget.settings(context) }
     var monthlyBudgetInput by remember { mutableStateOf(if (initialCostSettings.monthlyLimitUsd > 0) initialCostSettings.monthlyLimitUsd.toString() else "") }
@@ -285,18 +287,7 @@ private fun SettingsScreenContent(
                     title = "Spoken Language",
                     subtitle = appState.language.displayName,
                     icon = Icons.Default.Language,
-                    onClick = {
-                        val nextLang = when (appState.language) {
-                            LanguagePreference.AUTO -> LanguagePreference.HINDI
-                            LanguagePreference.HINDI -> LanguagePreference.HINGLISH
-                            LanguagePreference.HINGLISH -> LanguagePreference.ENGLISH
-                            LanguagePreference.ENGLISH -> LanguagePreference.MARATHI
-                            LanguagePreference.MARATHI -> LanguagePreference.SANSKRIT
-                            LanguagePreference.SANSKRIT -> LanguagePreference.PAWARI
-                            LanguagePreference.PAWARI -> LanguagePreference.AUTO
-                        }
-                        appState.applyLanguage(context, nextLang)
-                    }
+                    onClick = { showLanguageDialog = true }
                 )
                 NovaSettingsRow(
                     title = "${appState.assistantName} Voice Engine",
@@ -1226,6 +1217,60 @@ private fun SettingsScreenContent(
             dismissButton = {
                 NovaButton(text = "Cancel", onClick = { showVoiceActionConfirm = false }, type = NovaButtonType.TEXT)
             }
+        )
+    }
+
+    if (showLanguageDialog) {
+        val languageOptions = listOf(
+            LanguagePreference.AUTO,
+            LanguagePreference.HINDI,
+            LanguagePreference.HINGLISH,
+            LanguagePreference.ENGLISH,
+            LanguagePreference.MARATHI,
+            LanguagePreference.SANSKRIT,
+            LanguagePreference.PAWARI
+        )
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text("Choose spoken language", color = colors.textPrimary) },
+            text = {
+                Column {
+                    languageOptions.forEach { language ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    appState.applyLanguage(context, language)
+                                    showLanguageDialog = false
+                                }
+                                .padding(vertical = 5.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = appState.language == language,
+                                onClick = {
+                                    appState.applyLanguage(context, language)
+                                    showLanguageDialog = false
+                                }
+                            )
+                            Text(
+                                language.displayName,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                NovaButton(
+                    text = "Close",
+                    onClick = { showLanguageDialog = false },
+                    type = NovaButtonType.TEXT
+                )
+            },
+            containerColor = colors.surfaceRaised
         )
     }
 
