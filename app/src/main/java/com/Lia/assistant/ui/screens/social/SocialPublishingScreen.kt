@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -241,9 +242,17 @@ fun SocialPublishingScreen(navController: NavController) {
         )
         NovaGlassCard {
             Text("प्लेटफ़ॉर्म", color = colors.accent)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 platforms.forEach { item ->
-                    FilterChip(selected = platform == item, onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" }, enabled = !busy && !mediaPickerOpen, modifier = Modifier.fillMaxWidth(), label = { Text(item.replaceFirstChar { it.uppercase() }) })
+                    FilterChip(
+                        selected = platform == item,
+                        onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" },
+                        enabled = !busy && !mediaPickerOpen,
+                        label = { Text(item.replaceFirstChar { it.uppercase() }, maxLines = 1) }
+                    )
                 }
             }
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("पोस्ट का टेक्स्ट") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
