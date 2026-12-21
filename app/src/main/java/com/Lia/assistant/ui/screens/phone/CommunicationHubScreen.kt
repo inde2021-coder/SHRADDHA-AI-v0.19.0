@@ -1,7 +1,7 @@
 package com.Lia.assistant.ui.screens.phone
 
 import android.content.Intent
-import com.Lia.assistant.action.MessageReviewActivity
+import com.Lia.assistant.action.संदेशReviewActivity
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Arrowवापस
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -51,15 +51,15 @@ fun CommunicationHubScreen(navController: NavController) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "COMMUNICATION HUB", navigationIcon = {
-            IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+        NovaTopBar(title = "संचार केंद्र", navigationIcon = {
+            IconButton(onClick = { navController.popवापसStack() }) {
+                Icon(Icons.AutoMirrored.Filled.Arrowवापस, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("CHANNEL", color = colors.accent)
+                Text("चैनल", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = channel == "whatsapp", onClick = { channel = "whatsapp"; confirmed = false }, enabled = true, label = { Text("WhatsApp") })
                     FilterChip(selected = channel == "sms", onClick = { channel = "sms"; confirmed = false }, enabled = true, label = { Text("SMS") })
@@ -68,7 +68,7 @@ fun CommunicationHubScreen(navController: NavController) {
                     value = recipient,
                     onValueChange = { recipient = it.take(16); confirmed = false },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Recipient number (+country code)") },
+                    label = { Text("प्राप्तकर्ता नंबर (+country code)") },
                     placeholder = { Text("+919876543210") },
                     singleLine = true
                 )
@@ -76,23 +76,23 @@ fun CommunicationHubScreen(navController: NavController) {
                     value = message,
                     onValueChange = { message = it.take(4000); confirmed = false },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Message") },
+                    label = { Text("संदेश") },
                     minLines = 4
                 )
                 Text("${message.length}/4000 • E.164 number required", color = colors.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = confirmed, onCheckedChange = { confirmed = it }, enabled = true)
-                    Text("I reviewed this exact recipient and message and authorize opening the final review.", color = colors.textSecondary)
+                    Text("मैंने प्राप्तकर्ता और संदेश जाँच लिया है और अंतिम समीक्षा खोलने की अनुमति देता/देती हूँ।", color = colors.textSecondary)
                 }
                 NovaButton(
                     text = "OPEN FINAL MESSAGE REVIEW",
                     enabled = confirmed && recipient.trim().matches(Regex("^\\+[1-9][0-9]{7,14}$")) && message.isNotBlank(),
                     onClick = {
                         if (!confirmed) return@NovaButton
-                        val review = Intent(context, MessageReviewActivity::class.java).apply {
-                            putExtra(MessageReviewActivity.EXTRA_CHANNEL, channel)
-                            putExtra(MessageReviewActivity.EXTRA_RECIPIENT, recipient.trim())
-                            putExtra(MessageReviewActivity.EXTRA_BODY, message)
+                        val review = Intent(context, संदेशReviewActivity::class.java).apply {
+                            putExtra(संदेशReviewActivity.EXTRA_चैनल, channel)
+                            putExtra(संदेशReviewActivity.EXTRA_RECIPIENT, recipient.trim())
+                            putExtra(संदेशReviewActivity.EXTRA_BODY, message)
                         }
                         runCatching { context.startActivity(review) }
                             .onSuccess {
@@ -113,8 +113,8 @@ fun CommunicationHubScreen(navController: NavController) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("PHONE CALL", color = colors.accent)
-                Text("This opens the Android dialer with the number filled in. You review and place the call in the phone app.", color = colors.textSecondary)
+                Text("फोन कॉल", color = colors.accent)
+                Text("इससे नंबर भरा हुआ Android डायलर खुलेगा। कॉल करने से पहले फोन ऐप में विवरण जाँचें।", color = colors.textSecondary)
                 NovaButton(
                     text = "OPEN DIALER",
                     enabled = recipient.trim().matches(Regex("^\\+[1-9][0-9]{7,14}$")),
@@ -126,8 +126,8 @@ fun CommunicationHubScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
-                Text("AI inbound call routing and in-call controls remain in Phone Call Agent.", color = colors.textSecondary)
-                NovaButton(text = "OPEN PHONE CALL AGENT", onClick = { navController.navigate("phone_call_agent") },
+                Text("AI इनकमिंग कॉल रूटिंग और कॉल नियंत्रण Phone Call Agent में उपलब्ध हैं।", color = colors.textSecondary)
+                NovaButton(text = "OPEN फोन कॉल AGENT", onClick = { navController.navigate("phone_call_agent") },
                     modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
         }
