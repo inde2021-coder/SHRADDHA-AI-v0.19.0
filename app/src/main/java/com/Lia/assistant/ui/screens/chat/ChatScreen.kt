@@ -139,7 +139,7 @@ fun ChatScreen(
         if (forgePrompt != null) {
             messages.add(
                 ChatMessage(
-                    text = "Opening the Website Forge for: \"$forgePrompt\"...",
+                    text = "Website Forge खोला जा रहा है: \"$forgePrompt\"...",
                     isUser = false
                 )
             )
@@ -335,7 +335,7 @@ fun ChatScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
@@ -367,7 +367,7 @@ fun ChatScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isTyping) "GENERATING RESPONSE" else "${appState.aiProvider}  •  READY",
+                    text = if (isTyping) "जवाब तैयार हो रहा है" else "${appState.aiProvider}  •  तैयार",
                     fontSize = 9.sp,
                     color = colors.textTertiary,
                     maxLines = 1,
@@ -474,7 +474,7 @@ fun ChatScreen(
             NovaTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = "Message ${appState.assistantName}...",
+                placeholder = "${appState.assistantName} को संदेश लिखें...",
                 modifier = Modifier.weight(1f)
             )
 
@@ -490,7 +490,7 @@ fun ChatScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send",
+                    contentDescription = "भेजें",
                     tint = colors.onAccent,
                     modifier = Modifier.size(20.dp)
                 )
