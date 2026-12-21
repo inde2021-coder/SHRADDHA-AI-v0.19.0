@@ -183,7 +183,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
                             .size((screenWidth * 0.40f).coerceIn(132.dp, 164.dp))
-                            .clip(CircleShape)
+                            .padding(8.dp)
                     )
                 }
 
