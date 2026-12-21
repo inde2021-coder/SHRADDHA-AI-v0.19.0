@@ -182,7 +182,7 @@ fun CadExportScreen(navController: NavController) {
             status = "Enter an 8-digit ARGB color and valid metallic/roughness values."
             return
         }
-        val material = CadMaterial(materialName.trim(), color, metallic, roughness)
+        val material = CadMaterial(materialName.trim().ifBlank { "Material" }, color, metallic, roughness)
         val updated = selected.copy(
             materials = listOf(material),
             faceMaterialIndices = List(selected.triangles.size) { 0 }
@@ -407,10 +407,10 @@ fun CadExportScreen(navController: NavController) {
                     OutlinedTextField(c, { c = it.take(16) }, placeholder = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("सिलेंडर") }
-                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("गोला") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("शंकु") }
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName.ifBlank { "Model" }, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName.ifBlank { "Model" }, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("सिलेंडर") }
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName.ifBlank { "Model" }, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("गोला") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName.ifBlank { "Model" }, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("शंकु") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("OBJ इम्पोर्ट करें") }
                 OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("सिंगल-मेश प्रोजेक्ट खोलें") }
