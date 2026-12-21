@@ -431,14 +431,14 @@ private fun SettingsScreenContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         NovaButton(
-                            text = "SYNC",
+                            text = "सिंक करें",
                             modifier = Modifier.weight(1f),
                             enabled = !memoryCloudBusy && PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
                             onClick = {
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
                                 memoryCloudBusy = true
-                                memoryCloudStatus = "Uploading encrypted conversation recap…"
+                                memoryCloudStatus = "एन्क्रिप्टेड बातचीत का सारांश अपलोड हो रहा है…"
                                 settingsScope.launch {
                                     try {
                                         val result = withContext(Dispatchers.IO) {
@@ -464,7 +464,7 @@ private fun SettingsScreenContent(
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
                                 memoryCloudBusy = true
-                                memoryCloudStatus = "Downloading and decrypting conversation recap…"
+                                memoryCloudStatus = "बातचीत का सारांश डाउनलोड और डिक्रिप्ट हो रहा है…"
                                 settingsScope.launch {
                                     try {
                                         val result = withContext(Dispatchers.IO) {
