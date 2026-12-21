@@ -237,8 +237,26 @@ PY
     capture_page "plugin-library"
     "$ADB" -s "$SERIAL" shell input keyevent 4
     capture_page "quick-actions-data-vault-top"
+    # Data Vault lives under the collapsed "अन्य सुविधाएँ" group. Expand
+    # that group first, then scroll the expanded list until its real action
+    # is present in the live accessibility hierarchy.
     for index in 1 2 3; do scroll_more_page down; capture_page "quick-actions-data-vault-scroll-$index"; done
-    tap_accessible_node "$CAPTURE_DIR/quick-actions-data-vault-scroll-3-hierarchy.xml" "यादें और बैकअप"
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-data-vault-scroll-3-hierarchy.xml" "अन्य सुविधाएँ  ▼"
+    capture_page "quick-actions-data-vault-expanded"
+    data_vault_found=false
+    for index in 1 2 3 4 5 6; do
+      if grep -Eq 'text="यादें और बैकअप"|content-desc="यादें और बैकअप"' "$CAPTURE_DIR/quick-actions-data-vault-expanded-hierarchy.xml"; then
+        data_vault_found=true
+        break
+      fi
+      scroll_more_page down
+      capture_page "quick-actions-data-vault-expanded"
+    done
+    if [[ "$data_vault_found" != true ]]; then
+      echo "ERROR: Data Vault action did not appear after expanding More > अन्य सुविधाएँ."
+      exit 1
+    fi
+    tap_accessible_node "$CAPTURE_DIR/quick-actions-data-vault-expanded-hierarchy.xml" "यादें और बैकअप"
     capture_page "data-vault"
     echo "Captured Home, Assistant, Experts, More, Settings, Profile, Privacy, About, Voice Library, Plugin Library and Data Vault screenshots with UI hierarchies."
     exit 0
