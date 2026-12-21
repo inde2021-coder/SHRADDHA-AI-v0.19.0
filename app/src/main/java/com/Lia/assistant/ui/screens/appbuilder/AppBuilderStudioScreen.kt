@@ -123,9 +123,9 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("विज़ुअल ऐप बिल्डर", style = MaterialTheme.typography.headlineSmall)
         Text("दोबारा उपयोग होने वाले Android UI कंपोनेंट से अपनी स्क्रीन बनाएँ।")
-        OutlinedTextField(projectName, { projectName = it.take(80) }, label = { Text("ऐप / प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, label = { Text("स्क्रीन शीर्षक") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(packageName, { packageName = it.take(100) }, label = { Text("जनरेटेड पैकेज") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(projectName, { projectName = it.take(80) }, placeholder = { Text("ऐप / प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, placeholder = { Text("स्क्रीन शीर्षक") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(packageName, { packageName = it.take(100) }, placeholder = { Text("जनरेटेड पैकेज") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
