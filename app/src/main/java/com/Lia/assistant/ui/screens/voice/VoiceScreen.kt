@@ -258,7 +258,7 @@ fun VoiceScreen(
                 if (!hasKey || showOfflinePanel) {
                     LiaOrb3D(
                         state = NovaOrbState.IDLE,
-                        size = orbSize * 0.62f,
+                        size = orbSize * 0.46f,
                         amplitude = 0f,
                         assistantName = appState.assistantName
                     )
@@ -267,7 +267,7 @@ fun VoiceScreen(
                         text = "Offline Speech Input • Phone-only mode",
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
-                        fontSize = 17.sp,
+                        fontSize = 15.sp,
                         color = colors.textPrimary
                     )
                     if (hasKey) {
