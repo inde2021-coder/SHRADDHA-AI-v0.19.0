@@ -84,7 +84,7 @@ fun ProjectLabScreen(navController: NavController) {
                             ?: error("Could not open the selected backup destination.")
                     }
                 }
-                status = result.fold({ "प्रोजेक्ट बैकअप exported successfully." }, { "backup export failed: ${it.message}" })
+                status = result.fold({ "प्रोजेक्ट बैकअप सफलतापूर्वक एक्सपोर्ट हुआ।" }, { "बैकअप एक्सपोर्ट विफल: ${it.message}" })
             }
         }
     }
@@ -246,21 +246,21 @@ fun ProjectLabScreen(navController: NavController) {
             Text("JSON कॉपी एक्सपोर्ट करें या बैकअप रीस्टोर करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
-                    text = "Export backup",
+                    text = "बैकअप एक्सपोर्ट करें",
                     onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).exportJson() }
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
-                            }.onFailure { status = "backup export failed: ${it.message}" }
+                            }.onFailure { status = "बैकअप एक्सपोर्ट विफल: ${it.message}" }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving && plans.isNotEmpty()
                 )
                 NovaButton(
-                    text = "Restore backup",
+                    text = "बैकअप बहाल करें",
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "text/plain")) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving
@@ -401,7 +401,7 @@ fun ProjectLabScreen(navController: NavController) {
                             }
                         }
                     }
-                    Text("DONE का अर्थ है कि आपने माइलस्टोन पूरा चिह्नित किया है; श्रद्धा ने इसकी स्वतंत्र पुष्टि नहीं की है।", color = colors.textTertiary, fontSize = 12.sp)
+                    Text("पूरा चिह्नित करने का अर्थ है कि आपने माइलस्टोन पूरा बताया है; श्रद्धा ने इसकी स्वतंत्र पुष्टि नहीं की है।", color = colors.textTertiary, fontSize = 12.sp)
                 }
             }
         }
@@ -439,7 +439,7 @@ private fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "backup file exceeds the 1 MB limit." }
+        require(total <= maxBytes) { "बैकअप फ़ाइल 1 MB की सीमा से बड़ी है।" }
         output.write(buffer, 0, count)
     }
     return output.toString(Charsets.UTF_8.name())
