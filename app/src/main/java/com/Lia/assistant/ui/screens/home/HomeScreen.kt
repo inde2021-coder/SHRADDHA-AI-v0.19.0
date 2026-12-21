@@ -179,7 +179,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     AssistantAvatarMedia(
                         uri = appState.assistantAvatarUri,
                         fallbackRes = R.drawable.shraddha_ai_avatar,
-                        contentDescription = "$assistantName holographic avatar",
+                        contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
                             .size((screenWidth * 0.40f).coerceIn(132.dp, 164.dp))
                             .clip(CircleShape)
