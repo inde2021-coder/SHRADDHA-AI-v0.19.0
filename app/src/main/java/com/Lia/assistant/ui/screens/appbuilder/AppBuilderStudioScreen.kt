@@ -22,7 +22,7 @@ import java.util.zip.ZipOutputStream
 fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String) -> Unit = { _, _ -> }) {
     var projectName by remember { mutableStateOf("") }
     var screenTitle by remember { mutableStateOf("") }
-    var packageName by remember { mutableStateOf("in.shraddha.generated") }
+    var packageName by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf(AppComponent.Type.TEXT) }
     val components = remember { mutableStateListOf<AppComponent>() }
     var status by remember { mutableStateOf("कंपोनेंट जोड़ें, स्क्रीन का प्रीव्यू देखें और फिर प्रोजेक्ट व Compose सोर्स एक्सपोर्ट करें।") }
@@ -125,7 +125,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         Text("दोबारा उपयोग होने वाले Android UI कंपोनेंट से अपनी स्क्रीन बनाएँ।")
         OutlinedTextField(projectName, { projectName = it.take(80) }, placeholder = { Text("ऐप / प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, placeholder = { Text("स्क्रीन शीर्षक") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(packageName, { packageName = it.take(100) }, placeholder = { Text("जनरेटेड पैकेज") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(packageName, { packageName = it.take(100) }, placeholder = { Text("उदाहरण: in.example.generated") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
