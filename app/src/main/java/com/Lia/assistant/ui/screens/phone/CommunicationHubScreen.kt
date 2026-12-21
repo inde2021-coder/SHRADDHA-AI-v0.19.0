@@ -68,7 +68,6 @@ fun CommunicationHubScreen(navController: NavController) {
                     value = recipient,
                     onValueChange = { recipient = it.take(16); confirmed = false },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("प्राप्तकर्ता नंबर (+देश कोड सहित)") },
                     placeholder = { Text("+919876543210") },
                     singleLine = true
                 )
