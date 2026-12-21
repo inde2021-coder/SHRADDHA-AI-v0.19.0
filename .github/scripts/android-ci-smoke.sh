@@ -160,7 +160,7 @@ PY
         else
           "$ADB" -s "$SERIAL" shell input swipe 540 650 540 1450 450
         fi
-        capture_page "settings-return-profile"
+        capture_page "settings-current"
       done
       echo "ERROR: Settings section '$label' was not found after scrolling."
       return 1
