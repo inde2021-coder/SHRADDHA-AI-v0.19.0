@@ -81,7 +81,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
         NovaGlassCard {
             Text("OHM'S LAW • V = I × R", color = colors.accent)
             OutlinedTextField(value = voltage, onValueChange = { voltage = it.take(20) }, label = { Text("वोल्टेज (V)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = resistance, onValueChange = { resistance = it.take(20) }, label = { Text("Resistance (Ω)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = resistance, onValueChange = { resistance = it.take(20) }, label = { Text("रेज़िस्टेंस (Ω)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = current, onValueChange = { current = it.take(20) }, label = { Text("करंट (A)") }, modifier = Modifier.fillMaxWidth())
             NovaButton(text = "CALCULATE V / I / R / POWER", onClick = {
                 val v=voltage.toDoubleOrNull(); val r=resistance.toDoubleOrNull(); val i=current.toDoubleOrNull()
@@ -116,8 +116,8 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
         NovaGlassCard {
             Text("रेज़िस्टिव वोल्टेज डिवाइडर", color = colors.accent)
             OutlinedTextField(value = dividerSupply, onValueChange = { dividerSupply=it.take(20) }, label = { Text("इनपुट वोल्टेज (V)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = topResistor, onValueChange = { topResistor=it.take(20) }, label = { Text("Top resistor (Ω)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = bottomResistor, onValueChange = { bottomResistor=it.take(20) }, label = { Text("Bottom resistor (Ω)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = topResistor, onValueChange = { topResistor=it.take(20) }, label = { Text("ऊपरी रेज़िस्टर (Ω)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = bottomResistor, onValueChange = { bottomResistor=it.take(20) }, label = { Text("निचला रेज़िस्टर (Ω)") }, modifier = Modifier.fillMaxWidth())
             NovaButton(text = "CALCULATE DIVIDER", onClick = {
                 val vin=dividerSupply.toDoubleOrNull(); val r1=topResistor.toDoubleOrNull(); val r2=bottomResistor.toDoubleOrNull()
                 val calculation = if (vin != null && r1 != null && r2 != null) EngineeringCalculations.voltageDivider(vin, r1, r2) else null
@@ -148,7 +148,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
         NovaGlassCard {
             Text("सर्किट प्रोजेक्ट • SPICE नेटलिस्ट", color = colors.accent)
             OutlinedTextField(value = projectName, onValueChange = { projectName = it.take(80) }, label = { Text("प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = seriesLedCount, onValueChange = { seriesLedCount = it.filter(Char::isDigit).take(2) }, label = { Text("Series LED count (1–10)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = seriesLedCount, onValueChange = { seriesLedCount = it.filter(Char::isDigit).take(2) }, label = { Text("सीरीज़ LED की संख्या (1–10)") }, modifier = Modifier.fillMaxWidth())
             NovaButton(text = "GENERATE SPICE NETLIST", onClick = {
                 val vs=ledSupply.toDoubleOrNull(); val vf=ledForward.toDoubleOrNull(); val ma=ledCurrent.toDoubleOrNull(); val count=seriesLedCount.toIntOrNull()
                 if (vs==null || vf==null || ma==null || count==null || count !in 1..10 || vf<0 || ma<=0 || vs<=count*vf) {
