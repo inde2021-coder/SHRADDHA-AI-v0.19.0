@@ -114,7 +114,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                     )
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(DEVELOPER_NAME, color = colors.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(DEVELOPER_NAME, color = colors.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                 Text("संस्थापक और डेवलपर • श्रद्धा AI", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -163,7 +163,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
             AboutDetail("AI प्रदाता", "Gemini • OpenAI • Groq • Claude • Perplexity")
             AboutDetail("भाषाएँ", "Hindi • Hinglish • English")
             AboutDetail("ऐप ID", details.third)
-            AboutDetail("Android समर्थन", "Android 8.0 (API 26) and newer")
+            AboutDetail("Android समर्थन", "Android 8.0 (API 26) और उससे नए संस्करण")
         }
 
         Spacer(Modifier.height(14.dp))
