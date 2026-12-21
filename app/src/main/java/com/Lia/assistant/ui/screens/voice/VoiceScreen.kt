@@ -235,7 +235,7 @@ fun VoiceScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = "बंद करें",
                         tint = colors.textPrimary
                     )
                 }
@@ -311,13 +311,13 @@ fun VoiceScreen(
                                 }
                             }
                             NovaButton(
-                                text = if (isDownloadingPriyamvada) "DOWNLOADING & INSTALLING HINDI VOICE…" else "DOWNLOAD & INSTALL HINDI OFFLINE VOICE",
+                                text = if (isDownloadingPriyamvada) "हिंदी आवाज़ डाउनलोड और इंस्टॉल हो रही है…" else "हिंदी ऑफलाइन आवाज़ डाउनलोड और इंस्टॉल करें",
                                 onClick = {
                                     if (!allowPriyamvadaPrivateUse) {
-                                        offlineModelStatus = "Download से पहले license confirmation चुनें।"
+                                        offlineModelStatus = "डाउनलोड से पहले लाइसेंस की पुष्टि करें।"
                                     } else if (!isDownloadingPriyamvada) {
                                         isDownloadingPriyamvada = true
-                                        offlineModelStatus = "Secure download शुरू हो रहा है…"
+                                        offlineModelStatus = "सुरक्षित डाउनलोड शुरू हो रहा है…"
                                         scope.launch {
                                             val result = withContext(Dispatchers.IO) {
                                                 OfflineShraddhaVoiceRuntime.downloadAndInstallPriyamvadaHindi(
@@ -329,7 +329,7 @@ fun VoiceScreen(
                                             }
                                             offlineModelStatus = result.fold(
                                                 { it.detail },
-                                                { "Hindi offline voice download/install failed: " + (it.localizedMessage ?: "unknown error") }
+                                                { "हिंदी ऑफलाइन आवाज़ डाउनलोड/इंस्टॉल विफल: " + (it.localizedMessage ?: "अज्ञात त्रुटि") }
                                             )
                                             isDownloadingPriyamvada = false
                                         }
