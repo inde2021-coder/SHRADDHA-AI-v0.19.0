@@ -126,9 +126,22 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                 IconButton(onClick = { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
-                Column {
-                    Text("आप क्या करना चाहते हैं?", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।", color = colors.textSecondary, fontSize = 13.sp)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "आप क्या करना चाहते हैं?",
+                        color = colors.textPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।",
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
             }
             Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -167,8 +180,22 @@ private fun ActionCard(item: ActionItem) {
     ) {
         Icon(item.icon, contentDescription = null, tint = colors.accent)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(item.title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(item.explanation, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            Text(
+                item.title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                item.explanation,
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
         Text("›", color = colors.accentSecondary, fontSize = 22.sp)
     }
