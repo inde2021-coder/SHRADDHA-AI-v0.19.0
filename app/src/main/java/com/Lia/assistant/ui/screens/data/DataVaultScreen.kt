@@ -357,7 +357,7 @@ fun DataVaultScreen(navController: NavController) {
                 text = "इस फोन की सभी यादें साफ़ करें",
                 onClick = { showClearLocalMemoryConfirmation = true },
                 modifier = Modifier.fillMaxWidth(),
-                type = NovaButtonType.TEXT,
+                type = NovaButtonType.SECONDARY,
                 enabled = !isBusy && memoryRecords.isNotEmpty()
             )
             NovaButton(
@@ -368,14 +368,14 @@ fun DataVaultScreen(navController: NavController) {
                     } else showClearAllMemoriesConfirmation = true
                 },
                 modifier = Modifier.fillMaxWidth(),
-                type = NovaButtonType.TEXT,
+                type = NovaButtonType.SECONDARY,
                 enabled = !isBusy && cloudDeleteConsent && cloudEmail.isNotBlank() && cloudPassword.length >= 8
             )
             NovaButton(
                 text = "चुनी हुई याद हटाएँ",
                 onClick = { if (selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) showMemoryDeleteConfirmation = true else status = "Select a valid memory record key first." },
                 modifier = Modifier.fillMaxWidth(),
-                type = NovaButtonType.TEXT,
+                type = NovaButtonType.SECONDARY,
                 enabled = !isBusy && selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))
             )
         }
@@ -533,7 +533,7 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("एन्क्रिप्टेड FIREBASE बैकअप", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("एन्क्रिप्टेड Firebase बैकअप", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
                 "Optional off-device copy. The backup is first encrypted with your backup passphrase, then encrypted again before Firebase Storage upload. Firebase credentials and backup passphrase are never included in the backup.",
                 color = colors.textSecondary, fontSize = 12.sp
