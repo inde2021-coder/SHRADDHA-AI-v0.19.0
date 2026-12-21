@@ -93,7 +93,8 @@ fun ForgeHud(
                         transitionSpec = {
                             (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
                         },
-                        label = "StageAnimation"
+                        label = "StageAnimation",
+                        modifier = Modifier.weight(1f)
                     ) { stage ->
                         Text(
                             text = stage.displayName,
@@ -101,7 +102,6 @@ fun ForgeHud(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                             color = colors.textPrimary
                         )
                     }
