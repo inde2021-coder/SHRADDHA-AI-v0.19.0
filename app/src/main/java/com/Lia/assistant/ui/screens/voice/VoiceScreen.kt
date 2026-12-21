@@ -258,7 +258,7 @@ fun VoiceScreen(
                 if (!hasKey || showOfflinePanel) {
                     LiaOrb3D(
                         state = NovaOrbState.IDLE,
-                        size = orbSize * 0.46f,
+                        size = orbSize * 0.54f,
                         amplitude = 0f,
                         assistantName = appState.assistantName
                     )
@@ -424,18 +424,18 @@ fun VoiceScreen(
                         fontSize = 12.sp
                     )
                     NovaButton(
-                        text = if (isDownloadingOfflineModel) "DOWNLOADING ${offlineLanguage.label} MODEL…" else "DOWNLOAD / VERIFY ${offlineLanguage.label} MODEL",
+                        text = if (isDownloadingOfflineModel) "डाउनलोड हो रहा है: ${offlineLanguage.label} मॉडल…" else "${offlineLanguage.label} मॉडल डाउनलोड / सत्यापित करें",
                         onClick = {
                             val downloadLanguage = offlineLanguage
                             isDownloadingOfflineModel = true
-                            offlineModelStatus = "Downloading ${downloadLanguage.label} model and checking SHA-256…"
+                            offlineModelStatus = "${downloadLanguage.label} मॉडल डाउनलोड हो रहा है और SHA-256 जाँचा जा रहा है…"
                             scope.launch {
                                 try {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
                                             IndicConformerRuntime.download(context, downloadLanguage) { progress ->
                                                 scope.launch(Dispatchers.Main) {
-                                                    offlineModelStatus = "Downloading ${downloadLanguage.label} model • $progress"
+                                                    offlineModelStatus = "${downloadLanguage.label} मॉडल डाउनलोड हो रहा है • $progress"
                                                 }
                                             }
                                         }
@@ -446,7 +446,7 @@ fun VoiceScreen(
                                     if (offlineLanguage == downloadLanguage) selectedModelStatus = refreshed
                                     offlineModelStatus = result.fold(
                                         { refreshed.detail },
-                                        { it.localizedMessage ?: "Model download failed safely." }
+                                        { it.localizedMessage ?: "मॉडल डाउनलोड सुरक्षित रूप से पूरा नहीं हुआ।" }
                                     )
                                 } finally {
                                     isDownloadingOfflineModel = false
@@ -457,7 +457,7 @@ fun VoiceScreen(
                         type = NovaButtonType.SECONDARY
                     )
                     NovaButton(
-                        text = if (isActive) "STOP OFFLINE MICROPHONE" else "START OFFLINE MICROPHONE",
+                        text = if (isActive) "ऑफ़लाइन माइक्रोफ़ोन बंद करें" else "ऑफ़लाइन माइक्रोफ़ोन शुरू करें",
                         onClick = {
                             if (isActive) VoiceForegroundService.stop(context)
                             else if (!hasRecordAudioPermission) {
@@ -491,7 +491,7 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Text(
-                        text = "Microphone Permission Required",
+                        text = "माइक्रोफ़ोन की अनुमति आवश्यक है",
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = 18.sp,
@@ -499,7 +499,7 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     NovaButton(
-                        text = "Grant Permission",
+                        text = "अनुमति दें",
                         onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                     )
                 } else {
@@ -546,7 +546,7 @@ fun VoiceScreen(
             }
 
             if (hasKey && hasRecordAudioPermission && !showOfflinePanel) {
-                NovaButton(text = "USE OFFLINE VOICE", onClick = { showOfflinePanel = true }, type = NovaButtonType.TEXT)
+                NovaButton(text = "ऑफ़लाइन आवाज़ उपयोग करें", onClick = { showOfflinePanel = true }, type = NovaButtonType.TEXT)
                 // One microphone control: tap once to end the active session,
                 // tap again to start it. The close control above only dismisses this screen.
                 val micShape = RoundedCornerShape(50)
