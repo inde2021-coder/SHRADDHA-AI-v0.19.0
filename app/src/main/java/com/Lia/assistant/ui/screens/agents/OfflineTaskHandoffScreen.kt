@@ -53,9 +53,9 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
         }
         Text("स्थायी बैकग्राउंड कतार")
         Text("टास्क एन्क्रिप्टेड शेड्यूलर में सुरक्षित होकर WorkManager को सौंपे जाते हैं। Cloud AI टास्क नेटवर्क मिलने तक प्रतीक्षा करते हैं; इससे cloud मॉडल ऑफलाइन नहीं चलते।")
-        OutlinedTextField(value = goal, onValueChange = { goal = it.take(2000) }, modifier = Modifier.fillMaxWidth(), label = { Text("टास्क / लक्ष्य") }, minLines = 3, enabled = !busy)
-        OutlinedTextField(value = provider, onValueChange = { provider = it.uppercase().filter { c -> c.isLetter() || c == ',' }.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("AI प्रदाता (कॉमा से अलग करें)") }, supportingText = { Text("अनुमत: GEMINI, OPENAI, GROQ, CLAUDE, PERPLEXITY") }, enabled = !busy)
-        OutlinedTextField(value = language, onValueChange = { language = it.uppercase().filter { c -> c.isLetter() || c == '-' }.take(20) }, modifier = Modifier.fillMaxWidth(), label = { Text("आउटपुट भाषा (AUTO, HI, EN, MR, SA)") }, enabled = !busy)
+        OutlinedTextField(value = goal, onValueChange = { goal = it.take(2000) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("टास्क / लक्ष्य लिखें…") }, minLines = 3, enabled = !busy)
+        OutlinedTextField(value = provider, onValueChange = { provider = it.uppercase().filter { c -> c.isLetter() || c == ',' }.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AI प्रदाता (कॉमा से अलग करें)") }, supportingText = { Text("अनुमत: GEMINI, OPENAI, GROQ, CLAUDE, PERPLEXITY") }, enabled = !busy)
+        OutlinedTextField(value = language, onValueChange = { language = it.uppercase().filter { c -> c.isLetter() || c == '-' }.take(20) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("आउटपुट भाषा (AUTO, HI, EN, MR, SA)") }, enabled = !busy)
         Text("विशेषज्ञ एजेंट: $specialists")
         Slider(value = specialists.toFloat(), onValueChange = { specialists = it.toInt().coerceIn(1, 5) }, valueRange = 1f..5f, steps = 3, enabled = !busy)
         Button(
