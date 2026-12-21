@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -491,12 +492,18 @@ fun SocialPublishingScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { if (!busy) pendingAction = "" },
             title = { Text(if (pendingAction == "publish") "सटीक पोस्ट की पुष्टि करें" else "शेड्यूल पोस्ट की पुष्टि करें") },
-            text = { Text(
-                "Platform: ${platform.uppercase()}\n" +
-                    (if (platform == "instagram" || platform == "facebook") "Media: $mediaKind\nURL: $mediaUrl\n" else if (mediaBase64.isNotBlank()) "Attachment: $mediaKind • $mediaFileName • $mediaMimeType\n" else "") +
-                    "\n${text.trim()}\n\n" +
-                    (if (pendingAction == "schedule") "Scheduled at: $scheduledAt" else "Publish immediately")
-            ) },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        "Platform: ${platform.uppercase()}\n" +
+                            (if (platform == "instagram" || platform == "facebook") "Media: $mediaKind\nURL: $mediaUrl\n" else if (mediaBase64.isNotBlank()) "Attachment: $mediaKind • $mediaFileName • $mediaMimeType\n" else "") +
+                            "\n${text.trim()}\n\n" +
+                            (if (pendingAction == "schedule") "Scheduled at: $scheduledAt" else "Publish immediately")
+                    )
+                }
+            },
             confirmButton = { TextButton(onClick = { run(pendingAction) }, enabled = !busy) { Text("पुष्टि करें") } },
             dismissButton = { TextButton(onClick = { pendingAction = "" }, enabled = !busy) { Text("रद्द करें") } }
         )
