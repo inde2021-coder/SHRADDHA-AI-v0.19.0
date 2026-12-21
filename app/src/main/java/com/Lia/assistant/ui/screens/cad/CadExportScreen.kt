@@ -50,7 +50,7 @@ fun CadExportScreen(navController: NavController) {
     val undo = remember { mutableStateListOf<CadScene>() }
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
-    var modelName by remember { mutableStateOf("My Model") }
+    var modelName by remember { mutableStateOf("") }
     var a by remember { mutableStateOf("100") }
     var b by remember { mutableStateOf("100") }
     var c by remember { mutableStateOf("100") }
@@ -60,7 +60,7 @@ fun CadExportScreen(navController: NavController) {
     var lockMoveY by remember { mutableStateOf(false) }
     var lockMoveZ by remember { mutableStateOf(false) }
     var cameraYaw by remember { mutableStateOf(45f) }
-    var materialName by remember { mutableStateOf("Default Material") }
+    var materialName by remember { mutableStateOf("") }
     var materialColor by remember { mutableStateOf("FF75C9FF") }
     var materialMetallic by remember { mutableStateOf("0.0") }
     var materialRoughness by remember { mutableStateOf("0.7") }
@@ -151,7 +151,7 @@ fun CadExportScreen(navController: NavController) {
                 selectedObjectId = scene.selectedObjectId
                 mesh = selectedObjectId?.let { selected -> scene.objects.firstOrNull { it.id == selected }?.mesh }
                 selectedObjectId?.let { selected -> scene.objects.firstOrNull { it.id == selected }?.let(::syncObjectTransform) }
-                modelName = mesh?.name ?: "My Model"
+                modelName = mesh?.name.orEmpty()
                 status = "ऑब्जेक्ट और उसके चाइल्ड हटा दिए गए।"
             }.onFailure { status = it.message ?: "ऑब्जेक्ट हटाया नहीं जा सका।" }
     }
