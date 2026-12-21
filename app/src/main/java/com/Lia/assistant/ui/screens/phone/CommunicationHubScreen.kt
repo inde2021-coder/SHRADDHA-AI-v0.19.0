@@ -68,7 +68,7 @@ fun CommunicationHubScreen(navController: NavController) {
                     value = recipient,
                     onValueChange = { recipient = it.take(16); confirmed = false },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("प्राप्तकर्ता नंबर (+देश कोड सहित)") },
+                    placeholder = { Text("प्राप्तकर्ता नंबर (+देश कोड सहित)") },
                     placeholder = { Text("+919876543210") },
                     singleLine = true
                 )
@@ -76,7 +76,7 @@ fun CommunicationHubScreen(navController: NavController) {
                     value = message,
                     onValueChange = { message = it.take(4000); confirmed = false },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("संदेश") },
+                    placeholder = { Text("संदेश लिखें…") },
                     minLines = 4
                 )
                 Text("${message.length}/4000 • E.164 फ़ॉर्मेट का नंबर ज़रूरी है", color = colors.textSecondary)
