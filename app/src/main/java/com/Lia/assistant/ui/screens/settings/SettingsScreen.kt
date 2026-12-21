@@ -380,7 +380,7 @@ private fun SettingsScreenContent(
                 Text(
                     "लोकल मेमोरी बंद करने पर इस डिवाइस का सारांश मिट जाएगा। Firebase की कॉपी नीचे से अलग से मिटाने तक बनी रहेगी।",
                     color = colors.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
                 Text(
@@ -505,7 +505,7 @@ private fun SettingsScreenContent(
                         onClick = { if (!memoryCloudBusy) showDeleteConversationCloudConfirm = true }
                     )
                     memoryCloudStatus?.let {
-                        Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                        Text(it, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     }
                 }
                 NovaSettingsRow(
@@ -667,13 +667,13 @@ private fun SettingsScreenContent(
                 Text(
                     "केवल उन्हीं प्रदाताओं को चुनें जिनका मुफ़्त कोटा आपने स्वयं जाँचा है। भुगतान वाले प्रदाता अपने-आप नहीं जुड़ेंगे।",
                     color = colors.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
                 Text(
                     "Select at least two configured providers. Your current AI Provider must also be selected; Allow Online AI must be ON.",
                     color = colors.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
                 listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY").forEach { provider ->
@@ -712,7 +712,7 @@ private fun SettingsScreenContent(
                     }
                 )
                 freeProviderStatus?.let {
-                    Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    Text(it, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
                 NovaSettingsRow(
                     title = "ऑनलाइन AI की अनुमति",
@@ -950,9 +950,9 @@ private fun SettingsScreenContent(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(details.first, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text(details.second, color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(details.second, color = colors.textSecondary, fontSize = 12.sp)
                                 }
-                                if (appState.homeDesign == id) Text("✓ सक्रिय", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                if (appState.homeDesign == id) Text("✓ सक्रिय", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1157,7 +1157,7 @@ private fun SettingsScreenContent(
                     Text(
                         "Use exact provider/model names and USD per 1 million tokens. Example: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
