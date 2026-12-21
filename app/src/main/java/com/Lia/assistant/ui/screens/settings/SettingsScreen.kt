@@ -1251,7 +1251,9 @@ private fun SettingsScreenContent(
             onDismissRequest = { showLanguageDialog = false },
             title = { Text("बोलने की भाषा चुनें", color = colors.textPrimary) },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                ) {
                     languageOptions.forEach { language ->
                         Row(
                             modifier = Modifier
