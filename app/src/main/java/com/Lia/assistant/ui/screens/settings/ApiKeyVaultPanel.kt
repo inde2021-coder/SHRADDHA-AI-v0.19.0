@@ -54,13 +54,13 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("नया वॉल्ट पासवर्ड (कम-से-कम 10 अक्षर)") },
+                    placeholder = { Text("नया वॉल्ट पासवर्ड (कम-से-कम 10 अक्षर)") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
                     value = confirm, onValueChange = { confirm = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("वॉल्ट पासवर्ड की पुष्टि करें") },
+                    placeholder = { Text("वॉल्ट पासवर्ड की पुष्टि करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 NovaButton(
@@ -98,7 +98,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("वॉल्ट पासवर्ड") },
+                    placeholder = { Text("वॉल्ट पासवर्ड") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 NovaButton(
@@ -144,19 +144,19 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                 OutlinedTextField(
                     value = currentPassword, onValueChange = { currentPassword = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("मौजूदा पासवर्ड") },
+                    placeholder = { Text("मौजूदा पासवर्ड") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
                     value = newPassword, onValueChange = { newPassword = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("नया पासवर्ड (कम-से-कम 10 अक्षर)") },
+                    placeholder = { Text("नया पासवर्ड (कम-से-कम 10 अक्षर)") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
                     value = confirmNewPassword, onValueChange = { confirmNewPassword = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("नए पासवर्ड की पुष्टि करें") },
+                    placeholder = { Text("नए पासवर्ड की पुष्टि करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 NovaButton(
