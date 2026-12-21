@@ -936,14 +936,14 @@ private fun SettingsScreenContent(
             onDismissRequest = { showHomeDesignDialog = false },
             title = { Text("होम स्क्रीन डिज़ाइन चुनें", color = colors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("These options change the screen layout and component arrangement—not just its colors.", color = colors.textSecondary, fontSize = 12.sp)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ये विकल्प केवल रंग नहीं, बल्कि स्क्रीन का लेआउट और कंपोनेंट की व्यवस्था भी बदलते हैं।", color = colors.textSecondary, fontSize = 13.sp)
                     designs.forEach { (id, details) ->
                         NovaGlassCard(
                             modifier = Modifier.fillMaxWidth().clickable {
                                 appState.applyHomeDesign(context, id)
                                 showHomeDesignDialog = false
-                                android.widget.Toast.makeText(context, "${details.first} design applied", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, "${details.first} डिज़ाइन लागू हुआ", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -951,7 +951,7 @@ private fun SettingsScreenContent(
                                     Text(details.first, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                     Text(details.second, color = colors.textSecondary, fontSize = 11.sp)
                                 }
-                                if (appState.homeDesign == id) Text("✓ ACTIVE", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                if (appState.homeDesign == id) Text("✓ सक्रिय", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
