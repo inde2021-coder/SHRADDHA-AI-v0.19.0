@@ -92,7 +92,7 @@ fun DeviceCenterScreen(navController: NavController) {
     ).trim().ifBlank { AssistantBrand.FULL_NAME }
 
     var baseUrl by remember { mutableStateOf("") }
-    var deviceName by remember { mutableStateOf("$assistantName Android") }
+    var deviceName by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
     var joinCode by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("इस फोन का कोई live relay status अभी उपलब्ध नहीं है।") }
