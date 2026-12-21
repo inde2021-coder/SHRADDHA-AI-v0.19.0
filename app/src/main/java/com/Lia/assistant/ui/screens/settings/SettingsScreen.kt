@@ -1019,7 +1019,9 @@ private fun SettingsScreenContent(
             onDismissRequest = { showGatewayDialog = false },
             title = { Text(text = "सुरक्षित वॉइस बैकएंड", color = colors.textPrimary) },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                ) {
                     Text(
                         text = "The HTTPS backend URL is prefilled. Sign in with the Shraddha AI username and password. The password is sent only to the secure backend for verification; the app stores the signed, short-lived session token encrypted on this device. Gemini Live voice requires GEMINI_API_KEY on the server.",
                         fontSize = 13.sp,
@@ -1150,7 +1152,9 @@ private fun SettingsScreenContent(
             onDismissRequest = { showCostBudgetDialog = false },
             title = { Text("मुख्य AI API खर्च बजट", color = colors.textPrimary) },
             text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                ) {
                     Text(
                         "Main Brain के टेक्स्ट प्रदाता कॉल के लिए अनुमानित मासिक USD खर्च सीमा तय करें। हर जवाब के बाद प्रदाता से मिले टोकन के आधार पर लागत जोड़ी जाती है। अनुमानित खर्च सीमा तक पहुँचने पर आगे के मापे जाने वाले कॉल रोक दिए जाते हैं। जिस जवाब से सीमा पार होती है, उसका शुल्क पहले ही लग सकता है। जिन कॉल में भरोसेमंद टोकन गणना उपलब्ध नहीं है (जैसे Live Voice और कस्टम TTS), वे सीमा चालू रहने पर रोक दिए जाएँगे। शून्य या खाली सीमा से नियंत्रण बंद रहता है। यह प्रदाता की ओर से लागू की गई कठोर खर्च सीमा नहीं है।",
                         color = colors.textSecondary,
