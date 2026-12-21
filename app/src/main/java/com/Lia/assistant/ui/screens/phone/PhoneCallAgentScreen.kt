@@ -108,12 +108,12 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("$assistantName Phone Agent", color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("लाइव कॉल नियंत्रण केंद्र", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("लाइव कॉल नियंत्रण केंद्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(
                         if (savedGateway.baseUrl.isNotBlank() && savedGateway.token.isNotBlank()) "Secure gateway details saved on this phone"
                         else "Secure gateway setup required",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             }
