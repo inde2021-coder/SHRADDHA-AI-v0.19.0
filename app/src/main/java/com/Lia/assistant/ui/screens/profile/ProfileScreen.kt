@@ -97,7 +97,7 @@ fun ProfileScreen(
         Text(
             "${assistantName.uppercase()} अवतार",
             color = colors.accent,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
