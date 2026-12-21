@@ -188,7 +188,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 }
 
                 HomeAction(
-                    modifier = Modifier.width(66.dp).height(92.dp),
+                    modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Keyboard,
                     label = "लिखें",
                     active = false,
