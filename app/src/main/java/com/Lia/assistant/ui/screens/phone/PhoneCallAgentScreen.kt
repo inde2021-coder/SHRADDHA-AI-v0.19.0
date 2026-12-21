@@ -183,7 +183,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 append("\nप्री-फ़्लाइट तैयार: ").append(body.optBoolean("preflightReady"))
                                 append("\nAI का नाम: ").append(assistantName)
                                 val history = body.optJSONObject("callHistory")
-                                append("\nएन्क्रिप्टेड स्थायी कॉल इतिहास: ").append(if (history?.optBoolean("durable") == true) "READY" else "कॉन्फ़िगर नहीं है")
+                                append("\nएन्क्रिप्टेड स्थायी कॉल इतिहास: ").append(if (history?.optBoolean("durable") == true) "तैयार" else "कॉन्फ़िगर नहीं है")
                                 val historyMissing = history?.optJSONArray("missing")
                                 if (historyMissing != null && historyMissing.length() > 0) append("\nकॉल इतिहास के लिए आवश्यक secrets नहीं मिले: ").append((0 until historyMissing.length()).joinToString(", ") { historyMissing.optString(it) })
                                 val historyError = history?.optString("error").orEmpty()
@@ -219,7 +219,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
                                 if (summary.isNotBlank()) append("\nसारांश: ").append(summary.take(500))
                             }
                         }
-                        resultText = "हाल की ${callRows.size} कॉल प्रविष्टियाँ लोड हुईं। स्टोरेज: ${if (body.optBoolean("durable")) "एन्क्रिप्टेड Firestore" else "स्थायी स्टोरेज उपलब्ध नहीं"}." + if (body.optString("warning").isNotBlank()) "\\n" + body.optString("warning") else ""
+                        resultText = "हाल की ${callRows.size} कॉल प्रविष्टियाँ लोड हुईं। स्टोरेज: ${if (body.optBoolean("durable")) "एन्क्रिप्टेड Firestore" else "स्थायी स्टोरेज उपलब्ध नहीं"}." + if (body.optString("warning").isNotBlank()) "\n" + body.optString("warning") else ""
                     }
                 }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY, enabled = !loading)
                 if (loading) Text("सुरक्षित कनेक्शन हो रहा है…", color = colors.accent, fontSize = 12.sp)
