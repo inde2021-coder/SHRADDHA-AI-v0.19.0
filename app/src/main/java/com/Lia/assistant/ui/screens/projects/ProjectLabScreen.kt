@@ -424,7 +424,7 @@ fun ProjectLabScreen(navController: NavController) {
                 }) { Text("हटाएँ") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text("रद्द करें") }
             }
         )
     }
