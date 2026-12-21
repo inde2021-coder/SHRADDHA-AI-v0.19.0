@@ -306,8 +306,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                         onValueChange = { inputs[provider.id] = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text(if (configured[provider.id] == true) "सेव की गई key बदलने के लिए नई key दर्ज करें" else "API key पेस्ट करें") },
-                        placeholder = { Text("API कुंजी") },
+                        placeholder = { Text(if (configured[provider.id] == true) "नई API key दर्ज करें" else "API कुंजी पेस्ट करें") },
                         visualTransformation = if (revealed[provider.id] == true) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { revealed[provider.id] = revealed[provider.id] != true }) {
