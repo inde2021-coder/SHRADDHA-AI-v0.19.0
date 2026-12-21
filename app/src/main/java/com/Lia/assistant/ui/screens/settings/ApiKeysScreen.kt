@@ -474,9 +474,14 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                         },
                                         onFailure = { Result.failure(it) }
                                     )
+                                    if (result.isSuccess) {
+                                        savedGateway = VoiceGatewaySettings.get(context)
+                                        gatewayBaseUrl = ""
+                                        gatewayToken = ""
+                                    }
                                     gatewayStatus = result.fold(
                                         { "कनेक्शन सफल: " + it },
-                                        { "Connection failed: " + (it.localizedMessage ?: "Backend request failed") }
+                                        { "कनेक्शन विफल: " + (it.localizedMessage ?: "बैकएंड अनुरोध विफल") }
                                     )
                                     gatewayTesting = false
                                 }
