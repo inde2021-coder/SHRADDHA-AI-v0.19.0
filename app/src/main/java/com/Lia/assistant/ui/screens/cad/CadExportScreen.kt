@@ -130,7 +130,7 @@ fun CadExportScreen(navController: NavController) {
     }
 
     fun duplicateAsChild() {
-        val current = mesh ?: run { status = "Create or import a model first."; return }
+        val current = mesh ?: run { status = "पहले मॉडल बनाएँ या इम्पोर्ट करें।"; return }
         val parent = selectedObjectId
         val id = nextObjectId()
         val item = CadSceneObject(id, "${current.name} Copy", current.copy(name = "${current.name} Copy"), parentId = parent)
@@ -173,7 +173,7 @@ fun CadExportScreen(navController: NavController) {
     }
 
     fun applyMaterial() {
-        val selected = mesh ?: run { status = "Create or import a model first."; return }
+        val selected = mesh ?: run { status = "पहले मॉडल बनाएँ या इम्पोर्ट करें।"; return }
         val color = materialColor.trim().removePrefix("#").toLongOrNull(16)
         val metallic = materialMetallic.toDoubleOrNull()
         val roughness = materialRoughness.toDoubleOrNull()
@@ -287,7 +287,7 @@ fun CadExportScreen(navController: NavController) {
     val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val selected = mesh
-            if (selected == null) status = "Create or import a model first."
+            if (selected == null) status = "पहले मॉडल बनाएँ या इम्पोर्ट करें।"
             else {
                 busy = true
                 scope.launch {
@@ -339,7 +339,7 @@ fun CadExportScreen(navController: NavController) {
                     selectedObjectId = id
                     syncObjectTransform(imported)
                     modelName = it.name
-                    status = "Imported OBJ as object $id: ${it.vertices.size} vertices and ${it.triangles.size} triangles."
+                    status = "OBJ इम्पोर्ट होकर ऑब्जेक्ट $id बना: ${it.vertices.size} वर्टिस और ${it.triangles.size} ट्रायंगल।"
                 }
                     .onFailure { status = "इम्पोर्ट विफल: ${it.localizedMessage ?: "अमान्य OBJ फ़ाइल"}" }
                 busy = false
@@ -350,7 +350,7 @@ fun CadExportScreen(navController: NavController) {
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val selected = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
-            if (selected == null) status = if (sceneObjects.isNotEmpty()) "There are no visible objects to export." else "Create or import a model first."
+            if (selected == null) status = if (sceneObjects.isNotEmpty()) "एक्सपोर्ट करने के लिए कोई दिखाई देने वाला ऑब्जेक्ट नहीं है।" else "पहले मॉडल बनाएँ या इम्पोर्ट करें।"
             else {
                 busy = true
                 scope.launch {
@@ -362,7 +362,7 @@ fun CadExportScreen(navController: NavController) {
                                 CadExportFormat.PLY -> Cad3dExport.toAsciiPly(selected)
                             }
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
-                                ?: error("Could not write the selected destination.")
+                                ?: error("चुनी गई जगह पर फ़ाइल नहीं लिखी जा सकी।")
                             content.length
                         }
                     }
@@ -379,7 +379,7 @@ fun CadExportScreen(navController: NavController) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
             Text("CAD / 3D स्टूडियो", modifier = Modifier.padding(top = 12.dp))
         }
-        Text("Local parametric mesh authoring • OBJ import • OBJ / STL / PLY export")
+        Text("लोकल पैरामीट्रिक मेश निर्माण • OBJ इम्पोर्ट • OBJ / STL / PLY एक्सपोर्ट")
         OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, label = { Text("मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,7 +421,7 @@ fun CadExportScreen(navController: NavController) {
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ऑब्जेक्ट संरचना • ${sceneObjects.size} objects", style = MaterialTheme.typography.titleMedium)
+                Text("ऑब्जेक्ट संरचना • ${sceneObjects.size} ऑब्जेक्ट", style = MaterialTheme.typography.titleMedium)
                 if (sceneObjects.isEmpty()) Text("पहला ऑब्जेक्ट जोड़ने के लिए मूल आकृति बनाएँ या OBJ इम्पोर्ट करें।")
                 sceneObjects.forEach { item ->
                     Card(colors = CardDefaults.cardColors(
@@ -529,7 +529,7 @@ fun CadExportScreen(navController: NavController) {
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("2. Transform selected model")
+                Text("2. चुने गए मॉडल को ट्रांसफ़ॉर्म करें")
                 Text("A/B/C फ़ील्ड X/Y/Z स्थान, स्केल फ़ैक्टर या घुमाव कोण के इनपुट के रूप में काम करते हैं।")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -542,15 +542,15 @@ fun CadExportScreen(navController: NavController) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = lockMoveX, onCheckedChange = { lockMoveX = it }, enabled = !busy)
-                        Text("Lock X")
+                        Text("X लॉक करें")
                     }
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = lockMoveY, onCheckedChange = { lockMoveY = it }, enabled = !busy)
-                        Text("Lock Y")
+                        Text("Y लॉक करें")
                     }
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = lockMoveZ, onCheckedChange = { lockMoveZ = it }, enabled = !busy)
-                        Text("Lock Z")
+                        Text("Z लॉक करें")
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -568,7 +568,7 @@ fun CadExportScreen(navController: NavController) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf('X','Y','Z').forEach { axis ->
-                        OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("Rotate $axis") }
+                        OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("$axis अक्ष पर घुमाएँ") }
                     }
                     OutlinedButton(onClick = {
                         if (undo.isNotEmpty()) {
@@ -613,7 +613,7 @@ fun CadExportScreen(navController: NavController) {
                     Text("मॉडल पर मटेरियल लागू करें")
                 }
                 mesh?.let { current ->
-                    Text("Materials: ${current.materials.size} • Assigned faces: ${current.faceMaterialIndices.count { it >= 0 }}")
+                    Text("मटेरियल: ${current.materials.size} • असाइन किए गए फेस: ${current.faceMaterialIndices.count { it >= 0 }}")
                 }
             }
         }
@@ -630,9 +630,9 @@ fun CadExportScreen(navController: NavController) {
                     Text("वर्टिस: ${current.vertices.size}")
                     Text("ट्रायंगल: ${current.triangles.size}")
                     val xs = current.vertices.map { it.x }; val ys = current.vertices.map { it.y }; val zs = current.vertices.map { it.z }
-                    Text("Bounds X: ${"%.3f".format(xs.minOrNull())} … ${"%.3f".format(xs.maxOrNull())}")
-                    Text("Bounds Y: ${"%.3f".format(ys.minOrNull())} … ${"%.3f".format(ys.maxOrNull())}")
-                    Text("Bounds Z: ${"%.3f".format(zs.minOrNull())} … ${"%.3f".format(zs.maxOrNull())}")
+                    Text("X सीमा: ${"%.3f".format(xs.minOrNull())} … ${"%.3f".format(xs.maxOrNull())}")
+                    Text("Y सीमा: ${"%.3f".format(ys.minOrNull())} … ${"%.3f".format(ys.maxOrNull())}")
+                    Text("Z सीमा: ${"%.3f".format(zs.minOrNull())} … ${"%.3f".format(zs.maxOrNull())}")
                 }
             }
         }
