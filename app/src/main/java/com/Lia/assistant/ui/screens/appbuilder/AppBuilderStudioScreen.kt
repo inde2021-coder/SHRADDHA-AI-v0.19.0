@@ -201,7 +201,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 val json = encoded.getOrElse { status = it.message ?: "प्रोजेक्ट सत्यापन विफल।"; return@OutlinedButton }
                 store.put("app_builder_project_v1", json).onSuccess { status = "प्रोजेक्ट डिवाइस की एन्क्रिप्टेड स्टोरेज में सेव हो गया।" }
                     .onFailure { status = "प्रोजेक्ट सेव विफल: ${it.message}" }
-            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("डिवाइस पर सेव करें") }
+            }, enabled = encoded.isSuccess, modifier = Modifier.fillMaxWidth()) { Text("डिवाइस पर सेव करें") }
             OutlinedButton(onClick = {
                 val raw = store.get("app_builder_project_v1").getOrElse { status = it.message ?: "प्रोजेक्ट लोड विफल।"; return@OutlinedButton }
                 if (raw.isBlank()) status = "कोई सेव किया हुआ App Builder प्रोजेक्ट नहीं मिला।"
@@ -222,16 +222,16 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 val source = generated.getOrElse { status = it.message ?: "कोड जनरेट नहीं हो सका।"; return@Button }
                 onExport(json, source)
                 jsonExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}.shraddha.json")
-            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("JSON एक्सपोर्ट करें") }
+            }, enabled = encoded.isSuccess && generated.isSuccess, modifier = Modifier.fillMaxWidth()) { Text("JSON एक्सपोर्ट करें") }
             OutlinedButton(onClick = {
                 generated.getOrElse { status = it.message ?: "कोड जनरेट नहीं हो सका।"; return@OutlinedButton }
                 sourceExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}Screen.kt")
-            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Kotlin एक्सपोर्ट करें") }
+            }, enabled = generated.isSuccess, modifier = Modifier.fillMaxWidth()) { Text("Kotlin एक्सपोर्ट करें") }
             Button(onClick = {
                 AppBuilderProjectCodec.generateAndroidProjectFiles(project)
                     .onSuccess { androidProjectExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}-AndroidStudio.zip") }
                     .onFailure { status = it.message ?: "Android प्रोजेक्ट जनरेट नहीं हो सका।" }
-            }, enabled = components.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Android ZIP एक्सपोर्ट करें") }
+            }, enabled = AppBuilderProjectCodec.generateAndroidProjectFiles(project).isSuccess, modifier = Modifier.fillMaxWidth()) { Text("Android ZIP एक्सपोर्ट करें") }
         }
         if (showCode) {
             Text("जनरेट किया गया Compose सोर्स", style = MaterialTheme.typography.titleMedium)
