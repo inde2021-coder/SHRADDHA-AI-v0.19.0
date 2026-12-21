@@ -59,6 +59,8 @@ import androidx.navigation.NavController
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.Lia.assistant.ui.components.NovaButton
+import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
@@ -413,18 +415,20 @@ fun VisualLensScreen(navController: NavController) {
         }
 
         if (!cameraGranted) {
-            androidx.compose.material3.Button(
+            NovaButton(
+                text = "कैमरा अनुमति दें",
                 onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("कैमरा अनुमति दें") }
+                modifier = Modifier.fillMaxWidth(),
+                type = NovaButtonType.PRIMARY
+            )
         } else {
-            androidx.compose.material3.Button(
+            NovaButton(
+                text = if (busy) "विश्लेषण हो रहा है…" else "तस्वीर लेकर श्रद्धा से पूछें",
                 onClick = { captureAndAsk() },
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (busy) "विश्लेषण हो रहा है…" else "तस्वीर लेकर श्रद्धा से पूछें")
-            }
+                modifier = Modifier.fillMaxWidth(),
+                type = NovaButtonType.PRIMARY
+            )
         }
         Spacer(Modifier.height(2.dp))
     }
