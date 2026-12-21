@@ -215,9 +215,9 @@ fun VisualLensScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "SHRADDHA VISUAL LENS", navigationIcon = {
+        NovaTopBar(title = "श्रद्धा विज़ुअल लेंस", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
 
@@ -240,7 +240,7 @@ fun VisualLensScreen(navController: NavController) {
                     modifier = Modifier.fillMaxSize()
                 )
                 Text(
-                    "LIVE CAMERA • AR NOT REQUIRED",
+                    "लाइव कैमरा • ARCore आवश्यक नहीं",
                     color = colors.textPrimary,
                     modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
                         .clip(RoundedCornerShape(10.dp)).background(colors.surface.copy(alpha = 0.92f)).padding(horizontal = 10.dp, vertical = 6.dp)
@@ -286,7 +286,7 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Live Eyes • Background", color = colors.textPrimary)
+                Text("लाइव आइज़ • बैकग्राउंड", color = colors.textPrimary)
                 Text("स्क्रीन बंद होने पर भी दृश्य जागरूकता; Android notification और camera indicator चालू रहेंगे।", color = colors.textSecondary)
                 Text("आखिरी local observation encrypted रहती है, अधिकतम 60 सेकंड बाद expire होती है और Live Eyes बंद होने पर मिटा दी जाती है।", color = colors.textSecondary)
             }
@@ -323,10 +323,10 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Cloud scene analysis • separate consent", color = colors.textPrimary)
+                Text("क्लाउड दृश्य विश्लेषण • अलग अनुमति", color = colors.textPrimary)
                 Text(
-                    if (cloudAnalysisConsent) "Selected camera frames and fresh Live Eyes text observations may be sent to your configured HTTPS AI backend, including as context in chat while Live Eyes is active."
-                    else "Off: camera OCR and object tracking stay on this device; no background frames are uploaded.",
+                    if (cloudAnalysisConsent) "चुने गए कैमरा फ़्रेम और Live Eyes के नए टेक्स्ट अवलोकन आपके कॉन्फ़िगर किए HTTPS AI बैकएंड पर भेजे जा सकते हैं। Live Eyes चालू रहने पर ये चैट के संदर्भ में भी शामिल हो सकते हैं।"
+                    else "बंद: कैमरा OCR और ऑब्जेक्ट ट्रैकिंग इसी डिवाइस पर रहेंगी; बैकग्राउंड फ़्रेम अपलोड नहीं होंगे।",
                     color = colors.textSecondary
                 )
             }
@@ -365,7 +365,7 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Live translation overlay • Hindi", color = colors.textPrimary)
+                Text("लाइव अनुवाद ओवरले • हिंदी", color = colors.textPrimary)
                 Text(
                     if (liveTranslationConsent) "Live Eyes के कैमरा frames सुरक्षित HTTPS AI backend पर भेजकर हिंदी में अनुवाद करेगा। Settings > Connections में Allow Online AI भी चालू होना चाहिए। Source auto-detect है।"
                     else "Off: background camera frames का translation backend पर नहीं भेजा जाएगा।",
@@ -420,7 +420,7 @@ fun VisualLensScreen(navController: NavController) {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (busy) "विश्लेषण हो रहा है…" else "तस्वीर लेकर Shraddha से पूछें")
+                Text(if (busy) "विश्लेषण हो रहा है…" else "तस्वीर लेकर श्रद्धा से पूछें")
             }
         }
         Spacer(Modifier.height(2.dp))
