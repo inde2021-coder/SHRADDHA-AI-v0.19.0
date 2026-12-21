@@ -73,7 +73,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             ActionItem("AI लाइब्रेरी और डाउनलोड", "आधिकारिक लाइब्रेरी देखें और सुरक्षित तरीके से फ़ाइल डाउनलोड करें", Icons.Default.Security) {
                 navController.navigate("plugins")
             },
-            ActionItem("ऑफ़लाइन Voice Packs", "हिंदी, मराठी, संस्कृत और अंग्रेज़ी voice packs डाउनलोड करें", Icons.Default.Mic) {
+            ActionItem("ऑफ़लाइन आवाज़ पैक", "हिंदी, मराठी, संस्कृत और अंग्रेज़ी आवाज़ पैक डाउनलोड करें", Icons.Default.Mic) {
                 navController.navigate("voice")
             }
         )
