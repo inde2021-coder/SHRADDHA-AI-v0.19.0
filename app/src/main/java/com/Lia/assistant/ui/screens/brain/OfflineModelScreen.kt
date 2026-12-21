@@ -166,7 +166,7 @@ fun OfflineModelScreen(navController: NavController) {
         }
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("लोकल AI • Cloud fallback नहीं", color = colors.accent)
+                Text("लोकल AI • क्लाउड पर स्वचालित स्विच नहीं", color = colors.accent)
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it.take(6000) },
@@ -178,7 +178,7 @@ fun OfflineModelScreen(navController: NavController) {
                     text = if (working) "प्रोसेस हो रहा है…" else "ऑफलाइन मॉडल चलाएँ",
                     onClick = {
                         if (modelPath.isBlank()) {
-                            status = "पहले .litertlm model import करें।"
+                            status = "पहले .litertlm मॉडल इम्पोर्ट करें।"
                         } else {
                             working = true
                             answer = ""
@@ -196,7 +196,7 @@ fun OfflineModelScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (answer.isNotBlank()) Text(answer, color = colors.textPrimary)
-                Text("This feature runs only after you import compatible model weights. Model files are not bundled in the APK because model size and licences vary. No fake response or automatic cloud substitution is used.", color = colors.textSecondary)
+                Text("यह सुविधा तभी चलेगी जब आप संगत मॉडल वेट्स इम्पोर्ट करेंगे। मॉडल का आकार और लाइसेंस अलग-अलग होने के कारण मॉडल फ़ाइलें APK में शामिल नहीं हैं। कोई नकली जवाब या स्वचालित क्लाउड विकल्प उपयोग नहीं होता।", color = colors.textSecondary)
             }
         }
     }
@@ -215,7 +215,7 @@ fun OfflineModelScreen(navController: NavController) {
                             runCatching {
                                 LocalOfflineLlm.close()
                                 val file = File(modelPath)
-                                if (file.exists()) require(file.delete()) { "Could not delete model file." }
+                                if (file.exists()) require(file.delete()) { "मॉडल फ़ाइल हटाई नहीं जा सकी।" }
                             }
                         }
                         working = false
