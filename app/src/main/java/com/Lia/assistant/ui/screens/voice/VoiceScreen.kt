@@ -289,7 +289,7 @@ fun VoiceScreen(
                             )
                         }
                     }
-                    Text("पावरी/पोवारी अभी ऑफ़लाइन समर्थित नहीं है। इसके लिए समुदाय से आवाज़ के नमूने और मूल वक्ताओं द्वारा जाँच आवश्यक है।", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("पावरी/पोवारी अभी ऑफ़लाइन समर्थित नहीं है। इसके लिए समुदाय से आवाज़ के नमूने और मूल वक्ताओं द्वारा जाँच आवश्यक है।", color = colors.textSecondary, fontSize = 12.sp)
                     val selectedStatus = selectedModelStatus
                     NovaGlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,7 +297,7 @@ fun VoiceScreen(
                             Text(
                                 "Priyamvada Hindi Piper voice pack • लगभग 67 MB डाउनलोड। यह अलग offline बोलने वाला model है; Gemini API या speech recognition model से अलग है।",
                                 color = colors.textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(
@@ -306,8 +306,8 @@ fun VoiceScreen(
                                     enabled = !isDownloadingPriyamvada
                                 )
                                 Column(Modifier.weight(1f)) {
-                                    Text("मैंने license notice पढ़ा है और केवल private, non-commercial evaluation के लिए उपयोग की पुष्टि करता/करती हूँ।", color = colors.textPrimary, fontSize = 11.sp)
-                                    Text("ONNX weights की अलग license स्थिति independently verified नहीं है; commercial use या redistribution नहीं।", color = colors.textSecondary, fontSize = 10.sp)
+                                    Text("मैंने license notice पढ़ा है और केवल private, non-commercial evaluation के लिए उपयोग की पुष्टि करता/करती हूँ।", color = colors.textPrimary, fontSize = 12.sp)
+                                    Text("ONNX weights की अलग license स्थिति independently verified नहीं है; commercial use या redistribution नहीं।", color = colors.textSecondary, fontSize = 12.sp)
                                 }
                             }
                             NovaButton(
@@ -348,7 +348,7 @@ fun VoiceScreen(
                             Text(
                                 text = "Local ${voiceLanguage.name.lowercase()} Shraddha voice: ${localVoiceStatus.detail}",
                                 color = if (localVoiceStatus.ready) colors.accent else colors.textSecondary,
-                                fontSize = 10.sp
+                                fontSize = 12.sp
                             )
                             NovaButton(
                                 text = "IMPORT ${voiceLanguage.name} SHRADDHA VOICE PACK",
@@ -413,15 +413,15 @@ fun VoiceScreen(
                     Text(
                         "यह Android का system TTS data installer है; Shraddha/Priyamvada offline model ऊपर वाले download button से install होता है।",
                         color = colors.textSecondary,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
-                        Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
+                        Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Text(
                         text = offlineModelStatus.ifBlank { selectedStatus.detail },
                         color = if (selectedStatus.availability == IndicConformerRuntime.Availability.READY) colors.accent else colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     NovaButton(
                         text = if (isDownloadingOfflineModel) "DOWNLOADING ${offlineLanguage.label} MODEL…" else "DOWNLOAD / VERIFY ${offlineLanguage.label} MODEL",
@@ -480,7 +480,7 @@ fun VoiceScreen(
                     if (offlineTranscript.isNotBlank()) Text("पहचाना गया: $offlineTranscript", color = colors.textPrimary, fontSize = 12.sp)
                     if (offlineBrainResponse.isNotBlank()) {
                         Text(offlineBrainResponse, color = colors.textPrimary, fontSize = 12.sp)
-                        Text("Local Shraddha voice model वैकल्पिक है; Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 10.sp)
+                        Text("Local Shraddha voice model वैकल्पिक है; Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
                     }
                 } else if (!hasRecordAudioPermission) {
                     LiaOrb3D(
