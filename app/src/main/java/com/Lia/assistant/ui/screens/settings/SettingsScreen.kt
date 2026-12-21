@@ -937,7 +937,7 @@ private fun SettingsScreenContent(
             onDismissRequest = { showHomeDesignDialog = false },
             title = { Text("होम स्क्रीन डिज़ाइन चुनें", color = colors.textPrimary) },
             text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("ये विकल्प केवल रंग नहीं, बल्कि स्क्रीन का लेआउट और कंपोनेंट की व्यवस्था भी बदलते हैं।", color = colors.textSecondary, fontSize = 13.sp)
                     designs.forEach { (id, details) ->
                         NovaGlassCard(
