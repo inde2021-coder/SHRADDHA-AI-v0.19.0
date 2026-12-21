@@ -147,7 +147,7 @@ fun OrbStyleScreen(
             ) {
                 Text(theme.dayName, color = if (isToday) colors.accent else colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(theme.style.displayName, color = colors.textPrimary, fontSize = 12.sp)
-                if (isToday) Text("आज", color = colors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                if (isToday) Text("आज", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
 
