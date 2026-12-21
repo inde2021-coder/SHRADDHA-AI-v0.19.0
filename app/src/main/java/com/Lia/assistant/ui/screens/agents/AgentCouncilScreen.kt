@@ -178,9 +178,9 @@ fun AgentCouncilScreen(
                     saved.workflow.steps.forEachIndexed { index, step ->
                         Text("${index + 1}. ${step.title} • ${step.risk}", color = colors.textPrimary, fontSize = 12.sp)
                     }
-                    Text("यह restored plan review-only है। Restart के समय चल रहा action auto-replay नहीं किया गया।", color = colors.textTertiary, fontSize = 12.sp)
+                    Text("यह पुनर्स्थापित योजना केवल समीक्षा के लिए है। ऐप दोबारा शुरू होने पर चल रही कार्रवाई अपने-आप फिर नहीं चलाई जाती।", color = colors.textTertiary, fontSize = 12.sp)
                 }
-                NovaButton("Refresh saved workflow", onClick = {
+                NovaButton("सेव किया गया वर्कफ़्लो रीफ़्रेश करें", onClick = {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching { ShraddhaIntegrationHub(context = context.applicationContext).current() }
@@ -227,7 +227,7 @@ fun AgentCouncilScreen(
                 value = goal,
                 onValueChange = { goal = it.take(2_000) },
                 modifier = Modifier.fillMaxWidth().height(112.dp),
-                placeholder = "Shraddha को बताएं कि कौन-सा काम पूरा करना है…",
+                placeholder = "श्रद्धा को बताएँ कि कौन-सा काम पूरा करना है…",
                 singleLine = false
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -238,7 +238,7 @@ fun AgentCouncilScreen(
         NovaGlassCard {
             Text("AI प्रदाता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (configuredProviders.isEmpty()) {
-                Text("अभी कोई Provider API key configured नहीं मिली है। पहले अपनी API key जोड़ें।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("अभी किसी AI प्रदाता की API key नहीं मिली है। पहले अपनी API key जोड़ें।", color = colors.textSecondary, fontSize = 12.sp)
                 NovaButton("API Keys खोलें", onOpenApiKeys, type = NovaButtonType.SECONDARY)
             } else {
                 configuredProviders.forEach { provider ->
@@ -277,7 +277,7 @@ fun AgentCouncilScreen(
                     callsPerProvider = maxOf(callsPerProvider, requiredPerProvider.toFloat())
                 }
             }, valueRange = 1f..5f, steps = 3)
-            Text("कुल प्रदाता अनुरोध: ${maxCalls.toInt()} (minimum required: $minimumCalls)", color = colors.textPrimary, fontSize = 12.sp)
+            Text("कुल प्रदाता अनुरोध: ${maxCalls.toInt()} (न्यूनतम आवश्यक: $minimumCalls)", color = colors.textPrimary, fontSize = 12.sp)
             if (minimumCalls < 9) {
                 Slider(
                     value = maxCalls.coerceAtLeast(minimumCalls.toFloat()),
@@ -288,7 +288,7 @@ fun AgentCouncilScreen(
             } else {
                 Text("पाँच विशेषज्ञों के लिए सभी नौ अनुरोध आवश्यक हैं।", color = colors.textTertiary, fontSize = 12.sp)
             }
-            Text("प्रति प्रदाता अधिकतम अनुरोध: ${callsPerProvider.toInt().coerceAtLeast(minimumPerProvider)} (minimum required: $minimumPerProvider)", color = colors.textPrimary, fontSize = 12.sp)
+            Text("प्रति प्रदाता अधिकतम अनुरोध: ${callsPerProvider.toInt().coerceAtLeast(minimumPerProvider)} (न्यूनतम आवश्यक: $minimumPerProvider)", color = colors.textPrimary, fontSize = 12.sp)
             if (minimumPerProvider < 9) {
                 Slider(
                     value = callsPerProvider.coerceAtLeast(minimumPerProvider.toFloat()),
@@ -301,7 +301,7 @@ fun AgentCouncilScreen(
             }
             Text("समय सीमा: ${durationSeconds.toInt() / 60} मिनट ${durationSeconds.toInt() % 60} सेकंड", color = colors.textPrimary, fontSize = 12.sp)
             Slider(value = durationSeconds, onValueChange = { durationSeconds = it }, valueRange = 30f..600f, steps = 18)
-            Text("प्रत्येक Agent का output अधिकतम 9,000 characters तक सीमित रहेगा।", color = colors.textTertiary, fontSize = 12.sp)
+            Text("हर एजेंट का जवाब अधिकतम 9,000 अक्षरों तक सीमित रहेगा।", color = colors.textTertiary, fontSize = 12.sp)
         }
 
         NovaGlassCard {
