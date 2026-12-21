@@ -76,7 +76,7 @@ fun ProfileScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
-            Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+            Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -102,10 +102,11 @@ fun ProfileScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NovaButton(text = "अवतार बदलें (इमेज / GIF / वीडियो)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) })
+        NovaButton(text = "अवतार बदलें (इमेज / GIF / वीडियो)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.fillMaxWidth())
         NovaButton(
             text = "$assistantName की डिफ़ॉल्ट इमेज इस्तेमाल करें",
             onClick = { appState.applyAssistantAvatar(context, null) },
+            modifier = Modifier.fillMaxWidth(),
             type = NovaButtonType.TEXT
         )
 
