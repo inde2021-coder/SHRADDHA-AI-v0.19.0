@@ -229,6 +229,7 @@ object VoiceSessionManager {
             IndicConformerRuntime.Language.HINDI -> LanguagePreference.HINDI
             IndicConformerRuntime.Language.MARATHI -> LanguagePreference.MARATHI
             IndicConformerRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
+            IndicConformerRuntime.Language.ENGLISH -> LanguagePreference.ENGLISH
         }
         _state.value = NovaOrbState.CONNECTING
         _statusText.value = "Verifying offline ${language.label} model…"
