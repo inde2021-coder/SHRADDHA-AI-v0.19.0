@@ -918,3 +918,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Regression tests जोड़े: Git command allowlist/read-only boundary, invalid root/timeout, planner absolute-path requirement, adapter verification और forged-observation rejection। ये tests अभी source में जोड़े गए हैं; final consolidated test result pending है।
 - PR #424 का full capability branch अभी active branch पर wholesale merge नहीं किया गया; active branch और PR branch diverged हैं। PR #428 Macro Protocol और #429 Meeting Scribe की source files भी अभी active branch पर integrate नहीं हुईं। उनके dependencies और actual host/UI wiring अलग से audit होंगे।
 - इस coding step में API 34/35 emulator, Android final build या physical-device test start नहीं किया गया। कोई feature DONE-VERIFIED mark नहीं किया गया।
+
+- अतिरिक्त host integration: Windows PC Companion में अलग `Read-only Git Audit` button जोड़ा। User स्वयं repository root चुनता है; inspection background thread में चलता है, UI freeze नहीं करता, और result/error existing UI event queue से दिखता है। Cancel करने पर कोई inspection नहीं चलता।
