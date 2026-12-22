@@ -62,11 +62,13 @@ class SecureFieldEntryActivity : Activity() {
         root.addView(targetLabel, LinearLayout.LayoutParams(-1, -2))
         secretInput = EditText(this).apply {
             hint = "Password / OTP — केवल इस बार"
+            // setSingleLine(true) can replace the transformation method on some Android versions.
+            // Configure line behavior first, then apply password input and masking last.
+            setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             transformationMethod = PasswordTransformationMethod.getInstance()
             imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_DONE
-            setSingleLine(true)
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
             isLongClickable = false
             setTextIsSelectable(false)
