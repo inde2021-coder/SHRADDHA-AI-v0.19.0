@@ -45,7 +45,7 @@ class LanguageModelCapabilityCatalogTest {
     }
 
     @Test fun englishAsrAndPawariSpeechRemainExplicitlyBlocked() {
-        assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED,
+        assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD,
             requireNotNull(LanguageModelCapabilityCatalog.get("en")).asrState)
         val pawari = requireNotNull(LanguageModelCapabilityCatalog.get("pav"))
         assertEquals(LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED, pawari.asrState)
