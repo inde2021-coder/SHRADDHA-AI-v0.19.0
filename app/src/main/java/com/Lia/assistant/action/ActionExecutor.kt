@@ -607,14 +607,32 @@ object ActionExecutor {
 
                 when (val lookup = contactLookup) {
                     is ContactLookupResult.Found -> {
-                        val callStatus = CommIntents.placeCall(context, lookup.phoneNumber)
-                        result.put("status", when (callStatus) { "call_started" -> "success"; "dialer_opened_no_permission" -> "needs_user_action"; else -> "error" })
-                        result.put("action", callStatus)
-                        result.put("message", when (callStatus) {
-                            "call_started" -> "Calling ${lookup.displayName}."
-                            "dialer_opened_no_permission" -> "फोन dialer खुल गया है। कॉल करने के लिए नंबर और Call बटन जाँचकर स्वयं टैप करें।"
-                            else -> "Could not start the call."
-                        })
+                        if (ContactResolver.isDirectPhoneNumber(query)) {
+                            val callStatus = CommIntents.placeCall(context, lookup.phoneNumber)
+                            result.put("status", when (callStatus) { "call_started" -> "success"; "dialer_opened_no_permission" -> "needs_user_action"; else -> "error" })
+                            result.put("action", callStatus)
+                            result.put("message", when (callStatus) {
+                                "call_started" -> "Calling the supplied phone number."
+                                "dialer_opened_no_permission" -> "फोन dialer खुल गया है। नंबर जाँचकर Call बटन स्वयं दबाएँ।"
+                                else -> "Could not open the phone dialer."
+                            })
+                        } else {
+                            val launch = android.content.Intent(
+                                context,
+                                `in`.shraddha.ai.phone.PhoneAgentActivity::class.java
+                            ).putExtra(
+                                `in`.shraddha.ai.phone.PhoneAgentActivity.EXTRA_PENDING_CONTACT_QUERY,
+                                lookup.displayName
+                            ).addFlags(
+                                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            )
+                            context.startActivity(launch)
+                            result.put("status", "needs_user_action")
+                            result.put("action", "contact_call_confirmation_required")
+                            result.put("message", "${lookup.displayName} मिला। Phone screen पर नाम जाँचें और कॉल लगाने से पहले पुष्टि करें।")
+                        }
                         result.put("contact", lookup.displayName)
                         result.put("number", lookup.phoneNumber)
                     }
@@ -625,9 +643,21 @@ object ActionExecutor {
                         result.put("message", "एक से अधिक contacts मिले। पूरा नाम बताइए; अभी कोई call नहीं किया गया।")
                     }
                     is ContactLookupResult.NoPermission -> {
-                        result.put("status", "error")
-                        result.put("action", "no_contacts_permission")
-                        result.put("message", "Shraddha AI → Permissions में Enable Contacts + Calling या Enable Contacts + SMS चालू करें; चाहें तो पूरा phone number बोलें।")
+                        val launch = android.content.Intent(
+                            context,
+                            `in`.shraddha.ai.phone.PhoneAgentActivity::class.java
+                        ).putExtra(
+                            `in`.shraddha.ai.phone.PhoneAgentActivity.EXTRA_PENDING_CONTACT_QUERY,
+                            query
+                        ).addFlags(
+                            android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        context.startActivity(launch)
+                        result.put("status", "needs_user_action")
+                        result.put("action", "contacts_permission_flow_started")
+                        result.put("message", "Contacts permission देने के लिए Phone screen खुल गई है। अनुमति देने के बाद contact की पुष्टि करके कॉल लगाएँ।")
                     }
                     is ContactLookupResult.NotFound -> {
                         result.put("status", "error")
