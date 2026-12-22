@@ -151,6 +151,7 @@ jobs:
     needs: changes
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         api-level: [34, 35]
     runs-on: ubuntu-24.04
