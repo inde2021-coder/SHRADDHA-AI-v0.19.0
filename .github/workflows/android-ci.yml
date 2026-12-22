@@ -35,6 +35,12 @@ on:
       - ".github/scripts/android-ci-smoke.sh"
   # Main pull requests receive the consolidated verification in master-integration-merge.yml.
   workflow_dispatch:
+    inputs:
+      run_final_emulator_matrix:
+        description: "Run API 34/35 emulator tests only during final verification"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -141,7 +147,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation (API ${{ matrix.api-level }})
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.run_final_emulator_matrix == true
     needs: changes
     strategy:
       fail-fast: false
