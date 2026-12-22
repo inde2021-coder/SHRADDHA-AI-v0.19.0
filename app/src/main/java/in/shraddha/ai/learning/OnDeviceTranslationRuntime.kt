@@ -10,6 +10,7 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 
 /** On-device translation for the verified Shraddha language set. */
+@Suppress("UNUSED_PARAMETER")
 object OnDeviceTranslationRuntime {
     private val languageCodes = mapOf(
         "en" to TranslateLanguage.ENGLISH,
@@ -34,7 +35,6 @@ object OnDeviceTranslationRuntime {
         languageTag: String,
         requireWifi: Boolean = true
     ): Task<Void> {
-        context.applicationContext
         val language = resolveLanguageCode(languageTag)
             ?: throw IllegalArgumentException("Offline translation is not available for '$languageTag'.")
         val model = TranslateRemoteModel.Builder(language).build()
@@ -45,7 +45,6 @@ object OnDeviceTranslationRuntime {
     }
 
     fun isLanguageModelDownloaded(context: Context, languageTag: String): Task<Boolean> {
-        context.applicationContext
         val language = resolveLanguageCode(languageTag)
             ?: throw IllegalArgumentException("Offline translation is not available for '$languageTag'.")
         return RemoteModelManager.getInstance().isModelDownloaded(
