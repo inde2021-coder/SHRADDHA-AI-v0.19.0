@@ -43,7 +43,7 @@ class SecureFieldEntryActivityInstrumentedTest {
                 visit(root)
 
                 assertTrue("Expected package, field label and secret inputs", edits.size >= 3)
-                val secretField = edits.firstOrNull { it.hint?.contains("Password / OTP") == true }
+                val secretField = edits.firstOrNull { it.hint?.startsWith("Password / OTP —") == true }
                 assertNotNull("Secret input must be present", secretField)
                 assertTrue("Secret input must use password masking",
                     secretField!!.transformationMethod is PasswordTransformationMethod)
