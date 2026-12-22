@@ -519,7 +519,7 @@ class PcCompanionApp:
         """Show a user-approved, one-shot aggregate snapshot; never starts monitoring."""
         approved = messagebox.askyesno(
             "Shraddha AI • Chronos Workspace Briefing",
-            "Create one read-only snapshot of aggregate CPU, memory, battery and hardware availability?\\n\\n"
+            "Create one read-only snapshot of aggregate CPU, memory, battery and hardware availability?\n\n"
             "No clipboard, active-window title, process list, file paths or activity history is collected. "
             "No background monitoring or power changes will start.",
             parent=self.root,
