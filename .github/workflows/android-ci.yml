@@ -183,7 +183,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front none -memory 3072 -cores 2 -partition-size 4096
           pre-emulator-launch-script: adb start-server
           script: |
-            set -Eeuo pipefail
+            bash -euo pipefail <<'BASH'
             mkdir -p build/android-ui-capture
             chmod +x ./gradlew .github/scripts/wait-for-android-emulator.sh .github/scripts/android-ci-smoke.sh
 
@@ -212,6 +212,7 @@ jobs:
 
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
             bash .github/scripts/android-ci-smoke.sh
+            BASH
       - name: Capture emulator diagnostics
         if: ${{ always() }}
         shell: bash
