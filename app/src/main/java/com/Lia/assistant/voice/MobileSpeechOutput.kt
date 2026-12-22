@@ -7,6 +7,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import com.Lia.assistant.data.LanguagePreference
+import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
+import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -69,6 +71,7 @@ object MobileSpeechOutput {
         val (engine, request) = synchronized(speechLock) {
             speechEpoch.incrementAndGet()
             OfflineShraddhaVoiceRuntime.stop()
+            MithiTinyCharviRuntime.stop()
             activeTts.getAndSet(null) to activeCompletion.getAndSet(null)
         }
         runCatching { engine?.stop() }
@@ -97,6 +100,7 @@ object MobileSpeechOutput {
         val (request, previousEngine, previousRequest) = synchronized(speechLock) {
             val next = speechEpoch.incrementAndGet()
             OfflineShraddhaVoiceRuntime.stop()
+            MithiTinyCharviRuntime.stop()
             val oldEngine = activeTts.getAndSet(null)
             val oldRequest = activeCompletion.getAndSet(null)
             val current = PendingSpeech(next, done)
@@ -129,6 +133,32 @@ object MobileSpeechOutput {
         val appContext = context.applicationContext
         scope.launch {
             if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
+            // Prefer Charvi for Hindi and English; retain existing local voice fallbacks.
+            if (language == OfflineShraddhaVoiceRuntime.Language.HINDI ||
+                language == OfflineShraddhaVoiceRuntime.Language.ENGLISH) {
+                val charviReady = runCatching {
+                    MithiTinyAssetManager.isInstalled(appContext)
+                }.getOrDefault(false)
+                if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
+                if (charviReady) {
+                    val charviResult = runCatching {
+                        MithiTinyCharviRuntime.speak(
+                            appContext,
+                            clean,
+                            if (language == OfflineShraddhaVoiceRuntime.Language.HINDI) "hi" else "en"
+                        ) {
+                            speechEpoch.get() == request.epoch && activeCompletion.get() === request
+                        }.getOrThrow()
+                    }
+                    if (charviResult.isSuccess) {
+                        if (speechEpoch.get() == request.epoch && activeCompletion.get() === request) {
+                            complete(request, Result.success(Unit))
+                        }
+                        return@launch
+                    }
+                    if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
+                }
+            }
             val localReady = runCatching {
                 OfflineShraddhaVoiceRuntime.status(appContext, language).ready
             }.getOrDefault(false)
