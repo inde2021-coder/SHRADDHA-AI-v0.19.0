@@ -336,7 +336,10 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             key: payload.get(key) for key in
             ("protocolVersion", "commandId", "outcome", "reason", "evidence")
         }
-        response = CommandResponse.from_wire(response_wire)
+        try:
+            response = CommandResponse.from_wire(response_wire)
+        except (TypeError, ValueError, KeyError):
+            raise ValueError("Shared command response correlation or success contract mismatch")
         action_kind = message.get("actionKind")
         result_text = payload.get("result")
         if (response is None or response.commandId != action_id or
@@ -829,7 +832,12 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
             not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
             not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS):
         raise ValueError("invalid_remote_action_result_binding")
-    response = CommandResponse.from_wire(protocol_response)
+    if isinstance(protocol_response, dict) and protocol_response.get("commandId") != action_id:
+        raise ValueError("remote_action_result_command_id_mismatch")
+    try:
+        response = CommandResponse.from_wire(protocol_response)
+    except (TypeError, ValueError, KeyError):
+        raise ValueError("remote_action_result_command_id_mismatch_or_invalid_response")
     if response is None or response.commandId != action_id:
         raise ValueError("remote_action_result_command_id_mismatch")
     if response.outcome == "VERIFIED" and not response.may_report_success():
@@ -1358,24 +1366,25 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
             not isinstance(local_device_id, str) or not E2E_DEVICE_ID.fullmatch(local_device_id)):
         raise ValueError("Invalid visual-frame session or receiver identity")
     if (not isinstance(packet, (bytes, bytearray)) or
-            len(packet) < 1 + 24 + 1 + 8 + 12 + 16 or
-            len(packet) > 1 + 24 + 1 + 8 + 12 + 2_500_016):
+            len(packet) < 2 + 24 + 8 + 12 + 16 or
+            len(packet) > 2 + 24 + 8 + 12 + 2_500_016):
         raise ValueError("Invalid, truncated or oversized encrypted visual frame")
     if not isinstance(peer_keys, dict) or not isinstance(seen_sequences, dict):
         raise ValueError("Invalid visual-frame peer or replay state")
-    source_length = packet[0]
-    if source_length != 24 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
-        raise ValueError("Invalid visual-frame source ID length")
-    try:
-        source_id = bytes(packet[1:1 + source_length]).decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Visual-frame source ID is invalid") from exc
-    type_offset = 1 + source_length
-    encoded_type = packet[type_offset]
+    # Sender wire format: [encrypted frame type][source ID byte length][source ID]
+    # [sequence][nonce][AES-GCM ciphertext]. Keep this aligned with the encoder.
+    encoded_type = packet[0]
     if encoded_type not in (0x81, 0x82):
         raise ValueError("Plaintext or unsupported visual frame type")
     frame_type = encoded_type & 0x7f
-    sequence_offset = type_offset + 1
+    source_length = packet[1]
+    if source_length != 24 or len(packet) < 2 + source_length + 8 + 12 + 16:
+        raise ValueError("Invalid visual-frame source ID length")
+    try:
+        source_id = bytes(packet[2:2 + source_length]).decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Visual-frame source ID is invalid") from exc
+    sequence_offset = 2 + source_length
     sequence = struct.unpack_from(">Q", packet, sequence_offset)[0]
     if sequence < 1 or sequence > 0xffffffffffffffff:
         raise ValueError("Invalid visual-frame sequence")
