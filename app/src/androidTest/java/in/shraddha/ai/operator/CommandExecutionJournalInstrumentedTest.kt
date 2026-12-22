@@ -19,8 +19,8 @@ class CommandExecutionJournalInstrumentedTest {
     private val journalKey = "command_execution_journal_plans_v1"
 
     @Before fun setUp() {
-        SandboxOnlyTestGuard.requireVirtualAndroidDevice()
         context = ApplicationProvider.getApplicationContext()
+        SandboxOnlyTestGuard.requireVirtualAndroidDevice()
         EncryptedFeatureStore(context).remove(journalKey)
         journal = CommandExecutionJournal(context)
     }
