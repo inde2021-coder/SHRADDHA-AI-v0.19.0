@@ -888,6 +888,7 @@ object VoiceSessionManager {
             }
         }
     }
+    }
 
     private fun retryAfterCurrentAttempt() {
         scope.launch {
