@@ -86,58 +86,42 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, windows.calls)
     }
 
-    @Test fun windowsAdapterRoutesBackOnlyWithARequiredPostcondition() {
-        val observed = mutableListOf<OperatorStep>()
-        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
-            observed += step
-            confirmed
-        }
+    @Test fun windowsAdapterRejectsBackUntilReceiverHasVerifiedNavigationEvidence() {
+        var calls = 0
+        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
         val step = OperatorStep(
             action = OperatorActionType.BACK,
             expectedVisibleText = "Previous page",
             preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
         )
-        assertTrue(adapter.execute(step, true))
-        assertEquals(OperatorActionType.BACK, observed.single().action)
+        assertFalse(adapter.execute(step, true))
         assertFalse(adapter.execute(step.copy(expectedVisibleText = ""), true))
-        assertEquals(1, observed.size)
+        assertEquals(0, calls)
     }
 
-
-    @Test fun windowsAdapterRoutesHomeOnlyWithDesktopPostcondition() {
-        val observed = mutableListOf<OperatorActionType>()
-        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
-            observed += step.action
-            confirmed
-        }
-        assertTrue(adapter.execute(
+    @Test fun windowsAdapterRejectsHomeUntilReceiverHasVerifiedDesktopEvidence() {
+        var calls = 0
+        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
+        assertFalse(adapter.execute(
             OperatorStep(OperatorActionType.HOME, expectedVisibleText = "Recycle Bin"), true
         ))
-        assertEquals(listOf(OperatorActionType.HOME), observed)
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.HOME), true))
-        assertEquals(1, observed.size)
+        assertEquals(0, calls)
     }
 
-    @Test fun windowsAdapterRoutesFourSwipeDirectionsOnlyWithPostconditions() {
-        val observed = mutableListOf<OperatorActionType>()
-        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
-            observed += step.action
-            confirmed
-        }
+    @Test fun windowsAdapterRejectsSwipeDirectionsUntilReceiverHasVerifiedPostconditions() {
+        var calls = 0
+        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
         val directions = listOf(
             OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
             OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
         )
         directions.forEach { action ->
-            assertTrue(adapter.execute(
+            assertFalse(adapter.execute(
                 OperatorStep(action, expectedVisibleText = "New content"), true
             ))
         }
-        assertEquals(directions, observed)
-        assertFalse(adapter.execute(
-            OperatorStep(OperatorActionType.SWIPE_LEFT), true
-        ))
-        assertEquals(4, observed.size)
+        assertEquals(0, calls)
     }
 
     @Test fun adapterFailureIsNotReportedAsSuccessOrSafeToRetry() {
