@@ -152,11 +152,11 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             NovaButton(text = "SPICE नेटलिस्ट बनाएँ", onClick = {
                 val vs=ledSupply.toDoubleOrNull(); val vf=ledForward.toDoubleOrNull(); val ma=ledCurrent.toDoubleOrNull(); val count=seriesLedCount.toIntOrNull()
                 if (vs==null || vf==null || ma==null || count==null || count !in 1..10 || vf<0 || ma<=0 || vs<=count*vf) {
-                    result = "Cannot generate: supply must exceed total LED forward voltage and current/count must be valid."
+                    result = "नेटलिस्ट नहीं बनी: सप्लाई वोल्टेज कुल LED फ़ॉरवर्ड वोल्टेज से अधिक होना चाहिए और करंट/संख्या सही होनी चाहिए।"
                 } else {
                     val calculation = EngineeringCalculations.ledSeriesResistor(vs, vf, ma, count)
                     if (calculation == null) {
-                        result = "Cannot generate: the calculated values are outside the supported numeric range."
+                        result = "नेटलिस्ट नहीं बनी: गणना के मान समर्थित संख्यात्मक सीमा से बाहर हैं।"
                         return@NovaButton
                     }
                     val r=calculation.resistanceOhms
@@ -169,23 +169,25 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                     lines += ".end"
                     netlist = lines.joinToString("\n")
                     pendingNetlist = netlist
-                    result = "Netlist generated for $count series LED(s). Calculated resistor: ${fmt.format(r)} Ω. Generic diode model is illustrative."
+                    result = "$count सीरीज़ LED के लिए नेटलिस्ट बनी। गणना किया गया रेज़िस्टर: ${fmt.format(r)} Ω। सामान्य डायोड मॉडल केवल उदाहरण है।"
                 }
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             if (netlist.isNotBlank()) {
                 Text(netlist, color = colors.textSecondary)
                 NovaButton(text = ".CIR नेटलिस्ट एक्सपोर्ट करें", onClick = { netlistLauncher.launch(projectName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "circuit" } + ".cir") }, modifier = Modifier.fillMaxWidth())
                 NovaButton(text = "सर्किट BOM CSV एक्सपोर्ट करें", onClick = {
-                    val vs=ledSupply.toDoubleOrNull() ?: 0.0
-                    val vf=ledForward.toDoubleOrNull() ?: 0.0
-                    val ma=ledCurrent.toDoubleOrNull() ?: 0.0
-                    val count=seriesLedCount.toIntOrNull() ?: 0
-                    if (count !in 1..10 || vs<=count*vf || ma<=0) {
-                        result = "Generate a valid LED netlist before exporting the BOM."
+                    val vs=ledSupply.toDoubleOrNull()
+                    val vf=ledForward.toDoubleOrNull()
+                    val ma=ledCurrent.toDoubleOrNull()
+                    val count=seriesLedCount.toIntOrNull()
+                    if (vs == null || vf == null || ma == null || count == null ||
+                        count !in 1..10 || !vs.isFinite() || !vf.isFinite() || !ma.isFinite() ||
+                        vf < 0.0 || ma <= 0.0 || vs <= count * vf) {
+                        result = "BOM एक्सपोर्ट से पहले सभी LED मान सही दर्ज करके वैध नेटलिस्ट बनाएँ।"
                     } else {
                         val calculation = EngineeringCalculations.ledSeriesResistor(vs, vf, ma, count)
                         if (calculation == null) {
-                            result = "BOM export refused because the calculated values are outside the supported numeric range."
+                            result = "गणना समर्थित संख्यात्मक सीमा से बाहर है; BOM एक्सपोर्ट रोक दिया गया।"
                             return@NovaButton
                         }
                         val ohms=calculation.resistanceOhms
@@ -206,7 +208,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             NovaButton(text = "OpenSCAD .SCAD एक्सपोर्ट करें", onClick = {
                 val values = listOf(boardWidthMm, boardHeightMm, plateThicknessMm, holeDiameterMm, holeOffsetMm).map { it.toDoubleOrNull() }
                 if (values.any { it == null }) {
-                    result = "Enter valid numeric CAD dimensions."
+                    result = "सही संख्यात्मक CAD माप दर्ज करें।"
                 } else {
                     val generated = EngineeringExports.openScadMountingPlate(
                         values[0]!!, values[1]!!, values[2]!!, values[3]!!, values[4]!!
@@ -223,7 +225,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                 val height = boardHeightMm.toDoubleOrNull()
                 val count = seriesLedCount.toIntOrNull()
                 if (width == null || height == null || count == null) {
-                    result = "Enter valid board dimensions and LED count."
+                    result = "बोर्ड के सही माप और LED संख्या दर्ज करें।"
                 } else {
                     EngineeringExports.kicadPlacementCsv(width, height, count).onSuccess {
                         exportText = it
