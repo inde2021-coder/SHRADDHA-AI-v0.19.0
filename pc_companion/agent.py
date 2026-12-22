@@ -31,6 +31,10 @@ from actions import execute_action, capture_active_window_state, capture_active_
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, normalize_remote_action_result, remote_action_approval_is_fresh
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
+try:
+    from .workspace_briefing import WorkspaceBriefing
+except ImportError:  # Running agent.py directly from the companion folder.
+    from workspace_briefing import WorkspaceBriefing
 from reconnect import reconnect_delay_ms
 try:
     from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, validate_android_remote_plan, windows_accessibility_command_response
@@ -227,6 +231,7 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Send File to Phone", command=self.choose_file_for_phone).pack(side="left", padx=6)
         ttk.Button(buttons, text="Retry Pending File Chunks", command=self.retry_pc_file_transfer).pack(side="left", padx=6)
         ttk.Button(buttons, text="PC Hardware Status", command=self._show_hardware_status).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Chronos Workspace Briefing", command=self._show_workspace_briefing).pack(side="left", padx=6)
         ttk.Button(buttons, text="Set PC Volume", command=lambda: self._set_local_hardware("set_volume")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Set PC Brightness", command=lambda: self._set_local_hardware("set_brightness")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
@@ -506,6 +511,33 @@ class PcCompanionApp:
             self.status_var.set("PC hardware status refreshed. Unsupported vendor sensors are reported as unavailable.")
         except Exception as exc:
             self.status_var.set(f"Hardware status unavailable: {str(exc)[:160]}")
+
+    def _show_workspace_briefing(self):
+        """Show a user-approved, one-shot aggregate snapshot; never starts monitoring."""
+        approved = messagebox.askyesno(
+            "Shraddha AI • Chronos Workspace Briefing",
+            "Create one read-only snapshot of aggregate CPU, memory, battery and hardware availability?\\n\\n"
+            "No clipboard, active-window title, process list, file paths or activity history is collected. "
+            "No background monitoring or power changes will start.",
+            parent=self.root,
+        )
+        if not approved:
+            self.status_var.set("Workspace briefing cancelled.")
+            return
+        try:
+            briefing = WorkspaceBriefing().capture(
+                user_approved=True,
+                profile="general",
+                include_hardware=True,
+            )
+            messagebox.showinfo(
+                "Shraddha AI • Chronos Workspace Briefing",
+                json.dumps(briefing, ensure_ascii=False, indent=2)[:8000],
+                parent=self.root,
+            )
+            self.status_var.set("One-shot workspace briefing completed; no monitoring was started.")
+        except Exception as exc:
+            self.status_var.set(f"Workspace briefing unavailable: {str(exc)[:160]}")
 
     def _monitor_labels(self):
         try:
