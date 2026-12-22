@@ -233,9 +233,7 @@ fun OfflineModelScreen(navController: NavController) {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    EnglishOfflineAsrRuntime.download(context.applicationContext) { message ->
-                                        status = message
-                                    }
+                                    EnglishOfflineAsrRuntime.download(context.applicationContext)
                                 }
                             }
                             working = false
