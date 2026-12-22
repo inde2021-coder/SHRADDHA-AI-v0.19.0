@@ -42,7 +42,7 @@ def _run_git(git: str, args: tuple[str, ...], cwd: Path, timeout: float,
         raise GitInspectionError("git_inspection_command_rejected")
     output = result.stdout or ""
     if len(output) > MAX_OUTPUT_CHARS:
-        output = output[:MAX_OUTPUT_CHARS] + "\\n[output truncated]"
+        output = output[:MAX_OUTPUT_CHARS] + "\n[output truncated]"
     return output.strip()
 
 
