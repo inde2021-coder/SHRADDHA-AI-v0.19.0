@@ -27,6 +27,8 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.Lia.assistant.action.ContactLookupResult
+import com.Lia.assistant.action.ContactResolver
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.EdesyCallAgentClient
 import com.Lia.assistant.data.NovaPreferences
@@ -293,64 +295,23 @@ class PhoneAgentActivity : AppCompatActivity() {
             .onFailure { voiceStatus.text = "इस फोन पर Speech Recognition उपलब्ध नहीं है: ${it.message}" }
     }
 
-    private fun normalizeContactText(value: String): String =
-        value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-
-    private fun findContactNumbers(spoken: String): List<Pair<String, String>> {
-        val cleaned = spoken
-            .replace(
-                Regex("(?i)\\b(shraddha|please|call|phone|dial|karo|kar do|lagao|laga do|milao|ko|se|number)\\b"),
-                " "
-            )
-            .replace(
-                Regex("(श्रद्धा|प्लीज|कृपया|फोन लगाओ|फोन लगा दो|फोन करो|कॉल करो|कॉल लगाओ|कॉल मिला दो|डायल करो|को फोन|को कॉल|को|से)"),
-                " "
-            )
-            .trim()
-        val query = normalizeContactText(cleaned)
-        if (query.isBlank()) return emptyList()
-        val matches = mutableListOf<Pair<String, String>>()
-        val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
-        contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null,
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext()) {
-                val name = cursor.getString(nameIndex).orEmpty()
-                val number = cursor.getString(numberIndex).orEmpty()
-                val normalizedName = normalizeContactText(name)
-                if (name.isNotBlank() && number.isNotBlank() &&
-                    (normalizedName == query)) {
-                    matches.add(name to number)
-                }
-            }
-        }
-        return matches.distinctBy { it.second }
-    }
-
     private fun handleVoiceCallResult(spoken: String) {
-        val matches = runCatching { findContactNumbers(spoken) }.getOrElse {
-            voiceStatus.text = "Contacts पढ़ने में समस्या: ${it.message}"
+        when (val lookup = runCatching { ContactResolver.lookup(this, spoken) }.getOrElse {
+            voiceStatus.text = "Contacts पढ़ने में समस्या: ${it.message ?: "unknown error"}"
             return
-        }
-        when (matches.size) {
-            0 -> {
-                voiceStatus.text = "‘$spoken’ नाम से कोई Contact नहीं मिला। Contact का नाम फिर बोलें।"
-                tts?.speak("इस नाम का contact नहीं मिला। कृपया नाम दोबारा बोलें।", TextToSpeech.QUEUE_FLUSH, null, "contact-not-found")
-            }
-            1 -> {
-                val (name, number) = matches.first()
-                val safeNumber = number.trim().replace(Regex("[\\s().-]"), "")
+        }) {
+            is ContactLookupResult.Found -> {
+                val safeNumber = lookup.phoneNumber.trim().replace(Regex("[\\s().-]"), "")
                 if (!safeNumber.matches(Regex("^\\+?[0-9]{3,20}$"))) {
-                    voiceStatus.text = "$name मिला, लेकिन उसका फोन नंबर मान्य नहीं है। कॉल नहीं लगाई गई।"
+                    voiceStatus.text = "${lookup.displayName} मिला, लेकिन उसका फोन नंबर मान्य नहीं है। कॉल नहीं लगाई गई।"
                     return
                 }
                 val masked = safeNumber.takeLast(4).padStart(safeNumber.length, '•')
-                voiceStatus.text = "$name मिला। कॉल लगाने से पहले पुष्टि आवश्यक है।"
-                tts?.speak("$name मिला है। क्या इस contact को कॉल लगाऊँ?", TextToSpeech.QUEUE_FLUSH, null, "confirm-contact-call")
+                voiceStatus.text = "${lookup.displayName} मिला। कॉल लगाने से पहले पुष्टि आवश्यक है।"
+                tts?.speak("${lookup.displayName} मिला है। क्या इस contact को कॉल लगाऊँ?", TextToSpeech.QUEUE_FLUSH, null, "confirm-contact-call")
                 AlertDialog.Builder(this)
                     .setTitle("कॉल की पुष्टि करें")
-                    .setMessage("$name\\n$masked\\n\\nक्या अभी कॉल लगानी है?")
+                    .setMessage("${lookup.displayName}\n$masked\n\nक्या अभी कॉल लगानी है?")
                     .setPositiveButton("कॉल लगाएँ") { _, _ -> placeCall(safeNumber) }
                     .setNegativeButton("रद्द करें") { _, _ ->
                         voiceStatus.text = "कॉल रद्द कर दी गई।"
@@ -358,10 +319,19 @@ class PhoneAgentActivity : AppCompatActivity() {
                     }
                     .show()
             }
-            else -> {
-                val names = matches.take(5).joinToString(", ") { it.first }
+            is ContactLookupResult.Ambiguous -> {
+                val names = lookup.candidates.take(5).joinToString(", ") { it.first }
                 voiceStatus.text = "एक से अधिक Contact मिले: $names। अभी कॉल नहीं लगाई; सही पूरा नाम बोलें।"
                 tts?.speak("एक से अधिक contact मिले हैं। कृपया पूरा नाम बोलें।", TextToSpeech.QUEUE_FLUSH, null, "ambiguous-contact")
+            }
+            ContactLookupResult.NoPermission -> {
+                pendingContactQuery = spoken
+                voiceStatus.text = "नाम से खोजने के लिए Contacts permission दें।"
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), contactsPermissionRequest)
+            }
+            ContactLookupResult.NotFound -> {
+                voiceStatus.text = "‘$spoken’ नाम से कोई Contact नहीं मिला। Contact का नाम फिर बोलें।"
+                tts?.speak("इस नाम का contact नहीं मिला। कृपया नाम दोबारा बोलें।", TextToSpeech.QUEUE_FLUSH, null, "contact-not-found")
             }
         }
     }
