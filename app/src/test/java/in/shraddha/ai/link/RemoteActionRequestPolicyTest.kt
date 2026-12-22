@@ -185,7 +185,10 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
             "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "bad\u0000text"
         )))
-        assertTrue(RemoteActionRequestPolicy.isValid(mapOf(
+        // Workspace actions remain unsupported by the Android receiver, even
+        // when document text is otherwise safe; only a receiver with its own
+        // verified workspace contract may accept them.
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf(
             "kind" to "workspace_create", "path" to "Documents/notes.txt", "content" to "line one\nline two"
         )))
     }
