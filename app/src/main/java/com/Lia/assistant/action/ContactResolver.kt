@@ -24,7 +24,7 @@ object ContactResolver {
             " "
         )
         .replace(Regex("[\\s,;:]+"), " ")
-        .trim(' ', '.', '!', '?', '"', '\\'', '“', '”', '।')
+        .trim { it.isWhitespace() || it in charArrayOf('.', '!', '?', '"', '“', '”', '।') }
 
     fun isDirectPhoneNumber(query: String): Boolean {
         val trimmed = query.trim()
