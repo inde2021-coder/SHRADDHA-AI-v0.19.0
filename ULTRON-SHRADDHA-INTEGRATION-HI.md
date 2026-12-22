@@ -53,7 +53,8 @@ Android app + paired Windows PC Companion
 - [ ] Cerebro: UI/assistant retrieval call sites में wiring और Android CI validation।
 - [x] Workspace Matrix: `general`, `research`, `communications`, `social`, `creative` profiles; capability registry अब active profile की exact allowlist लागू करता है। Profiles केवल पहले से registered adapters को सीमित करते हैं; कोई नया OS permission/action नहीं देते।
 - [x] Workspace Matrix: allowlist tests जोड़े और Branch CI में targeted test step जोड़ा।
-- [ ] Chronos: opt-in read-only context signals, privacy controls और tests।
+- [x] Chronos-lite: PC companion के लिए user-approved one-shot read-only hardware briefing जोड़ा; clipboard, active-window title, process list, history या background watchdog नहीं।
+- [x] Chronos-lite privacy tests जोड़े; hardware data केवल aggregate CPU/RAM/battery/GPU-availability fields तक सीमित।
 - [ ] Gesture: consent-based Android prototype, false-positive/lighting tests; default off।
 - [ ] Prometheus: isolated execution design; sandbox security gates पास होने तक disabled।
 - [ ] एक consolidated Android unit/build + Windows companion test run; फिर device-level validation।
