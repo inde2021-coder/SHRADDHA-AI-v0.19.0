@@ -3,7 +3,6 @@ package com.Lia.assistant.ui.screens.social
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,20 +43,13 @@ fun YouTubePublishScreen(navController: NavController) {
     var accessToken by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
-    var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
+    var status by remember { mutableStateOf("वीडियो चुनें। अपलोड के लिए आपके अपने Google OAuth खाते की अनुमति उपयोग होगी।") }
     var publishedUrl by remember { mutableStateOf("") }
-
-    BackHandler(enabled = busy) {
-        status = "A YouTube transfer is active. Wait for the current upload step to finish before leaving this screen."
-    }
-    DisposableEffect(Unit) {
-        onDispose { accessToken = "" }
-    }
 
     LaunchedEffect(Unit) {
         val recoveryResult = recovery.load()
         if (recoveryResult.isFailure) {
-            status = "Saved YouTube recovery data could not be read. Check YouTube Studio before starting another upload."
+            status = "YouTube की सेव की गई रिकवरी जानकारी पढ़ी नहीं जा सकी। नया अपलोड शुरू करने से पहले YouTube Studio जाँचें।"
         } else {
             recoveryResult.getOrNull()?.let { record ->
                 pendingUpload = record
@@ -69,9 +61,9 @@ fun YouTubePublishScreen(navController: NavController) {
                     description = record.description
                     tags = record.tags.joinToString(", ")
                     privacy = record.privacyStatus
-                    status = "An interrupted YouTube upload was recovered. Reconnect Google, then resume safely."
+                    status = "बीच में रुका YouTube अपलोड मिल गया है। Google खाता फिर से कनेक्ट करें, फिर सुरक्षित रूप से जारी रखें।"
                 } else {
-                    status = "A saved YouTube upload session exists, but its original video file is missing or changed. Check YouTube Studio before starting a new upload."
+                    status = "YouTube अपलोड सेशन सेव है, लेकिन मूल वीडियो फ़ाइल नहीं मिली या बदल गई है। नया अपलोड शुरू करने से पहले YouTube Studio जाँचें।"
                 }
             }
         }
@@ -85,7 +77,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).accessToken
             }.onSuccess { token ->
                 accessToken = token.orEmpty()
-                status = if (accessToken.length >= 20) "Google account authorized for YouTube uploads." else "Google returned no usable upload access token."
+                status = if (accessToken.length >= 20) "YouTube अपलोड के लिए Google खाते की अनुमति मिल गई।" else "Google ने उपयोग योग्य अपलोड एक्सेस टोकन नहीं दिया।"
             }.onFailure { error ->
                 accessToken = ""
                 status = "Google authorization failed: ${error.localizedMessage ?: "permission not granted"}"
@@ -110,35 +102,19 @@ fun YouTubePublishScreen(navController: NavController) {
                                 else -> error("Unsupported video type. Select MP4, WebM or MOV.")
                             }
                         require(type in setOf("video/mp4", "video/webm", "video/quicktime")) { "Select MP4, WebM or MOV video." }
-                        val declaredSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-                        require(declaredSize == -1L || declaredSize in 1L..(20L * 1024L * 1024L * 1024L)) {
-                            "Video must be between 1 byte and 20 GiB."
-                        }
                         val source = context.contentResolver.openInputStream(uri) ?: error("Cannot read selected video.")
                         val target = File.createTempFile("shraddha_youtube_", ".video", context.filesDir)
                         try {
                             source.use { input ->
                                 target.outputStream().buffered().use { output ->
                                     val buffer = ByteArray(64 * 1024)
-                                    try {
-                                        var total = 0L
-                                        while (true) {
-                                            val count = input.read(buffer)
-                                            if (count < 0) break
-                                            if (count == 0) {
-                                                val single = input.read()
-                                                if (single < 0) break
-                                                total++
-                                                require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
-                                                output.write(single)
-                                                continue
-                                            }
-                                            total += count
-                                            require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
-                                            output.write(buffer, 0, count)
-                                        }
-                                    } finally {
-                                        buffer.fill(0)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
+                                        output.write(buffer, 0, count)
                                     }
                                 }
                             }
@@ -150,23 +126,13 @@ fun YouTubePublishScreen(navController: NavController) {
                         }
                     }
                 }
-                result.onSuccess { imported ->
-                    val cleanup = runCatching {
-                        val existing = recovery.load().getOrThrow()
-                        if (existing != null) check(recovery.clear(deleteVideo = true)) {
-                            "The saved upload recovery record could not be cleared."
-                        }
-                    }
-                    if (cleanup.isFailure) {
-                        imported.first.delete()
-                        status = "The previous YouTube recovery session could not be safely cleared. Its original video was preserved; check YouTube Studio before replacing it."
-                    } else {
-                        pendingUpload = null
-                        videoFile?.delete()
-                        videoFile = imported.first
-                        mimeType = imported.second
-                        status = "Video ready: ${imported.first.length() / (1024 * 1024)} MB • ${imported.second}"
-                    }
+                result.onSuccess {
+                    recovery.clear(deleteVideo = true)
+                    pendingUpload = null
+                    videoFile?.delete()
+                    videoFile = it.first
+                    mimeType = it.second
+                    status = "Video ready: ${it.first.length() / (1024 * 1024)} MB • ${it.second}"
                 }.onFailure { status = "Video import failed: ${it.localizedMessage ?: "Unknown error"}" }
                 busy = false
             }
@@ -178,28 +144,29 @@ fun YouTubePublishScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
-            Text("YouTube Publishing", modifier = Modifier.padding(top = 12.dp))
+            OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
+            Text("YouTube पर प्रकाशित करें", modifier = Modifier.weight(1f).padding(top = 8.dp), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Text("YouTube Data API v3 • resumable upload")
-        Text("Google OAuth scope required: https://www.googleapis.com/auth/youtube.upload. Access token is used only in memory and is not saved.")
+        Text("YouTube Data API v3 • बाधित अपलोड फिर से जारी किया जा सकता है")
+        Text("आवश्यक Google OAuth scope: https://www.googleapis.com/auth/youtube.upload। Access token केवल मेमोरी में उपयोग होता है और सेव नहीं किया जाता।")
         Button(onClick = { chooseVideo.launch(arrayOf("video/mp4", "video/webm", "video/quicktime")) }, enabled = !busy) {
-            Text(if (videoFile == null) "Choose video" else "Replace video")
+            Text(if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें")
         }
-        videoFile?.let { Text("Selected: ${it.length() / (1024 * 1024)} MB") }
-        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, label = { Text("Video title") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
-        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("Tags (comma separated)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        Text("Privacy")
+        videoFile?.let { Text("चुनी गई फ़ाइल: ${it.length() / (1024 * 1024)} MB") }
+        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, placeholder = { Text("वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, placeholder = { Text("वीडियो का विवरण लिखें…") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
+        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, placeholder = { Text("टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        Text("प्राइवेसी")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("private", "unlisted", "public").forEach { value ->
-                if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
-                else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
+                val privacyLabel = when (value) { "private" -> "निजी"; "unlisted" -> "लिंक वाले"; else -> "सार्वजनिक" }
+                if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(privacyLabel) }
+                else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(privacyLabel) }
             }
         }
         Button(
             onClick = {
-                status = "Requesting Google permission for YouTube uploads…"
+                status = "YouTube अपलोड के लिए Google अनुमति माँगी जा रही है…"
                 val request = AuthorizationRequest.builder()
                     .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/youtube.upload")))
                     .build()
@@ -209,30 +176,30 @@ fun YouTubePublishScreen(navController: NavController) {
                         if (authorization.hasResolution()) {
                             val pending = authorization.pendingIntent
                             if (pending == null) {
-                                status = "Google requires authorization but did not provide a consent screen."
+                                status = "Google को अनुमति चाहिए, लेकिन सहमति स्क्रीन उपलब्ध नहीं हुई।"
                             } else {
                                 googleAuthorization.launch(IntentSenderRequest.Builder(pending.intentSender).build())
                             }
                         } else {
                             accessToken = authorization.accessToken.orEmpty()
-                            status = if (accessToken.length >= 20) "Google account authorized for YouTube uploads."
-                                else "Google did not return an upload access token."
+                            status = if (accessToken.length >= 20) "YouTube अपलोड के लिए Google खाते की अनुमति मिल गई।"
+                                else "Google ने अपलोड एक्सेस टोकन नहीं दिया।"
                         }
                     }
                     .addOnFailureListener { error ->
                         accessToken = ""
-                        status = "Google authorization failed: ${error.localizedMessage ?: "check OAuth app configuration"}"
+                        status = "Google अनुमति विफल: ${error.localizedMessage ?: "OAuth ऐप सेटिंग जाँचें"}"
                     }
             },
             enabled = !busy
-        ) { Text(if (accessToken.length >= 20) "REAUTHORIZE GOOGLE ACCOUNT" else "CONNECT GOOGLE ACCOUNT") }
+        ) { Text(if (accessToken.length >= 20) "Google अकाउंट की अनुमति फिर लें" else "Google अकाउंट कनेक्ट करें") }
         if (accessToken.length >= 20) {
-            Text("Google upload permission granted for this screen session.")
-            OutlinedButton(onClick = { accessToken = ""; status = "Google account disconnected from this screen." }, enabled = !busy) {
-                Text("Disconnect Google")
+            Text("इस स्क्रीन सत्र के लिए Google अपलोड अनुमति मिल गई है।")
+            OutlinedButton(onClick = { accessToken = ""; status = "इस स्क्रीन से Google अकाउंट डिस्कनेक्ट हो गया।" }, enabled = !busy) {
+                Text("Google डिस्कनेक्ट करें")
             }
         } else {
-            Text("Google account permission is requested securely when you connect. The access token stays in memory only.")
+            Text("कनेक्ट करते समय Google खाते की अनुमति सुरक्षित रूप से माँगी जाती है। Access token केवल मेमोरी में रहता है।")
         }
         if (pendingUpload != null) {
             OutlinedButton(
@@ -240,11 +207,11 @@ fun YouTubePublishScreen(navController: NavController) {
                     val record = pendingUpload ?: return@OutlinedButton
                     val selected = recovery.pendingFile(record)
                     if (selected == null) {
-                        status = "Original video is missing or changed. Check YouTube Studio before retrying."
+                        status = "मूल वीडियो उपलब्ध नहीं है या बदल गया है। दोबारा कोशिश से पहले YouTube Studio जाँचें।"
                         return@OutlinedButton
                     }
                     if (accessToken.length < 20) {
-                        status = "Reconnect your Google account before resuming."
+                        status = "अपलोड जारी रखने से पहले Google खाता फिर से कनेक्ट करें।"
                         return@OutlinedButton
                     }
                     busy = true
@@ -260,15 +227,11 @@ fun YouTubePublishScreen(navController: NavController) {
                             }
                         }
                         result.onSuccess {
-                            val cleanup = runCatching { check(recovery.clear(deleteVideo = true)) }
-                            pendingUpload = if (cleanup.isSuccess) null else pendingUpload
+                            recovery.clear(deleteVideo = true)
+                            pendingUpload = null
                             publishedUrl = it.watchUrl
-                            status = if (cleanup.isSuccess) {
-                                "Resumed upload completed. Verify processing in YouTube Studio."
-                            } else {
-                                "YouTube completed the upload, but local recovery cleanup failed. Do not resume or republish this session; verify the video in YouTube Studio."
-                            }
-                            if (cleanup.isSuccess) videoFile = null
+                            status = "Resumed upload completed. Verify processing in YouTube Studio."
+                            videoFile = null
                             accessToken = ""
                         }.onFailure {
                             status = "Resume stopped safely: ${it.localizedMessage ?: "Unknown error"}. No blind retry was performed."
@@ -279,7 +242,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 },
                 enabled = !busy && pendingUpload != null && videoFile != null && accessToken.length >= 20,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Resume interrupted upload") }
+            ) { Text("रुका हुआ अपलोड जारी रखें") }
         }
         Button(
             onClick = {
@@ -325,16 +288,12 @@ fun YouTubePublishScreen(navController: NavController) {
                         )
                     }
                     result.onSuccess {
-                        val cleanup = runCatching { check(recovery.clear(deleteVideo = true)) }
-                        pendingUpload = if (cleanup.isSuccess) null else pendingUpload
+                        recovery.clear(deleteVideo = true)
+                        pendingUpload = null
                         publishedUrl = it.watchUrl
-                        status = if (cleanup.isSuccess) {
-                            "YouTube accepted the upload. Verify processing and visibility in YouTube Studio."
-                        } else {
-                            "YouTube accepted the upload, but local recovery cleanup failed. Do not retry this upload; verify it in YouTube Studio."
-                        }
+                        status = "YouTube accepted the upload. Verify processing and visibility in YouTube Studio."
                         accessToken = ""
-                        if (cleanup.isSuccess && videoFile == selected) videoFile = null
+                        if (videoFile == selected) videoFile = null
                     }.onFailure {
                         status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. Reconnect Google and use Resume upload; the saved session will be checked before any bytes are resent."
                         accessToken = ""
@@ -342,12 +301,12 @@ fun YouTubePublishScreen(navController: NavController) {
                     busy = false
                 }
             },
-            enabled = !busy && pendingUpload == null && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
+            enabled = !busy && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Publish video") }
+        ) { Text("वीडियो प्रकाशित करें") }
         if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
         Text(status)
         if (publishedUrl.isNotBlank()) Text(publishedUrl)
-        Text("Publishing is a real external action. Choose privacy carefully; Public videos can be seen by anyone.")
+        Text("वीडियो प्रकाशित करना वास्तविक बाहरी कार्रवाई है। प्राइवेसी सोचकर चुनें; सार्वजनिक वीडियो कोई भी देख सकता है।")
     }
 }

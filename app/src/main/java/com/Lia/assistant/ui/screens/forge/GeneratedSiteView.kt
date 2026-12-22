@@ -46,11 +46,15 @@ fun GeneratedSiteView(
                     }
                 }
 
+                tag = html
                 loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null)
             }
         },
         update = { webView ->
-            webView.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null)
+            if (webView.tag != html) {
+                webView.tag = html
+                webView.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null)
+            }
         }
     )
 }

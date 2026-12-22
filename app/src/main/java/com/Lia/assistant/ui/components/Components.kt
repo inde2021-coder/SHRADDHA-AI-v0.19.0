@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,6 +81,7 @@ fun NovaGlassCard(
 
     Column(
         modifier = modifier
+            .fillMaxWidth()
             .depthSurface(shape = shape, elevation = elevation, rimColor = colors.rimLight)
             .clip(shape)
             .background(colors.surfaceGlass)
@@ -106,14 +109,14 @@ fun NovaButton(
             .depthSurface(shape = buttonShape, elevation = if (enabled) 4.dp else 0.dp, rimColor = colors.rimLight)
             .background(
                 brush = Brush.linearGradient(
-                    if (enabled) listOf(colors.accent, colors.accentSecondary)
+                    if (enabled) listOf(colors.accent, colors.accent.copy(alpha = 0.84f))
                     else listOf(colors.surfaceBorder, colors.surfaceRaised)
                 ),
                 shape = buttonShape
             )
         NovaButtonType.SECONDARY -> Modifier
             .depthSurface(shape = buttonShape, elevation = 3.dp, rimColor = colors.rimLight)
-            .background(colors.surfaceGlass, buttonShape)
+            .background(colors.surfaceRaised, buttonShape)
         NovaButtonType.TEXT -> Modifier
     }
 
@@ -129,7 +132,7 @@ fun NovaButton(
             .clip(buttonShape)
             .then(bgModifier)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center
     ) {
@@ -150,9 +153,11 @@ fun NovaButton(
                 text = text,
                 color = contentColor,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                softWrap = true,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -228,6 +233,8 @@ fun NovaTopBar(
             text = title,
             style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
             color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (actions != null) {
@@ -301,14 +308,19 @@ fun NovaSettingsRow(
                 text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                color = colors.textPrimary
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     fontSize = 13.sp,
-                    color = colors.textSecondary
+                    lineHeight = 18.sp,
+                    color = colors.textSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -318,7 +330,12 @@ fun NovaSettingsRow(
                 text = value,
                 fontSize = 13.sp,
                 color = colors.accent,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = TextAlign.End,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 112.dp)
             )
         }
 
@@ -391,27 +408,36 @@ fun NovaEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = title,
-            style = androidx.compose.material3.MaterialTheme.typography.displayMedium,
-            color = colors.textPrimary
+            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            lineHeight = 28.sp,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = subtitle,
             fontSize = 14.sp,
-            color = colors.textSecondary
+            lineHeight = 20.sp,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
         if (actionText != null && onActionClick != null) {
             Spacer(modifier = Modifier.height(20.dp))
             NovaButton(
                 text = actionText,
                 onClick = onActionClick,
-                type = NovaButtonType.PRIMARY
+                type = NovaButtonType.PRIMARY,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

@@ -1,7 +1,5 @@
 package com.Lia.assistant.ui.screens.profile
 
-import androidx.media3.common.util.UnstableApi
-
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -14,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,20 +25,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.Lia.assistant.data.AssistantAvatarStore
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.R
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.AssistantBrand
@@ -51,7 +47,6 @@ import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 
-@UnstableApi
 @Composable
 fun ProfileScreen(
     navController: NavController,
@@ -60,63 +55,29 @@ fun ProfileScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val assistantName = appState.assistantName.ifBlank { AssistantBrand.FULL_NAME }
-    var nameInput by remember { mutableStateOf(appState.userName) }
-    var isAvatarSaving by remember { mutableStateOf(false) }
+    var nameInput by remember { mutableStateOf("") }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && !isAvatarSaving) {
-            isAvatarSaving = true
-            val persisted = runCatching {
+        if (uri != null) {
+            try {
                 context.contentResolver.takePersistableUriPermission(
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-            }.isSuccess
-            if (persisted) {
-                if (!appState.applyAssistantAvatar(context, uri)) {
-                    android.widget.Toast.makeText(
-                        context, "Avatar reference save नहीं हो सका; previous avatar सुरक्षित है।", android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
-                isAvatarSaving = false
-            } else {
-                // Some document providers do not grant persistable access. Copy those
-                // assets into private app storage so the exact image/GIF/video survives
-                // app restarts instead of saving an expiring content:// URI.
-                scope.launch {
-                    val copied = withContext(Dispatchers.IO) {
-                        AssistantAvatarStore.copyToPrivateStorage(context.applicationContext, uri)
-                    }
-                    copied.onSuccess { privateUri ->
-                        if (appState.applyAssistantAvatar(context, privateUri)) {
-                            android.widget.Toast.makeText(
-                                context, "Avatar media सुरक्षित private storage में save हो गया।", android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            AssistantAvatarStore.deleteOwnedCopy(context, privateUri.toString())
-                            android.widget.Toast.makeText(
-                                context, "Avatar reference save नहीं हो सका; previous avatar सुरक्षित है।", android.widget.Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }.onFailure { error ->
-                        android.widget.Toast.makeText(
-                            context, error.localizedMessage ?: "Avatar media save नहीं हो सका।", android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    isAvatarSaving = false
-                }
+            } catch (_: SecurityException) {
+                // The selected image remains usable for this session if the provider disallows persistence.
             }
+            appState.applyAssistantAvatar(context, uri)
         }
     }
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky().padding(16.dp)
+        modifier = modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
-            Text("$assistantName Profile", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+            Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -129,43 +90,35 @@ fun ProfileScreen(
             AssistantAvatarMedia(
                 uri = appState.assistantAvatarUri,
                 fallbackRes = R.drawable.shraddha_ai_hero,
-                contentDescription = "$assistantName avatar",
+                contentDescription = "$assistantName अवतार",
                 modifier = Modifier.fillMaxSize().clip(CircleShape)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "${assistantName.uppercase()} AVATAR",
+            "${assistantName.uppercase()} अवतार",
             color = colors.accent,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
+        NovaButton(text = "अवतार बदलें (इमेज / GIF / वीडियो)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.fillMaxWidth())
         NovaButton(
-            text = if (isAvatarSaving) "Saving Avatar Media…" else "Change Avatar (Image / GIF / Video)",
-            onClick = { if (!isAvatarSaving) avatarPicker.launch(arrayOf("image/*", "video/*")) }
-        )
-        NovaButton(
-            text = "Use Default $assistantName Image",
-            onClick = {
-                if (!appState.applyAssistantAvatar(context, null)) {
-                    android.widget.Toast.makeText(
-                        context, "Default avatar save नहीं हो सका।", android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
-            },
+            text = "$assistantName की डिफ़ॉल्ट इमेज इस्तेमाल करें",
+            onClick = { appState.applyAssistantAvatar(context, null) },
+            modifier = Modifier.fillMaxWidth(),
             type = NovaButtonType.TEXT
         )
 
         Spacer(modifier = Modifier.height(18.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column {
-                Text("Your Display Name", fontSize = 13.sp, color = colors.textSecondary)
+                Text("आपका डिस्प्ले नाम", fontSize = 13.sp, color = colors.textSecondary)
                 Spacer(modifier = Modifier.height(8.dp))
-                NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = "Enter your name")
+                NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = "अपना नाम लिखें")
                 Spacer(modifier = Modifier.height(12.dp))
-                NovaButton(text = "Save Name", onClick = { appState.applyUserName(context, nameInput) })
+                NovaButton(text = "नाम सेव करें", onClick = { appState.applyUserName(context, nameInput) })
             }
         }
 

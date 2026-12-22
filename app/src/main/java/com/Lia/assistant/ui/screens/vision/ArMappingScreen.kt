@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -145,20 +147,20 @@ fun ArMappingScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().padding(16.dp),
+        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "AR WORLD MAPPING", navigationIcon = {
+        NovaTopBar(title = "AR वर्ल्ड मैपिंग", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Optional AR world mapping", color = colors.textPrimary)
+                Text("वैकल्पिक AR वर्ल्ड मैपिंग", color = colors.textPrimary)
                 Text(status, color = colors.textSecondary)
                 Text(stats, color = colors.textSecondary)
-                Text("ARCore is optional and only used for 3D world mapping. Shraddha Visual Lens camera, OCR and AI scene understanding work independently without ARCore.", color = colors.textSecondary)
+                Text("ARCore वैकल्पिक है और केवल 3D वर्ल्ड मैपिंग के लिए उपयोग होता है। Shraddha Visual Lens का कैमरा, OCR और AI दृश्य समझ ARCore के बिना भी काम करते हैं।", color = colors.textSecondary)
             }
         }
         if (running) {
@@ -183,7 +185,7 @@ fun ArMappingScreen(navController: NavController) {
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 NovaButton(
-                    text = if (running) "STOP & SAVE SURVEY" else if (cameraGranted) "START MAPPING" else "ALLOW CAMERA",
+                    text = if (running) "सर्वे रोकें और सेव करें" else if (cameraGranted) "मैपिंग शुरू करें" else "कैमरा अनुमति दें",
                     onClick = {
                         if (running) stopMapping() else startMapping()
                     },
@@ -192,11 +194,11 @@ fun ArMappingScreen(navController: NavController) {
                 )
                 if (survey.isNotBlank()) {
                     NovaButton(
-                        text = "COPY SURVEY JSON",
+                        text = "सर्वे JSON कॉपी करें",
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha AR survey", survey))
-                            status = "Survey JSON copied to clipboard."
+                            clipboard.setPrimaryClip(ClipData.newPlainText("श्रद्धा AR सर्वे", survey))
+                            status = "सर्वे JSON क्लिपबोर्ड पर कॉपी हुआ।"
                         },
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.SECONDARY
@@ -204,7 +206,7 @@ fun ArMappingScreen(navController: NavController) {
                 }
             }
         }
-        Text("This screen records ARCore camera pose, detected planes, point-cloud counts and supported depth ranges. It does not create a dense textured 3D mesh or CAD-grade scan.", color = colors.textSecondary)
+        Text("यह स्क्रीन ARCore कैमरा पोज़, पहचाने गए प्लेन, पॉइंट-क्लाउड संख्या और समर्थित डेप्थ रेंज रिकॉर्ड करती है। यह घना टेक्सचर्ड 3D मेश या CAD-स्तर का स्कैन नहीं बनाती।", color = colors.textSecondary)
     }
 }
 

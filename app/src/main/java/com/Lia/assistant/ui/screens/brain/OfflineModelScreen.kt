@@ -53,14 +53,14 @@ fun OfflineModelScreen(navController: NavController) {
     var modelPath by remember { mutableStateOf(prefs.getString(MODEL_PATH_KEY, "").orEmpty()) }
     var status by remember { mutableStateOf("Import a compatible LiteRT-LM .litertlm model to run text inference fully on this phone.") }
     var report by remember { mutableStateOf("") }
-    var prompt by remember { mutableStateOf("नमस्ते, अपना परिचय हिंदी और English में दो।") }
+    var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var showRemove by remember { mutableStateOf(false) }
 
     fun importModel(uri: Uri) {
         working = true
-        status = "Copying model into private app storage…"
+        status = "मॉडल को ऐप की निजी स्टोरेज में कॉपी किया जा रहा है…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -104,7 +104,7 @@ fun OfflineModelScreen(navController: NavController) {
             result.onSuccess { path ->
                 modelPath = path
                 prefs.edit().putString(MODEL_PATH_KEY, path).apply()
-                status = "Model imported into private app storage. Run the RAM/storage preflight before loading it."
+                status = "मॉडल ऐप की निजी स्टोरेज में इम्पोर्ट हो गया। लोड करने से पहले RAM और स्टोरेज की जाँच करें।"
                 answer = ""
             }.onFailure { error ->
                 runCatching { File(context.filesDir, "offline-models/active.litertlm.part").delete() }
@@ -121,32 +121,32 @@ fun OfflineModelScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "OFFLINE AI MODEL", navigationIcon = {
+        NovaTopBar(title = "ऑफलाइन AI मॉडल", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("ON-DEVICE MODEL", color = colors.accent)
-                Text(if (modelPath.isBlank()) "No model imported" else File(modelPath).name, color = colors.textPrimary)
+                Text("डिवाइस पर AI मॉडल", color = colors.accent)
+                Text(if (modelPath.isBlank()) "कोई मॉडल इम्पोर्ट नहीं हुआ" else File(modelPath).name, color = colors.textPrimary)
                 Text(status, color = colors.textSecondary)
                 NovaButton(
-                    text = "IMPORT .LITERTLM MODEL",
+                    text = ".LITERTLM मॉडल इम्पोर्ट करें",
                     onClick = { picker.launch(arrayOf("*/*")) },
                     enabled = !working,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (modelPath.isNotBlank()) {
                     NovaButton(
-                        text = "CHECK DEVICE RAM & STORAGE",
+                        text = "डिवाइस RAM और स्टोरेज जाँचें",
                         onClick = {
                             working = true
                             scope.launch {
                                 val check = withContext(Dispatchers.IO) { runCatching { LocalOfflineLlm.checkDevice(context, modelPath) } }
                                 working = false
-                                check.onSuccess { report = it.report; status = if (it.allowed) "Preflight passed. Runtime initialization can still fail on unsupported hardware." else "Preflight blocked. Use a smaller quantized model or free memory." }
-                                    .onFailure { status = it.localizedMessage ?: "Device check failed." }
+                                check.onSuccess { report = it.report; status = if (it.allowed) "डिवाइस की शुरुआती जाँच सफल। असमर्थित हार्डवेयर पर मॉडल फिर भी शुरू न हो पाए।" else "डिवाइस की जाँच में रुकावट आई। छोटा quantized मॉडल चुनें या मेमोरी खाली करें।" }
+                                    .onFailure { status = it.localizedMessage ?: "डिवाइस जाँच विफल।" }
                             }
                         },
                         enabled = !working,
@@ -154,7 +154,7 @@ fun OfflineModelScreen(navController: NavController) {
                         type = NovaButtonType.SECONDARY
                     )
                     NovaButton(
-                        text = "REMOVE IMPORTED MODEL",
+                        text = "इम्पोर्ट किया मॉडल हटाएँ",
                         onClick = { showRemove = true },
                         enabled = !working,
                         modifier = Modifier.fillMaxWidth(),
@@ -166,19 +166,19 @@ fun OfflineModelScreen(navController: NavController) {
         }
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("LOCAL INFERENCE • NO CLOUD FALLBACK", color = colors.accent)
+                Text("लोकल AI • क्लाउड पर स्वचालित स्विच नहीं", color = colors.accent)
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it.take(6000) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Hindi / English prompt") },
+                    placeholder = { Text("हिंदी या English में अपना निर्देश लिखें…") },
                     minLines = 2
                 )
                 NovaButton(
-                    text = if (working) "PROCESSING…" else "RUN OFFLINE MODEL",
+                    text = if (working) "प्रोसेस हो रहा है…" else "ऑफलाइन मॉडल चलाएँ",
                     onClick = {
                         if (modelPath.isBlank()) {
-                            status = "पहले .litertlm model import करें।"
+                            status = "पहले .litertlm मॉडल इम्पोर्ट करें।"
                         } else {
                             working = true
                             answer = ""
@@ -188,7 +188,7 @@ fun OfflineModelScreen(navController: NavController) {
                                 }
                                 working = false
                                 result.onSuccess { answer = it; status = LocalOfflineLlm.lastRuntimeInfo }
-                                    .onFailure { status = it.localizedMessage ?: "Offline inference failed." }
+                                    .onFailure { status = it.localizedMessage ?: "ऑफलाइन AI प्रक्रिया विफल।" }
                             }
                         }
                     },
@@ -196,7 +196,7 @@ fun OfflineModelScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (answer.isNotBlank()) Text(answer, color = colors.textPrimary)
-                Text("This feature runs only after you import compatible model weights. Model files are not bundled in the APK because model size and licences vary. No fake response or automatic cloud substitution is used.", color = colors.textSecondary)
+                Text("यह सुविधा तभी चलेगी जब आप संगत मॉडल वेट्स इम्पोर्ट करेंगे। मॉडल का आकार और लाइसेंस अलग-अलग होने के कारण मॉडल फ़ाइलें APK में शामिल नहीं हैं। कोई नकली जवाब या स्वचालित क्लाउड विकल्प उपयोग नहीं होता।", color = colors.textSecondary)
             }
         }
     }
@@ -204,10 +204,10 @@ fun OfflineModelScreen(navController: NavController) {
     if (showRemove) {
         AlertDialog(
             onDismissRequest = { showRemove = false },
-            title = { Text("Remove offline model?") },
-            text = { Text("This deletes the imported model file from this app's private storage and closes the active local model.") },
+            title = { Text("ऑफलाइन मॉडल हटाएँ?") },
+            text = { Text("इससे ऐप की निजी स्टोरेज में मौजूद इम्पोर्ट किया गया मॉडल हटेगा और सक्रिय लोकल मॉडल बंद हो जाएगा।") },
             confirmButton = {
-                NovaButton(text = "Remove", onClick = {
+                NovaButton(text = "हटाएँ", onClick = {
                     showRemove = false
                     working = true
                     scope.launch {
@@ -215,7 +215,7 @@ fun OfflineModelScreen(navController: NavController) {
                             runCatching {
                                 LocalOfflineLlm.close()
                                 val file = File(modelPath)
-                                if (file.exists()) require(file.delete()) { "Could not delete model file." }
+                                if (file.exists()) require(file.delete()) { "मॉडल फ़ाइल हटाई नहीं जा सकी।" }
                             }
                         }
                         working = false
@@ -224,12 +224,12 @@ fun OfflineModelScreen(navController: NavController) {
                             modelPath = ""
                             report = ""
                             answer = ""
-                            status = "Imported model removed."
-                        }.onFailure { status = it.localizedMessage ?: "Model could not be removed." }
+                            status = "इम्पोर्ट किया गया मॉडल हटा दिया गया।"
+                        }.onFailure { status = it.localizedMessage ?: "मॉडल हटाया नहीं जा सका।" }
                     }
                 })
             },
-            dismissButton = { NovaButton(text = "Cancel", onClick = { showRemove = false }, type = NovaButtonType.TEXT) }
+            dismissButton = { NovaButton(text = "रद्द करें", onClick = { showRemove = false }, type = NovaButtonType.TEXT) }
         )
     }
 }

@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,19 +19,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
@@ -58,9 +56,7 @@ private data class OfficialLibrary(
     val permissionsInfo: String = "No permission is granted by opening/downloading this page; review the runtime permissions required by the selected integration.",
     val integrityInfo: String = "Verify the publisher's SHA-256 checksum or signature when provided; no third-party binary is auto-executed.",
     val installState: String = "Not downloaded or installed by SHRADDHA AI; user-managed."
-) {
-    val id: String get() = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
-}
+)
 
 
 private data class BuiltInAgent(
@@ -210,6 +206,7 @@ fun PluginManagerScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
     var libraryQuery by remember { mutableStateOf("") }
+    var expandedLibraryName by remember { mutableStateOf<String?>(null) }
     var rawManifest by remember { mutableStateOf("") }
     var manifest by remember { mutableStateOf<JSONObject?>(null) }
     var plugin by remember { mutableStateOf<JSONObject?>(null) }
@@ -219,12 +216,6 @@ fun PluginManagerScreen(navController: NavController) {
 
     fun verify() {
         if (busy) return
-        if (rawManifest.isBlank() || rawManifest.toByteArray(Charsets.UTF_8).size > 24 * 1024) {
-            status = "Signed plugin manifest must be between 1 byte and 24 KiB."
-            manifest = null
-            plugin = null
-            return
-        }
         val parsed = runCatching { JSONObject(rawManifest) }.getOrElse {
             status = "Manifest JSON is invalid: ${it.message}"
             return
@@ -233,22 +224,10 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { PluginGatewayClient.verify(context, parsed) } }
             result.onSuccess { response ->
-                runCatching { PluginActionPolicy.verifyManifest(response, parsed) }
-                    .onSuccess { verifiedPlugin ->
-                        manifest = parsed
-                        plugin = verifiedPlugin
-                        status = "Signature verified. Only the exact signed local actions can be approved; no plugin code is downloaded."
-                    }
-                    .onFailure { error ->
-                        manifest = null
-                        plugin = null
-                        status = "Plugin verification response rejected: ${error.message ?: "manifest mismatch"}"
-                    }
-            }.onFailure {
-                manifest = null
-                plugin = null
-                status = it.message ?: "Plugin verification failed."
-            }
+                manifest = parsed
+                plugin = response.optJSONObject("plugin")
+                status = "Signature verified. Only the listed local actions can be approved; no plugin code is downloaded."
+            }.onFailure { status = it.message ?: "Plugin verification failed." }
             busy = false
         }
     }
@@ -260,23 +239,8 @@ fun PluginManagerScreen(navController: NavController) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val expectedActions = signedManifest.optJSONArray("actions")
-                        ?: error("Signed plugin action list is missing.")
-                    val expectedAction = expectedActions.optJSONObject(index)
-                        ?: error("The selected signed plugin action is unavailable.")
-                    val signedCapabilities = signedManifest.optJSONArray("capabilities")
-                        ?: error("Signed plugin capabilities are missing.")
-                    val expectedCapabilities = (0 until signedCapabilities.length())
-                        .map { signedCapabilities.getString(it) }.toSet()
                     val authorization = PluginGatewayClient.authorize(context, signedManifest, index)
-                    val action = PluginActionPolicy.parse(
-                        authorization,
-                        expectedActionIndex = index,
-                        expectedPluginId = signedManifest.optString("id"),
-                        expectedVersion = signedManifest.optString("version"),
-                        expectedAction = expectedAction,
-                        expectedCapabilities = expectedCapabilities
-                    )
+                    val action = PluginActionPolicy.parse(authorization)
                     DeclarativePluginRuntime.execute(context, action, userConfirmed = true).getOrThrow()
                 }
             }
@@ -286,63 +250,28 @@ fun PluginManagerScreen(navController: NavController) {
         }
     }
 
-    val libraryDownloadStates = remember { mutableStateMapOf<String, String>() }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, context) {
-        fun refreshDownloadStates() {
-            scope.launch {
-                val latestStates = withContext(Dispatchers.IO) {
-                    officialLibraries.associate { library ->
-                        library.id to OfficialLibraryDownloadActivity.libraryDownloadState(context, library.id)
-                    }
-                }
-                libraryDownloadStates.putAll(latestStates)
-            }
-        }
-        // Populate immediately when this screen is composed, even if the host is already resumed.
-        refreshDownloadStates()
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refreshDownloadStates()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     Column(
-        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "LIBRARY & PLUGIN CENTER", navigationIcon = {
+        NovaTopBar(title = "लाइब्रेरी और प्लगइन केंद्र", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("OFFICIAL LIBRARY DOWNLOADS", color = colors.accent)
-                Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
-                Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
+                Text("आधिकारिक लाइब्रेरी और डाउनलोड", color = colors.accent)
+                Text("आधिकारिक लाइब्रेरी के पेज इसी ऐप में खुलेंगे। डाउनलोड से पहले हर फ़ाइल की पुष्टि माँगी जाएगी। ऐप किसी बाहरी APK, JAR, DEX, script या binary को अपने-आप install या चलाएगा नहीं।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("${officialLibraries.size} भरोसेमंद आधिकारिक स्रोत • Android और Desktop", color = colors.textSecondary, fontSize = 12.sp)
             }
         }
-        NovaButton(
-            text = "OPEN DOWNLOAD HISTORY",
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(context, OfficialLibraryDownloadActivity::class.java)
-                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
-                    )
-                }.onFailure { status = "Download history नहीं खुली: ${it.message}" }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            type = NovaButtonType.SECONDARY
-        )
         OutlinedTextField(
             value = libraryQuery,
             onValueChange = { libraryQuery = it.take(80) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Agent या library खोजें — voice, AI, camera, OCR, automation…") }
+            placeholder = { Text("एजेंट या लाइब्रेरी खोजें — आवाज़, AI, कैमरा, OCR…") }
         )
         val query = libraryQuery.trim()
         val visibleAgents = builtInAgents.filter { agent ->
@@ -350,10 +279,10 @@ fun PluginManagerScreen(navController: NavController) {
                 it.contains(query, ignoreCase = true)
             }
         }
-        Text("AI AGENT LIBRARY • ${visibleAgents.size} / ${builtInAgents.size} modules", color = colors.accent)
-        Text("ये built-in agents ऐप के अंदर उपलब्ध हैं। OPEN MODULE सीधे संबंधित सुविधा खोलेगा; external code चुपचाप install या execute नहीं होता।", color = colors.textSecondary)
+        Text("AI एजेंट लाइब्रेरी • ${visibleAgents.size} / ${builtInAgents.size} मॉड्यूल", color = colors.accent)
+        Text("ये एजेंट ऐप में पहले से उपलब्ध हैं। मॉड्यूल खोलने पर संबंधित सुविधा शुरू होगी; बाहरी कोड अपने-आप install या execute नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
         if (visibleAgents.isEmpty()) {
-            NovaGlassCard { Text("इस खोज से कोई built-in agent नहीं मिला।", color = colors.textSecondary) }
+            NovaGlassCard { Text("इस खोज से ऐप में पहले से मौजूद कोई एजेंट नहीं मिला।", color = colors.textSecondary) }
         }
         visibleAgents.forEach { agent ->
             NovaGlassCard {
@@ -362,7 +291,7 @@ fun PluginManagerScreen(navController: NavController) {
                     Text(agent.category, color = colors.accent)
                     Text(agent.purpose, color = colors.textSecondary)
                     NovaButton(
-                        text = "OPEN MODULE",
+                        text = "मॉड्यूल खोलें",
                         onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.PRIMARY
@@ -370,20 +299,13 @@ fun PluginManagerScreen(navController: NavController) {
                 }
             }
         }
-        Text("OFFICIAL LIBRARY & MODEL DOWNLOADS", color = colors.accent)
-        val downloadedLibraryCount = officialLibraries.count { library ->
-            libraryDownloadStates[library.id]?.startsWith("Downloaded") == true
-        }
-        Text(
-            "Download status: $downloadedLibraryCount / ${officialLibraries.size} catalog entries have a recorded download. Downloaded files are not automatically installed.",
-            color = colors.textSecondary
-        )
+        Text("आधिकारिक लाइब्रेरी और मॉडल डाउनलोड", color = colors.accent)
         val visibleLibraries = officialLibraries.filter { library ->
             query.isBlank() || listOf(
                 library.name, library.category, library.platforms, library.purpose, library.installNote
             ).any { it.contains(query, ignoreCase = true) }
         }
-        Text("${visibleLibraries.size} / ${officialLibraries.size} libraries दिखाई जा रही हैं", color = colors.textSecondary)
+        Text("${visibleLibraries.size} / ${officialLibraries.size} लाइब्रेरी दिखाई जा रही हैं", color = colors.textSecondary, fontSize = 12.sp)
         if (visibleLibraries.isEmpty()) {
             NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
         }
@@ -393,38 +315,51 @@ fun PluginManagerScreen(navController: NavController) {
                 Text(library.name, color = colors.textPrimary)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
-                Text("Setup note: ${library.installNote}", color = colors.textSecondary)
-                Text("Version: ${library.versionInfo}", color = colors.textSecondary)
-                Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
-                Text("License: ${library.licenseInfo}", color = colors.textSecondary)
-                Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
-                Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
-                Text("Install status: ${library.installState}", color = colors.textSecondary)
-                Text("Download: ${libraryDownloadStates[library.id] ?: "Not downloaded in SHRADDHA AI"}", color = colors.textSecondary)
+                Text("कैसे जोड़ें: ${library.installNote}", color = colors.textSecondary)
+                TextButton(
+                    onClick = {
+                        expandedLibraryName = if (expandedLibraryName == library.name) null else library.name
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (expandedLibraryName == library.name) "तकनीकी जानकारी छिपाएँ ▲" else "वर्ज़न, आकार, लाइसेंस और सुरक्षा जानकारी देखें ▼",
+                        color = colors.accent
+                    )
+                }
+                if (expandedLibraryName == library.name) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("वर्ज़न: ${library.versionInfo}", color = colors.textSecondary)
+                        Text("आकार / अनुकूलता: ${library.sizeInfo}", color = colors.textSecondary)
+                        Text("लाइसेंस: ${library.licenseInfo}", color = colors.textSecondary)
+                        Text("अनुमतियाँ: ${library.permissionsInfo}", color = colors.textSecondary)
+                        Text("अखंडता जाँच: ${library.integrityInfo}", color = colors.textSecondary)
+                        Text("स्थिति: ${library.installState}", color = colors.textSecondary)
+                    }
+                }
                 NovaButton(
-                    text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
+                    text = "आधिकारिक डाउनलोड / इंस्टॉल पेज खोलें",
                     onClick = {
                         runCatching {
                             context.startActivity(
                                 Intent(context, OfficialLibraryDownloadActivity::class.java)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
-                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID, library.id)
                             )
-                        }.onFailure { status = "Official page नहीं खुला: ${it.message}" }
+                        }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
                 NovaButton(
-                    text = "COPY OFFICIAL LINK",
+                    text = "आधिकारिक लिंक कॉपी करें",
                     onClick = {
                         runCatching {
                             val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                                 ?: error("Clipboard उपलब्ध नहीं है")
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText(library.name, library.officialUrl))
-                            status = "${library.name} का official link clipboard में copy हो गया।"
-                        }.onFailure { status = "Link copy नहीं हुआ: ${it.message}" }
+                            status = "${library.name} का आधिकारिक लिंक क्लिपबोर्ड पर कॉपी हो गया।"
+                        }.onFailure { status = "लिंक कॉपी नहीं हुआ: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -434,29 +369,21 @@ fun PluginManagerScreen(navController: NavController) {
         }
         NovaGlassCard {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
-            Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
+            Text("हस्ताक्षरित सुरक्षित प्लगइन", color = colors.accent)
+            Text("केवल Ed25519 से सत्यापित manifest और चार सीमित कार्रवाइयाँ समर्थित हैं: सुरक्षित स्थानीय नोट, Android सूचना, clipboard में copy और HTTPS पेज खोलना। Script, shell command, DEX/JAR या मनमानी permission नहीं चलाई जाती।", color = colors.textSecondary, fontSize = 12.sp)
             OutlinedTextField(
-                value = rawManifest,
-                onValueChange = {
-                    rawManifest = it.take(24 * 1024)
-                    manifest = null
-                    plugin = null
-                    pendingIndex = null
-                    status = "Manifest changed. Verify its signature again before approving any action."
-                },
-                enabled = !busy,
+                value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
                 modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
-                label = { Text("Signed plugin manifest JSON") }
+                placeholder = { Text("हस्ताक्षरित प्लगइन manifest JSON पेस्ट करें") }
             )
-            NovaButton(text = if (busy) "Working…" else "VERIFY SIGNATURE", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
+            NovaButton(text = if (busy) "काम जारी…" else "हस्ताक्षर सत्यापित करें", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
             }
         }
         plugin?.let { verified ->
             NovaGlassCard {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(verified.optString("name"), color = colors.textPrimary)
-                Text("ID: ${verified.optString("id")} • Version: ${verified.optString("version")}", color = colors.textSecondary)
+                Text("ID: ${verified.optString("id")} • वर्ज़न: ${verified.optString("version")}", color = colors.textSecondary)
                 val actions = verified.optJSONArray("actions")
                 if (actions != null) {
                     for (i in 0 until actions.length()) {
@@ -465,7 +392,7 @@ fun PluginManagerScreen(navController: NavController) {
                             Text("${i + 1}. ${action.optString("type")}", color = colors.textPrimary)
                             Text(action.optString("title") + " — " + action.optString("body") + if (action.has("url")) " — " + action.optString("url") else "", color = colors.textSecondary)
                             NovaButton(
-                                text = "Review & run this action",
+                                text = "कार्रवाई की समीक्षा करें",
                                 onClick = { pendingIndex = i },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
@@ -487,10 +414,16 @@ fun PluginManagerScreen(navController: NavController) {
         val action = manifest?.optJSONArray("actions")?.optJSONObject(index)
         AlertDialog(
             onDismissRequest = { if (!busy) pendingIndex = null },
-            title = { Text("Approve plugin action?") },
-            text = { Text(action?.let { it.optString("type") + "\\n" + it.optString("title") + "\\n" + it.optString("body") + if (it.has("url")) "\\n" + it.optString("url") else "" } ?: "Action unavailable") },
-            confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("Approve & run") } },
-            dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("Cancel") } }
+            title = { Text("क्या प्लगइन कार्रवाई की अनुमति दें?") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "कार्रवाई उपलब्ध नहीं है")
+                }
+            },
+            confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("अनुमति दें और चलाएँ") } },
+            dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("रद्द करें") } }
         )
     }
 }

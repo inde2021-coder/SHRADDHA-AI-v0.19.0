@@ -94,8 +94,6 @@ fun PermissionsScreen(
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        context.getSharedPreferences("permission_requests", Context.MODE_PRIVATE)
-            .edit().putBoolean("sms_requested_before", true).apply()
         Toast.makeText(
             context,
             if (granted) "SMS अनुमति मिल गई।" else "SMS अनुमति अस्वीकृत है। Android/Play policy इसे रोक सकती है; Settings में उपलब्ध हो तो अनुमति बदलें या SMS ऐप से भेजें।",
@@ -119,7 +117,6 @@ fun PermissionsScreen(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             }
             "notification_listener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            "keyboard" -> Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
             "app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             else -> return
         }
@@ -134,11 +131,11 @@ fun PermissionsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
             Column {
-                Text("Permission dashboard", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Live status • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                Text("अनुमति डैशबोर्ड", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("लाइव स्थिति • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     color = colors.textSecondary, fontSize = 12.sp)
             }
         }
@@ -146,14 +143,17 @@ fun PermissionsScreen(
         Spacer(Modifier.height(12.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                "Only grant access to features you use. Special access opens Android Settings; runtime permissions use the Android permission prompt.",
+                "केवल उन्हीं सुविधाओं को अनुमति दें जिनका आप उपयोग करते हैं। विशेष अनुमति Android सेटिंग्स खोलेगी; सामान्य अनुमति के लिए Android का अनुमति पॉपअप आएगा।",
                 color = colors.textSecondary,
                 fontSize = 12.sp
             )
         }
         Spacer(Modifier.height(12.dp))
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             items(rows, key = { it.id }) { row ->
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -166,9 +166,10 @@ fun PermissionsScreen(
                                     val permanentlyDenied = alreadyAsked && activity != null &&
                                         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
                                     if (permanentlyDenied) {
-                                        Toast.makeText(context, "SMS permission पहले अस्वीकार हो चुकी है। App info > Permissions में जाकर उपलब्ध हो तो Allow करें।", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "SMS अनुमति पहले अस्वीकार हो चुकी है। ऐप जानकारी > अनुमतियाँ में जाकर उपलब्ध होने पर अनुमति दें।", Toast.LENGTH_LONG).show()
                                         openSettings("app")
                                     } else {
+                                        prefs.edit().putBoolean("sms_requested_before", true).apply()
                                         smsLauncher.launch(Manifest.permission.SEND_SMS)
                                     }
                                 }
@@ -189,17 +190,17 @@ fun PermissionsScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(row.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(row.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Spacer(Modifier.height(3.dp))
-                            Text(row.detail, color = colors.textSecondary, fontSize = 11.sp)
+                            Text(row.detail, color = colors.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             when {
-                                row.state == AccessState.GRANTED -> "Granted"
-                                row.state == AccessState.DENIED && row.runtimePermission != null -> "Allow"
-                                row.state == AccessState.DENIED -> "Enable"
-                                else -> "Not available"
+                                row.state == AccessState.GRANTED -> "अनुमति मिली"
+                                row.state == AccessState.DENIED && row.runtimePermission != null -> "अनुमति दें"
+                                row.state == AccessState.DENIED -> "चालू करें"
+                                else -> "उपलब्ध नहीं"
                             },
                             color = when (row.state) {
                                 AccessState.GRANTED -> colors.lagoon
@@ -207,7 +208,7 @@ fun PermissionsScreen(
                                 AccessState.NOT_AVAILABLE -> colors.textSecondary
                             },
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -218,8 +219,8 @@ fun PermissionsScreen(
                     else openSettings("accessibility")
                 }) {
                     Text(
-                        if (Build.VERSION.SDK_INT >= 33) "Accessibility blocked? Open app info → ⋮ → Allow restricted settings"
-                        else "Accessibility help",
+                        if (Build.VERSION.SDK_INT >= 33) "Accessibility बंद है? ऐप जानकारी → ⋮ → प्रतिबंधित सेटिंग्स की अनुमति दें"
+                        else "Accessibility सहायता",
                         color = colors.accent,
                         fontWeight = FontWeight.Bold
                     )
@@ -227,7 +228,7 @@ fun PermissionsScreen(
             }
             item {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth().clickable { openSettings("app") }) {
-                    Text("Open app settings", color = colors.accent, fontWeight = FontWeight.Bold)
+                    Text("ऐप सेटिंग्स खोलें", color = colors.accent, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -262,25 +263,9 @@ private fun buildPermissionRows(context: Context): List<PermissionRow> {
             .any { it.packageName == context.packageName && it.className == className }
     }.getOrDefault(false)
     val shraddhaAccessibility = serviceEnabled("in.shraddha.ai.accessibility.ShraddhaAccessibilityService")
-    val enabledInputMethods = Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ENABLED_INPUT_METHODS
-    ).orEmpty()
-    val keyboardEnabled = runCatching {
-        val expected = ComponentName(context, "in.shraddha.ai.keyboard.ShraddhaKeyboardService")
-        enabledInputMethods.split(':')
-            .mapNotNull(ComponentName::unflattenFromString)
-            .any { it == expected }
-    }.getOrDefault(false)
     val listener = runCatching {
-        val expected = ComponentName(
-            context,
-            "in.shraddha.ai.future.ShraddhaNotificationListener"
-        )
-        Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
-            .split(':')
-            .mapNotNull(ComponentName::unflattenFromString)
-            .any { it == expected }
+        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+        enabled.split(':').any { it.startsWith(context.packageName + "/") }
     }.getOrDefault(false)
     val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
@@ -321,7 +306,6 @@ private fun buildPermissionRows(context: Context): List<PermissionRow> {
         add(special("overlay", "Display over other apps", "Required only for floating assistant overlay", overlay, "overlay"))
         val accessibilityHelp = if (Build.VERSION.SDK_INT >= 33) "अगर switch grey/blocked है: नीचे ‘Accessibility help’ खोलें → App info → ⋮ → Allow restricted settings → वापस आकर Android Accessibility Settings में Shraddha Device Control चालू करें।" else "Android Accessibility Settings में Shraddha Device Control चालू करें।"
         add(special("accessibility", "Shraddha Device Control", "मुख्य on-screen control service. $accessibilityHelp", shraddhaAccessibility, "accessibility"))
-        add(special("keyboard", "Shraddha keyboard", "Optional on-screen keyboard. Enable it only if you want to use Shraddha as your input method.", keyboardEnabled, "keyboard"))
         add(special("screen_reading", "Screen reading & capture", if (Build.VERSION.SDK_INT >= 30) "Android 11+ पर Shraddha Device Control चालू होने पर उपलब्ध; secure screens Android रोक सकता है" else "इस Android version पर Accessibility screenshot API समर्थित नहीं है", Build.VERSION.SDK_INT >= 30 && shraddhaAccessibility, "accessibility"))
         add(special("notification_listener", "Notification access", "Reads notifications only after special access is enabled", listener, "notification_listener"))
         add(declared(Manifest.permission.FOREGROUND_SERVICE, "Foreground services", "Android service runtime permission", Build.VERSION.SDK_INT >= 28))

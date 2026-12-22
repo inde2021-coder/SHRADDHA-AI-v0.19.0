@@ -29,7 +29,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
     var tasks by remember { mutableStateOf(emptyList<SharedTaskScheduler.Snapshot>()) }
     var reports by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Queue long-running AI work for background execution. Internet is required for cloud providers.") }
+    var status by remember { mutableStateOf("लंबे AI कार्यों को बैकग्राउंड में चलाने के लिए कतार में जोड़ें। Cloud providers के लिए इंटरनेट आवश्यक है।") }
 
     fun refresh() {
         scope.launch {
@@ -37,7 +37,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                 runCatching { MainBrainSchedulerRuntime.get(context.applicationContext).snapshot() }
             }
             result.onSuccess { tasks = it }
-                .onFailure { status = it.localizedMessage ?: "Could not read task queue." }
+                .onFailure { status = it.localizedMessage ?: "टास्क कतार पढ़ी नहीं जा सकी।" }
         }
     }
 
@@ -47,16 +47,16 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text("Offline Task Handoff", modifier = Modifier.padding(top = 12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { navController.popBackStack() }, modifier = Modifier.fillMaxWidth()) { Text("वापस") }
+            Text("ऑफलाइन टास्क हैंडऑफ", style = MaterialTheme.typography.headlineSmall, maxLines = 2)
         }
-        Text("Persistent background queue")
-        Text("Tasks are saved in the encrypted scheduler snapshot and handed to WorkManager. Cloud AI tasks wait for a network connection; this does not make cloud models work offline.")
-        OutlinedTextField(value = goal, onValueChange = { goal = it.take(2000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Task / goal") }, minLines = 3, enabled = !busy)
-        OutlinedTextField(value = provider, onValueChange = { provider = it.uppercase(java.util.Locale.ROOT).filter { c -> c.isLetter() || c == ',' }.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("AI providers (comma-separated)") }, supportingText = { Text("Allowed: GEMINI, OPENAI, GROQ, CLAUDE, PERPLEXITY") }, enabled = !busy)
-        OutlinedTextField(value = language, onValueChange = { language = it.uppercase(java.util.Locale.ROOT).filter { c -> c.isLetter() || c == '-' }.take(20) }, modifier = Modifier.fillMaxWidth(), label = { Text("Output language (AUTO, HI, EN, MR, SA)") }, enabled = !busy)
-        Text("Specialist agents: $specialists")
+        Text("स्थायी बैकग्राउंड कतार")
+        Text("टास्क एन्क्रिप्टेड शेड्यूलर में सुरक्षित होकर WorkManager को सौंपे जाते हैं। Cloud AI टास्क नेटवर्क मिलने तक प्रतीक्षा करते हैं; इससे cloud मॉडल ऑफलाइन नहीं चलते।")
+        OutlinedTextField(value = goal, onValueChange = { goal = it.take(2000) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("टास्क / लक्ष्य लिखें…") }, minLines = 3, enabled = !busy)
+        OutlinedTextField(value = provider, onValueChange = { provider = it.uppercase().filter { c -> c.isLetter() || c == ',' }.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AI प्रदाता (कॉमा से अलग करें)") }, supportingText = { Text("अनुमत: GEMINI, OPENAI, GROQ, CLAUDE, PERPLEXITY") }, enabled = !busy)
+        OutlinedTextField(value = language, onValueChange = { language = it.uppercase().filter { c -> c.isLetter() || c == '-' }.take(20) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("आउटपुट भाषा (AUTO, HI, EN, MR, SA)") }, enabled = !busy)
+        Text("विशेषज्ञ एजेंट: $specialists")
         Slider(value = specialists.toFloat(), onValueChange = { specialists = it.toInt().coerceIn(1, 5) }, valueRange = 1f..5f, steps = 3, enabled = !busy)
         Button(
             onClick = {
@@ -69,21 +69,21 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                     }
                     result.onSuccess {
                         goal = ""
-                        status = "Task queued: $it. It will run when the device has network access and WorkManager schedules it."
-                    }.onFailure { status = it.localizedMessage ?: "Task could not be queued." }
+                        status = "टास्क कतार में जुड़ गया: $it। नेटवर्क उपलब्ध होने और WorkManager शेड्यूल करने पर चलेगा।"
+                    }.onFailure { status = it.localizedMessage ?: "टास्क कतार में नहीं जुड़ सका।" }
                     busy = false
                     refresh()
                 }
             },
             enabled = !busy && goal.isNotBlank() && provider.isNotBlank(),
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Queuing…" else "Queue background task") }
-        OutlinedButton(onClick = { refresh() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Refresh queue") }
+        ) { Text(if (busy) "कतार में जोड़ रहे हैं…" else "बैकग्राउंड टास्क जोड़ें") }
+        OutlinedButton(onClick = { refresh() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("कतार रीफ़्रेश करें") }
         Text(status)
         HorizontalDivider()
-        Text("TASK HISTORY (${tasks.size})")
-        if (tasks.isEmpty()) Text("No background tasks yet.")
-        if (tasks.size > 100) Text("Showing the latest 100 tasks.")
+        Text("टास्क इतिहास (${tasks.size})")
+        if (tasks.isEmpty()) Text("अभी कोई बैकग्राउंड टास्क नहीं है।")
+        if (tasks.size > 100) Text("नवीनतम 100 टास्क दिखाए जा रहे हैं।")
         tasks.sortedByDescending { it.submittedOrder }.take(100).forEach { item ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -107,27 +107,27 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                                 val answer = records.lastOrNull { it.optString("status") == "COMPLETED" }
                                     ?.optString("finalAnswer").orEmpty()
                                 reports = reports + (item.task.id to answer)
-                                if (answer.isBlank()) status = "No verified final answer is saved for this task yet."
-                            }.onFailure { status = it.localizedMessage ?: "Could not read encrypted task result." }
+                                if (answer.isBlank()) status = "इस टास्क के लिए अभी कोई सत्यापित अंतिम जवाब सेव नहीं है।"
+                            }.onFailure { status = it.localizedMessage ?: "एन्क्रिप्टेड टास्क परिणाम पढ़ा नहीं जा सका।" }
                         }
-                    }) { Text(if (savedReport.isBlank()) "View saved result" else "Refresh saved result") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (savedReport.isBlank()) "सहेजा परिणाम देखें" else "सहेजा परिणाम रीफ़्रेश करें") }
                     if (item.state == SharedTaskScheduler.State.PENDING || item.state == SharedTaskScheduler.State.RUNNING) {
                         OutlinedButton(onClick = {
                             val id = BackgroundTaskQueue.workIdFromSchedulerTaskId(item.task.id)
                             if (id == null) {
-                                status = "This task cannot be cancelled by the background-council adapter."
+                                status = "बैकग्राउंड-काउंसिल एडाप्टर इस टास्क को रद्द नहीं कर सकता।"
                             } else {
                                 busy = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching { BackgroundTaskQueue.cancel(context.applicationContext, id) }
                                     }
-                                    status = result.fold({ "Cancellation requested for ${item.task.title}." }, { it.localizedMessage ?: "Cancellation failed." })
+                                    status = result.fold({ "${item.task.title} को रद्द करने का अनुरोध भेजा गया।" }, { it.localizedMessage ?: "टास्क रद्द नहीं हो सका।" })
                                     busy = false
                                     refresh()
                                 }
                             }
-                        }, enabled = !busy) { Text("Cancel") }
+                        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("रद्द करें") }
                     }
                 }
             }

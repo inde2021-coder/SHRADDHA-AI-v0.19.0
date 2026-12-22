@@ -16,8 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -30,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -48,7 +47,6 @@ fun HistoryScreen(
 ) {
     val colors = LocalNovaColors.current
     var searchQuery by remember { mutableStateOf("") }
-    var showClearConfirmation by remember { mutableStateOf(false) }
 
     val filtered = appState.conversations.filter {
         it.title.contains(searchQuery, ignoreCase = true) || it.preview.contains(searchQuery, ignoreCase = true)
@@ -68,21 +66,21 @@ fun HistoryScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "History",
+                text = "बातचीत का इतिहास",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
             if (appState.conversations.isNotEmpty()) {
-                IconButton(onClick = { showClearConfirmation = true }) {
+                IconButton(onClick = { appState.clearConversations() }) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Clear All",
+                        contentDescription = "सब मिटाएँ",
                         tint = colors.error
                     )
                 }
@@ -95,7 +93,7 @@ fun HistoryScreen(
         NovaTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Search conversations...",
+            placeholder = "बातचीत खोजें...",
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -103,81 +101,52 @@ fun HistoryScreen(
 
         if (filtered.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 NovaEmptyState(
-                    title = "No conversations yet",
-                    subtitle = "Start a voice conversation or typed chat with ${appState.assistantName}.",
-                    actionText = "Start Talking",
+                    title = "अभी कोई बातचीत नहीं है",
+                    subtitle = "${appState.assistantName} के साथ आवाज़ या लिखकर बातचीत शुरू करें।",
+                    actionText = "बात शुरू करें",
                     onActionClick = { navController.navigate("voice") }
                 )
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 items(filtered, key = { it.id }) { item ->
                     val shape = RoundedCornerShape(16.dp)
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .clip(shape)
                             .background(colors.surfaceGlass)
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clickable { navController.navigate("chat") }
+                            .padding(16.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    appState.openConversation(item.id)
-                                    navController.navigate("chat") { launchSingleTop = true }
-                                }
-                                .padding(vertical = 8.dp)
-                        ) {
+                        Column {
                             Text(
                                 text = item.title,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
-                                color = colors.textPrimary
+                                color = colors.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = item.preview,
                                 fontSize = 13.sp,
                                 color = colors.textSecondary,
-                                maxLines = 2
-                            )
-                        }
-                        IconButton(onClick = { appState.deleteConversation(item.id) }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete conversation",
-                                tint = colors.error
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
         }
-    }
-
-    if (showClearConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirmation = false },
-            title = { Text("Clear conversation history?") },
-            text = { Text("This permanently deletes the locally saved conversation transcripts from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    appState.clearConversations()
-                    showClearConfirmation = false
-                }) { Text("Delete all") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirmation = false }) { Text("Cancel") }
-            }
-        )
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ fun OnboardingScreen(
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val orbSize = (LocalConfiguration.current.screenHeightDp.dp * 0.22f).coerceIn(128.dp, 190.dp)
     val assistantName = NovaPreferences.getString(
         context,
         NovaPreferences.Keys.ASSISTANT_NAME,
@@ -61,26 +65,26 @@ fun OnboardingScreen(
 
     val pages = listOf(
         OnboardingPageData(
-            title = "A Pearl of Light in the Night",
-            description = "Welcome to $assistantName. Hindi, Hinglish and English voice intelligence with personal memory and device assistance.",
+            title = "अँधेरी रात में रोशनी का मोती",
+            description = "$assistantName में आपका स्वागत है। हिंदी, Hinglish और English में बातचीत, personal memory और फोन की मदद—सब एक ही जगह।",
             orbStyle = NovaOrbStyle.NOVA,
             orbState = NovaOrbState.IDLE
         ),
         OnboardingPageData(
-            title = "Speak Hindi, Hinglish or English",
-            description = "Naturally switch between languages. $assistantName automatically matches your tone, language, and nuance turn by turn.",
+            title = "हिंदी, Hinglish या English में बात करें",
+            description = "आप जिस भाषा में बात करेंगे, $assistantName उसी भाषा और अंदाज़ में जवाब देने की कोशिश करेगा।",
             orbStyle = NovaOrbStyle.AURORA,
             orbState = NovaOrbState.LISTENING
         ),
         OnboardingPageData(
-            title = "Your Phone, Hands-Free",
-            description = "Open apps, make calls, and send WhatsApp messages seamlessly with real-time on-device voice assistance.",
+            title = "बिना हाथ लगाए फोन चलाएँ",
+            description = "आवाज़ से ऐप खोलें, कॉल करें और WhatsApp संदेश भेजें—अनुमति मिलने पर फोन पर ही voice assistance के साथ।",
             orbStyle = NovaOrbStyle.ENERGY,
             orbState = NovaOrbState.SPEAKING
         ),
         OnboardingPageData(
-            title = "Website Forge 3D",
-            description = "Say '$assistantName, ek cafe ki website banao' and watch a complete animated 3D website come alive in the Forge Reactor.",
+            title = "3D Website Forge",
+            description = "कहें, '$assistantName, ek cafe ki website banao' और Forge Reactor में अपनी 3D animated website बनते देखें।",
             orbStyle = NovaOrbStyle.ARCHER,
             orbState = NovaOrbState.CONNECTING
         )
@@ -109,7 +113,7 @@ fun OnboardingScreen(
             horizontalArrangement = Arrangement.End
         ) {
             NovaButton(
-                text = "Skip",
+                text = "छोड़ें",
                 onClick = { completeOnboarding() },
                 type = NovaButtonType.TEXT
             )
@@ -126,23 +130,24 @@ fun OnboardingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    modifier = Modifier.size(190.dp),
+                    modifier = Modifier.size(orbSize),
                     contentAlignment = Alignment.Center
                 ) {
                     LiaOrb3D(
                         state = page.orbState,
-                        size = 190.dp,
+                        size = orbSize,
                         amplitude = if (page.orbState == NovaOrbState.SPEAKING) 0.5f else 0.1f,
                         style = page.orbStyle
                     )
                 }
 
-                Spacer(modifier = Modifier.height(36.dp))
+                Spacer(modifier = Modifier.height((orbSize * 0.16f).coerceIn(16.dp, 28.dp)))
 
                 Text(
                     text = page.title,
@@ -150,7 +155,10 @@ fun OnboardingScreen(
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    lineHeight = 32.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -160,7 +168,8 @@ fun OnboardingScreen(
                     fontSize = 14.sp,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
-                    lineHeight = 22.sp
+                    lineHeight = 22.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -189,7 +198,7 @@ fun OnboardingScreen(
 
             val isLastPage = pagerState.currentPage == pages.size - 1
             NovaButton(
-                text = if (isLastPage) "Get Started" else "Next",
+                text = if (isLastPage) "शुरू करें" else "आगे बढ़ें",
                 onClick = {
                     if (isLastPage) {
                         completeOnboarding()

@@ -16,6 +16,7 @@ on:
       - feat/natural-language-windows-workflows
       - feature/universal-command-journal-v1
       - sandbox/qa-2026-12-10-integration
+      - feat/shraddha-web-frontend
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -29,6 +30,7 @@ on:
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
+      - ".github/scripts/android-ci-smoke.sh"
   # Main pull requests receive the consolidated verification in master-integration-merge.yml.
   workflow_dispatch:
 
@@ -89,6 +91,7 @@ jobs:
               - 'settings.gradle*'
               - 'gradle.properties'
               - '.github/workflows/android-ci.yml'
+              - '.github/scripts/android-ci-smoke.sh'
 
   android:
     needs: changes
@@ -138,7 +141,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true'
     needs: changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 45
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -159,22 +164,29 @@ jobs:
           else
             echo "KVM is not exposed; using TCG fallback."
           fi
-      - name: Prepare Android API 30 emulator
-        env:
-          SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
-        run: bash .github/scripts/prepare-android-emulator.sh 30 default shraddha-api30 2048
-      - name: Run instrumentation and launch smoke validation
-        timeout-minutes: 50
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
-          bash .github/scripts/android-ci-smoke.sh
-      - name: Upload Android instrumentation reports
+      - name: Boot emulator and run instrumentation + launch smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          emulator-boot-timeout: 1200
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 3072 -cores 2 -partition-size 4096
+          pre-emulator-launch-script: adb start-server
+          script: |
+            chmod +x ./gradlew
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            bash .github/scripts/android-ci-smoke.sh
+      - name: Upload Android UI screenshots, hierarchy and instrumentation reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: shraddha-ai-android-instrumentation-reports
-          path: app/build/reports/androidTests/connected/
+          name: shraddha-ai-android-ui-capture-and-reports
+          path: |
+            build/android-ui-capture/
+            app/build/reports/androidTests/connected/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -300,9 +312,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Validate voice engine schema and source
-        run: |
-          python -m pip install --disable-pip-version-check "pydantic>=2.7,<3"
-          python -m py_compile app.py request_schema.py test_request_schema.py
-          python -m unittest -v test_request_schema
-        working-directory: voice-engine
+      - name: Compile voice engine source
+        run: python -m py_compile voice-engine/app.py

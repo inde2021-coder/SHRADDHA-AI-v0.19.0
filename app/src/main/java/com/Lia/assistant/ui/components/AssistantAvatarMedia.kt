@@ -74,11 +74,7 @@ fun AssistantAvatarMedia(
                 setMediaItem(MediaItem.fromUri(selectedUri))
                 repeatMode = Player.REPEAT_MODE_ONE
                 volume = 0f
-                // Composition can happen while the app is already backgrounded, before
-                // the lifecycle observer below is registered. Never start avatar video
-                // playback until the owning screen is at least STARTED.
-                playWhenReady = lifecycleOwner.lifecycle.currentState
-                    .isAtLeast(Lifecycle.State.STARTED)
+                playWhenReady = true
                 prepare()
             }
         }

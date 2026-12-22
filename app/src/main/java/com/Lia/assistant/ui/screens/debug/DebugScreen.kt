@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -19,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -48,6 +52,7 @@ fun DebugScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Row(
@@ -57,14 +62,17 @@ fun DebugScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "Voice Pipeline Debugger",
+                text = "वॉइस सिस्टम जाँच",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                color = colors.textPrimary
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -72,14 +80,14 @@ fun DebugScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DebugRow("Live Connection State", state.name)
-                DebugRow("Active Personality", personality.displayName)
-                DebugRow("Configured Language", configuredLang.displayName)
-                DebugRow("Detected Spoken Language", detectedLang)
-                DebugRow("Voice Activity Detection (VAD)", if (vadActive) "ACTIVE" else "SILENT")
-                DebugRow("Microphone State", if (muted) "MUTED" else "UNMUTED")
-                DebugRow("Last Turn Latency", "$lastLatency ms")
-                DebugRow("Session Reconnects", "$reconnectCount")
+                DebugRow("लाइव कनेक्शन स्थिति", state.name)
+                DebugRow("सक्रिय व्यक्तित्व", personality.displayName)
+                DebugRow("चुनी गई भाषा", configuredLang.displayName)
+                DebugRow("पहचानी गई बोली की भाषा", detectedLang)
+                DebugRow("आवाज़ पहचान (VAD)", if (vadActive) "सक्रिय" else "निष्क्रिय")
+                DebugRow("माइक्रोफ़ोन स्थिति", if (muted) "म्यूट" else "अनम्यूट")
+                DebugRow("पिछले जवाब की देरी", "$lastLatency ms")
+                DebugRow("सेशन दोबारा कनेक्शन", "$reconnectCount")
             }
         }
     }
@@ -92,7 +100,7 @@ private fun DebugRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = colors.textSecondary)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.accent)
+        Text(text = label, fontSize = 13.sp, color = colors.textSecondary, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.accent, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

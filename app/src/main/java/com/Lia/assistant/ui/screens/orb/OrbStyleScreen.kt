@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,6 +56,7 @@ fun OrbStyleScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
+    val orbPreviewSize = (LocalConfiguration.current.screenWidthDp.dp * 0.52f).coerceIn(148.dp, 200.dp)
     val dailyTheme = rememberDailyOrbTheme()
 
     var previewState by remember { mutableStateOf(NovaOrbState.IDLE) }
@@ -76,12 +78,12 @@ fun OrbStyleScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "3D Orb Style",
+                text = "3D ऑर्ब शैली",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -91,12 +93,12 @@ fun OrbStyleScreen(
 
         // Large Live-preview Orb
         Box(
-            modifier = Modifier.size(200.dp),
+            modifier = Modifier.size(orbPreviewSize),
             contentAlignment = Alignment.Center
         ) {
             LiaOrb3D(
                 state = previewState,
-                size = 200.dp,
+                size = orbPreviewSize,
                 amplitude = if (previewState == NovaOrbState.SPEAKING) 0.65f else 0f,
                 style = selectedStyle,
                 assistantName = appState.assistantName
@@ -104,8 +106,8 @@ fun OrbStyleScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Text("TODAY: ${dailyTheme.dayName.uppercase()} • ${dailyTheme.style.displayName.uppercase()}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Text("The home orb changes automatically every day using your phone's local calendar.", color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+        Text("आज: ${dailyTheme.dayName.uppercase()} • ${dailyTheme.style.displayName.uppercase()}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text("होम ऑर्ब आपके फ़ोन के स्थानीय कैलेंडर के अनुसार हर दिन अपने आप बदलता है।", color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -114,9 +116,9 @@ fun OrbStyleScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                NovaOrbState.IDLE to "Idle",
-                NovaOrbState.LISTENING to "Listening",
-                NovaOrbState.SPEAKING to "Speaking"
+                NovaOrbState.IDLE to "स्थिर",
+                NovaOrbState.LISTENING to "सुन रहा है",
+                NovaOrbState.SPEAKING to "बोल रहा है"
             ).forEach { (stateOption, label) ->
                 FilterChip(
                     selected = previewState == stateOption,
@@ -133,7 +135,7 @@ fun OrbStyleScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-        Text("SUNDAY TO SATURDAY AUTO CYCLE", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = colors.accent, modifier = Modifier.align(Alignment.Start).padding(start = 8.dp))
+        Text("रविवार से शनिवार तक ऑटो साइकिल", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = colors.accent, modifier = Modifier.align(Alignment.Start).padding(start = 8.dp))
         Spacer(modifier = Modifier.height(10.dp))
         (Calendar.SUNDAY..Calendar.SATURDAY).forEach { day ->
             val theme = DailyOrbThemeSchedule.forCalendarDay(day)
@@ -147,7 +149,7 @@ fun OrbStyleScreen(
             ) {
                 Text(theme.dayName, color = if (isToday) colors.accent else colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(theme.style.displayName, color = colors.textPrimary, fontSize = 12.sp)
-                if (isToday) Text("TODAY", color = colors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                if (isToday) Text("आज", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -155,7 +157,7 @@ fun OrbStyleScreen(
 
         // Style carousel is a preview only; the home orb follows the automatic weekly cycle.
         Text(
-            text = "PREVIEW ORB STYLES",
+            text = "ऑर्ब शैलियों का प्रीव्यू",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,

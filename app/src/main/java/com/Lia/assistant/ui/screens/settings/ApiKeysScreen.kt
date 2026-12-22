@@ -148,7 +148,7 @@ private fun buildApiDiagnosticReport(context: Context, configured: Map<String, B
         runCatching { if (provider.id == "GEMINI") ApiKeyStore.getKey(context) else ProviderKeyStore.get(context, provider.id) }.getOrNull()
     } + listOf(gateway.gatewayToken)
     return buildString {
-        appendLine("Shraddha AI — API Diagnostic Report")
+        appendLine("Shraddha AI — API डायग्नोस्टिक रिपोर्ट")
         appendLine("Generated: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", java.util.Locale.US).format(java.util.Date()))
         appendLine("App version: " + (packageInfo?.versionName ?: "unknown") + " (" + (packageInfo?.versionCode ?: 0) + ")")
         appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
@@ -206,12 +206,12 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     }
 
     if (!vaultAccess) {
-        Column(modifier = modifier.fillMaxSize().nightSky().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
-                Text("Unlock AI API Keys", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("AI API कुंजियाँ अनलॉक करें", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             ApiKeyVaultPanel(context) { vaultAccess = it }
         }
@@ -243,9 +243,11 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val scope = rememberCoroutineScope()
     var diagnosticReport by remember { mutableStateOf("") }
-    val savedGateway = remember { VoiceGatewaySettings.get(context) }
-    var gatewayBaseUrl by remember { mutableStateOf(savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }) }
-    var gatewayToken by remember { mutableStateOf(savedGateway.gatewayToken) }
+    var savedGateway by remember { mutableStateOf(VoiceGatewaySettings.get(context)) }
+    var gatewayBaseUrl by remember { mutableStateOf("") }
+    val effectiveGatewayBaseUrl = gatewayBaseUrl.trim().ifBlank { savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL } }
+    var gatewayToken by remember { mutableStateOf("") }
+    val effectiveGatewayToken = gatewayToken.ifBlank { savedGateway.gatewayToken }
     var gatewayStatus by remember {
         mutableStateOf(savedGateway.readError ?: if (savedGateway.gatewayToken.isBlank()) {
             "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
@@ -262,11 +264,11 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
             Column {
-                Text("AI API Keys", color = colors.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Create a key on provider website, then add it securely here.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("AI API कुंजियाँ", color = colors.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("प्रदाता की वेबसाइट पर API key बनाएँ और यहाँ सुरक्षित रूप से जोड़ें।", color = colors.textSecondary, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -294,11 +296,11 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                             Text(provider.title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             Text(provider.description, color = colors.textSecondary, fontSize = 12.sp)
                             keyReadWarnings[provider.id]?.let { warning ->
-                                Text(warning, color = colors.error, fontSize = 10.sp)
+                                Text(warning, color = colors.error, fontSize = 12.sp)
                             }
                         }
                         if (configured[provider.id] == true) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = "API key saved", tint = colors.accent)
+                            Icon(Icons.Default.CheckCircle, contentDescription = "API key सेव हो गई", tint = colors.accent)
                         }
                     }
                     OutlinedTextField(
@@ -306,32 +308,31 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                         onValueChange = { inputs[provider.id] = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text(if (configured[provider.id] == true) "Enter new key to replace saved key" else "Paste API key") },
-                        placeholder = { Text("API key") },
+                        placeholder = { Text(if (configured[provider.id] == true) "नई API key दर्ज करें" else "API कुंजी पेस्ट करें") },
                         visualTransformation = if (revealed[provider.id] == true) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { revealed[provider.id] = revealed[provider.id] != true }) {
                                 Icon(
                                     if (revealed[provider.id] == true) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (revealed[provider.id] == true) "Hide key" else "Show key"
+                                    contentDescription = if (revealed[provider.id] == true) "कुंजी छिपाएँ" else "कुंजी दिखाएँ"
                                 )
                             }
                         }
                     )
                     Text(
                         text = savedKeyHints[provider.id]
-                            ?: if (configured[provider.id] == true) "Key saved securely on this phone. Enter a new key to replace it."
-                            else "Key is hidden while typing. Tap the eye icon to view it.",
+                            ?: if (configured[provider.id] == true) "कुंजी इस फ़ोन पर सुरक्षित रूप से सेव है। बदलने के लिए नई कुंजी दर्ज करें।"
+                            else "टाइप करते समय कुंजी छिपी रहती है। देखने के लिए आँख वाले आइकन पर टैप करें।",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         NovaButton(
-                            text = "Save Key",
+                            text = "कुंजी सेव करें",
                             onClick = {
                                 val key = inputs[provider.id].orEmpty().trim()
                                 if (key.isBlank()) {
-                                    Toast.makeText(context, "Pehle ${provider.title} ki API key paste karein.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "पहले ${provider.title} की API कुंजी पेस्ट करें।", Toast.LENGTH_SHORT).show()
                                 } else {
                                     runCatching { saveProviderKey(context, provider.id, key) }
                                         .onSuccess {
@@ -340,18 +341,19 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                             keyReadWarnings.remove(provider.id)
                                             inputs[provider.id] = ""
                                             revealed[provider.id] = false
-                                            Toast.makeText(context, "${provider.title} API key securely saved.", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "${provider.title} की API कुंजी सुरक्षित रूप से सेव हुई।", Toast.LENGTH_SHORT).show()
                                         }
                                         .onFailure {
-                                            Toast.makeText(context, "Key save nahi hui: ${it.localizedMessage ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "कुंजी सेव नहीं हुई: ${it.localizedMessage ?: "अज्ञात त्रुटि"}", Toast.LENGTH_LONG).show()
                                         }
                                 }
                             },
                             modifier = Modifier.weight(1f)
                         )
                         NovaButton(
-                            text = "Remove",
+                            text = "हटाएँ",
                             type = NovaButtonType.SECONDARY,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 runCatching { clearProviderKey(context, provider.id) }
                                     .onSuccess {
@@ -359,20 +361,20 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                         savedKeyHints.remove(provider.id)
                                         keyReadWarnings.remove(provider.id)
                                         inputs[provider.id] = ""
-                                        Toast.makeText(context, "${provider.title} key removed.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "${provider.title} की कुंजी हटा दी गई।", Toast.LENGTH_SHORT).show()
                                     }
                                     .onFailure {
-                                        Toast.makeText(context, "Key remove nahi hui.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Key हटाई नहीं जा सकी।", Toast.LENGTH_SHORT).show()
                                     }
                             }
                         )
                     }
                     NovaButton(
-                        text = if (testing[provider.id] == true) "Testing…" else "Test Connection",
+                        text = if (testing[provider.id] == true) "जाँच हो रही है…" else "कनेक्शन जाँचें",
                         type = NovaButtonType.SECONDARY,
                         onClick = {
                             testing[provider.id] = true
-                            testStatus[provider.id] = "Sending one short provider request; usage charges may apply."
+                            testStatus[provider.id] = "प्रदाता को एक छोटा अनुरोध भेजा जा रहा है; उपयोग शुल्क लग सकता है।"
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching {
@@ -380,8 +382,8 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                     }
                                 }
                                 testStatus[provider.id] = result.fold(
-                                    onSuccess = { details -> "Connection successful: $details" },
-                                    onFailure = { error -> "Connection failed: ${error.message ?: "Unknown provider error"}" }
+                                    onSuccess = { details -> "कनेक्शन सफल: $details" },
+                                    onFailure = { error -> "कनेक्शन विफल: ${error.message ?: "अज्ञात प्रदाता त्रुटि"}" }
                                 )
                                 testing[provider.id] = false
                             }
@@ -392,27 +394,27 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     testStatus[provider.id]?.takeIf { it.isNotBlank() }?.let { message ->
                         Text(
                             message,
-                            color = when { message.startsWith("Connection successful") -> colors.success; message.startsWith("Connection failed") -> colors.error; else -> colors.textSecondary },
-                            fontSize = 10.sp
+                            color = when { message.startsWith("कनेक्शन सफल") -> colors.success; message.startsWith("कनेक्शन विफल") -> colors.error; else -> colors.textSecondary },
+                            fontSize = 12.sp
                         )
                     }
                     NovaButton(
-                        text = "Create API Key",
+                        text = "API कुंजी बनाएँ",
                         icon = Icons.Default.OpenInNew,
                         type = NovaButtonType.SECONDARY,
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(provider.createUrl)))
                             }.onFailure {
-                                Toast.makeText(context, "Provider website open nahi ho saki.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "प्रदाता की वेबसाइट नहीं खुल सकी।", Toast.LENGTH_SHORT).show()
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        if (configured[provider.id] == true) "Status: Key saved securely on this device • full key stays hidden" else "Status: API key not added",
+                        if (configured[provider.id] == true) "स्थिति: कुंजी इस डिवाइस पर सुरक्षित सेव है • पूरी कुंजी छिपी रहेगी" else "स्थिति: API कुंजी नहीं जोड़ी गई",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -421,9 +423,9 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Shraddha Secure Backend Gateway", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("श्रद्धा सुरक्षित बैकएंड गेटवे", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Text(
-                    "Android and Web use this shared central backend. The HTTPS URL is prefilled. Save the private GATEWAY_TOKEN from Render only in this encrypted phone setting; never add it to APK source or screenshots.",
+                    "Android और Web इसी साझा केंद्रीय बैकएंड का उपयोग करते हैं। HTTPS URL पहले से भरा है। Render से मिला निजी GATEWAY_TOKEN केवल इस एन्क्रिप्टेड फ़ोन सेटिंग में सेव करें; इसे APK सोर्स या स्क्रीनशॉट में न रखें।",
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
@@ -432,7 +434,6 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     onValueChange = { gatewayBaseUrl = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Secure Backend URL") },
                     placeholder = { Text(VoiceGatewaySettings.DEFAULT_BASE_URL) }
                 )
                 OutlinedTextField(
@@ -440,31 +441,30 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     onValueChange = { gatewayToken = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Server GATEWAY_TOKEN") },
-                    placeholder = { Text("Paste the private token from Render") },
+                    placeholder = { Text("Render से मिला निजी टोकन पेस्ट करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
-                Text(gatewayStatus, color = if (gatewayStatus.startsWith("Connection successful") || gatewayStatus.startsWith("Backend connected")) colors.success else colors.textSecondary, fontSize = 11.sp)
+                Text(gatewayStatus, color = if (gatewayStatus.startsWith("कनेक्शन सफल") || gatewayStatus.startsWith("बैकएंड जुड़ गया")) colors.success else colors.textSecondary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
-                        text = "Save Gateway",
+                        text = "गेटवे सेव करें",
                         onClick = {
-                            VoiceGatewaySettings.save(context, gatewayBaseUrl, gatewayToken)
-                                .onSuccess { gatewayStatus = "Gateway settings encrypted and saved on this phone." }
-                                .onFailure { gatewayStatus = "Save failed: " + (it.localizedMessage ?: "Invalid gateway settings") }
+                            VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
+                                .onSuccess { savedGateway = VoiceGatewaySettings.get(context); gatewayBaseUrl = ""; gatewayToken = ""; gatewayStatus = "गेटवे सेटिंग्स इस फ़ोन पर एन्क्रिप्ट करके सेव हुईं।" }
+                                .onFailure { gatewayStatus = "सेव विफल: " + (it.localizedMessage ?: "Invalid gateway settings") }
                         },
                         modifier = Modifier.weight(1f)
                     )
                     NovaButton(
-                        text = if (gatewayTesting) "Testing..." else "Test Connection",
+                        text = if (gatewayTesting) "जाँच हो रही है…" else "कनेक्शन जाँचें",
                         type = NovaButtonType.SECONDARY,
                         onClick = {
                             if (!gatewayTesting) {
                                 gatewayTesting = true
-                                gatewayStatus = "Checking HTTPS health, gateway token and provider configuration..."
+                                gatewayStatus = "HTTPS स्थिति, गेटवे टोकन और प्रदाता कॉन्फ़िगरेशन जाँचे जा रहे हैं…"
                                 scope.launch {
                                     val saved = withContext(Dispatchers.IO) {
-                                        VoiceGatewaySettings.save(context, gatewayBaseUrl, gatewayToken)
+                                        VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
                                     }
                                     val result = saved.fold(
                                         onSuccess = {
@@ -474,9 +474,14 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                         },
                                         onFailure = { Result.failure(it) }
                                     )
+                                    if (result.isSuccess) {
+                                        savedGateway = VoiceGatewaySettings.get(context)
+                                        gatewayBaseUrl = ""
+                                        gatewayToken = ""
+                                    }
                                     gatewayStatus = result.fold(
-                                        { "Connection successful: " + it },
-                                        { "Connection failed: " + (it.localizedMessage ?: "Backend request failed") }
+                                        { "कनेक्शन सफल: " + it },
+                                        { "कनेक्शन विफल: " + (it.localizedMessage ?: "बैकएंड अनुरोध विफल") }
                                     )
                                     gatewayTesting = false
                                 }
@@ -490,8 +495,8 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(14.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("API Diagnostic Report", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("Share a safe report with support. It includes provider test results, app/device details and backend configuration status — never API keys or gateway tokens.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("API डायग्नोस्टिक रिपोर्ट", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("सपोर्ट टीम के साथ सुरक्षित रिपोर्ट साझा करें। इसमें प्रदाता जाँच, ऐप/डिवाइस विवरण और बैकएंड स्थिति शामिल होगी—API keys या gateway tokens कभी शामिल नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
                 NovaButton(
                     text = "Generate & Share Diagnostic Report",
                     type = NovaButtonType.SECONDARY,
@@ -500,17 +505,17 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                         runCatching {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Shraddha AI API Diagnostic Report")
+                                putExtra(Intent.EXTRA_SUBJECT, "Shraddha AI API डायग्नोस्टिक रिपोर्ट")
                                 putExtra(Intent.EXTRA_TEXT, diagnosticReport)
                             }
                             context.startActivity(Intent.createChooser(send, "Share diagnostic report"))
                         }.onFailure {
-                            Toast.makeText(context, "Report generated, but share sheet could not open.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "रिपोर्ट बन गई, लेकिन शेयर विकल्प नहीं खुल सका।", Toast.LENGTH_LONG).show()
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (diagnosticReport.isNotBlank()) Text("Report generated. Review it before sharing.", color = colors.success, fontSize = 11.sp)
+                if (diagnosticReport.isNotBlank()) Text("रिपोर्ट बन गई। शेयर करने से पहले इसकी समीक्षा करें।", color = colors.success, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(96.dp))

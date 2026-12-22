@@ -50,7 +50,6 @@ import `in`.shraddha.ai.future.CouncilEvidenceStore
 import `in`.shraddha.ai.future.CouncilExecutionBudget
 import `in`.shraddha.ai.future.MainBrainProviderGateway
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +94,7 @@ fun AgentCouncilScreen(
         }
         configuredProviders = providerResult.getOrDefault(emptyList())
         providerResult.exceptionOrNull()?.let { failure ->
-            errorMessage = "Encrypted provider credentials could not be read: ${failure.localizedMessage ?: failure.javaClass.simpleName}. Open API Keys to review or re-enter the affected key."
+            errorMessage = "AI प्रदाता की सुरक्षित API कुंजी नहीं पढ़ी जा सकी: ${failure.localizedMessage ?: failure.javaClass.simpleName}. API कुंजी सेटिंग में जाँचें।"
         }
         selectedProviders = configuredProviders.take(1).toSet()
         val savedId = withContext(Dispatchers.IO) {
@@ -154,12 +153,12 @@ fun AgentCouncilScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "MULTI-AGENT WORKSPACE",
+            title = "मल्टी-एजेंट कार्यक्षेत्र",
             navigationIcon = {
                 androidx.compose.material3.IconButton(onClick = onBack) {
                     androidx.compose.material3.Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = "वापस",
                         tint = colors.textPrimary
                     )
                 }
@@ -168,20 +167,20 @@ fun AgentCouncilScreen(
 
         if (voicePlanSession != null || voicePlanLoadError.isNotBlank()) {
             NovaGlassCard {
-                Text("LAST VOICE-PLANNED WORKFLOW", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("आख़िरी वॉइस-निर्धारित वर्कफ़्लो", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (voicePlanLoadError.isNotBlank()) {
-                    Text("Encrypted recovery record could not be opened: $voicePlanLoadError", color = Color(0xFFFF8585), fontSize = 11.sp)
+                    Text("एन्क्रिप्टेड रिकवरी रिकॉर्ड नहीं खुला: $voicePlanLoadError", color = Color(0xFFFF8585), fontSize = 12.sp)
                 } else {
                     val saved = voicePlanSession!!
                     Text(saved.workflow.title, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("Status: ${saved.workflow.status} • Step ${saved.workflow.currentStep + 1}/${saved.workflow.steps.size}", color = if (saved.workflow.status.name == "FAILED") Color(0xFFFF8585) else colors.textSecondary, fontSize = 11.sp)
-                    Text(saved.workflow.message, color = colors.textSecondary, fontSize = 11.sp)
+                    Text("स्थिति: ${saved.workflow.status} • चरण ${saved.workflow.currentStep + 1}/${saved.workflow.steps.size}", color = if (saved.workflow.status.name == "FAILED") Color(0xFFFF8585) else colors.textSecondary, fontSize = 12.sp)
+                    Text(saved.workflow.message, color = colors.textSecondary, fontSize = 12.sp)
                     saved.workflow.steps.forEachIndexed { index, step ->
-                        Text("${index + 1}. ${step.title} • ${step.risk}", color = colors.textPrimary, fontSize = 11.sp)
+                        Text("${index + 1}. ${step.title} • ${step.risk}", color = colors.textPrimary, fontSize = 12.sp)
                     }
-                    Text("यह restored plan review-only है। Restart के समय चल रहा action auto-replay नहीं किया गया।", color = colors.textTertiary, fontSize = 10.sp)
+                    Text("यह पुनर्स्थापित योजना केवल समीक्षा के लिए है। ऐप दोबारा शुरू होने पर चल रही कार्रवाई अपने-आप फिर नहीं चलाई जाती।", color = colors.textTertiary, fontSize = 12.sp)
                 }
-                NovaButton("Refresh saved workflow", onClick = {
+                NovaButton("सेव किया गया वर्कफ़्लो रीफ़्रेश करें", onClick = {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching { ShraddhaIntegrationHub(context = context.applicationContext).current() }
@@ -194,20 +193,20 @@ fun AgentCouncilScreen(
         }
 
         NovaGlassCard {
-            Text("AGENT TOOLS & MODEL LIBRARY", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("एजेंट टूल और मॉडल लाइब्रेरी", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
                 "AI एजेंट के लिए जरूरी libraries और offline voice यहीं से खोलें। Voice model डाउनलोड/इंस्टॉल की स्थिति Voice स्क्रीन पर दिखेगी।",
                 color = colors.textSecondary,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
             NovaButton(
-                text = "OPEN AI LIBRARY & DOWNLOADS",
+                text = "AI लाइब्रेरी और डाउनलोड खोलें",
                 onClick = onOpenLibrary,
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.SECONDARY
             )
             NovaButton(
-                text = "OPEN VOICE & OFFLINE VOICE DOWNLOAD",
+                text = "वॉइस और ऑफलाइन डाउनलोड खोलें",
                 onClick = onOpenVoice,
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.SECONDARY
@@ -217,9 +216,9 @@ fun AgentCouncilScreen(
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Icon(Icons.Default.Groups, null, tint = colors.accent)
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text("Shraddha Main Brain", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Planner → Researcher → Specialists → Critic → Verifier", color = colors.textSecondary, fontSize = 10.sp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("श्रद्धा मुख्य AI", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("योजना → शोध → विशेषज्ञ → समीक्षा → सत्यापन", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -228,19 +227,19 @@ fun AgentCouncilScreen(
                 value = goal,
                 onValueChange = { goal = it.take(2_000) },
                 modifier = Modifier.fillMaxWidth().height(112.dp),
-                placeholder = "Shraddha को बताएं कि कौन-सा काम पूरा करना है…",
+                placeholder = "श्रद्धा को बताएँ कि कौन-सा काम पूरा करना है…",
                 singleLine = false
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Text("${goal.length}/2000", color = colors.textTertiary, fontSize = 10.sp)
+                Text("${goal.length}/2000", color = colors.textTertiary, fontSize = 12.sp)
             }
         }
 
         NovaGlassCard {
-            Text("AI PROVIDERS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("AI प्रदाता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (configuredProviders.isEmpty()) {
-                Text("अभी कोई Provider API key configured नहीं मिली है। पहले अपनी API key जोड़ें।", color = colors.textSecondary, fontSize = 12.sp)
-                NovaButton("Open API Keys", onOpenApiKeys, type = NovaButtonType.SECONDARY)
+                Text("अभी किसी AI प्रदाता की API key नहीं मिली है। पहले अपनी API key जोड़ें।", color = colors.textSecondary, fontSize = 12.sp)
+                NovaButton("API Keys खोलें", onOpenApiKeys, type = NovaButtonType.SECONDARY)
             } else {
                 configuredProviders.forEach { provider ->
                     Row(
@@ -260,16 +259,16 @@ fun AgentCouncilScreen(
                         )
                         Text(provider, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
-                        Text("KEY READY", color = Color(0xFF58D6A5), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("API key तैयार", color = Color(0xFF58D6A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            Text("Selected providers are assigned round-robin to the real specialist calls.", color = colors.textTertiary, fontSize = 10.sp)
+            Text("चुने गए प्रदाताओं को विशेषज्ञ अनुरोधों में बारी-बारी से उपयोग किया जाता है।", color = colors.textTertiary, fontSize = 12.sp)
         }
 
         NovaGlassCard {
-            Text("EXECUTION LIMITS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("Specialist agents: ${specialists.toInt()}", color = colors.textPrimary, fontSize = 13.sp)
+            Text("निष्पादन सीमाएँ", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("विशेषज्ञ एजेंट: ${specialists.toInt()}", color = colors.textPrimary, fontSize = 13.sp)
             Slider(value = specialists, onValueChange = {
                 specialists = it
                 maxCalls = maxOf(maxCalls, (it.toInt() + 4).toFloat()).coerceAtMost(9f)
@@ -278,7 +277,7 @@ fun AgentCouncilScreen(
                     callsPerProvider = maxOf(callsPerProvider, requiredPerProvider.toFloat())
                 }
             }, valueRange = 1f..5f, steps = 3)
-            Text("Total provider calls: ${maxCalls.toInt()} (minimum required: $minimumCalls)", color = colors.textPrimary, fontSize = 12.sp)
+            Text("कुल प्रदाता अनुरोध: ${maxCalls.toInt()} (न्यूनतम आवश्यक: $minimumCalls)", color = colors.textPrimary, fontSize = 12.sp)
             if (minimumCalls < 9) {
                 Slider(
                     value = maxCalls.coerceAtLeast(minimumCalls.toFloat()),
@@ -287,9 +286,9 @@ fun AgentCouncilScreen(
                     steps = (9 - minimumCalls - 1).coerceAtLeast(0)
                 )
             } else {
-                Text("All nine calls are required for five specialists.", color = colors.textTertiary, fontSize = 10.sp)
+                Text("पाँच विशेषज्ञों के लिए सभी नौ अनुरोध आवश्यक हैं।", color = colors.textTertiary, fontSize = 12.sp)
             }
-            Text("Maximum calls per provider: ${callsPerProvider.toInt().coerceAtLeast(minimumPerProvider)} (minimum required: $minimumPerProvider)", color = colors.textPrimary, fontSize = 12.sp)
+            Text("प्रति प्रदाता अधिकतम अनुरोध: ${callsPerProvider.toInt().coerceAtLeast(minimumPerProvider)} (न्यूनतम आवश्यक: $minimumPerProvider)", color = colors.textPrimary, fontSize = 12.sp)
             if (minimumPerProvider < 9) {
                 Slider(
                     value = callsPerProvider.coerceAtLeast(minimumPerProvider.toFloat()),
@@ -298,15 +297,15 @@ fun AgentCouncilScreen(
                     steps = (9 - minimumPerProvider - 1).coerceAtLeast(0)
                 )
             } else {
-                Text("All nine calls must be allowed for the selected provider set.", color = colors.textTertiary, fontSize = 10.sp)
+                Text("चुने गए प्रदाताओं के लिए सभी नौ अनुरोधों की अनुमति आवश्यक है।", color = colors.textTertiary, fontSize = 12.sp)
             }
-            Text("Time limit: ${durationSeconds.toInt() / 60} min ${durationSeconds.toInt() % 60} sec", color = colors.textPrimary, fontSize = 12.sp)
+            Text("समय सीमा: ${durationSeconds.toInt() / 60} मिनट ${durationSeconds.toInt() % 60} सेकंड", color = colors.textPrimary, fontSize = 12.sp)
             Slider(value = durationSeconds, onValueChange = { durationSeconds = it }, valueRange = 30f..600f, steps = 18)
-            Text("प्रत्येक Agent का output अधिकतम 9,000 characters तक सीमित रहेगा।", color = colors.textTertiary, fontSize = 10.sp)
+            Text("हर एजेंट का जवाब अधिकतम 9,000 अक्षरों तक सीमित रहेगा।", color = colors.textTertiary, fontSize = 12.sp)
         }
 
         NovaGlassCard {
-            Text("RESPONSE LANGUAGE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("उत्तर की भाषा", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("AUTO", "Hindi", "English").forEach { option ->
                     FilterChip(
@@ -324,9 +323,9 @@ fun AgentCouncilScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NovaButton(
-                text = if (isSubmitting) "Starting…" else "Start Agent Team",
+                text = if (isSubmitting) "शुरू हो रहा है…" else "एजेंट टीम शुरू करें",
                 onClick = {
                     if (goal.isBlank()) {
                         errorMessage = "पहले काम का लक्ष्य लिखें।"
@@ -339,8 +338,8 @@ fun AgentCouncilScreen(
                         isSubmitting = true
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
-                                try {
-                                    val id = BackgroundTaskQueue.enqueue(
+                                runCatching {
+                                    BackgroundTaskQueue.enqueue(
                                         context = context.applicationContext,
                                         goal = goal,
                                         provider = selectedProviders.sorted().joinToString(","),
@@ -353,50 +352,27 @@ fun AgentCouncilScreen(
                                             maxOutputCharactersPerStage = 9_000
                                         )
                                     )
-                                    val saved = EncryptedFeatureStore(context.applicationContext)
-                                        .put(LAST_COUNCIL_WORK_ID, id.toString())
-                                    if (saved.isFailure) {
-                                        runCatching { BackgroundTaskQueue.cancel(context.applicationContext, id) }
-                                        throw IllegalStateException(
-                                            "Recovery ID could not be saved, so the newly queued task was cancelled.",
-                                            saved.exceptionOrNull()
-                                        )
-                                    }
-                                    Result.success(id)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    Result.failure(error)
                                 }
                             }
-                            result.onSuccess { id -> workId = id }
-                                .onFailure { errorMessage = it.message ?: "Could not start the agent team." }
+                            result.onSuccess { id ->
+                                workId = id
+                                EncryptedFeatureStore(context.applicationContext).put(LAST_COUNCIL_WORK_ID, id.toString())
+                                    .onFailure { errorMessage = "कार्य शुरू हुआ, लेकिन रिकवरी आईडी सेव नहीं हुई: ${it.message}" }
+                            }.onFailure { errorMessage = it.message ?: "एजेंट टीम शुरू नहीं हो सकी।" }
                             isSubmitting = false
                         }
                     }
                 },
                 enabled = !isSubmitting && !isRunning && configuredProviders.isNotEmpty() && selectedProviders.isNotEmpty(),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth()
             )
             if (isRunning && workId != null) {
                 NovaButton(
-                    text = "Cancel",
+                    text = "रद्द करें",
                     onClick = {
-                        val id = workId ?: return@NovaButton
-                        if (!isSubmitting) {
-                            isSubmitting = true
-                            scope.launch {
-                                val cancelled = withContext(Dispatchers.IO) {
-                                    runCatching { BackgroundTaskQueue.cancel(context.applicationContext, id) }
-                                }
-                                errorMessage = cancelled.fold(
-                                    { "Cancellation requested for the running agent task." },
-                                    { it.localizedMessage ?: "Task cancellation could not be completed." }
-                                )
-                                isSubmitting = false
-                            }
-                        }
+                        workId?.let { BackgroundTaskQueue.cancel(context.applicationContext, it) }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
             }
@@ -404,27 +380,27 @@ fun AgentCouncilScreen(
 
         workInfo?.let { info ->
             NovaGlassCard {
-                Text("TASK STATUS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("कार्य की स्थिति", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(info.state.name, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 val role = info.progress.getString(BackgroundTaskQueue.KEY_PROGRESS_ROLE).orEmpty()
                 val index = info.progress.getInt(BackgroundTaskQueue.KEY_PROGRESS_INDEX, 0)
                 val total = info.progress.getInt(BackgroundTaskQueue.KEY_PROGRESS_TOTAL, 0)
                 if (role.isNotBlank() && total > 0) {
-                    Text("Current stage: $role ($index/$total)", color = colors.textSecondary, fontSize = 12.sp)
+                    Text("वर्तमान चरण: $role ($index/$total)", color = colors.textSecondary, fontSize = 12.sp)
                 }
                 stageEvidence.lastOrNull { it.has("status") && !it.has("output") }?.let { status ->
                     val usage = status.optString("providerUsage")
                     if (usage.isNotBlank()) {
-                        Text("Provider calls: $usage", color = colors.textSecondary, fontSize = 11.sp)
+                        Text("प्रदाता अनुरोध: $usage", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     if (status.has("elapsedMs")) {
-                        Text("Elapsed: ${status.optLong("elapsedMs") / 1000}s", color = colors.textTertiary, fontSize = 10.sp)
+                        Text("बीता समय: ${status.optLong("elapsedMs") / 1000} सेकंड", color = colors.textTertiary, fontSize = 12.sp)
                     }
                 }
                 info.outputData.getString(BackgroundTaskQueue.KEY_FINAL_REPORT)?.let { report ->
                     Spacer(Modifier.height(8.dp))
-                    Text("VERIFIER REPORT", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(report, color = colors.textPrimary, fontSize = 12.sp)
+                    Text("सत्यापन रिपोर्ट", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(report, color = colors.textPrimary, fontSize = 12.sp, maxLines = 12, overflow = TextOverflow.Ellipsis)
                 }
                 info.outputData.getString(BackgroundTaskQueue.KEY_ERROR)?.let { error ->
                     Text(error, color = Color(0xFFFF9999), fontSize = 12.sp)
@@ -434,16 +410,16 @@ fun AgentCouncilScreen(
 
         val completedStages = stageEvidence.filter { it.has("output") }
         if (completedStages.isNotEmpty()) {
-            Text("SAVED STAGE EVIDENCE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("सेव किए गए चरणों के प्रमाण", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             completedStages.forEach { stage ->
                 NovaGlassCard(cornerRadius = 17.dp, elevation = 3.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stage.optString("role"), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        Text(stage.optString("provider"), color = colors.accent, fontSize = 10.sp)
+                        Text(stage.optString("provider"), color = colors.accent, fontSize = 12.sp)
                     }
-                    Text(stage.optString("output"), color = colors.textSecondary, fontSize = 11.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                    Text("Attempt ${stage.optInt("attempt", 0) + 1}", color = colors.textTertiary, fontSize = 9.sp)
+                    Text(stage.optString("output"), color = colors.textSecondary, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text("प्रयास ${stage.optInt("attempt", 0) + 1}", color = colors.textTertiary, fontSize = 12.sp)
                 }
             }
         }
@@ -451,7 +427,7 @@ fun AgentCouncilScreen(
         workId?.let { id ->
             val taskId = "bg_" + id.toString().replace("-", "")
             NovaButton(
-                text = "Clear saved task evidence",
+                text = "सेव किए गए कार्य के प्रमाण हटाएँ",
                 onClick = {
                     CouncilEvidenceStore(context.applicationContext).removeTask(taskId)
                     EncryptedFeatureStore(context.applicationContext).remove(LAST_COUNCIL_WORK_ID)

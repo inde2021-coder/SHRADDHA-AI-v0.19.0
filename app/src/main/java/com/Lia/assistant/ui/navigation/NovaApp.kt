@@ -1,7 +1,5 @@
 package com.Lia.assistant.ui.navigation
 
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,7 +48,6 @@ import com.Lia.assistant.ui.screens.phone.PhoneCallAgentScreen
 import com.Lia.assistant.ui.screens.phone.CommunicationHubScreen
 import com.Lia.assistant.ui.screens.quickactions.QuickActionsScreen
 import com.Lia.assistant.ui.screens.settings.SettingsScreen
-import com.Lia.assistant.ui.screens.settings.CommandRecoveryScreen
 import com.Lia.assistant.ui.screens.settings.ApiKeysScreen
 import com.Lia.assistant.ui.screens.voice.VoiceScreen
 import com.Lia.assistant.ui.screens.vision.VisualLensScreen
@@ -59,12 +56,10 @@ import com.Lia.assistant.ui.screens.brain.OfflineModelScreen
 import com.Lia.assistant.ui.screens.brain.PeopleMemoryScreen
 import com.Lia.assistant.ui.screens.smarthome.SmartHomeScreen
 import com.Lia.assistant.ui.screens.smarthome.MatterCommissioningScreen
-import com.Lia.assistant.ui.theme.ShraddhaTheme
 import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
 
 
-@OptIn(UnstableApi::class)
 @Composable
 fun NovaApp(appState: NovaAppState) {
     val context = LocalContext.current
@@ -102,7 +97,6 @@ fun NovaApp(appState: NovaAppState) {
         }
     }
 
-    ShraddhaTheme {
     CompositionLocalProvider(LocalBottomBarInset provides if (showBottomBar) 80.dp else 0.dp) {
         Scaffold(
             modifier = Modifier
@@ -132,7 +126,6 @@ fun NovaApp(appState: NovaAppState) {
                     composable("chat") { ChatScreen(navController, appState) }
                     composable("history") { HistoryScreen(navController, appState) }
                     composable("settings") { SettingsScreen(navController, appState) }
-                    composable("command_recovery") { CommandRecoveryScreen(navController) }
                     composable("api_keys") { ApiKeysScreen(navController) }
                     composable("voice") { VoiceScreen(navController, appState) }
                     composable("visual_lens") { VisualLensScreen(navController) }
@@ -177,6 +170,5 @@ fun NovaApp(appState: NovaAppState) {
                 }
             }
         }
-    }
     }
 }

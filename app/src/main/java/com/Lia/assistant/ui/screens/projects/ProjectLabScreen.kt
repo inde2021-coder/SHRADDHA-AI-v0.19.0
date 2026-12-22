@@ -61,9 +61,6 @@ fun ProjectLabScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
-    // Reuse one store instance so its synchronized read/modify/write operations serialize.
-    val projectStore = remember(context) { ProjectPlanStore(context.applicationContext) }
-    val workflowStore = remember(context) { ProjectWorkflowStore(context.applicationContext) }
     var title by remember { mutableStateOf("") }
     var milestoneText by remember { mutableStateOf("") }
     var sequentialDependencies by remember { mutableStateOf(true) }
@@ -84,10 +81,10 @@ fun ProjectLabScreen(navController: NavController) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
-                            ?: error("Could not open the selected backup destination.")
+                            ?: error("चुने गए बैकअप का सेव स्थान नहीं खुल सका।")
                     }
                 }
-                status = result.fold({ "Project backup exported successfully." }, { "Backup export failed: ${it.message}" })
+                status = result.fold({ "प्रोजेक्ट बैकअप सफलतापूर्वक एक्सपोर्ट हुआ।" }, { "बैकअप एक्सपोर्ट विफल: ${it.message}" })
             }
         }
     }
@@ -101,31 +98,16 @@ fun ProjectLabScreen(navController: NavController) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val input = context.contentResolver.openInputStream(uri)
-                            ?: error("Could not open the selected backup.")
+                            ?: error("चुना गया बैकअप नहीं खुल सका।")
                         val raw = input.use { readBoundedText(it, 1_000_000) }
-                        val restoredPlans = projectStore.importJson(raw).getOrThrow()
-                        val restoredWorkflows = linkedMapOf<String, ProjectWorkflowSnapshot>()
-                        val workflowFailures = mutableListOf<String>()
-                        restoredPlans.forEach { plan ->
-                            val workflowResult = workflowStore.load(plan.id)
-                            workflowResult.onSuccess { snapshot -> if (snapshot != null) restoredWorkflows[plan.id] = snapshot }
-                                .onFailure { workflowFailures += plan.title }
-                        }
-                        Triple(restoredPlans, restoredWorkflows, workflowFailures)
+                        ProjectPlanStore(context).importJson(raw).getOrThrow()
                     }
                 }
-                result.onSuccess { (restoredPlans, restoredWorkflows, workflowFailures) ->
-                    plans = restoredPlans
-                    workflowSnapshots = restoredWorkflows
-                    status = if (workflowFailures.isNotEmpty()) {
-                        "Project backup imported; some workflow checkpoints could not be opened: ${workflowFailures.take(3).joinToString()}."
-                    } else if (restoredWorkflows.isEmpty()) {
-                        "Project backup imported. Existing projects were preserved; this backup contains no workflow checkpoints."
-                    } else {
-                        "Backup restored with workflow checkpoints. Existing projects were preserved."
-                    }
+                result.onSuccess {
+                    plans = it
+                    status = "बैकअप बहाल हो गया। मौजूदा प्रोजेक्ट सुरक्षित रखे गए हैं।"
                 }.onFailure {
-                    status = "Backup import failed: ${it.message ?: "invalid backup"}"
+                    status = "बैकअप इम्पोर्ट विफल: ${it.message ?: "अमान्य बैकअप"}"
                 }
                 isSaving = false
             }
@@ -134,30 +116,26 @@ fun ProjectLabScreen(navController: NavController) {
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
-            projectStore.loadAll()
+            ProjectPlanStore(context).loadAll()
         }
-        if (result.isSuccess) {
-            val loadedPlans = result.getOrThrow()
-            plans = loadedPlans
-            // Recover RUNNING journals only once during initial screen restoration.
-            // Ordinary plan edits and list refreshes must not pause a live workflow.
-            val recovery = withContext(Dispatchers.IO) {
-                val snapshots = linkedMapOf<String, ProjectWorkflowSnapshot>()
-                val failures = mutableListOf<String>()
-                loadedPlans.forEach { plan ->
-                    val result = workflowStore.recoverInterrupted(plan)
-                    result.onSuccess { snapshot -> if (snapshot != null) snapshots[plan.id] = snapshot }
-                        .onFailure { failures += "${plan.title}: ${it.localizedMessage ?: "workflow checkpoint unavailable"}" }
-                }
-                snapshots to failures
-            }
-            workflowSnapshots = recovery.first
-            status = if (recovery.second.isEmpty()) "" else
-                "Some workflow checkpoints could not be opened; project plans were preserved. " +
-                    recovery.second.take(3).joinToString("; ")
-        } else {
+        result.onSuccess {
+            plans = it
+            status = ""
+        }.onFailure {
             // An unreadable encrypted vault is not an empty project list.
-            status = "Project vault could not be opened: ${result.exceptionOrNull()?.message ?: "encrypted storage unavailable"}. Existing plans were not changed."
+            status = "प्रोजेक्ट की एन्क्रिप्टेड स्टोरेज नहीं खुली: ${it.message ?: "स्टोरेज उपलब्ध नहीं"}। मौजूदा प्लान में बदलाव नहीं हुआ।"
+        }
+    }
+
+    LaunchedEffect(plans) {
+        if (plans.isNotEmpty()) {
+            val store = ProjectWorkflowStore(context)
+            val restored = withContext(Dispatchers.IO) {
+                plans.mapNotNull { plan ->
+                    store.load(plan.id).getOrNull()?.let { plan.id to it }
+                }.toMap()
+            }
+            workflowSnapshots = restored
         }
     }
 
@@ -168,7 +146,7 @@ fun ProjectLabScreen(navController: NavController) {
             result.onSuccess { snapshot ->
                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                 status = snapshot.message
-            }.onFailure { status = it.message ?: "Workflow operation failed." }
+            }.onFailure { status = it.message ?: "कार्यप्रवाह पूरा नहीं हो सका।" }
             isSaving = false
         }
     }
@@ -176,12 +154,12 @@ fun ProjectLabScreen(navController: NavController) {
     fun persist(plan: ProjectPlan) {
         scope.launch {
             isSaving = true
-            val result = withContext(Dispatchers.IO) { projectStore.save(plan) }
+            val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(plan) }
             result.onSuccess {
                 plans = it
-                status = "Project plan saved securely."
+                status = "प्रोजेक्ट प्लान सुरक्षित रूप से सेव हो गया।"
             }.onFailure {
-                status = it.message ?: "Could not save the project plan."
+                status = it.message ?: "प्रोजेक्ट प्लान सेव नहीं हो सका।"
             }
             isSaving = false
         }
@@ -194,10 +172,10 @@ fun ProjectLabScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "PROJECT LAB",
+            title = "प्रोजेक्ट लैब",
             navigationIcon = {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -212,24 +190,24 @@ fun ProjectLabScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AccountTree, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp)) {
-                    Text("Local-first Project Planner", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("Milestones • Dependencies • Progress • Encrypted storage", color = colors.textSecondary, fontSize = 10.sp)
+                    Text("लोकल-फर्स्ट प्रोजेक्ट प्लानर", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("माइलस्टोन • निर्भरताएँ • प्रगति • एन्क्रिप्टेड स्टोरेज", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
-            Text("Project title", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("प्रोजेक्ट का नाम", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             NovaTextField(
                 value = title,
                 onValueChange = { title = it.take(160) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "e.g. Build my business website",
+                placeholder = "उदाहरण: मेरी बिज़नेस वेबसाइट बनाएँ",
                 singleLine = true
             )
-            Text("Milestones (one per line, maximum 30)", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("माइलस्टोन (हर लाइन में एक, अधिकतम 30)", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             NovaTextField(
                 value = milestoneText,
                 onValueChange = { milestoneText = it.take(5_000) },
                 modifier = Modifier.fillMaxWidth().height(140.dp),
-                placeholder = "Research requirements\nCreate design\nBuild first version\nReview and publish",
+                placeholder = "ज़रूरतों पर शोध करें\nडिज़ाइन बनाएँ\nपहला संस्करण तैयार करें\nसमीक्षा करके प्रकाशित करें",
                 singleLine = false
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -239,23 +217,23 @@ fun ProjectLabScreen(navController: NavController) {
                     enabled = !isSaving
                 )
                 Column(Modifier.weight(1f)) {
-                    Text("Require milestones in order", color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Each step unlocks after the previous step is marked DONE.", color = colors.textSecondary, fontSize = 9.sp)
+                    Text("माइलस्टोन क्रम से पूरे करना अनिवार्य करें", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("पिछला चरण DONE होने पर ही अगला चरण खुलेगा।", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             NovaButton(
-                text = if (isSaving) "Saving…" else "Create Project Plan",
+                text = if (isSaving) "सेव हो रहा है…" else "प्रोजेक्ट प्लान बनाएँ",
                 onClick = {
                     val milestones = milestoneText.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                    if (title.isBlank()) status = "Project title is required."
-                    else if (milestones.isEmpty() || milestones.size > 30) status = "Add between 1 and 30 unique milestones."
+                    if (title.isBlank()) status = "प्रोजेक्ट का नाम दर्ज करना ज़रूरी है।"
+                    else if (milestones.isEmpty() || milestones.size > 30) status = "1 से 30 अलग-अलग माइलस्टोन दर्ज करें।"
                     else {
                         val created = runCatching { ProjectWorkspace.create(title, milestones, sequentialDependencies) }
                         created.onSuccess {
                             persist(it)
                             title = ""
                             milestoneText = ""
-                        }.onFailure { status = it.message ?: "Could not create project plan." }
+                        }.onFailure { status = it.message ?: "प्रोजेक्ट प्लान नहीं बनाया जा सका।" }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -264,27 +242,27 @@ fun ProjectLabScreen(navController: NavController) {
         }
 
         NovaGlassCard(cornerRadius = 18.dp, elevation = 3.dp) {
-            Text("Project backup", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Export a portable JSON backup with project plans and workflow checkpoints. The backup file itself is not encrypted; keep it private. Restore rejects duplicate IDs and never overwrites existing plans.", color = colors.textSecondary, fontSize = 10.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("प्रोजेक्ट बैकअप", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("JSON बैकअप एक्सपोर्ट या बहाल करें। डुप्लिकेट ID अस्वीकार होंगी और मौजूदा प्लान ओवरराइट नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
-                    text = "Export backup",
+                    text = "बैकअप एक्सपोर्ट करें",
                     onClick = {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { projectStore.exportJson() }
+                            val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).exportJson() }
                             result.onSuccess {
                                 pendingExportJson = it
                                 exportLauncher.launch("shraddha-projects-backup.json")
-                            }.onFailure { status = "Backup export failed: ${it.message}" }
+                            }.onFailure { status = "बैकअप एक्सपोर्ट विफल: ${it.message}" }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving && plans.isNotEmpty()
                 )
                 NovaButton(
-                    text = "Restore backup",
+                    text = "बैकअप बहाल करें",
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "text/plain")) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving
                 )
             }
@@ -292,13 +270,13 @@ fun ProjectLabScreen(navController: NavController) {
 
         if (status.isNotBlank()) {
             NovaGlassCard {
-                Text(status, color = colors.textSecondary, fontSize = 11.sp)
+                Text(status, color = colors.textSecondary, fontSize = 12.sp)
             }
         }
 
         if (plans.isEmpty()) {
             NovaGlassCard {
-                Text("No project plans yet. Create one above; plans stay encrypted on this device.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("अभी कोई प्रोजेक्ट प्लान नहीं है। ऊपर नया प्लान बनाएँ; प्लान इसी डिवाइस पर एन्क्रिप्टेड रहेंगे।", color = colors.textSecondary, fontSize = 12.sp)
             }
         } else {
             plans.forEach { plan ->
@@ -306,35 +284,36 @@ fun ProjectLabScreen(navController: NavController) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(plan.title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("${ProjectWorkspace.progress(plan)}% complete • ${plan.milestones.size} milestones", color = colors.textSecondary, fontSize = 10.sp)
+                            Text("${ProjectWorkspace.progress(plan)}% पूरा • ${plan.milestones.size} माइलस्टोन", color = colors.textSecondary, fontSize = 12.sp)
                         }
-                        TextButton(onClick = { pendingDelete = plan }, enabled = !isSaving) {
-                            Text("Delete", color = Color(0xFFFF9A9A))
+                        TextButton(onClick = { pendingDelete = plan }) {
+                            Text("हटाएँ", color = Color(0xFFFF9A9A))
                         }
                     }
                     val workflow = workflowSnapshots[plan.id]
+                    val workflowStore = remember(plan.id) { ProjectWorkflowStore(context) }
                     Text(
                         "Workflow: ${workflow?.state?.name ?: "NOT STARTED"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} checkpoints",
-                        color = colors.textSecondary, fontSize = 10.sp
+                        color = colors.textSecondary, fontSize = 12.sp
                     )
                     if (workflow?.message?.isNotBlank() == true) {
-                        Text(workflow.message, color = colors.textTertiary, fontSize = 9.sp)
+                        Text(workflow.message, color = colors.textTertiary, fontSize = 12.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
                             text = if (workflow == null || workflow.state == ProjectWorkflowState.IDLE) "Start workflow" else "Resume workflow",
                             onClick = {
                                 if (workflow == null || workflow.state == ProjectWorkflowState.IDLE || workflow.state == ProjectWorkflowState.COMPLETED) {
                                     updateWorkflow(plan) { workflowStore.start(plan) }
-                                } else updateWorkflow(plan) { workflowStore.resume(plan) }
+                                } else updateWorkflow(plan) { workflowStore.resume(plan.id) }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !isSaving && workflow?.state != ProjectWorkflowState.RUNNING
                         )
                         NovaButton(
                             text = "Pause",
                             onClick = { updateWorkflow(plan) { workflowStore.pause(plan.id) } },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !isSaving && workflow?.state == ProjectWorkflowState.RUNNING,
                             type = com.Lia.assistant.ui.components.NovaButtonType.SECONDARY
                         )
@@ -345,17 +324,14 @@ fun ProjectLabScreen(navController: NavController) {
                             onClick = {
                                 scope.launch {
                                     isSaving = true
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val (revisedPlan, snapshot) = workflowStore.prepareRollbackLastCheckpoint(plan).getOrThrow()
-                                            val savedPlans = projectStore.saveWithWorkflow(revisedPlan, snapshot).getOrThrow()
-                                            savedPlans to snapshot
-                                        }
-                                    }
-                                    result.onSuccess { (savedPlans, snapshot) ->
-                                        plans = savedPlans
-                                        workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
-                                        status = snapshot.message
+                                    val result = withContext(Dispatchers.IO) { workflowStore.rollbackLastCheckpoint(plan) }
+                                    result.onSuccess { (revisedPlan, snapshot) ->
+                                        val saved = withContext(Dispatchers.IO) { ProjectPlanStore(context).save(revisedPlan) }
+                                        saved.onSuccess {
+                                            plans = it
+                                            workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
+                                            status = snapshot.message
+                                        }.onFailure { status = it.message ?: "Rollback plan save failed." }
                                     }.onFailure { status = it.message ?: "Rollback failed." }
                                     isSaving = false
                                 }
@@ -367,14 +343,14 @@ fun ProjectLabScreen(navController: NavController) {
                     }
                     Text(
                         "Workflow records checkpoints and recovers interrupted sessions as PAUSED. It does not silently replay external actions; milestone completion still needs explicit confirmation.",
-                        color = colors.textTertiary, fontSize = 9.sp
+                        color = colors.textTertiary, fontSize = 12.sp
                     )
 
                                         plan.milestones.forEach { milestone ->
                         Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                             Text(milestone.title, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             if (milestone.note.isNotBlank()) {
-                                Text(milestone.note, color = colors.textTertiary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(milestone.note, color = colors.textTertiary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             if (workflow?.state == ProjectWorkflowState.RUNNING && workflow.currentMilestoneId == milestone.id) {
                                 NovaButton(
@@ -385,13 +361,13 @@ fun ProjectLabScreen(navController: NavController) {
                                             val result = withContext(Dispatchers.IO) {
                                                 runCatching {
                                                     val updatedPlan = ProjectWorkspace.update(plan, milestone.id, MilestoneState.DONE, "Checkpoint confirmed by user at ${System.currentTimeMillis()}.")
-                                                    val snapshot = workflowStore.prepareCheckpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
-                                                    val savedPlans = projectStore.saveWithWorkflow(updatedPlan, snapshot).getOrThrow()
-                                                    savedPlans to snapshot
+                                                    val snapshot = workflowStore.checkpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
+                                                    ProjectPlanStore(context).save(updatedPlan).getOrThrow()
+                                                    updatedPlan to snapshot
                                                 }
                                             }
-                                            result.onSuccess { (savedPlans, snapshot) ->
-                                                plans = savedPlans
+                                            result.onSuccess { (updatedPlan, snapshot) ->
+                                                plans = ProjectPlanStore(context).loadAll().getOrElse { plans }
                                                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                                 status = snapshot.message
                                             }.onFailure { status = it.message ?: "Checkpoint could not be saved." }
@@ -418,14 +394,14 @@ fun ProjectLabScreen(navController: NavController) {
                                             updated.onSuccess { persist(it) }
                                                 .onFailure { status = it.message ?: "Milestone update failed." }
                                         },
-                                        label = { Text(label, fontSize = 9.sp) },
-                                        enabled = !isSaving && (workflow == null || workflow.state == ProjectWorkflowState.IDLE)
+                                        label = { Text(label, fontSize = 12.sp) },
+                                        enabled = !isSaving
                                     )
                                 }
                             }
                         }
                     }
-                    Text("DONE means you marked this milestone complete; it is not an independent verification by Shraddha.", color = colors.textTertiary, fontSize = 9.sp)
+                    Text("पूरा चिह्नित करने का अर्थ है कि आपने माइलस्टोन पूरा बताया है; श्रद्धा ने इसकी स्वतंत्र पुष्टि नहीं की है।", color = colors.textTertiary, fontSize = 12.sp)
                 }
             }
         }
@@ -435,25 +411,20 @@ fun ProjectLabScreen(navController: NavController) {
     pendingDelete?.let { plan ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete project plan?") },
-            text = { Text("This permanently deletes ‘${plan.title}’ and its saved milestones from this device.") },
+            title = { Text("प्रोजेक्ट प्लान हटाएँ?") },
+            text = { Text("इससे ‘${plan.title}’ और उसके सेव किए गए माइलस्टोन इस डिवाइस से स्थायी रूप से हट जाएँगे।") },
             confirmButton = {
                 TextButton(onClick = {
-                    if (!isSaving) scope.launch {
-                        isSaving = true
-                        val result = withContext(Dispatchers.IO) { projectStore.delete(plan.id) }
-                        result.onSuccess {
-                            plans = it
-                            workflowSnapshots = workflowSnapshots - plan.id
-                            status = "Project and its workflow history deleted."
-                        }.onFailure { status = it.message ?: "Could not delete project." }
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { ProjectPlanStore(context).delete(plan.id) }
+                        result.onSuccess { plans = it; status = "प्रोजेक्ट हटा दिया गया।" }
+                            .onFailure { status = it.message ?: "प्रोजेक्ट हटाया नहीं जा सका।" }
                         pendingDelete = null
-                        isSaving = false
                     }
-                }) { Text("Delete") }
+                }) { Text("हटाएँ") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text("रद्द करें") }
             }
         )
     }
@@ -468,7 +439,7 @@ private fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "Backup file exceeds the 1 MB limit." }
+        require(total <= maxBytes) { "बैकअप फ़ाइल 1 MB की सीमा से बड़ी है।" }
         output.write(buffer, 0, count)
     }
     return output.toString(Charsets.UTF_8.name())

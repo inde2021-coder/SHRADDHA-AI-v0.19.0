@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -90,7 +92,7 @@ fun DeviceCenterScreen(navController: NavController) {
     ).trim().ifBlank { AssistantBrand.FULL_NAME }
 
     var baseUrl by remember { mutableStateOf("") }
-    var deviceName by remember { mutableStateOf("$assistantName Android") }
+    var deviceName by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
     var joinCode by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("इस फोन का कोई live relay status अभी उपलब्ध नहीं है।") }
@@ -281,10 +283,10 @@ fun DeviceCenterScreen(navController: NavController) {
         PairedPhoneVoiceCallCard()
 
         NovaTopBar(
-            title = "PC CONTROL CENTER",
+            title = "PC कंट्रोल सेंटर",
             navigationIcon = {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -292,30 +294,43 @@ fun DeviceCenterScreen(navController: NavController) {
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Devices, contentDescription = null, tint = colors.accent)
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text("$assistantName • PC Control", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Secure remote access • Internet से भी काम करेगा", color = colors.textSecondary, fontSize = 11.sp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(
+                        "$assistantName • PC कंट्रोल",
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "सुरक्षित रिमोट एक्सेस • इंटरनेट के ज़रिए भी कनेक्शन",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             Text(status, color = if (connected) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
             Text(
-                "पहले PC pair करें। PC पर Remote Control ON और हर action की local approval जरूरी है।",
-                color = colors.textSecondary, fontSize = 11.sp
+                "पहले PC पेयर करें। PC पर Remote Control चालू रखें और हर कार्रवाई की स्थानीय अनुमति आवश्यक है।",
+                color = colors.textSecondary, fontSize = 12.sp
             )
         }
 
         NovaGlassCard {
-            Text("PAIR OR JOIN A DEVICE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("डिवाइस पेयर करें या सेशन से जुड़ें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(value = baseUrl, onValueChange = { baseUrl = it.trim() }, modifier = Modifier.fillMaxWidth(), placeholder = "https://your-secure-relay.example.com")
-            NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = "This device name")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = "इस डिवाइस का नाम")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
-                    text = if (busy) "Connecting…" else "Create Session",
+                    text = if (busy) "कनेक्ट हो रहा है…" else "सेशन बनाएँ",
                     onClick = {
                         if (!baseUrl.trim().startsWith("https://")) {
                             status = "केवल HTTPS relay URL स्वीकार किया जाता है।"
                         } else if (deviceName.isBlank()) {
-                            status = "इस device का नाम लिखें।"
+                            status = "इस डिवाइस का नाम लिखें।"
                         } else {
                             busy = true
                             DeviceLinkManager.createSession(context, baseUrl.trim(), deviceName.trim()) { result ->
@@ -323,8 +338,8 @@ fun DeviceCenterScreen(navController: NavController) {
                                     result.onSuccess { pair ->
                                         pairingCode = pair.code
                                         connected = true
-                                        status = "Session created. Pair your Windows companion with the code below."
-                                    }.onFailure { status = it.message ?: "Could not create a secure session." }
+                                        status = "सेशन बन गया। नीचे दिए कोड से अपना Windows companion पेयर करें।"
+                                    }.onFailure { status = it.message ?: "सुरक्षित सेशन नहीं बन सका।" }
                                     busy = false
                                 }
                             }
@@ -335,13 +350,13 @@ fun DeviceCenterScreen(navController: NavController) {
                     type = NovaButtonType.PRIMARY
                 )
                 NovaButton(
-                    text = "Restore",
+                    text = "पुनर्स्थापित करें",
                     onClick = {
                         busy = true
                         DeviceLinkManager.restore(context) { result ->
                             mainHandler.post {
-                                result.onSuccess { pairingCode = it.code; connected = true; status = "Saved device pairing restored." }
-                                    .onFailure { status = it.message ?: "No saved pairing is available." }
+                                result.onSuccess { pairingCode = it.code; connected = true; status = "सेव की गई डिवाइस पेयरिंग वापस मिल गई।" }
+                                    .onFailure { status = it.message ?: "कोई सेव की गई पेयरिंग उपलब्ध नहीं है।" }
                                 busy = false
                             }
                         }
@@ -352,30 +367,30 @@ fun DeviceCenterScreen(navController: NavController) {
                 )
             }
             if (pairingCode.isNotBlank()) {
-                Text("PAIRING CODE", color = colors.textTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("पेयरिंग कोड", color = colors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(pairingCode, color = colors.accent, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 NovaButton(
-                    text = "Copy Pairing Code",
+                    text = "पेयरिंग कोड कॉपी करें",
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Device pairing code", pairingCode))
-                        status = "Pairing code copied. Share it only with the device you intend to pair."
+                        status = "पेयरिंग कोड कॉपी हो गया। इसे केवल उसी डिवाइस के साथ साझा करें जिसे पेयर करना है।"
                     },
                     type = NovaButtonType.SECONDARY
                 )
             }
-            NovaTextField(value = joinCode, onValueChange = { joinCode = it.filter(Char::isLetterOrDigit).take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "Enter pairing code to join")
+            NovaTextField(value = joinCode, onValueChange = { joinCode = it.filter(Char::isLetterOrDigit).take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "जुड़ने के लिए पेयरिंग कोड लिखें")
             NovaButton(
-                text = "Join Existing Session",
+                text = "मौजूदा सेशन से जुड़ें",
                 onClick = {
                     if (!baseUrl.trim().startsWith("https://") || joinCode.isBlank() || deviceName.isBlank()) {
-                        status = "HTTPS relay URL, device name and pairing code are required."
+                        status = "HTTPS relay URL, डिवाइस का नाम और पेयरिंग कोड आवश्यक हैं।"
                     } else {
                         busy = true
                         DeviceLinkManager.joinSession(context, baseUrl.trim(), deviceName.trim(), joinCode.trim()) { result ->
                             mainHandler.post {
-                                result.onSuccess { connected = true; status = "Joined session. Waiting for peer fingerprint verification." }
-                                    .onFailure { status = it.message ?: "Could not join the session." }
+                                result.onSuccess { connected = true; status = "सेशन से जुड़ गए। दूसरे डिवाइस के fingerprint सत्यापन की प्रतीक्षा है।" }
+                                    .onFailure { status = it.message ?: "सेशन से जुड़ना संभव नहीं हुआ।" }
                                 busy = false
                             }
                         }
@@ -388,9 +403,9 @@ fun DeviceCenterScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("PAIRED DEVICES", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("पेयर किए गए डिवाइस", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (peers.isEmpty()) {
-                Text("No paired peer has been reported by the relay yet. Keep the companion open and refresh/reconnect.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("Relay ने अभी किसी पेयर किए गए डिवाइस की जानकारी नहीं दी है। Companion चालू रखें और रीफ़्रेश या दोबारा कनेक्ट करें।", color = colors.textSecondary, fontSize = 12.sp)
             } else {
                 peers.forEach { peer ->
                     Row(
@@ -399,11 +414,11 @@ fun DeviceCenterScreen(navController: NavController) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(peer.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(peer.id, color = colors.textTertiary, fontSize = 9.sp)
-                            Text(if (peer.online) "ONLINE" else "OFFLINE", color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 9.sp)
+                            Text(peer.id, color = colors.textTertiary, fontSize = 12.sp)
+                            Text(if (peer.online) "ऑनलाइन" else "ऑफ़लाइन", color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
                         }
                         NovaButton(
-                            text = if (selectedPeerId == peer.id) "Selected" else "Select",
+                            text = if (selectedPeerId == peer.id) "चुना गया" else "चुनें",
                             onClick = { selectedPeerId = peer.id },
                             type = if (selectedPeerId == peer.id) NovaButtonType.PRIMARY else NovaButtonType.SECONDARY
                         )
@@ -414,21 +429,21 @@ fun DeviceCenterScreen(navController: NavController) {
 
         selectedPeer?.let { peer ->
             NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
-                Text("CONNECTED DEVICE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("कनेक्टेड डिवाइस", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(peer.name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (peerTrusted) "Secure link verified" else "पहले दोनों devices पर एक जैसा security fingerprint verify करें।",
-                    color = if (peerTrusted) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 11.sp
+                    if (peerTrusted) "सुरक्षित लिंक सत्यापित" else "पहले दोनों devices पर एक जैसा security fingerprint verify करें।",
+                    color = if (peerTrusted) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp
                 )
                 NovaButton(
-                    text = "Share wellbeing check-in settings",
+                    text = "वेलबीइंग चेक-इन सेटिंग्स साझा करें",
                     onClick = { showWellbeingShareConfirmation = true },
                     enabled = connected && peer.online && peerTrusted,
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
                 NovaButton(
-                    text = "Request PC Control",
+                    text = "PC कंट्रोल का अनुरोध करें",
                     onClick = {
                         status = if (DeviceLinkManager.requestRemoteControl(peer.id, 5)) {
                             "Windows PC पर “Allow paired-device PC + AKKPS actions” चालू करके request approve करें। उसके बाद हर command पर अलग approval आएगा।"
@@ -443,7 +458,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = "जैसे: Open Notepad; double click at 50,40; drag text File A to Folder B; select dropdown Country to India; swipe up; read screen"
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
                         text = "🎙 बोलें",
                         onClick = { speechLauncher.launch(speechIntent) },
@@ -452,7 +467,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         enabled = connected && peer.online && peerTrusted
                     )
                     NovaButton(
-                        text = if (busy) "Workflow चल रहा है…" else "Send command",
+                        text = if (busy) "कार्यप्रवाह चल रहा है…" else "कमांड भेजें",
                         onClick = {
                             PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
                                 val supportedPcActions = setOf(
@@ -573,17 +588,17 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 if (pcWorkflowActive) {
-                    Text("PC workflow • $pcWorkflowProgress", color = colors.accent, fontSize = 11.sp)
+                    Text("PC कार्यप्रवाह • $pcWorkflowProgress", color = colors.accent, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
-                            text = if (pcWorkflowPaused) "Resume" else "Pause",
+                            text = if (pcWorkflowPaused) "फिर शुरू करें" else "रोकें",
                             onClick = { pcWorkflowPaused = !pcWorkflowPaused },
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
                             enabled = !pcWorkflowCancelled
                         )
                         NovaButton(
-                            text = "Cancel",
+                            text = "रद्द करें",
                             onClick = { pcWorkflowCancelled = true; pcWorkflowPaused = false },
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
@@ -591,54 +606,54 @@ fun DeviceCenterScreen(navController: NavController) {
                         )
                     }
                 }
-                Text("TASK HANDOFF • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task title")
-                NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task description")
-                NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "Steps (one per line, max 12)")
+                Text("टास्क भेजें • एंड्रॉइड ↔ विंडोज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "टास्क का शीर्षक")
+                NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "टास्क का विवरण")
+                NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "चरण (हर लाइन में एक, अधिकतम 12)")
                 NovaButton(
-                    text = "Send encrypted task handoff",
+                    text = "एन्क्रिप्टेड टास्क भेजें",
                     onClick = {
                         val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
                         val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
-                        status = if (sent) "Task handoff securely sent; paired device must review and accept it."
-                            else "Task नहीं भेजा गया। Title, description और secure connection जाँचें।"
+                        status = if (sent) "टास्क सुरक्षित रूप से भेजा गया। पेयर किया डिवाइस इसकी समीक्षा करके स्वीकार करे।"
+                            else "टास्क नहीं भेजा गया। शीर्षक, विवरण और सुरक्षित कनेक्शन जाँचें।"
                         if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
                     },
                     enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 10.sp)
-                Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
+                Text("हर टास्क एन्क्रिप्टेड डिवाइस चैनल से भेजा जाता है और 15 मिनट में समाप्त हो जाता है। दूसरे डिवाइस पर इसे अलग से स्वीकार या अस्वीकार करना होगा; कोई टास्क अपने-आप नहीं चलता।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("ऑफ़लाइन अनुवाद • WINDOWS PC", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए टेक्स्ट लिखें (अधिकतम 5000 अक्षर)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "Source: hi")
-                    NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "Target: mr")
+                    NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "मूल भाषा कोड: hi")
+                    NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "अनुवाद भाषा कोड: mr")
                 }
-                NovaButton(text = if (translationBusy) "Translating…" else "Translate on paired PC", onClick = {
+                NovaButton(text = if (translationBusy) "अनुवाद हो रहा है…" else "पेयर किए PC पर अनुवाद करें", onClick = {
                     val requestId = DeviceLinkManager.requestPcTranslation(peer.id, translationInput, translationSource, translationTarget)
                     translationBusy = requestId != null
-                    status = if (requestId != null) "Translation request securely sent. Windows PC approval is required."
+                    status = if (requestId != null) "अनुवाद अनुरोध सुरक्षित रूप से भेजा गया। Windows PC की अनुमति आवश्यक है।"
                         else "Request नहीं भेजा गया। Language codes hi/en/mr/sa, connection और text जाँचें।"
                 }, enabled = connected && peer.online && peerTrusted && !translationBusy && translationInput.isNotBlank() && translationSource != translationTarget, modifier = Modifier.fillMaxWidth())
                 if (translationOutput.isNotBlank()) {
-                    NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = "Translation result")
-                    NovaButton(text = "Copy translation", onClick = {
+                    NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद का परिणाम यहाँ दिखेगा")
+                    NovaButton(text = "अनुवाद कॉपी करें", onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha translation", translationOutput))
-                        status = "Translation copied."
+                        status = "अनुवाद कॉपी हो गया।"
                     }, type = NovaButtonType.SECONDARY)
                 }
                 Text(
-                    "बोलकर या लिखकर PC चलाएँ। AKKPS voice उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
-                    color = colors.textSecondary, fontSize = 10.sp
+                    "बोलकर या लिखकर PC चलाएँ। AKKPS आवाज़ के उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
+                    color = colors.textSecondary, fontSize = 12.sp
                 )
             }
         }
 
         NovaGlassCard {
-            Text("SESSION SECURITY", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("सेशन की सुरक्षा", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaButton(
-                text = "Disconnect (keep saved pairing)",
+                text = "डिस्कनेक्ट करें (पेयरिंग सेव रखें)",
                 onClick = {
                     DeviceLinkManager.disconnect(context, clearSavedCredentials = false)
                     connected = false
@@ -649,7 +664,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 type = NovaButtonType.SECONDARY
             )
             NovaButton(
-                text = "Clear This Phone’s Saved Pairing",
+                text = "इस फोन की सेव पेयरिंग मिटाएँ",
                 onClick = { showClearPairing = true },
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.TEXT
@@ -660,16 +675,19 @@ fun DeviceCenterScreen(navController: NavController) {
     incomingTask?.let { task ->
         AlertDialog(
             onDismissRequest = { incomingTask = null },
-            title = { Text("Review incoming task") },
+            title = { Text("आए हुए टास्क की समीक्षा करें") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(task.title, fontWeight = FontWeight.Bold)
                     Text(task.description)
                     if (task.steps.isNotEmpty()) {
-                        Text("Steps", fontWeight = FontWeight.SemiBold)
+                        Text("चरण", fontWeight = FontWeight.SemiBold)
                         task.steps.forEachIndexed { index, step -> Text((index + 1).toString() + ". " + step) }
                     }
-                    Text("यह केवल task handoff है। Accept करने से कोई action अपने-आप execute नहीं होगा।")
+                    Text("यह केवल टास्क भेजने की प्रक्रिया है। स्वीकार करने से कोई कार्रवाई अपने-आप शुरू नहीं होगी।")
                 }
             },
             confirmButton = {
@@ -678,14 +696,14 @@ fun DeviceCenterScreen(navController: NavController) {
                     status = if (sent) "Task handoff accepted; no automatic execution was started."
                         else "Task acceptance response नहीं भेजा जा सका।"
                     incomingTask = null
-                }) { Text("Accept") }
+                }) { Text("स्वीकार करें") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, false, "Declined by user")
                     status = if (sent) "Task handoff declined." else "Task decline response नहीं भेजा जा सका।"
                     incomingTask = null
-                }) { Text("Decline") }
+                }) { Text("अस्वीकार करें") }
             }
         )
     }
@@ -693,9 +711,9 @@ fun DeviceCenterScreen(navController: NavController) {
     if (showWellbeingShareConfirmation) {
         AlertDialog(
             onDismissRequest = { showWellbeingShareConfirmation = false },
-            title = { Text("Share wellbeing settings?") },
+            title = { Text("वेलबीइंग सेटिंग्स साझा करें?") },
             text = {
-                Text("यह encrypted link से इस paired device को आपके saved primary/alternate phone numbers और reminder timing भेजेगा। आपकी local opt-in consent और SIM caller-device selection share नहीं होंगे। दूसरी तरफ settings लागू करने से पहले अलग approval माँगा जाएगा।")
+                Text("यह एन्क्रिप्टेड लिंक से इस पेयर किए डिवाइस को आपके सेव किए प्राथमिक/वैकल्पिक फोन नंबर और रिमाइंडर का समय भेजेगा। आपकी स्थानीय अनुमति और SIM caller-device चयन साझा नहीं होंगे। दूसरी ओर सेटिंग्स लागू करने से पहले अलग अनुमति माँगी जाएगी।")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -703,10 +721,10 @@ fun DeviceCenterScreen(navController: NavController) {
                     status = if (sent) "Encrypted wellbeing settings proposal भेजा गया; receiver की local approval बाकी है।"
                         else "Settings proposal नहीं भेजा गया। Primary number, secure pairing और connection जाँचें।"
                     showWellbeingShareConfirmation = false
-                }) { Text("Share securely") }
+                }) { Text("सुरक्षित रूप से साझा करें") }
             },
             dismissButton = {
-                TextButton(onClick = { showWellbeingShareConfirmation = false }) { Text("Cancel") }
+                TextButton(onClick = { showWellbeingShareConfirmation = false }) { Text("रद्द करें") }
             }
         )
     }
@@ -714,15 +732,18 @@ fun DeviceCenterScreen(navController: NavController) {
     WellbeingSettingsProposalHandoff.pendingProposal.value?.let { proposal ->
         AlertDialog(
             onDismissRequest = { WellbeingSettingsProposalHandoff.clear() },
-            title = { Text("Review wellbeing settings") },
+            title = { Text("वेलबीइंग सेटिंग्स की समीक्षा करें") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Paired device: ${proposal.sourceDeviceId}")
-                    Text("Primary: ${proposal.primaryNumber}")
-                    Text("Alternate: ${proposal.alternateNumber.ifBlank { "Not provided" }}")
-                    Text("Inactivity threshold: ${proposal.thresholdHours} hours")
-                    Text("Quiet hours: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
-                    Text("Approve करने पर केवल number/timing update होंगे। यह phone की existing enable/disable consent और SIM caller selection नहीं बदलेगा। कोई call अपने-आप नहीं लगेगी।")
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("पेयर किया डिवाइस: ${proposal.sourceDeviceId}")
+                    Text("प्राथमिक नंबर: ${proposal.primaryNumber}")
+                    Text("वैकल्पिक नंबर: ${proposal.alternateNumber.ifBlank { "नहीं दिया गया" }}")
+                    Text("निष्क्रियता सीमा: ${proposal.thresholdHours} घंटे")
+                    Text("शांत समय: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
+                    Text("स्वीकार करने पर केवल नंबर और समय अपडेट होंगे। इससे फोन की मौजूदा चालू/बंद अनुमति या SIM caller चयन नहीं बदलेगा। कोई कॉल अपने-आप नहीं लगेगी।")
                 }
             },
             confirmButton = {
@@ -741,13 +762,13 @@ fun DeviceCenterScreen(navController: NavController) {
                     status = if (accepted) "Wellbeing settings update saved locally; caller consent unchanged."
                         else "Settings update rejected. Existing local settings were kept."
                     WellbeingSettingsProposalHandoff.clear()
-                }) { Text("Approve settings") }
+                }) { Text("सेटिंग्स स्वीकार करें") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     status = "Wellbeing settings proposal declined."
                     WellbeingSettingsProposalHandoff.clear()
-                }) { Text("Decline") }
+                }) { Text("अस्वीकार करें") }
             }
         )
     }
@@ -755,13 +776,13 @@ fun DeviceCenterScreen(navController: NavController) {
     pendingFingerprint?.let { (peerId, fingerprint) ->
         AlertDialog(
             onDismissRequest = { pendingFingerprint = null },
-            title = { Text("Verify paired device") },
+            title = { Text("पेयर किए डिवाइस का सत्यापन करें") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Peer ID: $peerId")
-                    Text("Fingerprint:", fontWeight = FontWeight.Bold)
+                    Text("डिवाइस ID: $peerId")
+                    Text("सुरक्षा फ़िंगरप्रिंट:", fontWeight = FontWeight.Bold)
                     Text(fingerprint, color = colors.accent)
-                    Text("Compare this fingerprint with the paired device using a trusted channel. Only confirm if both devices display the same value.")
+                    Text("इस फ़िंगरप्रिंट की तुलना किसी विश्वसनीय माध्यम से पेयर किए डिवाइस से करें। पुष्टि तभी करें जब दोनों डिवाइस पर एक जैसा मान दिखाई दे।")
                 }
             },
             confirmButton = {
@@ -769,10 +790,10 @@ fun DeviceCenterScreen(navController: NavController) {
                     val confirmed = DeviceLinkManager.confirmE2EPeer(peerId, fingerprint)
                     status = if (confirmed) "Local fingerprint confirmed. Waiting for peer confirmation." else "Fingerprint confirmation failed."
                     pendingFingerprint = null
-                }) { Text("Confirm fingerprint") }
+                }) { Text("फ़िंगरप्रिंट की पुष्टि करें") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingFingerprint = null }) { Text("Not now") }
+                TextButton(onClick = { pendingFingerprint = null }) { Text("अभी नहीं") }
             }
         )
     }
@@ -781,8 +802,8 @@ fun DeviceCenterScreen(navController: NavController) {
     if (showClearPairing) {
         AlertDialog(
             onDismissRequest = { showClearPairing = false },
-            title = { Text("Clear this phone’s saved pairing?") },
-            text = { Text("This disconnects this phone and clears its local encrypted credentials. It does not revoke other paired devices from the relay session.") },
+            title = { Text("इस फोन की सेव पेयरिंग मिटाएँ?") },
+            text = { Text("इससे यह फोन डिस्कनेक्ट होगा और इसके स्थानीय एन्क्रिप्टेड क्रेडेंशियल मिट जाएँगे। Relay session से अन्य पेयर किए डिवाइस की अनुमति रद्द नहीं होगी।") },
             confirmButton = {
                 TextButton(onClick = {
                     DeviceLinkManager.disconnect(context, clearSavedCredentials = true)
@@ -791,9 +812,9 @@ fun DeviceCenterScreen(navController: NavController) {
                     pairingCode = ""
                     status = "Disconnected and this phone’s saved credentials were cleared."
                     showClearPairing = false
-                }) { Text("Clear local pairing") }
+                }) { Text("स्थानीय पेयरिंग मिटाएँ") }
             },
-            dismissButton = { TextButton(onClick = { showClearPairing = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showClearPairing = false }) { Text("रद्द करें") } }
         )
     }
 }

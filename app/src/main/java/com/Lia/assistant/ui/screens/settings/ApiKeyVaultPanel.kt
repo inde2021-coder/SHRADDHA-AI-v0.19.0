@@ -9,7 +9,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,65 +42,51 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
     var message by remember { mutableStateOf("") }
     var showResetConfirm by remember { mutableStateOf(false) }
 
-    // Drop password references when this settings panel leaves composition.
-    DisposableEffect(Unit) {
-        onDispose {
-            password = ""
-            confirm = ""
-            currentPassword = ""
-            newPassword = ""
-            confirmNewPassword = ""
-        }
-    }
-
     NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Password-protected API key vault", color = colors.textPrimary)
+            Text("पासवर्ड-सुरक्षित API कुंजी वॉल्ट", color = colors.textPrimary)
             Text(
-                "Provider keys are encrypted with AES-256-GCM. A password-derived key stays in memory until you explicitly lock it or the app process ends. Backend Mode remains separate.",
+                "प्रदाता कुंजियाँ AES-256-GCM से एन्क्रिप्ट होती हैं। पासवर्ड से बनी कुंजी तब तक मेमोरी में रहती है जब तक आप वॉल्ट लॉक नहीं करते या ऐप प्रक्रिया समाप्त नहीं होती। बैकएंड मोड इससे अलग रहता है।",
                 color = colors.textSecondary
             )
             if (!configured) {
-                Text("Create a password to move your existing encrypted provider keys into the protected vault.", color = colors.textSecondary)
+                Text("मौजूदा एन्क्रिप्टेड प्रदाता कुंजियों को सुरक्षित वॉल्ट में ले जाने के लिए पासवर्ड बनाएँ।", color = colors.textSecondary)
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it.take(256) },
+                    value = password, onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("New vault password (10+ characters)") },
+                    placeholder = { Text("नया वॉल्ट पासवर्ड (कम-से-कम 10 अक्षर)") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
-                    value = confirm, onValueChange = { confirm = it.take(256) },
+                    value = confirm, onValueChange = { confirm = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Confirm vault password") },
+                    placeholder = { Text("वॉल्ट पासवर्ड की पुष्टि करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 NovaButton(
-                    text = if (busy) "Enabling…" else "Enable password protection",
+                    text = if (busy) "सुरक्षा चालू हो रही है…" else "पासवर्ड सुरक्षा चालू करें",
                     enabled = !busy && password.isNotBlank() && confirm.isNotBlank(),
                     onClick = {
                         if (password != confirm) {
-                            message = "Passwords do not match."
+                            message = "दोनों पासवर्ड मेल नहीं खाते।"
                         } else {
                             busy = true
                             val secret = password.toCharArray()
                             scope.launch {
-                                val result = try {
-                                    withContext(Dispatchers.IO) {
-                                        runCatching { ApiKeyVaultMigration.enable(context, secret) }
-                                    }
-                                } finally {
-                                    secret.fill('\u0000')
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { ApiKeyVaultMigration.enable(context, secret) }
                                 }
+                                secret.fill('\u0000')
                                 busy = false
                                 result.onSuccess {
                                     configured = true
                                     unlocked = true
                                     password = ""
                                     confirm = ""
-                                    message = "Password protection enabled. Existing provider keys were migrated."
+                                    message = "पासवर्ड सुरक्षा चालू हो गई। मौजूदा प्रदाता कुंजियाँ सुरक्षित वॉल्ट में स्थानांतरित हो गईं।"
                                     onAccessChanged(true)
                                 }.onFailure {
-                                    message = it.message ?: "Could not enable password protection."
+                                    message = it.message ?: "पासवर्ड सुरक्षा चालू नहीं हो सकी।"
                                 }
                             }
                         }
@@ -109,101 +94,95 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             } else if (!unlocked) {
-                Text("Vault is locked. Unlock it to view, test, add, or remove provider keys.", color = colors.textSecondary)
+                Text("वॉल्ट लॉक है। प्रदाता कुंजियाँ देखने, जाँचने, जोड़ने या हटाने के लिए इसे अनलॉक करें।", color = colors.textSecondary)
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it.take(256) },
+                    value = password, onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Vault password") },
+                    placeholder = { Text("वॉल्ट पासवर्ड") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 NovaButton(
-                    text = if (busy) "Unlocking…" else "Unlock vault",
+                    text = if (busy) "अनलॉक हो रहा है…" else "वॉल्ट अनलॉक करें",
                     enabled = !busy && password.isNotBlank(),
                     onClick = {
                         busy = true
                         val secret = password.toCharArray()
                         scope.launch {
-                            val result = try {
-                                withContext(Dispatchers.IO) {
-                                    runCatching { PasswordProtectedApiKeyVault.unlock(context, secret) }
-                                }
-                            } finally {
-                                secret.fill('\u0000')
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { PasswordProtectedApiKeyVault.unlock(context, secret) }
                             }
+                            secret.fill('\u0000')
                             busy = false
                             password = ""
                             unlocked = result.getOrDefault(false)
-                            message = if (unlocked) "Vault unlocked." else "Incorrect password or damaged vault data."
+                            message = if (unlocked) "Vault unlocked." else "पासवर्ड गलत है या वॉल्ट डेटा क्षतिग्रस्त है।"
                             onAccessChanged(unlocked)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
                 NovaButton(
-                    text = "Forgot password? Reset vault",
+                    text = "पासवर्ड भूल गए? वॉल्ट रीसेट करें",
                     type = NovaButtonType.SECONDARY,
                     onClick = { showResetConfirm = true },
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                Text("Vault unlocked for this app-process session. It stays unlocked across background/foreground transitions until you lock it or the app process ends.", color = colors.success)
+                Text("वॉल्ट इस सक्रिय ऐप सेशन के लिए अनलॉक है।", color = colors.success)
                 NovaButton(
-                    text = "Lock vault now",
+                    text = "अभी वॉल्ट लॉक करें",
                     type = NovaButtonType.SECONDARY,
                     onClick = {
                         PasswordProtectedApiKeyVault.lock()
                         unlocked = false
                         onAccessChanged(false)
-                        message = "Vault locked."
+                        message = "वॉल्ट लॉक हो गया।"
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Change vault password", color = colors.textPrimary)
+                Text("वॉल्ट पासवर्ड बदलें", color = colors.textPrimary)
                 OutlinedTextField(
-                    value = currentPassword, onValueChange = { currentPassword = it.take(256) },
+                    value = currentPassword, onValueChange = { currentPassword = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Current password") },
+                    placeholder = { Text("मौजूदा पासवर्ड") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
-                    value = newPassword, onValueChange = { newPassword = it.take(256) },
+                    value = newPassword, onValueChange = { newPassword = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("New password (10+ characters)") },
+                    placeholder = { Text("नया पासवर्ड (कम-से-कम 10 अक्षर)") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(
-                    value = confirmNewPassword, onValueChange = { confirmNewPassword = it.take(256) },
+                    value = confirmNewPassword, onValueChange = { confirmNewPassword = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Confirm new password") },
+                    placeholder = { Text("नए पासवर्ड की पुष्टि करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
                 NovaButton(
-                    text = if (busy) "Updating…" else "Change password",
+                    text = if (busy) "अपडेट हो रहा है…" else "पासवर्ड बदलें",
                     type = NovaButtonType.SECONDARY,
                     enabled = !busy && currentPassword.isNotBlank() && newPassword.isNotBlank() && confirmNewPassword.isNotBlank(),
                     onClick = {
                         if (newPassword != confirmNewPassword) {
-                            message = "New passwords do not match."
+                            message = "नए पासवर्ड मेल नहीं खाते।"
                         } else {
                             busy = true
                             val oldSecret = currentPassword.toCharArray()
                             val newSecret = newPassword.toCharArray()
                             scope.launch {
-                                val result = try {
-                                    withContext(Dispatchers.IO) {
-                                        runCatching { PasswordProtectedApiKeyVault.changePassword(context, oldSecret, newSecret) }
-                                    }
-                                } finally {
-                                    oldSecret.fill('\u0000')
-                                    newSecret.fill('\u0000')
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { PasswordProtectedApiKeyVault.changePassword(context, oldSecret, newSecret) }
                                 }
+                                oldSecret.fill('\u0000')
+                                newSecret.fill('\u0000')
                                 busy = false
                                 currentPassword = ""
                                 newPassword = ""
                                 confirmNewPassword = ""
                                 message = result.fold(
-                                    { "Vault password changed. Your saved API keys were re-encrypted." },
-                                    { it.message ?: "Could not change password." }
+                                    { "वॉल्ट पासवर्ड बदल गया। सेव की गई API कुंजियाँ दोबारा एन्क्रिप्ट हुईं।" },
+                                    { it.message ?: "पासवर्ड नहीं बदला जा सका।" }
                                 )
                             }
                         }
@@ -211,9 +190,9 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            if (message.isNotBlank()) Text(message, color = if (message.contains("not") || message.contains("Incorrect") || message.contains("Could not")) colors.error else colors.textSecondary)
+            if (message.isNotBlank()) Text(message, color = if (message.contains("नहीं") || message.contains("विफल") || message.contains("गलत") || message.contains("क्षतिग्रस्त") || message.contains("not") || message.contains("Incorrect") || message.contains("Could not")) colors.error else colors.textSecondary)
             Text(
-                "Important: if you forget this password, the protected keys cannot be recovered. Use the explicit reset action only if you accept permanent key deletion.",
+                "महत्वपूर्ण: पासवर्ड भूलने पर सुरक्षित कुंजियाँ वापस नहीं मिल सकतीं। रीसेट तभी करें जब आप कुंजियों को स्थायी रूप से हटाने के लिए तैयार हों।",
                 color = colors.textSecondary
             )
         }
@@ -221,8 +200,8 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text("Permanently delete API keys?") },
-            text = { Text("The vault password cannot be recovered. Resetting deletes all saved Gemini, OpenAI, Groq, Claude and Perplexity keys from this phone. You will need to enter them again. This does not change Backend Mode.") },
+            title = { Text("API कुंजियाँ हमेशा के लिए हटाएँ?") },
+            text = { Text("वॉल्ट पासवर्ड वापस नहीं पाया जा सकता। रीसेट करने से इस फ़ोन में सेव Gemini, OpenAI, Groq, Claude और Perplexity की सभी कुंजियाँ हट जाएँगी। आपको उन्हें फिर से दर्ज करना होगा। इससे बैकएंड मोड नहीं बदलेगा।") },
             confirmButton = {
                 TextButton(onClick = {
                     showResetConfirm = false
@@ -231,15 +210,15 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                         configured = false
                         unlocked = false
                         password = ""
-                        message = "Vault reset. All saved API keys were deleted; add them again."
+                        message = "वॉल्ट रीसेट हो गया। सभी सेव API कुंजियाँ हट गईं; उन्हें दोबारा जोड़ें।"
                         onAccessChanged(false)
                     }.onFailure {
-                        message = it.message ?: "Could not reset the vault."
+                        message = it.message ?: "वॉल्ट रीसेट नहीं हो सका।"
                     }
-                }) { Text("Delete keys and reset") }
+                }) { Text("कुंजियाँ हटाएँ और रीसेट करें") }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetConfirm = false }) { Text("रद्द करें") }
             }
         )
     }

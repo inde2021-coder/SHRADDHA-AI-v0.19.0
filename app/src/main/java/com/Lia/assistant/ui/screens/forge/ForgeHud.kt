@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.Lia.assistant.forge.ForgeStage
@@ -53,16 +55,19 @@ fun ForgeHud(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .clip(RoundedCornerShape(50))
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
                 .background(colors.surfaceGlass)
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             Text(
-                text = "Forging: ${state.prompt}",
+                text = "तैयार हो रहा है: ${state.prompt}",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.textPrimary,
-                maxLines = 1
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
 
@@ -89,12 +94,15 @@ fun ForgeHud(
                         transitionSpec = {
                             (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
                         },
-                        label = "StageAnimation"
+                        label = "StageAnimation",
+                        modifier = Modifier.weight(1f)
                     ) { stage ->
                         Text(
                             text = stage.displayName,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = colors.textPrimary
                         )
                     }
@@ -137,21 +145,33 @@ fun ForgeHud(
                 ) {
                     Text(
                         text = "${state.metrics.chars / 1024} KB",
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
                         fontSize = 12.sp,
                         color = colors.textSecondary
                     )
                     Text(
-                        text = "${state.sections.size} sections",
+                        text = "${state.sections.size} भाग",
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
                         fontSize = 12.sp,
                         color = colors.textSecondary
                     )
                     Text(
-                        text = "${state.metrics.tokensPerSec.toInt()} tok/s",
+                        text = "${state.metrics.tokensPerSec.toInt()} टोकन/से",
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
                         fontSize = 12.sp,
                         color = colors.textSecondary
                     )
                     Text(
-                        text = "${state.metrics.elapsedSec}s",
+                        text = "${state.metrics.elapsedSec} सेकंड",
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
                         fontSize = 12.sp,
                         color = colors.textSecondary
                     )
@@ -160,7 +180,7 @@ fun ForgeHud(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 NovaButton(
-                    text = "Cancel Forge",
+                    text = "Forge रद्द करें",
                     onClick = onCancel,
                     type = NovaButtonType.SECONDARY,
                     modifier = Modifier.fillMaxWidth()
