@@ -908,3 +908,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - PR #421 stale/conflicted है (main से बहुत पीछे); उसे wholesale merge नहीं करना। UI changes को current main-compatible source पर selectively reconcile करना होगा।
 - Final Android workflow gate PR #423 में है: API 34/35 emulator matrix और APK/AAB final build manual dispatch के explicit boolean opt-in के बिना नहीं चलेंगे। Coding phase में emulator matrix शुरू नहीं करनी है।
 - इस entry के लिए कोई API 34/35 emulator, APK/AAB final build या physical-device test manually शुरू नहीं किया गया। New source/test files का consolidated verification अंतिम coding-complete phase में बाकी है।
+
+
+### 2026-12-23 — ULTRON Git Sentinel selective integration (coding only)
+
+- PR #424 का ARM64 release APK audit run 51123409313 अब SUCCESS है; यह केवल उस PR head का APK audit प्रमाण है, API 34/35 emulator या physical-device verification नहीं।
+- PR #426 के read-only Git Sentinel को active branch `feat/charvi-main-integration` में selectively port किया: `git_sentinel.py`, `git_inspection_adapter.py`, `universal_task_planner.py` और `universal_automation.py` में integration।
+- अब PC workflow explicit absolute repository path के साथ `inspect git repository <path>` plan कर सकता है। केवल Git status, diff summary और recent commit summary पढ़े जाते हैं; arbitrary shell, push/pull/commit/checkout/stash/network operations allow नहीं हैं। Output bounded है, timeout bounded है, repository root explicit होना जरूरी है और Windows process environment के आवश्यक variables preserve होते हैं।
+- Regression tests जोड़े: Git command allowlist/read-only boundary, invalid root/timeout, planner absolute-path requirement, adapter verification और forged-observation rejection। ये tests अभी source में जोड़े गए हैं; final consolidated test result pending है।
+- PR #424 का full capability branch अभी active branch पर wholesale merge नहीं किया गया; active branch और PR branch diverged हैं। PR #428 Macro Protocol और #429 Meeting Scribe की source files भी अभी active branch पर integrate नहीं हुईं। उनके dependencies और actual host/UI wiring अलग से audit होंगे।
+- इस coding step में API 34/35 emulator, Android final build या physical-device test start नहीं किया गया। कोई feature DONE-VERIFIED mark नहीं किया गया।
