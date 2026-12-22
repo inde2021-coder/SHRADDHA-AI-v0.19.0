@@ -139,9 +139,13 @@ jobs:
           retention-days: 14
 
   android-emulator:
-    name: Android emulator instrumentation and launch validation
+    name: Android emulator instrumentation and launch validation (API ${{ matrix.api-level }})
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true'
     needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [34, 35]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -169,7 +173,7 @@ jobs:
       - name: Boot emulator and run instrumentation + launch smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api-level }}
           emulator-boot-timeout: 1200
           target: default
           arch: x86_64
