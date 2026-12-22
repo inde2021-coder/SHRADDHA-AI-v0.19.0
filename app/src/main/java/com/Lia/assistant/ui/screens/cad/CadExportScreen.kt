@@ -51,9 +51,9 @@ fun CadExportScreen(navController: NavController) {
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
     var modelName by remember { mutableStateOf("") }
-    var a by remember { mutableStateOf("100") }
-    var b by remember { mutableStateOf("100") }
-    var c by remember { mutableStateOf("100") }
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    var c by remember { mutableStateOf("") }
     var snapEnabled by remember { mutableStateOf(false) }
     var snapStep by remember { mutableStateOf("1") }
     var lockMoveX by remember { mutableStateOf(false) }
@@ -61,10 +61,10 @@ fun CadExportScreen(navController: NavController) {
     var lockMoveZ by remember { mutableStateOf(false) }
     var cameraYaw by remember { mutableStateOf(45f) }
     var materialName by remember { mutableStateOf("") }
-    var materialColor by remember { mutableStateOf("FF75C9FF") }
-    var materialMetallic by remember { mutableStateOf("0.0") }
-    var materialRoughness by remember { mutableStateOf("0.7") }
-    var status by remember { mutableStateOf("Create बॉक्स, सिलेंडर, गोला or शंकु primitives, or import an OBJ model. Geometry stays on this device.") }
+    var materialColor by remember { mutableStateOf("") }
+    var materialMetallic by remember { mutableStateOf("") }
+    var materialRoughness by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("आकृति बनाएँ या OBJ मॉडल इम्पोर्ट करें। ज्योमेट्री इसी डिवाइस पर प्रोसेस होती है।") }
     val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
         CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
     }
@@ -179,7 +179,7 @@ fun CadExportScreen(navController: NavController) {
         val roughness = materialRoughness.toDoubleOrNull()
         if (color == null || materialColor.trim().removePrefix("#").length != 8 ||
             metallic == null || roughness == null) {
-            status = "Enter an 8-digit ARGB color and valid metallic/roughness values."
+            status = "8-अंकों का ARGB रंग और मेटैलिक/रफ़नेस के सही मान दर्ज करें।"
             return
         }
         val material = CadMaterial(materialName.trim().ifBlank { "Material" }, color, metallic, roughness)
@@ -377,7 +377,7 @@ fun CadExportScreen(navController: NavController) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
-            Text("CAD / 3D स्टूडियो", modifier = Modifier.padding(top = 12.dp))
+            Text("CAD / 3D स्टूडियो", modifier = Modifier.weight(1f).padding(top = 12.dp))
         }
         Text("लोकल पैरामीट्रिक मेश निर्माण • OBJ इम्पोर्ट • OBJ / STL / PLY एक्सपोर्ट")
         OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, placeholder = { Text("मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -402,9 +402,9 @@ fun CadExportScreen(navController: NavController) {
                     Text("अगली आकृति को नए ऑब्जेक्ट के रूप में बनाएँ")
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(a, { a = it.take(16) }, placeholder = { Text("A") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(b, { b = it.take(16) }, placeholder = { Text("B") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(c, { c = it.take(16) }, placeholder = { Text("C") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(a, { a = it.take(16) }, placeholder = { Text("चौड़ाई / त्रिज्या") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(b, { b = it.take(16) }, placeholder = { Text("ऊँचाई") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(c, { c = it.take(16) }, placeholder = { Text("गहराई") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName.ifBlank { "Model" }, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
@@ -597,7 +597,7 @@ fun CadExportScreen(navController: NavController) {
                 )
                 OutlinedTextField(
                     value = materialColor, onValueChange = { materialColor = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(8).uppercase() },
-                    placeholder = { Text("ARGB color (8 hex digits)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                    placeholder = { Text("ARGB रंग (8 हेक्स अंक)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
