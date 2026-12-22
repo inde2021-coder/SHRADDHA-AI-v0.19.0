@@ -204,7 +204,7 @@ jobs:
             # installation of the instrumentation APK, avoiding duplicate installs.
             adb -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
             adb -s "$SERIAL" shell pm grant in.shraddha.ai android.permission.CAMERA
-            CAMERA_PERMISSION="$(adb -s "$SERIAL" shell pm check-permission android.permission.CAMERA in.shraddha.ai 0 | tr -d '\r')"
+            CAMERA_PERMISSION="$(adb -s "$SERIAL" shell pm check-permission in.shraddha.ai android.permission.CAMERA 0 | tr -d '\r')"
             test "$CAMERA_PERMISSION" = "granted" || { echo "Camera permission verification failed: $CAMERA_PERMISSION"; exit 1; }
 
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
