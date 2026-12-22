@@ -86,9 +86,8 @@ class CameraXVirtualCameraSmokeTest {
                     if (ownerStarted) runCatching { owner.stop() }
                 }
             }
-            // CameraX 1.4 exposes shutdownAsync specifically for test suites.
-            // Wait for camera-service teardown before the instrumentation process exits.
-            runCatching { provider?.shutdownAsync()?.get(10, TimeUnit.SECONDS) }
+            // Keep the process-wide CameraX provider alive for later instrumentation
+            // classes; unbindAll + lifecycle stop releases this test's camera use.
             output.delete()
             if (!hadCameraPermission) {
                 runCatching {

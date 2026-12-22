@@ -34,6 +34,7 @@ class OperatorActivity : Activity() {
     private lateinit var commandInput: EditText
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
     @Volatile private var activeLearnedRunner: `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner? = null
+    private var wellbeingSettingsDialog: android.app.AlertDialog? = null
 
     private fun postOperatorUi(block: () -> Unit) {
         runOnUiThread {
@@ -126,6 +127,10 @@ class OperatorActivity : Activity() {
             }
             .setPositiveButton("सहमति के साथ Save", null)
             .create().also { dialog ->
+                wellbeingSettingsDialog = dialog
+                dialog.setOnDismissListener {
+                    if (wellbeingSettingsDialog === dialog) wellbeingSettingsDialog = null
+                }
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val hours = threshold.text.toString().toIntOrNull() ?: -1
@@ -1396,6 +1401,12 @@ Rules:
     }
 
     override fun onDestroy() {
+        // Dialog windows belong to this Activity and must not outlive its window token.
+        wellbeingSettingsDialog?.let { dialog ->
+            wellbeingSettingsDialog = null
+            dialog.setOnDismissListener(null)
+            if (dialog.isShowing) dialog.dismiss()
+        }
         // Activity teardown must not leave an accessibility operator acting on
         // another app after its controlling screen has disappeared.
         activeUniversalEngine?.cancel()

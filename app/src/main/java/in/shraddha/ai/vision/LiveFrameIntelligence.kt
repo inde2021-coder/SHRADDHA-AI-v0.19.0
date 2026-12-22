@@ -85,15 +85,20 @@ object LiveFrameIntelligence {
             return
         }
         val runtime = Runtime.getRuntime()
-        val pressure = RuntimePerformanceBudget.memoryPressure(runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory())
+        val usedMemoryBytes = runtime.totalMemory() - runtime.freeMemory()
+        val maxMemoryBytes = runtime.maxMemory()
+        val pressure = RuntimePerformanceBudget.memoryPressure(usedMemoryBytes, maxMemoryBytes)
         if (!RuntimePerformanceBudget.allowLocalInference(pressure)) {
+            Log.w(TAG, "Local inference paused by memory budget: pressure=$pressure used=$usedMemoryBytes max=$maxMemoryBytes")
             runCatching { onResult(Result.failure(IllegalStateException("On-device vision paused briefly to protect available memory."))) }
             return
         }
         if (!inFlight.compareAndSet(false, true)) {
+            Log.w(TAG, "Local inference rejected because another frame is still in flight.")
             runCatching { onResult(Result.failure(IllegalStateException("On-device vision is already processing a frame."))) }
             return
         }
+        Log.i(TAG, "Starting local frame analysis: bytes=${jpeg.size}, memoryPressure=$pressure")
         val frame = jpeg.copyOf()
         var decodedBitmap: Bitmap? = null
         val pendingTasks = mutableListOf<Task<*>>()

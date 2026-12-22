@@ -186,16 +186,36 @@ jobs:
             adb logcat -c || true
             adb logcat -b all -v threadtime '*:E' 'AndroidRuntime:V' 'libc:V' 'DEBUG:V' 'LiveFrameIntelligence:V' > build/android-ui-capture/instrumentation-live-logcat.txt 2>&1 &
             LOGCAT_PID=$!
-            trap 'kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true' EXIT
-            chmod +x ./gradlew
-            set +e
-            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
-            TEST_STATUS=$?
-            set -e
-            if [ "$TEST_STATUS" -ne 0 ]; then
-              timeout 20s adb logcat -d -b all -v threadtime > build/android-ui-capture/instrumentation-logcat-tail.txt 2>&1 || true
+            capture_diagnostics() {
+              TEST_STATUS=$?
+              trap - EXIT
+              mkdir -p build/android-ui-capture
+              {
+                echo "===== adb devices ====="
+                timeout 15s adb devices -l || true
+                echo "===== crash buffer ====="
+                timeout 20s adb logcat -d -b crash -v threadtime || true
+                echo "===== full logcat tail ====="
+                timeout 30s adb logcat -d -b all -v threadtime || true
+                echo "===== app process list ====="
+                timeout 15s adb shell ps -A || true
+                echo "===== app memory ====="
+                timeout 20s adb shell dumpsys meminfo in.shraddha.ai || true
+                echo "===== activity exit info ====="
+                timeout 20s adb shell dumpsys activity exit-info in.shraddha.ai || true
+                echo "===== camera service ====="
+                timeout 20s adb shell dumpsys media.camera || true
+                echo "===== guest memory ====="
+                timeout 15s adb shell cat /proc/meminfo || true
+              } > build/android-ui-capture/failure-diagnostics.txt 2>&1
+              timeout 10s adb logcat -d -b all -v threadtime > build/android-ui-capture/instrumentation-logcat-tail.txt 2>&1 || true
+              kill "$LOGCAT_PID" 2>/dev/null || true
+              wait "$LOGCAT_PID" 2>/dev/null || true
               exit "$TEST_STATUS"
-            fi
+            }
+            trap capture_diagnostics EXIT
+            chmod +x ./gradlew
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
             bash .github/scripts/android-ci-smoke.sh
       - name: Capture emulator diagnostics
         if: ${{ always() }}
@@ -210,6 +230,14 @@ jobs:
           } > build/android-ui-capture/emulator-logcat.txt 2>&1
           timeout 20s adb shell 'ls -la /data/tombstones 2>/dev/null' > build/android-ui-capture/tombstone-list.txt 2>&1 || true
           timeout 30s adb shell 'for f in /data/tombstones/tombstone_*; do [ -f "$f" ] && echo "===== $f =====" && cat "$f"; done' > build/android-ui-capture/tombstones.txt 2>&1 || true
+          {
+            echo "===== host memory ====="
+            free -h || true
+            echo "===== emulator/adb host processes ====="
+            ps -eo pid,ppid,rss,stat,comm,args | grep -E '[e]mulator|[q]emu|[a]db' || true
+            echo "===== host kernel tail ====="
+            sudo dmesg --ctime 2>/dev/null | tail -n 250 || true
+          } > build/android-ui-capture/host-diagnostics.txt 2>&1
           test -s build/android-ui-capture/emulator-logcat.txt || echo "No emulator logcat was available." > build/android-ui-capture/emulator-logcat.txt
       - name: Upload Android UI screenshots, hierarchy and instrumentation reports
         if: ${{ always() }}
