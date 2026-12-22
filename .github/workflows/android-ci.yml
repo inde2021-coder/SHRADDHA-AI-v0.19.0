@@ -204,8 +204,8 @@ jobs:
             # installation of the instrumentation APK, avoiding duplicate installs.
             adb -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
             adb -s "$SERIAL" shell pm grant in.shraddha.ai android.permission.CAMERA
-            CAMERA_PERMISSION="$(adb -s "$SERIAL" shell cmd package check-permission android.permission.CAMERA in.shraddha.ai 0 | tr -d '\r')"
-            test "$CAMERA_PERMISSION" = "granted" || { echo "Camera permission verification failed: $CAMERA_PERMISSION"; exit 1; }
+            # pm grant exits non-zero if the permission cannot be granted; do not
+            # use unsupported check-permission shell subcommands on emulator images.
 
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
             bash .github/scripts/android-ci-smoke.sh
