@@ -26,6 +26,9 @@ class FakePage:
         self.recipient_count = recipient_count
         self.heading_count = heading_count
 
+    def get_by_text(self, message, exact=False):
+        return Locator(0)
+
     def get_by_role(self, role, name=None, exact=False):
         if role == "gridcell":
             return Locator(self.recipient_count)
