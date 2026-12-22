@@ -89,14 +89,9 @@ class CameraXVirtualCameraSmokeTest {
             // Keep the process-wide CameraX provider alive for later instrumentation
             // classes; unbindAll + lifecycle stop releases this test's camera use.
             output.delete()
-            if (!hadCameraPermission) {
-                runCatching {
-                    instrumentation.uiAutomation.revokeRuntimePermission(
-                        context.packageName,
-                        Manifest.permission.CAMERA
-                    )
-                }
-            }
+            // Do not revoke CAMERA here: Android kills the target app process when a
+            // runtime permission is revoked, which aborts the remaining instrumentation
+            // suite. The emulator is disposable and the permission remains scoped to it.
         }
     }
 
