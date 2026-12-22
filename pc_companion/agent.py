@@ -231,12 +231,15 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Send File to Phone", command=self.choose_file_for_phone).pack(side="left", padx=6)
         ttk.Button(buttons, text="Retry Pending File Chunks", command=self.retry_pc_file_transfer).pack(side="left", padx=6)
         ttk.Button(buttons, text="PC Hardware Status", command=self._show_hardware_status).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Chronos Workspace Briefing", command=self._show_workspace_briefing).pack(side="left", padx=6)
         ttk.Button(buttons, text="Set PC Volume", command=lambda: self._set_local_hardware("set_volume")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Set PC Brightness", command=lambda: self._set_local_hardware("set_brightness")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
         ttk.Button(buttons, text="AKKPS Website Operator", command=self._open_akkps_browser).pack(side="left", padx=6)
         ttk.Button(buttons, text="General Website Workspace", command=self._open_general_browser).pack(side="left", padx=6)
+        briefing_row = ttk.Frame(frame)
+        briefing_row.pack(fill="x", pady=(0, 4))
+        ttk.Button(briefing_row, text="Chronos • One-time Workspace Briefing",
+                   command=self._show_workspace_briefing).pack(side="left")
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
