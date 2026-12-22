@@ -177,15 +177,27 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                             style = Stroke(stroke * 1.7f)
                         )
                     }
-                    AssistantAvatarMedia(
-                        uri = appState.assistantAvatarUri,
-                        fallbackRes = R.drawable.shraddha_ai_avatar,
-                        contentDescription = "$assistantName होलोग्राफिक अवतार",
+                    val avatarSize = (screenWidth * 0.28f).coerceIn(96.dp, 116.dp)
+                    Box(
                         modifier = Modifier
-                            .size((screenWidth * 0.28f).coerceIn(96.dp, 116.dp))
-                            .padding(4.dp)
+                            .size(avatarSize)
                             .clip(CircleShape)
-                    )
+                            .background(colors.surfaceRaised)
+                            .border(1.dp, colors.accent.copy(alpha = 0.62f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Keep the complete square/portrait media inside the circular frame.
+                        // The 15% inset places the inner square's corners inside the circle,
+                        // preventing the avatar's face/body from being clipped at the edges.
+                        AssistantAvatarMedia(
+                            uri = appState.assistantAvatarUri,
+                            fallbackRes = R.drawable.shraddha_ai_avatar,
+                            contentDescription = "$assistantName होलोग्राफिक अवतार",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(avatarSize * 0.15f)
+                        )
+                    }
                 }
 
                 HomeAction(
