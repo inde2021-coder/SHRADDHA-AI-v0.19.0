@@ -62,15 +62,19 @@ object LiveFrameIntelligence {
         return Result.success(Observation(combinedText, safeObjects, safeIds))
     }
 
-    private val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    private val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-    private val detector = ObjectDetection.getClient(
-        ObjectDetectorOptions.Builder()
-            .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
-            .enableMultipleObjects()
-            .enableClassification()
-            .build()
-    )
+    // Defer Android/ML Kit client creation until camera analysis is actually requested.
+    // This keeps the pure result-combination policy testable on the local JVM.
+    private val latin by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val devanagari by lazy { TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()) }
+    private val detector by lazy {
+        ObjectDetection.getClient(
+            ObjectDetectorOptions.Builder()
+                .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
+                .enableMultipleObjects()
+                .enableClassification()
+                .build()
+        )
+    }
     private val inFlight = AtomicBoolean(false)
 
     fun analyzeJpeg(jpeg: ByteArray, onResult: (Result<Observation>) -> Unit) {
