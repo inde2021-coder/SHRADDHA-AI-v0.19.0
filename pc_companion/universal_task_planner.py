@@ -86,7 +86,7 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
     steps = []
 
     # Read-only Git inspection requires an explicit absolute repository path.
-    git_match = re.match(r"(?is)^(?:inspect|check)\\s+(?:the\\s+)?git\\s+repository\\s+(.+)$", text)
+    git_match = re.match(r"(?is)^(?:inspect|check)\s+(?:the\s+)?git\s+repository\s+(.+)$", text)
     if git_match:
         repo_path = _safe_text(git_match.group(1), "repository_path", 500)
         if not (repo_path.startswith("/") or re.match(r"^[A-Za-z]:[\\\\/]", repo_path)):
