@@ -41,6 +41,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.brain.LocalOfflineLlm
 import `in`.shraddha.ai.learning.OnDeviceTranslationRuntime
+import com.Lia.assistant.voice.EnglishOfflineAsrRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +64,7 @@ fun OfflineModelScreen(navController: NavController) {
     var answer by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var showRemove by remember { mutableStateOf(false) }
+    var englishAsrInstalled by remember { mutableStateOf(EnglishOfflineAsrRuntime.isInstalled(context)) }
     var translationSource by remember { mutableStateOf("hi") }
     var translationTarget by remember { mutableStateOf("en") }
     var translationInput by remember { mutableStateOf("") }
@@ -210,6 +212,42 @@ fun OfflineModelScreen(navController: NavController) {
                 )
                 if (answer.isNotBlank()) Text(answer, color = colors.textPrimary)
                 Text("यह सुविधा तभी चलेगी जब आप संगत मॉडल वेट्स इम्पोर्ट करेंगे। मॉडल का आकार और लाइसेंस अलग-अलग होने के कारण मॉडल फ़ाइलें APK में शामिल नहीं हैं। कोई नकली जवाब या स्वचालित क्लाउड विकल्प उपयोग नहीं होता।", color = colors.textSecondary)
+            }
+        }
+        NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("English Offline Speech Recognition", color = colors.accent)
+                Text(
+                    if (englishAsrInstalled) "English speech model verified और डिवाइस में इंस्टॉल है।"
+                    else "Parakeet English ASR मॉडल पहली बार डाउनलोड होगा। SHA-256 जाँच के बाद ही इंस्टॉल होगा।",
+                    color = colors.textSecondary
+                )
+                NovaButton(
+                    text = when {
+                        working -> "कृपया प्रतीक्षा करें…"
+                        englishAsrInstalled -> "English ASR इंस्टॉल है"
+                        else -> "English ASR डाउनलोड करें"
+                    },
+                    onClick = {
+                        working = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    EnglishOfflineAsrRuntime.download(context.applicationContext) { message ->
+                                        status = message
+                                    }
+                                }
+                            }
+                            working = false
+                            result.onSuccess {
+                                englishAsrInstalled = EnglishOfflineAsrRuntime.isInstalled(context)
+                                status = "English offline ASR डाउनलोड और इंस्टॉल हो गया।"
+                            }.onFailure { status = it.localizedMessage ?: "English ASR डाउनलोड विफल।" }
+                        }
+                    },
+                    enabled = !working && !englishAsrInstalled,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
