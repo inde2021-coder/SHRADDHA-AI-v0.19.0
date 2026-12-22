@@ -1438,7 +1438,7 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     """Create the relay's encrypted sender packet; the server only forwards opaque ciphertext."""
     import secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    target = target_device_id.encode("utf-8") if isinstance(target_device_id, str) else b""
+    source = sender_device_id.encode("ascii") if isinstance(sender_device_id, str) else b""
     if (not isinstance(jpeg, (bytes, bytearray)) or not jpeg or len(jpeg) > 2_500_000 or
             jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
             not isinstance(target_device_id, str) or not E2E_DEVICE_ID.fullmatch(target_device_id) or
@@ -1455,7 +1455,7 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     if len(aad) > 1_024 or not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
         raise ValueError("Invalid visual-frame AAD or peer key")
     ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
-    return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
+    return bytes((0x80 | frame_type, len(source))) + source + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
 def _is_windows_host() -> bool:
