@@ -18,7 +18,7 @@ object LanguageModelCapabilityCatalog {
         LanguageCapability("en", "English", "sherpa-onnx NeMo FastConformer / Whisper candidate", State.CANDIDATE_NOT_INTEGRATED,
             "Oomni Mithi Tiny Charvi Hindi-English ONNX voice (pinned, one-tap download)", State.READY_TO_DOWNLOAD,
             "Google ML Kit on-device translation (English)", State.READY_TO_DOWNLOAD,
-            "Offline English ASR is not enabled. Local Piper/VITS TTS can run after importing a licensed English voice pack with per-file SHA-256 verification. English offline ASR is not enabled. Charvi English TTS and on-device English translation are integrated; translation downloads its model on demand."),
+            "English offline ASR is not integrated. Charvi English TTS and on-device English translation are integrated; the translation model downloads on demand."),
         LanguageCapability("sa", "Sanskrit", "AI4Bharat IndicConformer / sherpa-onnx", State.READY_TO_DOWNLOAD,
             "Piper/VITS ONNX voice pack (licensed user import; specialist review)", State.USER_IMPORT_REQUIRED,
             "No validated Sanskrit translation runtime", State.CANDIDATE_NOT_INTEGRATED,
