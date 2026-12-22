@@ -80,6 +80,7 @@ Android app + paired Windows PC Companion
 - [x] Workspace Matrix: `general`, `research`, `communications`, `social`, `creative` profiles; capability registry active profile की exact allowlist लागू करता है। Profiles केवल पहले से registered adapters को सीमित करते हैं; कोई नया OS permission/action नहीं देते।
 - [x] Workspace Matrix: allowlist tests और public automation registry profile-gating tests।
 - [x] Chronos-lite: PC companion के लिए user-approved one-shot read-only hardware briefing; clipboard, active-window title, process list, history या background watchdog नहीं।
+- [x] Chronos-lite: PC Companion UI में अलग row पर explicit-consent `Chronos • One-time Workspace Briefing` button जोड़ा; cancel करने पर telemetry read नहीं होती।
 - [x] Chronos-lite privacy tests; hardware data aggregate CPU/RAM/battery/GPU-availability fields तक सीमित।
 - [x] ARM64 release APK/AAB build, release lint diagnostics, size report और artifact upload सफल (workflow run `51110446820`)।
 - [ ] Gesture: API 26-compatible on-device hand-landmark runtime/model selection; implementation अभी शुरू नहीं हुई।
