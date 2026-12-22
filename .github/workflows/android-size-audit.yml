@@ -1,5 +1,5 @@
 name: Android APK Size Audit
-# Run on the current main-compatible Android source after each PR update.
+# Build an installable debug APK as well as the optimized release bundle.
 
 on:
   pull_request:
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   arm64-release-size:
-    name: Build and measure arm64 release APK
+    name: Build installable arm64 APK and release bundle
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -32,10 +32,20 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Build optimized arm64 release APK and AAB
+      - name: Build and test signed debug APK and optimized release bundle
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease -PshraddhaAbi=arm64-v8a --no-daemon --stacktrace
+          ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleDebug :app:assembleRelease :app:bundleRelease -PshraddhaAbi=arm64-v8a --no-daemon --stacktrace
+      - name: Verify installable debug APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose "$apk"
+          "$apksigner" verify --print-certs "$apk"
       - name: Upload release lint diagnostics
         if: always()
         uses: actions/upload-artifact@v6
@@ -53,31 +63,33 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p size-report
-          apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          debug_apk="app/build/outputs/apk/debug/app-debug.apk"
           aab="app/build/outputs/bundle/release/app-release.aab"
-          test -n "$apk"
+          test -s "$debug_apk"
           test -s "$aab"
+          cp "$debug_apk" size-report/Shraddha-AI-0.19.2-arm64-debug.apk
+          cp "$aab" size-report/
           {
             echo "# Shraddha AI Android size report"
             echo
             echo "- Commit: $GITHUB_SHA"
             echo "- ABI filter: arm64-v8a"
+            echo "- Installable APK: signed debug APK (verified with apksigner)"
+            echo "- Release bundle: AAB (not directly installable by tapping)"
             echo "- Native library packaging: compressed in APK; extracted at install time"
             echo
             echo "| Artifact | Bytes | MiB |"
             echo "|---|---:|---:|"
-            for file in "$apk" "$aab"; do
+            for file in "size-report/Shraddha-AI-0.19.2-arm64-debug.apk" "$aab"; do
               bytes="$(stat -c '%s' "$file")"
               mib="$(awk -v n="$bytes" 'BEGIN { printf "%.2f", n/1048576 }')"
               printf '| %s | %s | %s |\n' "$(basename "$file")" "$bytes" "$mib"
             done
           } > size-report/ANDROID-SIZE-REPORT.md
-          cp "$apk" size-report/
-          cp "$aab" size-report/
           cat size-report/ANDROID-SIZE-REPORT.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         with:
-          name: shraddha-ai-arm64-size-audit
+          name: shraddha-ai-arm64-installable-apk
           path: size-report/*
           if-no-files-found: error
           retention-days: 30
