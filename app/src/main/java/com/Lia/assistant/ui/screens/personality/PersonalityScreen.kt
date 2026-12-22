@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,15 +94,14 @@ fun PersonalityScreen(
                 val isSelected = item == appState.personality
                 val cardShape = RoundedCornerShape(20.dp)
 
-                val borderModifier = if (isSelected) {
-                    Modifier.border(2.dp, colors.accent, cardShape)
-                } else {
-                    Modifier.border(1.dp, colors.surfaceBorder, cardShape)
-                }
+                val borderModifier = Modifier.border(
+                    width = if (isSelected) 2.dp else 1.dp,
+                    color = if (isSelected) colors.accent else colors.surfaceBorder,
+                    shape = cardShape
+                )
 
                 Box(
                     modifier = Modifier
-                        .scale(if (isSelected) 1.04f else 0.98f)
                         .clip(cardShape)
                         .then(borderModifier)
                         .background(if (isSelected) colors.surfaceRaised else colors.surfaceGlass)
