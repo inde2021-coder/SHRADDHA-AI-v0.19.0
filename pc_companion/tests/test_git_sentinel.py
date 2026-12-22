@@ -13,7 +13,7 @@ class GitSentinelTests(unittest.TestCase):
             calls = []
             class Result:
                 returncode = 0
-                stdout = str(root) + "\\n"
+                stdout = str(root) + "\n"
             def runner(command, **kwargs):
                 calls.append(command)
                 result = Result()
