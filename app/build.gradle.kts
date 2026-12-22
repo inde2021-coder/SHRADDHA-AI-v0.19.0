@@ -171,8 +171,8 @@ dependencies {
     // Prefixed WebRTC API avoids collisions with other bundled org.webrtc namespaces.
     implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
     // Java API and native runtime for consent-gated local biometric ONNX models.
-    // Keep the Java JNI bridge paired with its own libonnxruntime.so.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
+    // Sherpa-ONNX v2.0.1 is built against ONNX Runtime 1.28.2; keep the Java JNI bridge aligned with that bundled native ABI.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.2")
     // Runtime only; selected models are downloaded on demand and SHA-256 verified.
     // Native Android/JNI runtime for verified app-private IndicConformer models.
     implementation("com.github.k2-fsa:sherpa-onnx:v2.0.1") {
