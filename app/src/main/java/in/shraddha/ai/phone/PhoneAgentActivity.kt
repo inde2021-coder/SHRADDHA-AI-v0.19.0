@@ -298,8 +298,14 @@ class PhoneAgentActivity : AppCompatActivity() {
 
     private fun findContactNumbers(spoken: String): List<Pair<String, String>> {
         val cleaned = spoken
-            .replace(Regex("(?i)\\b(shraddha|please|call|phone|lagao|laga do|milao|ko|se)\\b"), " ")
-            .replace(Regex("(श्रद्धा|प्लीज|कृपया|फोन लगाओ|फोन लगा दो|कॉल करो|कॉल लगाओ|को फोन|को कॉल|को|से)"), " ")
+            .replace(
+                Regex("(?i)\\b(shraddha|please|call|phone|dial|karo|kar do|lagao|laga do|milao|ko|se|number)\\b"),
+                " "
+            )
+            .replace(
+                Regex("(श्रद्धा|प्लीज|कृपया|फोन लगाओ|फोन लगा दो|फोन करो|कॉल करो|कॉल लगाओ|कॉल मिला दो|डायल करो|को फोन|को कॉल|को|से)"),
+                " "
+            )
             .trim()
         val query = normalizeContactText(cleaned)
         if (query.isBlank()) return emptyList()
