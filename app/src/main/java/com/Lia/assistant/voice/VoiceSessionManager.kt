@@ -950,7 +950,13 @@ object VoiceSessionManager {
         // Offline voice has its own local PCM pipeline; apply the mute there too
         // so frames and any queued speech are discarded before recognition.
         offlineVoiceSession?.setMuted(next)
-        if (next) MithiTinyCharviRuntime.stop()
+        if (next) {
+            MithiTinyCharviRuntime.stop()
+            if (isTurnActive) {
+                isTurnActive = false
+                EchoGuard.notifyPlaybackStopped()
+            }
+        }
         _muted.value = next
         _statusText.value = if (next) "Microphone muted" else "Listening..."
     }
