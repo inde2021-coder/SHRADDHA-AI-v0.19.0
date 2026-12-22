@@ -18,6 +18,7 @@ try:
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
     from .workspace_briefing import WorkspaceBriefing
+    from .git_sentinel import inspect_git_workspace
 except ImportError:
     from capability_registry import CapabilityRegistry
     from playwright_browser_adapter import PlaywrightBrowserAdapter
@@ -32,6 +33,7 @@ except ImportError:
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
     from workspace_briefing import WorkspaceBriefing
+    from git_sentinel import inspect_git_workspace
 
 
 def build_default_registry(browser_page=None, workspace_profile="general"):
@@ -122,3 +124,8 @@ def get_workspace_briefing(user_approved=False, profile="general", include_hardw
         profile=profile,
         include_hardware=include_hardware,
     )
+
+
+def inspect_local_git_workspace(repo_path, timeout=5):
+    """Inspect a caller-selected local repository using read-only Git commands only."""
+    return inspect_git_workspace(repo_path, timeout=timeout)
