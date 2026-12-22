@@ -47,7 +47,6 @@
         android:roundIcon="@drawable/ic_shraddha"
         android:theme="@style/Theme.ShraddhaAI"
         android:supportsRtl="true">
-        <!-- Request delivery of the optional Google Play services Home/Matter module. -->
         <service
             android:name="com.google.android.gms.metadata.ModuleDependencies"
             tools:ignore="MissingClass"
@@ -63,11 +62,16 @@
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <activity android:name=".biometric.BiometricCaptureActivity" android:exported="false" android:screenOrientation="portrait" />
-        <!-- Shraddha AI uses the integrated LIA-designed Compose workspace as its launcher. -->
         <activity android:name="com.Lia.assistant.MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="shraddha" android:host="whatsapp" android:path="/compose" />
             </intent-filter>
         </activity>
         <activity android:name=".link.DeviceTransferActivity" android:exported="false" />
@@ -149,11 +153,11 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.lia.fileprovider" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/lia_file_paths" />
         </provider>
-            <activity android:name="com.Lia.assistant.action.MessageReviewActivity" android:exported="false" android:excludeFromRecents="true" android:label="Shraddha AI Message Review" />
+        <activity android:name="com.Lia.assistant.action.MessageReviewActivity" android:exported="false" android:excludeFromRecents="true" android:label="Shraddha AI Message Review" />
         <activity android:name="com.Lia.assistant.action.MessageComposeActivity" android:exported="false" android:label="Shraddha AI Message Composer" />
-    <activity android:name=".brain.PortableMemoryBackupActivity" android:exported="false" />
-    <activity android:name=".future.AndroidPackageInstallConfirmationActivity" android:exported="false" />
-    <receiver android:name=".future.AndroidPackageInstallResultReceiver" android:exported="false" />
-    <receiver android:name=".future.BackgroundTaskCancelReceiver" android:exported="false" />
-  </application>
+        <activity android:name=".brain.PortableMemoryBackupActivity" android:exported="false" />
+        <activity android:name=".future.AndroidPackageInstallConfirmationActivity" android:exported="false" />
+        <receiver android:name=".future.AndroidPackageInstallResultReceiver" android:exported="false" />
+        <receiver android:name=".future.BackgroundTaskCancelReceiver" android:exported="false" />
+    </application>
 </manifest>
