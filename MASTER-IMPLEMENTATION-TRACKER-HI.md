@@ -893,3 +893,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - पुराने Android CI run 51119491022 का अब final result SUCCESS है: API 34 PASS, API 35 PASS, Android unit tests/APK-AAB build PASS, backend tests PASS और Windows companion tests/package PASS। यह केवल SHA 98bde04 का प्रमाण है; इसके बाद के avatar/workflow commits पर कोई नया Android/emulator test नहीं चलाया।
 - Open PR audit: #423 current Charvi/local voice integration branch है; #422 में 1,998 changed files और 473,243 deletions दिखते हैं, इसलिए उसे बिना विस्तृत review merge नहीं करना। ULTRON PR #424 unmergeable है; #426, #428 और #429 क्रमशः #424 → #426 → #428 पर stacked हैं, इसलिए base conflict ठीक किए बिना इन्हें Main में merge नहीं करना। #428 अभी preview-only macro planner है; #429 transcript processor है, microphone/meeting UI integration नहीं।
 - इस entry में कोई feature DONE-VERIFIED घोषित नहीं किया गया। API 34/35, full Android build, physical-device UI और consolidated module verification अंतिम चरण के लिए pending हैं।
+
+### PR dependency status correction — 2026-12-22
+
+- Fresh GitHub API check: PR #424 `feat/ultron-capability-integration` currently reports `mergeable=true` (previous tracker note saying unmergeable is stale and superseded). Its digital-life unit tests and backend syntax/unit tests are PASS; arm64 release APK size/audit job is still IN_PROGRESS at run 51123409313. Do not merge until that required release job reaches a successful conclusion and the full diff has been reviewed.
+- PR #426 remains based on #424, #428 remains based on #426, and #429 remains based on #428. They are all currently mergeable against their declared parent branches; preserve the dependency order if these PRs are integrated.
+- Current active branch head is d51ebcb5e489e5870fd3cfca1b1f1f1f6b5dd4a7. Confirmed that final-test workflow gates, sequential API matrix setting, Home/Profile avatar inset and broken-image fallback are still present on this head.
