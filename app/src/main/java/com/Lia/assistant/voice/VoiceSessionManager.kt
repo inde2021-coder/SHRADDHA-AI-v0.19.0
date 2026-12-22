@@ -823,7 +823,7 @@ object VoiceSessionManager {
                 ) {
                     sessionEpoch.get() == epoch && _isActive.value && !_muted.value
                 }
-                if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
+                if (sessionEpoch.get() != epoch || !_isActive.value || _muted.value) return@launch
                 isTurnActive = false
                 EchoGuard.notifyPlaybackStopped()
                 if (charviResult.isSuccess) {
@@ -950,6 +950,7 @@ object VoiceSessionManager {
         // Offline voice has its own local PCM pipeline; apply the mute there too
         // so frames and any queued speech are discarded before recognition.
         offlineVoiceSession?.setMuted(next)
+        if (next) MithiTinyCharviRuntime.stop()
         _muted.value = next
         _statusText.value = if (next) "Microphone muted" else "Listening..."
     }
