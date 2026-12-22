@@ -69,7 +69,7 @@ fun SocialPublishingScreen(navController: NavController) {
     var mediaPickerOpen by remember { mutableStateOf(false) }
     var pickerPlatform by remember { mutableStateOf("telegram") }
     var pickerMediaKind by remember { mutableStateOf("image") }
-    var status by remember { mutableStateOf("Choose a platform, review the exact post, then publish now or schedule it.") }
+    var status by remember { mutableStateOf("प्लेटफ़ॉर्म चुनें, पोस्ट की समीक्षा करें और फिर अभी प्रकाशित करें या समय तय करें।") }
     var scheduledPosts by remember { mutableStateOf<JSONArray?>(null) }
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
