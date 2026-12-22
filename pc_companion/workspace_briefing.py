@@ -51,12 +51,16 @@ class WorkspaceBriefing:
                 raise RuntimeError("hardware_status_unavailable")
             # Expose only aggregate telemetry; no process list, window title,
             # clipboard, file paths, or device identifiers are returned.
+            gpu = status.get("gpu")
+            temperature = status.get("temperature")
             result["hardware"] = {
                 "platform": status.get("platform"),
-                "cpu": status.get("cpu", {}),
-                "memory": status.get("memory", {}),
-                "battery": status.get("battery"),
-                "gpu": {"available": bool(status.get("gpu", {}).get("available", False))},
-                "temperature": {"available": bool(status.get("temperature", {}).get("available", False))},
+                "cpu": status.get("cpu") if isinstance(status.get("cpu"), dict) else {},
+                "memory": status.get("memory") if isinstance(status.get("memory"), dict) else {},
+                "battery": status.get("battery") if isinstance(status.get("battery"), dict) else None,
+                "gpu": {"available": isinstance(gpu, dict) and gpu.get("available") is True},
+                "temperature": {
+                    "available": isinstance(temperature, dict) and temperature.get("available") is True
+                },
             }
         return result
