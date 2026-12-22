@@ -95,20 +95,14 @@ object LiveFrameIntelligence {
         }
         val frame = jpeg.copyOf()
         try {
-            // ML Kit expects the encoded frame's actual width and height before rotation/format.
-            // Passing byte-count as a dimension (or zero dimensions) throws before any task starts.
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(frame, 0, frame.size, bounds)
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) {
-                "Live vision frame is not a valid JPEG image."
+            // ML Kit's byte-array overload accepts raw NV21/YV12 buffers, not JPEG bytes.
+            // Decode the camera JPEG to a Bitmap and use the supported bitmap input path.
+            val bitmap = BitmapFactory.decodeByteArray(frame, 0, frame.size)
+                ?: error("Live vision frame is not a valid JPEG image.")
+            require(bitmap.width > 0 && bitmap.height > 0) {
+                "Live vision frame has invalid dimensions."
             }
-            val image = InputImage.fromByteArray(
-                frame,
-                bounds.outWidth,
-                bounds.outHeight,
-                0,
-                ImageFormat.JPEG
-            )
+            val image = InputImage.fromBitmap(bitmap, 0)
             val latinTask = latin.process(image)
             val devanagariTask = devanagari.process(image)
             val objectTask = detector.process(image)
@@ -147,6 +141,7 @@ object LiveFrameIntelligence {
                         Log.e(TAG, "Live vision task aggregation failed", error)
                         Result.failure(error)
                     } finally {
+                        bitmap.recycle()
                         frame.fill(0)
                         inFlight.set(false)
                     }
@@ -154,6 +149,7 @@ object LiveFrameIntelligence {
                 }
                 .addOnFailureListener { error ->
                     Log.e(TAG, "Live vision task completion failed", error)
+                    bitmap.recycle()
                     frame.fill(0)
                     inFlight.set(false)
                     runCatching { onResult(Result.failure(error)) }
