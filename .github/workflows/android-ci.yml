@@ -183,7 +183,35 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front none -memory 3072 -cores 2 -partition-size 4096
           pre-emulator-launch-script: adb start-server
           script: |
-            bash -c 'mkdir -p build/android-ui-capture; adb logcat -c || true; adb logcat -b all -v threadtime "*:E" "AndroidRuntime:V" "libc:V" "DEBUG:V" "LiveFrameIntelligence:V" > build/android-ui-capture/instrumentation-live-logcat.txt 2>&1 & LOGCAT_PID=$!; chmod +x ./gradlew; ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace; TEST_STATUS=$?; if [ "$TEST_STATUS" -eq 0 ]; then adb install -r app/build/outputs/apk/debug/app-debug.apk && adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk && adb shell pm grant in.shraddha.ai android.permission.CAMERA && adb shell cmd package check-permission android.permission.CAMERA in.shraddha.ai 0 | grep -q granted || TEST_STATUS=$?; fi; if [ "$TEST_STATUS" -eq 0 ]; then ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace; TEST_STATUS=$?; fi; if [ "$TEST_STATUS" -eq 0 ]; then bash .github/scripts/android-ci-smoke.sh; TEST_STATUS=$?; fi; if [ "$TEST_STATUS" -ne 0 ]; then { echo "===== adb devices ====="; timeout 15s adb devices -l || true; echo "===== crash buffer ====="; timeout 20s adb logcat -d -b crash -v threadtime || true; echo "===== full logcat tail ====="; timeout 30s adb logcat -d -b all -v threadtime || true; echo "===== app process list ====="; timeout 15s adb shell ps -A || true; echo "===== app memory ====="; timeout 20s adb shell dumpsys meminfo in.shraddha.ai || true; echo "===== activity exit info ====="; timeout 20s adb shell dumpsys activity exit-info in.shraddha.ai || true; echo "===== camera service ====="; timeout 20s adb shell dumpsys media.camera || true; echo "===== guest memory ====="; timeout 15s adb shell cat /proc/meminfo || true; } > build/android-ui-capture/failure-diagnostics.txt 2>&1; timeout 10s adb logcat -d -b all -v threadtime > build/android-ui-capture/instrumentation-logcat-tail.txt 2>&1 || true; fi; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; exit "$TEST_STATUS"'
+            set -Eeuo pipefail
+            mkdir -p build/android-ui-capture
+            chmod +x ./gradlew .github/scripts/wait-for-android-emulator.sh .github/scripts/android-ci-smoke.sh
+
+            # Build first; no emulator work is attempted until the complete device
+            # readiness probe confirms ADB, user storage and Android services.
+            ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
+            bash .github/scripts/wait-for-android-emulator.sh
+            SERIAL="$(tr -d '\r\n' < "${RUNNER_TEMP:-/tmp}/shraddha-emulator-serial")"
+            export ANDROID_SERIAL="$SERIAL"
+            ADB="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/platform-tools/adb"
+
+            adb logcat -c || true
+            adb logcat -b all -v threadtime "*:E" "AndroidRuntime:V" "libc:V" "DEBUG:V" "LiveFrameIntelligence:V" > build/android-ui-capture/instrumentation-live-logcat.txt 2>&1 &
+            LOGCAT_PID=$!
+            trap 'kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true' EXIT
+
+            # Install only the app APK here. Gradle's connected test task owns
+            # installation of the instrumentation APK, avoiding duplicate installs.
+            adb -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
+            adb -s "$SERIAL" shell pm grant in.shraddha.ai android.permission.CAMERA
+            CAMERA_PERMISSION="$(adb -s "$SERIAL" shell pm check-permission in.shraddha.ai android.permission.CAMERA 0 | tr -d '\r')"
+            if [[ "$CAMERA_PERMISSION" != "granted" ]]; then
+              echo "Camera permission verification failed: $CAMERA_PERMISSION"
+              exit 1
+            fi
+
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            bash .github/scripts/android-ci-smoke.sh
       - name: Capture emulator diagnostics
         if: ${{ always() }}
         shell: bash
