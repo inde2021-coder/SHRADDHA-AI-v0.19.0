@@ -42,6 +42,7 @@ import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.brain.LocalOfflineLlm
 import `in`.shraddha.ai.learning.OnDeviceTranslationRuntime
 import com.Lia.assistant.voice.EnglishOfflineAsrRuntime
+import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +66,11 @@ fun OfflineModelScreen(navController: NavController) {
     var working by remember { mutableStateOf(false) }
     var showRemove by remember { mutableStateOf(false) }
     var englishAsrInstalled by remember { mutableStateOf(EnglishOfflineAsrRuntime.isInstalled(context)) }
+    var selectedVoiceLanguage by remember { mutableStateOf(OfflineShraddhaVoiceRuntime.Language.HINDI) }
+    var voiceLanguageMenu by remember { mutableStateOf(false) }
+    var voiceStatus by remember {
+        mutableStateOf(OfflineShraddhaVoiceRuntime.status(context, OfflineShraddhaVoiceRuntime.Language.HINDI).detail)
+    }
     var translationSource by remember { mutableStateOf("hi") }
     var translationTarget by remember { mutableStateOf("en") }
     var translationInput by remember { mutableStateOf("") }
@@ -130,6 +136,23 @@ fun OfflineModelScreen(navController: NavController) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
+    }
+
+    val voiceFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            working = true
+            voiceStatus = "वॉइस पैक की फाइलें और SHA-256 जाँची जा रही हैं…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    OfflineShraddhaVoiceRuntime.installFromTree(
+                        context.applicationContext, uri, selectedVoiceLanguage
+                    )
+                }
+                working = false
+                result.onSuccess { voiceStatus = it.detail }
+                    .onFailure { voiceStatus = it.localizedMessage ?: "Voice pack import failed." }
+            }
+        }
     }
 
     Column(
@@ -212,6 +235,36 @@ fun OfflineModelScreen(navController: NavController) {
                 )
                 if (answer.isNotBlank()) Text(answer, color = colors.textPrimary)
                 Text("यह सुविधा तभी चलेगी जब आप संगत मॉडल वेट्स इम्पोर्ट करेंगे। मॉडल का आकार और लाइसेंस अलग-अलग होने के कारण मॉडल फ़ाइलें APK में शामिल नहीं हैं। कोई नकली जवाब या स्वचालित क्लाउड विकल्प उपयोग नहीं होता।", color = colors.textSecondary)
+            }
+        }
+        NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("ऑफलाइन आवाज़ लाइब्रेरी", color = colors.accent)
+                Text("हिंदी, मराठी, संस्कृत और English के लिए लाइसेंस सहित Piper/VITS voice pack फ़ोल्डर इम्पोर्ट करें। हर फ़ाइल का SHA-256 manifest अनिवार्य है।", color = colors.textSecondary)
+                Box {
+                    NovaButton(
+                        text = "भाषा: ${selectedVoiceLanguage.name.lowercase()}",
+                        onClick = { voiceLanguageMenu = true },
+                        enabled = !working,
+                        type = NovaButtonType.SECONDARY
+                    )
+                    DropdownMenu(expanded = voiceLanguageMenu, onDismissRequest = { voiceLanguageMenu = false }) {
+                        OfflineShraddhaVoiceRuntime.Language.entries.forEach { language ->
+                            DropdownMenuItem(text = { Text(language.name.lowercase().replaceFirstChar { it.uppercase() }) }, onClick = {
+                                selectedVoiceLanguage = language
+                                voiceLanguageMenu = false
+                                voiceStatus = OfflineShraddhaVoiceRuntime.status(context, language).detail
+                            })
+                        }
+                    }
+                }
+                Text(voiceStatus, color = colors.textSecondary)
+                NovaButton(
+                    text = if (working) "कृपया प्रतीक्षा करें…" else "Voice pack फ़ोल्डर इम्पोर्ट करें",
+                    onClick = { voiceFolderPicker.launch(null) },
+                    enabled = !working,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
