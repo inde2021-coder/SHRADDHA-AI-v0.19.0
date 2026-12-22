@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,9 +40,11 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.brain.LocalOfflineLlm
+import `in`.shraddha.ai.learning.OnDeviceTranslationRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
 import java.io.File
 
 private const val MODEL_PREFS = "shraddha_offline_model"
@@ -57,6 +63,13 @@ fun OfflineModelScreen(navController: NavController) {
     var answer by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var showRemove by remember { mutableStateOf(false) }
+    var translationSource by remember { mutableStateOf("hi") }
+    var translationTarget by remember { mutableStateOf("en") }
+    var translationInput by remember { mutableStateOf("") }
+    var translationOutput by remember { mutableStateOf("") }
+    var translationSourceMenu by remember { mutableStateOf(false) }
+    var translationTargetMenu by remember { mutableStateOf(false) }
+    val translationLanguages = listOf("hi" to "हिन्दी", "en" to "English", "mr" to "मराठी")
 
     fun importModel(uri: Uri) {
         working = true
@@ -197,6 +210,80 @@ fun OfflineModelScreen(navController: NavController) {
                 )
                 if (answer.isNotBlank()) Text(answer, color = colors.textPrimary)
                 Text("यह सुविधा तभी चलेगी जब आप संगत मॉडल वेट्स इम्पोर्ट करेंगे। मॉडल का आकार और लाइसेंस अलग-अलग होने के कारण मॉडल फ़ाइलें APK में शामिल नहीं हैं। कोई नकली जवाब या स्वचालित क्लाउड विकल्प उपयोग नहीं होता।", color = colors.textSecondary)
+            }
+        }
+        NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("ऑफलाइन अनुवाद", color = colors.accent)
+                Text("Hindi, English और Marathi के अनुवाद मॉडल पहली बार डाउनलोड होंगे। इसके बाद अनुवाद इसी डिवाइस पर होगा।", color = colors.textSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        NovaButton(
+                            text = "से: ${translationLanguages.first { it.first == translationSource }.second}",
+                            onClick = { translationSourceMenu = true },
+                            enabled = !working,
+                            type = NovaButtonType.SECONDARY
+                        )
+                        DropdownMenu(expanded = translationSourceMenu, onDismissRequest = { translationSourceMenu = false }) {
+                            translationLanguages.filter { it.first != translationTarget }.forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    translationSource = code
+                                    translationSourceMenu = false
+                                })
+                            }
+                        }
+                    }
+                    Box {
+                        NovaButton(
+                            text = "में: ${translationLanguages.first { it.first == translationTarget }.second}",
+                            onClick = { translationTargetMenu = true },
+                            enabled = !working,
+                            type = NovaButtonType.SECONDARY
+                        )
+                        DropdownMenu(expanded = translationTargetMenu, onDismissRequest = { translationTargetMenu = false }) {
+                            translationLanguages.filter { it.first != translationSource }.forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    translationTarget = code
+                                    translationTargetMenu = false
+                                })
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = translationInput,
+                    onValueChange = { translationInput = it.take(20_000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("अनुवाद के लिए टेक्स्ट लिखें…") },
+                    minLines = 2,
+                    enabled = !working
+                )
+                NovaButton(
+                    text = if (working) "अनुवाद हो रहा है…" else "ऑफलाइन अनुवाद करें",
+                    onClick = {
+                        working = true
+                        translationOutput = ""
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    OnDeviceTranslationRuntime.translate(
+                                        context.applicationContext,
+                                        translationSource,
+                                        translationTarget,
+                                        translationInput
+                                    ).await()
+                                }
+                            }
+                            working = false
+                            result.onSuccess { translationOutput = it }
+                                .onFailure { status = it.localizedMessage ?: "ऑफलाइन अनुवाद विफल।" }
+                        }
+                    },
+                    enabled = !working && translationInput.isNotBlank() &&
+                        OnDeviceTranslationRuntime.isSupportedPair(translationSource, translationTarget),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (translationOutput.isNotBlank()) Text(translationOutput, color = colors.textPrimary)
             }
         }
     }
