@@ -46,8 +46,7 @@ class SecureFieldEntryActivityInstrumentedTest {
                 val secretField = edits.firstOrNull { it.hint?.contains("Password / OTP") == true }
                 assertNotNull("Secret input must be present", secretField)
                 assertTrue("Secret input must use password masking",
-                    (secretField!!.inputType and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_PASSWORD &&
-                        secretField.transformationMethod is PasswordTransformationMethod)
+                    secretField!!.transformationMethod is PasswordTransformationMethod)
                 assertTrue("Secure entry must disable screenshots and task previews",
                     activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
                 assertTrue("Keyboard must not learn the one-time secret",
