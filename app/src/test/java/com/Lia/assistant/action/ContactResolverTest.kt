@@ -31,6 +31,16 @@ class ContactResolverTest {
         assertTrue(multiple is ContactLookupResult.Ambiguous)
     }
 
+    @Test fun voiceCallPhrasesAreReducedToContactNames() {
+        assertEquals("Ravi", ContactResolver.normalizeContactQuery("Ravi ko call karo"))
+        assertEquals("राहुल", ContactResolver.normalizeContactQuery("राहुल को फोन लगाओ"))
+        val result = ContactResolver.resolveCandidates(
+            "Ravi ko call karo",
+            listOf("Ravi" to "+911111111111")
+        )
+        assertTrue(result is ContactLookupResult.Found)
+    }
+
     @Test fun missingAndDirectPhoneQueriesAreHandledExplicitly() {
         assertTrue(ContactResolver.resolveCandidates("Unknown", emptyList()) is ContactLookupResult.NotFound)
         assertTrue(ContactResolver.isDirectPhoneNumber("+91 98765-43210"))
