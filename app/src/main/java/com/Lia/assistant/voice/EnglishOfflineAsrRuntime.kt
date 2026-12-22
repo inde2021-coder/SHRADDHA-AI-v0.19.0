@@ -55,6 +55,20 @@ object EnglishOfflineAsrRuntime {
         check(dir.exists() || dir.mkdirs()) { "English ASR model folder could not be created." }
         val archive = File(dir.parentFile, "english-parakeet.tar.bz2.part")
         val staging = File(dir.parentFile, "english-parakeet.installing")
+        val backup = File(dir.parentFile, "english-parakeet.previous")
+
+        // Recover an interrupted replacement before starting another one. Never delete
+        // the only previous model copy just because a backup directory already exists.
+        if (backup.exists()) {
+            if (!dir.exists()) {
+                check(backup.renameTo(dir)) { "Could not restore the previous English ASR model." }
+            } else if (isInstalled(context)) {
+                check(backup.deleteRecursively()) { "Verified English ASR model is ready, but stale backup cleanup failed." }
+            } else {
+                check(dir.deleteRecursively()) { "Could not remove an incomplete English ASR replacement; previous model remains preserved." }
+                check(backup.renameTo(dir)) { "Could not restore the previous English ASR model." }
+            }
+        }
         check(!staging.exists() || staging.deleteRecursively()) { "Cannot clear interrupted English ASR staging folder." }
         try {
             val request = Request.Builder().url(ARCHIVE_URL).header("User-Agent", "ShraddhaAI-English-ASR").build()
@@ -112,20 +126,22 @@ object EnglishOfflineAsrRuntime {
                 }
             }
             check(extracted == setOf("model.int8.onnx", "tokens.txt")) { "English ASR archive is missing required files." }
-            val backup = File(dir.parentFile, "english-parakeet.previous")
-            backup.deleteRecursively()
             if (dir.exists()) check(dir.renameTo(backup)) { "Cannot preserve previous English ASR model." }
             if (!staging.renameTo(dir)) {
                 if (backup.exists()) backup.renameTo(dir)
                 error("Cannot activate English ASR model.")
             }
-            check(backup.deleteRecursively()) { "English ASR installed, but old backup cleanup failed." }
+            check(isInstalled(context)) { "Installed English ASR files failed the post-install validation." }
+            check(!backup.exists() || backup.deleteRecursively()) {
+                "English ASR is installed, but the previous model backup could not be safely cleaned up."
+            }
             recognizer?.release()
             recognizer = null
             progress("English offline ASR installed and archive integrity verified.")
         } finally {
             archive.delete()
             staging.deleteRecursively()
+            if (!dir.exists() && backup.exists()) backup.renameTo(dir)
         }
     }
 
