@@ -3,6 +3,7 @@ package `in`.shraddha.ai.vision
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.ObjectDetection
@@ -95,6 +96,13 @@ object LiveFrameIntelligence {
         }
         val frame = jpeg.copyOf()
         var decodedBitmap: Bitmap? = null
+        val pendingTasks = mutableListOf<Task<*>>()
+        fun releaseFrame() {
+            decodedBitmap?.let { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
+            decodedBitmap = null
+            frame.fill(0)
+            inFlight.set(false)
+        }
         try {
             // ML Kit's byte-array overload accepts raw NV21/YV12 buffers, not JPEG bytes.
             // Decode the camera JPEG to a Bitmap and use the supported bitmap input path.
@@ -105,9 +113,9 @@ object LiveFrameIntelligence {
                 "Live vision frame has invalid dimensions."
             }
             val image = InputImage.fromBitmap(bitmap, 0)
-            val latinTask = latin.process(image)
-            val devanagariTask = devanagari.process(image)
-            val objectTask = detector.process(image)
+            val latinTask = latin.process(image).also { pendingTasks += it }
+            val devanagariTask = devanagari.process(image).also { pendingTasks += it }
+            val objectTask = detector.process(image).also { pendingTasks += it }
             Tasks.whenAllComplete(latinTask, devanagariTask, objectTask)
                 .addOnSuccessListener {
                     val result = try {
@@ -143,28 +151,29 @@ object LiveFrameIntelligence {
                         Log.e(TAG, "Live vision task aggregation failed", error)
                         Result.failure(error)
                     } finally {
-                        decodedBitmap?.recycle()
-                        decodedBitmap = null
-                        frame.fill(0)
-                        inFlight.set(false)
+                        releaseFrame()
                     }
                     runCatching { onResult(result) }
                 }
                 .addOnFailureListener { error ->
                     Log.e(TAG, "Live vision task completion failed", error)
-                    decodedBitmap?.recycle()
-                    decodedBitmap = null
-                    frame.fill(0)
-                    inFlight.set(false)
+                    releaseFrame()
                     runCatching { onResult(Result.failure(error)) }
                 }
         } catch (error: Exception) {
             Log.e(TAG, "Live vision frame processing could not start", error)
-            decodedBitmap?.recycle()
-            decodedBitmap = null
-            frame.fill(0)
-            inFlight.set(false)
-            runCatching { onResult(Result.failure(error)) }
+            val failureResult = Result.failure<Observation>(error)
+            if (pendingTasks.isEmpty()) {
+                releaseFrame()
+                runCatching { onResult(failureResult) }
+            } else {
+                // A recognizer can throw while another task is already reading the bitmap.
+                // Keep the frame alive until every task that did start has completed.
+                Tasks.whenAllComplete(pendingTasks).addOnCompleteListener {
+                    releaseFrame()
+                    runCatching { onResult(failureResult) }
+                }
+            }
         }
     }
 
