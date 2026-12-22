@@ -8,6 +8,7 @@ env:
 on:
   push:
     branches:
+      - main
       - feature/complete-pending-shraddha-features
       - integration/shraddha-complete-coding-v2
       - feat/hindi-hinglish-workflow-routing
@@ -61,6 +62,7 @@ jobs:
           base: ${{ github.event.pull_request.base.ref || 'main' }}
           filters: |
             android:
+              - '.github/workflows/android-ci.yml'
               - 'app/**'
               - 'gradle/**'
               - 'gradlew'
