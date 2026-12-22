@@ -48,7 +48,8 @@ Android app + paired Windows PC Companion
 
 - [x] Repositories, current open PRs, source trees और existing SHRADDHA foundations inspect किए।
 - [x] ULTRON modules और SHRADDHA equivalents का प्रारंभिक mapping किया।
-- [ ] Cerebro: encrypted multilingual semantic retrieval design + tests; existing memory API के साथ integration।
+- [x] Cerebro: existing local knowledge graph के ऊपर Unicode Hindi/English semantic-style retrieval और unit tests जोड़े; encrypted graph में मौजूद user-controlled notes पर local-only search।
+- [ ] Cerebro: current UI/assistant retrieval call sites में wiring और Android CI validation।
 - [ ] Workspace Matrix: named profiles, per-profile allowlisted capabilities और tests।
 - [ ] Chronos: opt-in read-only context signals, privacy controls और tests।
 - [ ] Gesture: consent-based Android prototype, false-positive/lighting tests; default off।
