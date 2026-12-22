@@ -22,6 +22,16 @@ class KnowledgeGraphSemanticSearchTest {
         assertEquals("title", KnowledgeGraphSemanticSearch.search(graph, "Windows workspace").first().id)
     }
 
+    @Test fun relationshipContextMakesLinkedNodesDiscoverable() {
+        val graph = KnowledgeGraph()
+        graph.upsert(KnowledgeNode("customer", "Customer", "person", "Rental account", 10L))
+        graph.upsert(KnowledgeNode("booking", "Tent House", "project", "Utensil rental", 20L))
+        graph.connect("customer", "reserves_for", "booking")
+
+        val results = KnowledgeGraphSemanticSearch.search(graph, "reserves")
+        assertEquals(setOf("customer", "booking"), results.map { it.id }.toSet())
+    }
+
     @Test fun emptyQueriesAndEmptyGraphsReturnNoResults() {
         val graph = KnowledgeGraph()
         assertTrue(KnowledgeGraphSemanticSearch.search(graph, "Hindi").isEmpty())
