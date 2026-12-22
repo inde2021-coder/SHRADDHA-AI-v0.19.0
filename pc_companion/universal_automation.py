@@ -17,6 +17,7 @@ try:
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
+    from .workspace_briefing import WorkspaceBriefing
 except ImportError:
     from capability_registry import CapabilityRegistry
     from playwright_browser_adapter import PlaywrightBrowserAdapter
@@ -30,6 +31,7 @@ except ImportError:
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
+    from workspace_briefing import WorkspaceBriefing
 
 
 def build_default_registry(browser_page=None):
@@ -109,3 +111,12 @@ def run_universal_command(command, request_id, idempotency_key, journal_path,
             if step.capability in {"whatsapp.messaging", "email.send", "instagram.profile"}:
                 context.set("recipient", step.target)
     return result
+
+
+def get_workspace_briefing(user_approved=False, profile="general", include_hardware=True):
+    """Return one user-approved, read-only workstation snapshot; never starts a watchdog."""
+    return WorkspaceBriefing().capture(
+        user_approved=user_approved,
+        profile=profile,
+        include_hardware=include_hardware,
+    )
