@@ -45,12 +45,6 @@ class LocalKnowledgeConversationBridge(context: Context) {
                     "स्थानीय निजी ज्ञान अभी पढ़ा नहीं जा सका। कोई cloud fallback नहीं किया गया।",
                     emptyList(), error.message ?: error.javaClass.simpleName)
             }
-        if (hits.isEmpty()) {
-            return ContextResult(false,
-                "आपके सुरक्षित स्थानीय दस्तावेज़ों में इस प्रश्न से संबंधित प्रमाणित जानकारी नहीं मिली।",
-                emptyList())
-        }
-
         val graphHits = graph.search(query.trim(), limit.coerceIn(1, DEFAULT_HIT_LIMIT))
             .getOrElse { error ->
                 return ContextResult(false,
