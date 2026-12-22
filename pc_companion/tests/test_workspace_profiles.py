@@ -1,6 +1,7 @@
 import unittest
 
 from pc_companion.capability_registry import CapabilityRegistry
+from pc_companion.universal_automation import build_default_registry
 
 
 class DummyAdapter:
@@ -49,6 +50,19 @@ class WorkspaceProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown_workspace_profile"):
             self.registry.set_workspace_profile("gaming")
         self.assertEqual(self.registry.workspace_profiles.active_profile.name, "research")
+
+    def test_public_automation_registry_uses_selected_profile(self):
+        class VisiblePage:
+            url = "https://mail.google.com"
+
+        research = build_default_registry(VisiblePage(), workspace_profile="research")
+        self.assertEqual(research.workspace_profiles.active_profile.name, "research")
+        self.assertEqual(research.resolve("browser.page").name, "visible_general_browser")
+        with self.assertRaises(LookupError):
+            research.resolve("email.send")
+
+        communications = build_default_registry(VisiblePage(), workspace_profile="communications")
+        self.assertEqual(communications.resolve("email.send").name, "gmail_web")
 
     def test_preflight_blocks_entire_plan_before_any_adapter_side_effect(self):
         self.registry.set_workspace_profile("research")
