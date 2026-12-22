@@ -36,25 +36,25 @@ import java.text.DecimalFormat
 @Composable
 fun EngineeringWorkbenchScreen(navController: NavController) {
     val colors = LocalNovaColors.current
-    var voltage by remember { mutableStateOf("12") }
-    var resistance by remember { mutableStateOf("1000") }
-    var current by remember { mutableStateOf("0.02") }
-    var ledSupply by remember { mutableStateOf("12") }
-    var ledForward by remember { mutableStateOf("2") }
-    var ledCurrent by remember { mutableStateOf("20") }
-    var dividerSupply by remember { mutableStateOf("12") }
-    var topResistor by remember { mutableStateOf("10000") }
-    var bottomResistor by remember { mutableStateOf("10000") }
-    var result by remember { mutableStateOf("Enter values to calculate. Results are estimates, not certified designs.") }
+    var voltage by remember { mutableStateOf("") }
+    var resistance by remember { mutableStateOf("") }
+    var current by remember { mutableStateOf("") }
+    var ledSupply by remember { mutableStateOf("") }
+    var ledForward by remember { mutableStateOf("") }
+    var ledCurrent by remember { mutableStateOf("") }
+    var dividerSupply by remember { mutableStateOf("") }
+    var topResistor by remember { mutableStateOf("") }
+    var bottomResistor by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("गणना के परिणाम यहाँ दिखेंगे।") }
     var projectName by remember { mutableStateOf("") }
-    var seriesLedCount by remember { mutableStateOf("1") }
+    var seriesLedCount by remember { mutableStateOf("") }
     var netlist by remember { mutableStateOf("") }
     var circuitNetlist by remember { mutableStateOf("") }
-    var boardWidthMm by remember { mutableStateOf("80") }
-    var boardHeightMm by remember { mutableStateOf("50") }
-    var plateThicknessMm by remember { mutableStateOf("3") }
-    var holeDiameterMm by remember { mutableStateOf("4") }
-    var holeOffsetMm by remember { mutableStateOf("8") }
+    var boardWidthMm by remember { mutableStateOf("") }
+    var boardHeightMm by remember { mutableStateOf("") }
+    var plateThicknessMm by remember { mutableStateOf("") }
+    var holeDiameterMm by remember { mutableStateOf("") }
+    var holeOffsetMm by remember { mutableStateOf("") }
     var pendingNetlist by remember { mutableStateOf("") }
     var exportText by remember { mutableStateOf("") }
     var showExportDialog by remember { mutableStateOf(false) }
