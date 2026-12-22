@@ -2,6 +2,7 @@ package `in`.shraddha.ai.operator
 
 import android.content.pm.PackageManager
 import android.text.InputType
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -45,7 +46,8 @@ class SecureFieldEntryActivityInstrumentedTest {
                 val secretField = edits.firstOrNull { it.hint?.contains("Password / OTP") == true }
                 assertNotNull("Secret input must be present", secretField)
                 assertTrue("Secret input must use password masking",
-                    (secretField!!.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) == InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                    (secretField!!.inputType and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_PASSWORD &&
+                        secretField.transformationMethod is PasswordTransformationMethod)
                 assertTrue("Secure entry must disable screenshots and task previews",
                     activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
                 assertTrue("Keyboard must not learn the one-time secret",
