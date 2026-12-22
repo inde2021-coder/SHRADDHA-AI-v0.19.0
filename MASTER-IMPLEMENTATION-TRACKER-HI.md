@@ -899,3 +899,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Fresh GitHub API check: PR #424 `feat/ultron-capability-integration` currently reports `mergeable=true` (previous tracker note saying unmergeable is stale and superseded). Its digital-life unit tests and backend syntax/unit tests are PASS; arm64 release APK size/audit job is still IN_PROGRESS at run 51123409313. Do not merge until that required release job reaches a successful conclusion and the full diff has been reviewed.
 - PR #426 remains based on #424, #428 remains based on #426, and #429 remains based on #428. They are all currently mergeable against their declared parent branches; preserve the dependency order if these PRs are integrated.
 - Current active branch head is d51ebcb5e489e5870fd3cfca1b1f1f1f6b5dd4a7. Confirmed that final-test workflow gates, sequential API matrix setting, Home/Profile avatar inset and broken-image fallback are still present on this head.
+
+### 2026-12-23 — Charvi model downloader hardening और CAD/Engineering input guards (केवल coding)
+
+- Charvi/Mithi Tiny model downloader में OkHttp automatic redirects बंद किए। अब हर redirect को manually resolve करके HTTPS, standard port 443, no user-info और Hugging Face / hf.co / raw.githubusercontent.com host allowlist पर validate किया जाता है; redirect chain अधिकतम 5 hops है। इससे untrusted redirect target पर request भेजने का जोखिम घटता है।
+- PinnedDownloadPolicyTest में accepted official model/CDN hosts और HTTP, lookalike host, untrusted host, non-standard port तथा user-info URL rejection के regression cases जोड़े गए।
+- PR #430 के source audit में Engineering Workbench के BOM export में blank inputs को 0.0 मानने और CAD XYZ Move/Scale/Rotate में blank inputs को NaN के रूप में भेजने के paths मिले; guards जोड़े गए। ये changes अभी PR #430 branch पर हैं और main में merge नहीं हुए।
+- PR #421 stale/conflicted है (main से बहुत पीछे); उसे wholesale merge नहीं करना। UI changes को current main-compatible source पर selectively reconcile करना होगा।
+- Final Android workflow gate PR #423 में है: API 34/35 emulator matrix और APK/AAB final build manual dispatch के explicit boolean opt-in के बिना नहीं चलेंगे। Coding phase में emulator matrix शुरू नहीं करनी है।
+- इस entry के लिए कोई API 34/35 emulator, APK/AAB final build या physical-device test manually शुरू नहीं किया गया। New source/test files का consolidated verification अंतिम coding-complete phase में बाकी है।
