@@ -1,5 +1,8 @@
 import java.util.Properties
 import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import org.gradle.api.tasks.Sync
 
 plugins {
@@ -117,7 +120,65 @@ val prepareMainAssets = tasks.register<Sync>("prepareMainAssets") {
     into(filteredMainAssets)
 }
 android.sourceSets.getByName("main").assets.setSrcDirs(listOf(filteredMainAssets))
+
 tasks.named("preBuild").configure { dependsOn(prepareMainAssets) }
+
+// Sherpa-ONNX v2.0.1 is built against the upstream ONNX Runtime 1.28.2
+// Android bundle. That exact bundle is published as a GitHub release ZIP,
+// not as a Maven Central artifact, so verify and expose it as a local AAR.
+val onnxRuntimeVersion = "1.28.2"
+val onnxRuntimeAar = layout.buildDirectory.file("generated/onnxruntime/onnxruntime-android-$onnxRuntimeVersion.aar")
+val onnxRuntimeSha256 = "01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d"
+val prepareOnnxRuntimeAar = tasks.register("prepareOnnxRuntimeAar") {
+    outputs.file(onnxRuntimeAar)
+    doLast {
+        val target = onnxRuntimeAar.get().asFile
+        target.parentFile.mkdirs()
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+        if (!target.isFile || sha256(target) != onnxRuntimeSha256) {
+            val download = File(target.parentFile, "${target.name}.download")
+            URL("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$onnxRuntimeVersion/onnxruntime-android-$onnxRuntimeVersion.zip")
+                .openConnection()
+                .apply {
+                    connectTimeout = 30_000
+                    readTimeout = 120_000
+                }
+                .getInputStream()
+                .use { input -> download.outputStream().use { output -> input.copyTo(output) } }
+            check(sha256(download) == onnxRuntimeSha256) {
+                "ONNX Runtime $onnxRuntimeVersion download failed SHA-256 verification."
+            }
+            ZipFile(download).use { archive ->
+                listOf(
+                    "classes.jar",
+                    "AndroidManifest.xml",
+                    "jni/arm64-v8a/libonnxruntime.so",
+                    "jni/arm64-v8a/libonnxruntime4j_jni.so",
+                    "jni/armeabi-v7a/libonnxruntime.so",
+                    "jni/armeabi-v7a/libonnxruntime4j_jni.so",
+                    "jni/x86/libonnxruntime.so",
+                    "jni/x86/libonnxruntime4j_jni.so",
+                    "jni/x86_64/libonnxruntime.so",
+                    "jni/x86_64/libonnxruntime4j_jni.so"
+                ).forEach { entry ->
+                    check(archive.getEntry(entry) != null) { "ONNX Runtime bundle is missing $entry." }
+                }
+            }
+            check(download.renameTo(target)) { "Unable to prepare verified ONNX Runtime AAR." }
+        }
+    }
+}
 
 // sherpa-onnx Android AAR bundles the Kotlin API itself. Exclude its JVM jar
 // across every configuration so no transitive path reintroduces duplicate classes.
@@ -172,7 +233,7 @@ dependencies {
     implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
     // Java API and native runtime for consent-gated local biometric ONNX models.
     // Sherpa-ONNX v2.0.1 is built against ONNX Runtime 1.28.2; keep the Java JNI bridge aligned with that bundled native ABI.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.2")
+    implementation(files(onnxRuntimeAar).builtBy(prepareOnnxRuntimeAar))
     // Runtime only; selected models are downloaded on demand and SHA-256 verified.
     // Native Android/JNI runtime for verified app-private IndicConformer models.
     implementation("com.github.k2-fsa:sherpa-onnx:v2.0.1") {
