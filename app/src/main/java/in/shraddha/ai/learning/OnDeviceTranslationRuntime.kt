@@ -39,7 +39,7 @@ object OnDeviceTranslationRuntime {
             ?: throw IllegalArgumentException("Offline translation is not available for '$languageTag'.")
         val model = TranslateRemoteModel.Builder(language).build()
         val conditions = DownloadConditions.Builder().apply {
-            if (requireWifi) requireWifi()
+            if (requireWifi) this.requireWifi()
         }.build()
         return RemoteModelManager.getInstance().download(model, conditions)
     }
@@ -78,7 +78,7 @@ object OnDeviceTranslationRuntime {
             TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build()
         )
         val conditions = DownloadConditions.Builder().apply {
-            if (requireWifiForModelDownload) requireWifi()
+            if (requireWifiForModelDownload) this.requireWifi()
         }.build()
         return translator.downloadModelIfNeeded(conditions)
             .continueWithTask { download ->
