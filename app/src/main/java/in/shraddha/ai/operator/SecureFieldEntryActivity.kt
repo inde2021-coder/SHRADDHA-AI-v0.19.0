@@ -24,7 +24,7 @@ import `in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy
 class SecureFieldEntryActivity : Activity() {
     private lateinit var packageInput: EditText
     private lateinit var targetLabel: EditText
-    private lateinit var secretInput: EditText
+    internal lateinit var secretInput: EditText
     private lateinit var status: TextView
     private var pendingSecret: CharArray? = null
 
