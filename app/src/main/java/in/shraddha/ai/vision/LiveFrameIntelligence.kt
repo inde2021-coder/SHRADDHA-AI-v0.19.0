@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal fun sanitizeVisionText(value: String, maxLength: Int): String =
     value.filterNot { character ->
         val type = Character.getType(character.code)
-        (type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t')) ||
+        (type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t')) ||
             (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
     }.take(maxLength).trim()
 
@@ -52,7 +52,7 @@ object LiveFrameIntelligence {
         val combinedText = listOfNotNull(latinText, devanagariText)
             .filter { it.isNotBlank() }
             .distinct()
-            .joinToString("\\n")
+            .joinToString("\n")
             .let { sanitizeVisionText(it, MAX_TEXT_CHARS) }
         val safeObjects = objects.orEmpty()
             .map { sanitizeVisionText(it, 80) }
