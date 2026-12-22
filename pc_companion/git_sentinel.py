@@ -24,6 +24,10 @@ def _run_git(git: str, args: tuple[str, ...], cwd: Path, timeout: float,
              runner: Callable = subprocess.run) -> str:
     env = {
         "PATH": os.environ.get("PATH", ""),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+        "WINDIR": os.environ.get("WINDIR", ""),
+        "TEMP": os.environ.get("TEMP", ""),
+        "TMP": os.environ.get("TMP", ""),
         "LANG": "C",
         "LC_ALL": "C",
         "GIT_OPTIONAL_LOCKS": "0",
