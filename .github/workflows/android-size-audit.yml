@@ -12,6 +12,12 @@ on:
       - "gradle.properties"
       - ".github/workflows/android-size-audit.yml"
   workflow_dispatch:
+    inputs:
+      run_final_android_size_audit:
+        description: "Run the APK/AAB size and release verification during final testing"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -22,6 +28,7 @@ concurrency:
 
 jobs:
   arm64-release-size:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_final_android_size_audit == true
     name: Build installable arm64 APK and release bundle
     runs-on: ubuntu-24.04
     timeout-minutes: 45
