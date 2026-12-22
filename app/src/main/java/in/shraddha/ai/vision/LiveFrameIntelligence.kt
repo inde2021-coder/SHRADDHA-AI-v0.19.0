@@ -1,7 +1,7 @@
 package `in`.shraddha.ai.vision
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageFormat
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -94,11 +94,13 @@ object LiveFrameIntelligence {
             return
         }
         val frame = jpeg.copyOf()
+        var decodedBitmap: Bitmap? = null
         try {
             // ML Kit's byte-array overload accepts raw NV21/YV12 buffers, not JPEG bytes.
             // Decode the camera JPEG to a Bitmap and use the supported bitmap input path.
             val bitmap = BitmapFactory.decodeByteArray(frame, 0, frame.size)
                 ?: error("Live vision frame is not a valid JPEG image.")
+            decodedBitmap = bitmap
             require(bitmap.width > 0 && bitmap.height > 0) {
                 "Live vision frame has invalid dimensions."
             }
@@ -141,7 +143,8 @@ object LiveFrameIntelligence {
                         Log.e(TAG, "Live vision task aggregation failed", error)
                         Result.failure(error)
                     } finally {
-                        bitmap.recycle()
+                        decodedBitmap?.recycle()
+                        decodedBitmap = null
                         frame.fill(0)
                         inFlight.set(false)
                     }
@@ -149,13 +152,16 @@ object LiveFrameIntelligence {
                 }
                 .addOnFailureListener { error ->
                     Log.e(TAG, "Live vision task completion failed", error)
-                    bitmap.recycle()
+                    decodedBitmap?.recycle()
+                    decodedBitmap = null
                     frame.fill(0)
                     inFlight.set(false)
                     runCatching { onResult(Result.failure(error)) }
                 }
         } catch (error: Exception) {
             Log.e(TAG, "Live vision frame processing could not start", error)
+            decodedBitmap?.recycle()
+            decodedBitmap = null
             frame.fill(0)
             inFlight.set(false)
             runCatching { onResult(Result.failure(error)) }
