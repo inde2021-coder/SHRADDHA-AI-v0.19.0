@@ -61,7 +61,8 @@ object EnglishOfflineAsrRuntime {
             http.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "English ASR download failed (HTTP ${response.code})." }
                 val body = requireNotNull(response.body)
-                check(body.contentLength() in 1..MAX_ARCHIVE_BYTES) { "English ASR archive size is invalid." }
+                val declaredLength = body.contentLength()
+                check(declaredLength == -1L || declaredLength in 1L..MAX_ARCHIVE_BYTES) { "English ASR archive size is invalid." }
                 FileOutputStream(archive).use { output ->
                     body.byteStream().use { input ->
                         val buffer = ByteArray(128 * 1024)
@@ -73,9 +74,9 @@ object EnglishOfflineAsrRuntime {
                                 total += n
                                 check(total <= MAX_ARCHIVE_BYTES) { "English ASR archive exceeded size limit." }
                                 output.write(buffer, 0, n)
-                                progress("English ASR download: ${(total * 100 / body.contentLength().coerceAtLeast(1))}%")
+                                if (declaredLength > 0L) progress("English ASR download: ${(total * 100 / declaredLength)}%")
                             }
-                            check(total == body.contentLength()) { "English ASR archive was truncated." }
+                            check(total > 0L && (declaredLength < 0L || total == declaredLength)) { "English ASR archive was truncated." }
                             output.fd.sync()
                         } finally { buffer.fill(0) }
                     }
