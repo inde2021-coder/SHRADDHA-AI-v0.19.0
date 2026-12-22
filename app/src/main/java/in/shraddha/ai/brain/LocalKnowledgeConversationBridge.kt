@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.brain
 
 import android.content.Context
+import `in`.shraddha.ai.future.PersistentKnowledgeGraph
 
 /**
  * Connects the encrypted document store to the offline-first brain.
@@ -16,6 +17,7 @@ class LocalKnowledgeConversationBridge(context: Context) {
     )
 
     private val documents = LocalKnowledgeDocumentStore(context.applicationContext)
+    private val graph = PersistentKnowledgeGraph(context.applicationContext)
 
     /** Routes document/personal-memory requests through encrypted retrieval first. */
     fun answer(
@@ -49,16 +51,35 @@ class LocalKnowledgeConversationBridge(context: Context) {
                 emptyList())
         }
 
-        val citations = hits.map { it.citation }.distinct()
+        val graphHits = graph.search(query.trim(), limit.coerceIn(1, DEFAULT_HIT_LIMIT))
+            .getOrElse { error ->
+                return ContextResult(false,
+                    "सुरक्षित स्थानीय Knowledge Graph अभी पढ़ा नहीं जा सका। कोई cloud fallback नहीं किया गया।",
+                    emptyList(), error.message ?: error.javaClass.simpleName)
+            }
+        if (hits.isEmpty() && graphHits.isEmpty()) {
+            return ContextResult(false,
+                "आपके सुरक्षित स्थानीय दस्तावेज़ों और Knowledge Graph में इस प्रश्न से संबंधित जानकारी नहीं मिली।",
+                emptyList())
+        }
+
+        val citations = (hits.map { it.citation } + graphHits.map { "Knowledge Graph: ${it.label}" }).distinct()
         val contextText = buildString {
-            append("नीचे केवल उपयोगकर्ता के encrypted local documents से मिले स्रोत-अंश हैं। ")
+            append("नीचे केवल उपयोगकर्ता के encrypted local documents और encrypted Knowledge Graph से मिले स्रोत-अंश हैं। ")
             append("उत्तर इन्हीं अंशों तक सीमित रखें; जानकारी न मिले तो स्पष्ट बताएं।\n\n")
-            hits.forEachIndexed { index, hit ->
-                if (index > 0) append("\n\n")
-                append("[").append(index + 1).append("] ")
+            var index = 0
+            hits.forEach { hit ->
+                append("[").append(++index).append("] ")
                     .append(hit.excerpt.trim())
                     .append("\nSource: ").append(hit.citation)
                 hit.sourceUri?.let { append("\nSource URI: ").append(it) }
+                append("\n\n")
+            }
+            graphHits.forEach { node ->
+                append("[").append(++index).append("] ").append(node.label)
+                if (node.note.isNotBlank()) append("\n").append(node.note)
+                append("\nSource: Encrypted Knowledge Graph (").append(node.kind).append(")")
+                append("\n\n")
             }
         }.take(MAX_CONTEXT_CHARS)
         return ContextResult(true, contextText, citations)
