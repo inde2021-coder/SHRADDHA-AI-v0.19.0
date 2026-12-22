@@ -555,20 +555,35 @@ fun CadExportScreen(navController: NavController) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = {
-                        mesh?.let {
-                            applyEdit(Cad3dExport.translate(
-                                it,
-                                if (lockMoveX) 0.0 else snapDelta(a.toDoubleOrNull() ?: Double.NaN),
-                                if (lockMoveY) 0.0 else snapDelta(b.toDoubleOrNull() ?: Double.NaN),
-                                if (lockMoveZ) 0.0 else snapDelta(c.toDoubleOrNull() ?: Double.NaN)
-                            ))
+                        val delta = values() ?: return@OutlinedButton
+                        val dx = if (lockMoveX) 0.0 else snapDelta(delta.first)
+                        val dy = if (lockMoveY) 0.0 else snapDelta(delta.second)
+                        val dz = if (lockMoveZ) 0.0 else snapDelta(delta.third)
+                        if (listOf(dx, dy, dz).any { !it.isFinite() }) {
+                            status = "मूव के लिए ग्रिड स्टेप सही और शून्य से बड़ा दर्ज करें।"
+                        } else {
+                            mesh?.let { applyEdit(Cad3dExport.translate(it, dx, dy, dz)) }
                         }
                     }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("XYZ मूव करें") }
-                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.scale(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("XYZ स्केल करें") }
+                    OutlinedButton(onClick = {
+                        val scale = values() ?: return@OutlinedButton
+                        if (listOf(scale.first, scale.second, scale.third).any { it <= 0.0 }) {
+                            status = "XYZ स्केल के तीनों मान शून्य से बड़े होने चाहिए।"
+                        } else {
+                            mesh?.let { applyEdit(Cad3dExport.scale(it, scale.first, scale.second, scale.third)) }
+                        }
+                    }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("XYZ स्केल करें") }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf('X','Y','Z').forEach { axis ->
-                        OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("$axis अक्ष पर घुमाएँ") }
+                        OutlinedButton(onClick = {
+                            val degrees = a.toDoubleOrNull()
+                            if (degrees == null || !degrees.isFinite()) {
+                                status = "घुमाने के लिए A फ़ील्ड में सही कोण दर्ज करें।"
+                            } else {
+                                mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, degrees)) }
+                            }
+                        }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) { Text("$axis अक्ष पर घुमाएँ") }
                     }
                     OutlinedButton(onClick = {
                         if (undo.isNotEmpty()) {
