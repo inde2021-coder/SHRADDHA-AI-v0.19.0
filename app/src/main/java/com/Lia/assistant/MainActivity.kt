@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import com.Lia.assistant.action.MessageComposeActivity
+import com.Lia.assistant.action.WhatsAppMobileHandoff
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.license.AccessKeyManager
@@ -79,6 +81,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("EXTRA_OPEN_FORGE", false) == true) {
             ForgeController.requestOpen()
+        }
+        if (WhatsAppMobileHandoff.isComposeDeepLink(intent?.dataString)) {
+            intent?.data = null
+            startActivity(Intent(this, MessageComposeActivity::class.java))
         }
         val suggestion = intent?.getStringExtra(EXTRA_PROACTIVE_PROMPT)
         if (!suggestion.isNullOrBlank()) {
