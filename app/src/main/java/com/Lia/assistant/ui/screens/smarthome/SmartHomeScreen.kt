@@ -63,7 +63,7 @@ fun SmartHomeScreen(navController: NavController) {
     var selected by remember { mutableStateOf<HomeAssistantGateway.Entity?>(null) }
     var pendingService by remember { mutableStateOf("") }
     var temperature by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Connect a Home Assistant HTTPS endpoint. Credentials are stored in the encrypted feature vault.") }
+    var status by remember { mutableStateOf("Home Assistant का HTTPS सर्वर जोड़ें। आपकी जानकारी एन्क्रिप्टेड स्टोरेज में सुरक्षित रखी जाती है।") }
     fun reportStatus(message: String) { scope.launch { status = message } }
     var busy by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
