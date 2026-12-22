@@ -139,7 +139,7 @@ internal object PinnedDownload {
                         currentUrl = nextUrl
                         redirects++
                     } else {
-                        check(response.isSuccessful) { "Download returned HTTP \${response.code}." }
+                        check(response.isSuccessful) { "Download returned HTTP ${response.code}." }
                         val body=response.body?:error("Download response is empty.")
                         val digest=MessageDigest.getInstance(if(gitBlobSha1)"SHA-1" else "SHA-256")
                         if(gitBlobSha1) digest.update("blob $expectedSize\u0000".toByteArray(Charsets.UTF_8))
