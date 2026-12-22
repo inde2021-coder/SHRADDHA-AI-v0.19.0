@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.vision
 
+import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
@@ -94,7 +95,20 @@ object LiveFrameIntelligence {
         }
         val frame = jpeg.copyOf()
         try {
-            val image = InputImage.fromByteArray(frame, 0, frame.size, 0, ImageFormat.JPEG)
+            // ML Kit expects the encoded frame's actual width and height before rotation/format.
+            // Passing byte-count as a dimension (or zero dimensions) throws before any task starts.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(frame, 0, frame.size, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                "Live vision frame is not a valid JPEG image."
+            }
+            val image = InputImage.fromByteArray(
+                frame,
+                bounds.outWidth,
+                bounds.outHeight,
+                0,
+                ImageFormat.JPEG
+            )
             val latinTask = latin.process(image)
             val devanagariTask = devanagari.process(image)
             val objectTask = detector.process(image)
