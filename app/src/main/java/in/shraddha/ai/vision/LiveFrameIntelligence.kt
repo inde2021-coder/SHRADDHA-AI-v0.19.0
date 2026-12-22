@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.vision
 
 import android.graphics.ImageFormat
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.ObjectDetection
@@ -13,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal fun sanitizeVisionText(value: String, maxLength: Int): String =
     value.filterNot { character ->
         val type = Character.getType(character.code)
-        (type == Character.CONTROL.toInt() && character !in charArrayOf('\n', '\r', '\t')) ||
+        (type == Character.CONTROL.toInt() && character !in charArrayOf('\\n', '\\r', '\\t')) ||
             (type == Character.FORMAT.toInt() && character.code !in setOf(0x200C, 0x200D))
     }.take(maxLength).trim()
 
@@ -51,7 +52,7 @@ object LiveFrameIntelligence {
         val combinedText = listOfNotNull(latinText, devanagariText)
             .filter { it.isNotBlank() }
             .distinct()
-            .joinToString("\n")
+            .joinToString("\\n")
             .let { sanitizeVisionText(it, MAX_TEXT_CHARS) }
         val safeObjects = objects.orEmpty()
             .map { sanitizeVisionText(it, 80) }
@@ -63,7 +64,6 @@ object LiveFrameIntelligence {
     }
 
     // Defer Android/ML Kit client creation until camera analysis is actually requested.
-    // This keeps the pure result-combination policy testable on the local JVM.
     private val latin by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val devanagari by lazy { TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()) }
     private val detector by lazy {
@@ -113,32 +113,39 @@ object LiveFrameIntelligence {
                             }
                         }.distinct().take(20)
                         val ids = detectedObjects.mapNotNull { it.trackingId }.distinct().take(20)
-                        val failures = listOf(latinTask, devanagariTask, objectTask)
-                            .filterNot { it.isSuccessful }
-                            .mapNotNull { it.exception }
+                        val taskFailures = listOf("latin-ocr" to latinTask, "devanagari-ocr" to devanagariTask, "object-detection" to objectTask)
+                            .filterNot { it.second.isSuccessful }
+                            .mapNotNull { (name, task) -> task.exception?.let { "$name: ${it.javaClass.name}: ${it.message}" to it } }
+                        taskFailures.forEach { (description, error) -> Log.e(TAG, description, error) }
+                        val failure = if (taskFailures.isEmpty()) null else IllegalStateException(
+                            "On-device vision task failures: ${taskFailures.joinToString(" | ") { it.first }}",
+                            taskFailures.first().second
+                        )
                         combineTaskResults(
                             latinText = latinText,
                             devanagariText = devanagariText,
                             objects = objects,
                             trackingIds = ids,
                             successfulTaskCount = listOf(latinTask, devanagariTask, objectTask).count { it.isSuccessful },
-                            failure = failures.firstOrNull()
+                            failure = failure
                         )
                     } catch (error: Exception) {
+                        Log.e(TAG, "Live vision task aggregation failed", error)
                         Result.failure(error)
                     } finally {
                         frame.fill(0)
                         inFlight.set(false)
                     }
-                    // A caller callback failure must never cause a second completion callback.
                     runCatching { onResult(result) }
                 }
                 .addOnFailureListener { error ->
+                    Log.e(TAG, "Live vision task completion failed", error)
                     frame.fill(0)
                     inFlight.set(false)
                     runCatching { onResult(Result.failure(error)) }
                 }
         } catch (error: Exception) {
+            Log.e(TAG, "Live vision frame processing could not start", error)
             frame.fill(0)
             inFlight.set(false)
             runCatching { onResult(Result.failure(error)) }
@@ -151,6 +158,7 @@ object LiveFrameIntelligence {
         runCatching { detector.close() }
     }
 
+    private const val TAG = "LiveFrameIntelligence"
     private const val MAX_FRAME_BYTES = 2_500_000
     private const val MAX_TEXT_CHARS = 1400
 }
