@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -80,8 +82,20 @@ object MithiTinyAssetManager {
 
 internal object PinnedDownload {
     private val client=OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(25,TimeUnit.SECONDS).readTimeout(90,TimeUnit.SECONDS)
         .callTimeout(180,TimeUnit.SECONDS).build()
+
+    internal fun isAllowedDownloadUrl(url: HttpUrl): Boolean {
+        val host = url.host.lowercase(Locale.ROOT)
+        val allowedHost = host == "huggingface.co" ||
+            host == "raw.githubusercontent.com" ||
+            host.endsWith(".huggingface.co") ||
+            host.endsWith(".hf.co")
+        return url.scheme == "https" && url.port == 443 &&
+            url.username.isEmpty() && url.password.isEmpty() && allowedHost
+    }
 
     fun verify(file:File,expectedSize:Long,expectedHash:String,gitBlobSha1:Boolean=false):Boolean {
         if(!file.isFile||file.length()!=expectedSize) return false
@@ -100,42 +114,53 @@ internal object PinnedDownload {
         url:String,destination:File,expectedSize:Long,expectedHash:String,
         gitBlobSha1:Boolean=false,progress:(Long)->Unit={}
     ) {
-        require(url.startsWith("https://")) { "Only HTTPS downloads are allowed." }
-        val host=java.net.URL(url).host.lowercase(Locale.ROOT)
-        require(host=="huggingface.co"||host=="raw.githubusercontent.com") { "Unapproved download host: $host" }
+        var currentUrl = url.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid model download URL.")
+        require(isAllowedDownloadUrl(currentUrl)) { "Unapproved model download URL." }
         if(verify(destination,expectedSize,expectedHash,gitBlobSha1)) return
         destination.parentFile?.let { check(it.mkdirs()||it.isDirectory) }
         val temp=File(destination.parentFile,destination.name+".part")
         temp.delete()
         try {
-            val request=Request.Builder().url(url).header("User-Agent","ShraddhaAI-Free-Local-Voice").build()
-            client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Download returned HTTP ${response.code}." }
-                val finalHost=response.request.url.host.lowercase(Locale.ROOT)
-                check(finalHost=="raw.githubusercontent.com"||finalHost=="huggingface.co"||
-                    finalHost.endsWith(".huggingface.co")||finalHost.endsWith(".hf.co")) {
-                    "Download redirected to an unapproved host."
-                }
-                val body=response.body?:error("Download response is empty.")
-                val digest=MessageDigest.getInstance(if(gitBlobSha1)"SHA-1" else "SHA-256")
-                if(gitBlobSha1) digest.update("blob $expectedSize\u0000".toByteArray(Charsets.UTF_8))
-                var total=0L
-                body.byteStream().use { input ->
-                    temp.outputStream().buffered().use { output ->
-                        val buffer=ByteArray(64*1024)
-                        while(true) {
-                            val n=input.read(buffer); if(n<0) break
-                            total+=n
-                            check(total<=expectedSize) { "Downloaded file exceeds pinned size." }
-                            digest.update(buffer,0,n); output.write(buffer,0,n); progress(total)
+            var redirects = 0
+            while (true) {
+                val request=Request.Builder().url(currentUrl)
+                    .header("User-Agent","ShraddhaAI-Free-Local-Voice").build()
+                client.newCall(request).execute().use { response ->
+                    if (response.code in 300..399) {
+                        check(redirects < 5) { "Too many model download redirects." }
+                        val location = response.header("Location")
+                            ?: error("Model download redirect has no Location.")
+                        val nextUrl = currentUrl.resolve(location)
+                            ?: error("Invalid model download redirect URL.")
+                        check(isAllowedDownloadUrl(nextUrl)) {
+                            "Model download redirected to an unapproved URL."
                         }
+                        currentUrl = nextUrl
+                        redirects++
+                    } else {
+                        check(response.isSuccessful) { "Download returned HTTP \${response.code}." }
+                        val body=response.body?:error("Download response is empty.")
+                        val digest=MessageDigest.getInstance(if(gitBlobSha1)"SHA-1" else "SHA-256")
+                        if(gitBlobSha1) digest.update("blob $expectedSize\u0000".toByteArray(Charsets.UTF_8))
+                        var total=0L
+                        body.byteStream().use { input ->
+                            temp.outputStream().buffered().use { output ->
+                                val buffer=ByteArray(64*1024)
+                                while(true) {
+                                    val n=input.read(buffer); if(n<0) break
+                                    total+=n
+                                    check(total<=expectedSize) { "Downloaded file exceeds pinned size." }
+                                    digest.update(buffer,0,n); output.write(buffer,0,n); progress(total)
+                                }
+                            }
+                        }
+                        check(total==expectedSize) { "Downloaded file size mismatch: expected $expectedSize, received $total." }
+                        check(digest.digest().hex().equals(expectedHash,true)) { "Downloaded file integrity check failed." }
+                        return
                     }
                 }
-                check(total==expectedSize) { "Downloaded file size mismatch: expected $expectedSize, received $total." }
-                check(digest.digest().hex().equals(expectedHash,true)) { "Downloaded file integrity check failed." }
             }
-            if(destination.exists()) destination.delete()
-            check(temp.renameTo(destination)) { "Cannot move verified download into place." }
         } catch(error:Throwable) {
             temp.delete(); throw error
         }
