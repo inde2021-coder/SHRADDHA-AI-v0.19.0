@@ -31,6 +31,10 @@ from actions import execute_action, capture_active_window_state, capture_active_
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, normalize_remote_action_result, remote_action_approval_is_fresh
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
+try:
+    from .git_sentinel import inspect_git_workspace
+except ImportError:
+    from git_sentinel import inspect_git_workspace
 from reconnect import reconnect_delay_ms
 try:
     from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, validate_android_remote_plan, windows_accessibility_command_response
@@ -106,6 +110,7 @@ class PcCompanionApp:
         pyautogui.PAUSE = 0.04
 
         self.events = queue.Queue()
+        self.git_inspection_running = False
         self.ws_app = None
         self.ws_thread = None
         self.send_lock = threading.Lock()
@@ -232,6 +237,7 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
         ttk.Button(buttons, text="AKKPS Website Operator", command=self._open_akkps_browser).pack(side="left", padx=6)
         ttk.Button(buttons, text="General Website Workspace", command=self._open_general_browser).pack(side="left", padx=6)
+        ttk.Button(frame, text="Read-only Git Audit", command=self._inspect_git_workspace).pack(anchor="w", pady=(0, 6))
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -496,6 +502,26 @@ class PcCompanionApp:
                 messagebox.showwarning("Hardware control unavailable", str(result), parent=self.root)
         except Exception as exc:
             self.status_var.set(f"Hardware control failed: {str(exc)[:140]}")
+
+    def _inspect_git_workspace(self):
+        """Inspect one user-selected local repository without changing its state."""
+        if self.git_inspection_running:
+            self.status_var.set("A read-only Git inspection is already running.")
+            return
+        path = filedialog.askdirectory(parent=self.root, title="Select the Git repository root", mustexist=True)
+        if not path:
+            return
+        self.git_inspection_running = True
+        self.status_var.set("Inspecting selected repository (read-only; no network or Git writes)…")
+
+        def inspect():
+            try:
+                result = inspect_git_workspace(path)
+                self.events.put(("git_inspection_done", result))
+            except Exception as exc:
+                self.events.put(("git_inspection_error", str(exc)[:300]))
+
+        threading.Thread(target=inspect, name="shraddha-git-inspection", daemon=True).start()
 
     def _show_hardware_status(self):
         try:
@@ -770,6 +796,16 @@ class PcCompanionApp:
                     self.remote_target_var.set("")
                 elif kind == "status":
                     self.status_var.set(payload)
+                elif kind == "git_inspection_done":
+                    self.git_inspection_running = False
+                    self.status_var.set("Read-only Git inspection completed. No repository changes were made.")
+                    messagebox.showinfo("Shraddha AI • Read-only Git Audit",
+                                        json.dumps(payload, ensure_ascii=False, indent=2)[:12000],
+                                        parent=self.root)
+                elif kind == "git_inspection_error":
+                    self.git_inspection_running = False
+                    self.status_var.set("Git inspection unavailable: " + str(payload)[:180])
+                    messagebox.showwarning("Read-only Git Audit", str(payload)[:1000], parent=self.root)
                 elif kind == "credential_rejected":
                     device_id = str(self.config.get("deviceId", ""))
                     if device_id:
