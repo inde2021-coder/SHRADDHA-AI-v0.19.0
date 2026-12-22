@@ -22,8 +22,19 @@ object KnowledgeGraphSemanticSearch {
         val documents = graph.allNodes()
         if (documents.isEmpty()) return emptyList()
 
+        val nodesById = documents.associateBy { it.id }
         val documentFeatures = documents.associate { node ->
-            node.id to weightedFeatures(node)
+            val features = weightedFeatures(node).toMutableMap()
+            // Bring the graph structure into retrieval: a relationship and the linked
+            // node's title are weak context, never stronger than the node's own title.
+            graph.linksFor(node.id).forEach { edge ->
+                addFeatures(features, edge.relation.replace('_', ' '), 0.35)
+                val relatedId = if (edge.fromId == node.id) edge.toId else edge.fromId
+                nodesById[relatedId]?.let { related ->
+                    addFeatures(features, related.label, 0.25)
+                }
+            }
+            node.id to features
         }
         val documentFrequency = mutableMapOf<String, Int>()
         documentFeatures.values.forEach { tokens ->
