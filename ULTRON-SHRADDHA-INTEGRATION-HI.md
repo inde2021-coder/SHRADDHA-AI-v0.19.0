@@ -51,7 +51,8 @@ Android app + paired Windows PC Companion
 - [x] Cerebro: existing local knowledge graph के ऊपर Unicode Hindi/English semantic-style retrieval और unit tests जोड़े; encrypted graph में मौजूद user-controlled notes पर local-only search।
 - [x] Cerebro: `PersistentKnowledgeGraph.search()` को encrypted graph load के ऊपर wire किया।
 - [ ] Cerebro: UI/assistant retrieval call sites में wiring और Android CI validation।
-- [ ] Workspace Matrix: named profiles, per-profile allowlisted capabilities और tests।
+- [x] Workspace Matrix: `general`, `research`, `communications`, `social`, `creative` profiles; capability registry अब active profile की exact allowlist लागू करता है। Profiles केवल पहले से registered adapters को सीमित करते हैं; कोई नया OS permission/action नहीं देते।
+- [x] Workspace Matrix: allowlist tests जोड़े और Branch CI में targeted test step जोड़ा।
 - [ ] Chronos: opt-in read-only context signals, privacy controls और tests।
 - [ ] Gesture: consent-based Android prototype, false-positive/lighting tests; default off।
 - [ ] Prometheus: isolated execution design; sandbox security gates पास होने तक disabled।
