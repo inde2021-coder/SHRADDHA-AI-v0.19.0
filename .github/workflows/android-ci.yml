@@ -185,16 +185,22 @@ jobs:
             chmod +x ./gradlew
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
             bash .github/scripts/android-ci-smoke.sh
-      - name: Capture emulator logcat on failure
-        if: failure() || cancelled()
+      - name: Capture emulator diagnostics
+        if: ${{ always() }}
         shell: bash
         run: |
           mkdir -p build/android-ui-capture
-          adb logcat -d -b all -v threadtime > build/android-ui-capture/emulator-logcat.txt || true
-          adb shell 'ls -la /data/tombstones 2>/dev/null' > build/android-ui-capture/tombstone-list.txt || true
-          adb shell 'for f in /data/tombstones/tombstone_*; do [ -f "$f" ] && echo "===== $f =====" && cat "$f"; done' > build/android-ui-capture/tombstones.txt 2>&1 || true
+          {
+            echo "===== adb devices ====="
+            timeout 20s adb devices -l || true
+            echo "===== emulator logcat ====="
+            timeout 60s adb logcat -d -b all -v threadtime || true
+          } > build/android-ui-capture/emulator-logcat.txt 2>&1
+          timeout 20s adb shell 'ls -la /data/tombstones 2>/dev/null' > build/android-ui-capture/tombstone-list.txt 2>&1 || true
+          timeout 30s adb shell 'for f in /data/tombstones/tombstone_*; do [ -f "$f" ] && echo "===== $f =====" && cat "$f"; done' > build/android-ui-capture/tombstones.txt 2>&1 || true
+          test -s build/android-ui-capture/emulator-logcat.txt || echo "No emulator logcat was available." > build/android-ui-capture/emulator-logcat.txt
       - name: Upload Android UI screenshots, hierarchy and instrumentation reports
-        if: always()
+        if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
           name: shraddha-ai-android-ui-capture-and-reports
