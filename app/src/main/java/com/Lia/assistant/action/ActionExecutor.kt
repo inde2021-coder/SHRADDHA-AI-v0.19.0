@@ -608,14 +608,19 @@ object ActionExecutor {
                 when (val lookup = contactLookup) {
                     is ContactLookupResult.Found -> {
                         if (ContactResolver.isDirectPhoneNumber(query)) {
-                            val callStatus = CommIntents.placeCall(context, lookup.phoneNumber)
-                            result.put("status", when (callStatus) { "call_started" -> "success"; "dialer_opened_no_permission" -> "needs_user_action"; else -> "error" })
-                            result.put("action", callStatus)
-                            result.put("message", when (callStatus) {
-                                "call_started" -> "Calling the supplied phone number."
-                                "dialer_opened_no_permission" -> "फोन dialer खुल गया है। नंबर जाँचकर Call बटन स्वयं दबाएँ।"
-                                else -> "Could not open the phone dialer."
-                            })
+                            val dialIntent = android.content.Intent(
+                                context,
+                                `in`.shraddha.ai.phone.PhoneAgentActivity::class.java
+                            ).setData(android.net.Uri.fromParts("tel", lookup.phoneNumber, null))
+                                .addFlags(
+                                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                )
+                            context.startActivity(dialIntent)
+                            result.put("status", "needs_user_action")
+                            result.put("action", "number_call_confirmation_required")
+                            result.put("message", "Phone screen पर नंबर जाँचें और Confirm call दबाएँ। बिना आपकी पुष्टि कॉल नहीं लगेगी।")
                         } else {
                             val launch = android.content.Intent(
                                 context,
