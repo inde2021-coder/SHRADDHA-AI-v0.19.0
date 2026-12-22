@@ -91,7 +91,9 @@ fun ProfileScreen(
                 uri = appState.assistantAvatarUri,
                 fallbackRes = R.drawable.shraddha_ai_hero,
                 contentDescription = "$assistantName अवतार",
-                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                // Keep the full source frame inside the circular avatar instead of
+                // clipping portrait/square media at the circle's outer corners.
+                modifier = Modifier.fillMaxSize().padding(20.dp)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
