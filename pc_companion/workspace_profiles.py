@@ -21,7 +21,7 @@ class WorkspaceProfile:
 _BROWSER = frozenset({"browser.navigation", "browser.page"})
 _COMMUNICATIONS = _BROWSER | frozenset({"whatsapp.messaging", "email.send"})
 _SOCIAL = _BROWSER | frozenset({
-    "instagram.feed", "instagram.post", "instagram.profile",
+    "instagram.feed", "instagram.post", "instagram.profile", "instagram.share", "instagram.publish",
     "instagram.publish_story", "instagram.publish_reel",
     "facebook.publish", "facebook.publish_media",
     "x.publish", "x.publish_media", "youtube.publish",
@@ -39,6 +39,13 @@ _PROFILES = {
     ),
     "social": WorkspaceProfile(
         "social", "Visible browser and explicitly supported social publishing adapters.", _SOCIAL
+    ),
+    "creative": WorkspaceProfile(
+        "creative", "Visible browser plus supported media publishing adapters; no local code execution.",
+        _BROWSER | frozenset({
+            "instagram.publish_story", "instagram.publish_reel",
+            "facebook.publish_media", "x.publish_media", "youtube.publish",
+        }),
     ),
 }
 
