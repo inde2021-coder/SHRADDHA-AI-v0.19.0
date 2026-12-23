@@ -64,19 +64,34 @@ internal fun recoverModelBackup(destination: File, backup: File, expectedSha256:
 /** Optional local-only IndicConformer runtime. It never authorizes cloud fallback. */
 object IndicConformerRuntime {
     enum class Language(val code: String, val label: String) {
-        HINDI("hi", "Hindi"), MARATHI("mr", "Marathi"), SANSKRIT("sa", "Sanskrit")
+        HINDI("hi", "Hindi"), ENGLISH("en", "English"), MARATHI("mr", "Marathi"), SANSKRIT("sa", "Sanskrit")
     }
     enum class Availability { READY, CHECKSUM_NOT_PINNED, MODEL_MISSING, TOKENS_MISSING, INVALID_MODEL }
     data class Pack(
         val language: Language, val modelUrl: String, val modelSha256: String?,
-        val tokensUrl: String, val tokensSha256: String?
+        val tokensUrl: String, val tokensSha256: String?, val license: String? = null
     ) {
         val checksumsPinned: Boolean get() = isSha256Digest(modelSha256) && isSha256Digest(tokensSha256)
     }
     data class Status(val language: Language, val availability: Availability, val detail: String)
+    data class PackInfo(
+        val language: Language,
+        val modelUrl: String,
+        val modelSha256: String,
+        val tokensUrl: String,
+        val tokensSha256: String,
+        val license: String?
+    )
+    /** Read-only catalogue; hashes are source-controlled pins, not a claim of upstream licensing. */
+    fun catalogue(): List<PackInfo> = packs.values.map { pack ->
+        PackInfo(
+            pack.language, pack.modelUrl, pack.modelSha256.orEmpty(),
+            pack.tokensUrl, pack.tokensSha256.orEmpty(), pack.license
+        )
+    }
 
-    // Hindi/Sanskrit use the pinned IndicConformer export; Marathi uses the published
-    // sherpa-onnx release manifest with exact model and language-token SHA-256 pins.
+    // Hindi/Sanskrit use the pinned IndicConformer export; English uses the pinned
+    // NeMo Conformer-CTC small export; Marathi uses its pinned sherpa-onnx release pack.
     private val packs = mapOf(
         Language.HINDI to Pack(
             Language.HINDI,
@@ -84,6 +99,16 @@ object IndicConformerRuntime {
             "915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa",
             "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/1a1e39e88931f4d6f19642085dcad5c47353d965/tokens.txt",
             "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
+        ),
+        // English NeMo Conformer-CTC small export, pinned to the upstream sherpa-onnx
+        // Hugging Face revision. NVIDIA weights are attributed under CC BY 4.0.
+        Language.ENGLISH to Pack(
+            Language.ENGLISH,
+            "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-small/resolve/808a1d9d688b060b008b4fb50817e0b1cb51e572/model.int8.onnx",
+            "66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2",
+            "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-small/resolve/808a1d9d688b060b008b4fb50817e0b1cb51e572/tokens.txt",
+            "1adce7866285e6a4aac6208b120d5b8e4302b7cae5f2ae541c343097773fd988",
+            license = "CC BY 4.0 (NVIDIA model weights; attribution required)"
         ),
         Language.MARATHI to Pack(
             Language.MARATHI,
@@ -126,6 +151,18 @@ object IndicConformerRuntime {
         return Status(language, Availability.READY, "Offline ${language.label} model verified और तैयार है।")
     }
 
+    /** Removes only this language's app-private ASR pack after releasing the native recognizer. */
+    @Synchronized
+    fun remove(context: Context, language: Language) {
+        if (activeRecognizerLanguage == language) releaseRecognizer()
+        val directory = modelDirectory(context, language)
+        if (directory.exists()) {
+            check(directory.deleteRecursively()) {
+                "Could not remove the offline model directory for " + language.label + "."
+            }
+        }
+        verifiedArtifactFingerprints.keys.removeAll { it.startsWith(directory.absolutePath + File.separator) }
+    }
     /** Downloads only files with source-controlled SHA-256 pins; .part is verified before rename. */
     /** Performs blocking network/file work; callers must dispatch this method to IO. */
     @Synchronized
