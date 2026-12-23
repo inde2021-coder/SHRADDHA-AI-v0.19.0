@@ -109,6 +109,14 @@ From the paired Android device, voice commands include `Open AKKPS`, `Open AKKPS
 
 The Windows operator also supports reviewed multi-field form entry: paste a JSON object whose keys are exact visible field labels and whose values are strings, preview all changes, then confirm the batch. This avoids typing every ordinary field separately while keeping attachments, nested repeaters, autocomplete, checkboxes/radios and boundary drawing outside generic auto-fill. Dedicated AWD/autocomplete/document controls and guarded Plot-map Draw/Edit entry points are separate workflows; map vertices are placed or moved by the user on the official AKKPS map, and map activation is never treated as a server save. The Android Main Brain also exposes `open_akkps_runner`, `inspect_akkps_runner` and `get_akkps_runner_inventory`. The native Android Runner is the primary form-entry workflow: it supports Farmer/Plot/AWD field mapping, missing-field checks, explicit submit confirmation and server-response verification. No API key or website password is required by the connector; the account owner signs in directly in the website.
 
+## Verified local Model Library
+
+The Offline Language Lab now includes a **Model Library** tab. It imports a user-selected local pack folder only when the folder contains a `shraddha-model-pack.json` manifest and all declared files match their SHA-256 digests. Packs are staged and atomically copied into the current user's ShraddhaAI application-data directory. Existing pack IDs are never overwritten; removal requires a local confirmation.
+
+This manager does not download models, execute pack contents, install Python packages, or change persistent Windows environment settings. **Use for this session** only supplies verified local paths to the existing PC runtime adapters for the current companion process. Current activation support is limited to Hindi/Marathi/English Sherpa-ONNX ASR, IndicTrans2 translation directions, and Hindi/Marathi IndicF5 TTS. Piper/VITS, LLM and biometric packs may be catalogued/stored but are not activated by this PC adapter. Sanskrit ASR, Pawari ASR/translation/TTS and any unverified model remain disabled.
+
+See [MODEL-LIBRARY.md](MODEL-LIBRARY.md) for the manifest contract, runtime mapping, integrity limits and licensing requirements. A matching manifest digest does not independently authenticate the publisher or prove license rights or model quality.
+
 ## Offline Language Lab (optional)
 
 Open **Offline Language Lab** in the Windows companion to use locally installed models for speech-to-text, translation, or consented reference-voice synthesis. This is a separate optional environment; it is not installed into the default companion EXE and does not add model weights to the Android APK.
