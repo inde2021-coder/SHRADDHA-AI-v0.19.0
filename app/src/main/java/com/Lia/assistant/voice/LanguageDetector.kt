@@ -21,7 +21,7 @@ object LanguageDetector {
             append(". Supported app languages only: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Treat this as a hint, not ground truth.")
             val hasLatinAndDevanagari = scripts.contains("LATIN") && scripts.contains("DEVANAGARI")
             if (isCodeSwitched && (languages.size >= 2 || (hasLatinAndDevanagari && languages.isNotEmpty()))) {
-                append(" This message mixes supported language markers or scripts. Mirror the user's evident language mixture; preserve any unresolved phrase as written, do not force it into Hindi or English, and do not ask which language they meant when the mixture is clear.")
+                append(" This message mixes supported language markers or scripts. Mirror the user's evident language mixture; preserve any unresolved phrase as written, do not force it into Hindi or English, and avoid requesting clarification when the mixture is clear.")
             } else if (primaryLanguage == "UNKNOWN" && scripts.contains("DEVANAGARI")) {
                 append(" Devanagari language is unresolved; it may be Hindi, Marathi, Sanskrit, or Powari. Do not assume Hindi from script alone; preserve uncertain wording and ask briefly only if the response language cannot otherwise be chosen.")
             }

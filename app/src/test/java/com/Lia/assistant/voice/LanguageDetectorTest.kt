@@ -72,7 +72,7 @@ class LanguageDetectorTest {
         val hint = detection.promptHint()
         assertTrue(detection.isCodeSwitched)
         assertTrue(hint.contains("Mirror the user's evident language mixture"))
-        assertTrue(!hint.contains("ask which language they meant"))
+        assertTrue(hint.contains("avoid requesting clarification when the mixture is clear"))
     }
 
     @Test
