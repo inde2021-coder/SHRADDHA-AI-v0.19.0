@@ -78,6 +78,10 @@ test('Powari remains text-first and never silently falls back to Hindi or Marath
 });
 
 
+test('Web detector recognizes a standalone Devanagari Hindi greeting', () => {
+  assert.equal(detectLanguage('नमस्ते').language, 'HINDI');
+});
+
 test('Web language preference and speech locale helpers support configured languages only', () => {
   for (const language of ['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH', 'MARATHI', 'SANSKRIT', 'PAWARI']) {
     assert.equal(normalizeWebLanguagePreference(language.toLowerCase()), language);
