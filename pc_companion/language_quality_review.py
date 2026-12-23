@@ -136,10 +136,15 @@ def summarize(input_path: Path):
             for field in ("reviewer_date", "approval_reference", "model_version", "prompt_version"):
                 if not row.get(field, "").strip():
                     raise ReviewDataError(f"row {row_number}: {field} is required")
+            reviewer_date = row["reviewer_date"].strip()
+            if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", reviewer_date):
+                raise ReviewDataError(f"row {row_number}: reviewer_date must use YYYY-MM-DD")
             try:
-                date.fromisoformat(row["reviewer_date"].strip())
+                parsed_date = date.fromisoformat(reviewer_date)
             except ValueError as exc:
-                raise ReviewDataError(f"row {row_number}: reviewer_date must use YYYY-MM-DD") from exc
+                raise ReviewDataError(f"row {row_number}: reviewer_date must be a real calendar date") from exc
+            if parsed_date > date.today():
+                raise ReviewDataError(f"row {row_number}: reviewer_date cannot be in the future")
             if verdict in {"minor issue", "major issue", "unsafe"} and not row.get("issues", "").strip():
                 raise ReviewDataError(f"row {row_number}: issues must describe non-correct verdicts")
             if verdict in {"major issue", "unsafe"} and not row.get("corrected_text", "").strip():
