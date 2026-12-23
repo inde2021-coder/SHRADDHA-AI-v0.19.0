@@ -70,6 +70,7 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(normalize_language("san"), "sa")
         self.assertEqual(normalize_language("hindi+english"), "hinglish")
         self.assertEqual(normalize_language("Powari"), "pav")
+        self.assertEqual(normalize_language("pwr"), "pav")
         self.assertIsNone(normalize_language("xx-ZZ"))
         self.assertEqual(resolve_reply_language("नमस्ते", "auto"), "hi")
         self.assertEqual(resolve_reply_language("मला मदत पाहिजे", "auto"), "mr")
