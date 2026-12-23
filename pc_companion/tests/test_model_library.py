@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import tempfile
+import zipfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -14,6 +15,8 @@ from pc_companion.model_library import (
     runtime_environment,
     apply_runtime_environment,
     deactivate_pack_runtime,
+    export_pack,
+    install_pack_archive,
 )
 
 
@@ -225,6 +228,49 @@ class ModelLibraryTests(unittest.TestCase):
                 remove_pack("hi-asr-test", library, confirm=True)
                 self.assertNotIn("SHRADDHA_ASR_MODEL_HI", os.environ)
             self.assertEqual(list_installed(library), [])
+
+
+    def test_portable_archive_round_trip_preserves_verified_pack(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library_a = base / "library-a"
+            library_b = base / "library-b"
+            archive = base / "transfer.zip"
+            self._make_pack(source)
+            install_pack(source, library_a)
+            export_pack("hi-asr-test", archive, library_a)
+            imported = install_pack_archive(archive, library_b)
+            self.assertTrue(imported["verified"])
+            self.assertEqual(imported["id"], "hi-asr-test")
+            self.assertEqual(
+                (library_a / "hi-asr-test" / "model.int8.onnx").read_bytes(),
+                (library_b / "hi-asr-test" / "model.int8.onnx").read_bytes(),
+            )
+
+    def test_portable_archive_rejects_traversal_before_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            archive = base / "malicious.zip"
+            library = base / "library"
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr("../outside.txt", "not allowed")
+            with self.assertRaisesRegex(ValueError, "invalid relative file path"):
+                install_pack_archive(archive, library)
+            self.assertFalse((base / "outside.txt").exists())
+
+    def test_export_requires_a_verified_installed_pack(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library = base / "library"
+            archive = base / "transfer.zip"
+            self._make_pack(source)
+            install_pack(source, library)
+            (library / "hi-asr-test" / "tokens.txt").write_text("tampered", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "SHA-256 verification failed"):
+                export_pack("hi-asr-test", archive, library)
+            self.assertFalse(archive.exists())
 
 
 if __name__ == "__main__":
