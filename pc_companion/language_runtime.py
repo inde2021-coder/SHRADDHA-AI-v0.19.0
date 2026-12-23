@@ -20,10 +20,10 @@ SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 # None for mixed or weakly evidenced text instead of guessing Hindi/English.
 _HI_LATIN = {"mujhe", "kaise", "kya", "kyun", "hai", "hain", "aap", "mera", "meri", "chahiye", "karna", "batao"}
 _MR_LATIN = {"mala", "majha", "majhi", "majhe", "ahe", "aahe", "aahat", "tumhi", "kuthe", "pahije", "udya", "nako", "mhanje"}
-_EN_LATIN = {"the", "is", "are", "what", "where", "when", "why", "how", "please", "thanks", "hello", "help", "need", "want", "can", "you"}
-_HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ"}
-_MR_DEV = {"मला", "माझा", "माझी", "माझे", "आहे", "आहेत", "तुम्ही", "कुठे", "पाहिजे", "उद्या", "नको", "म्हणजे"}
-_SA_DEV = {"अहम्", "त्वम्", "अस्ति", "भवति", "गच्छामि", "करोति", "कथम्", "कुत्र", "नमः"}
+_EN_LATIN = {"the", "is", "are", "what", "where", "when", "why", "how", "please", "thanks", "hello", "help", "need", "want", "can", "you", "good", "morning", "evening", "explain", "write", "translate", "make", "show", "tell", "about", "with", "from", "because", "and", "but"}
+_HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ", "मदद", "आपका", "आपकी", "कहाँ", "कब", "अभी", "फिर", "नहीं", "करो", "करना", "बताइए"}
+_MR_DEV = {"मला", "माझा", "माझी", "माझे", "आहे", "आहेत", "तुम्ही", "कुठे", "पाहिजे", "उद्या", "नको", "म्हणजे", "तुला", "काय", "कशी", "कसा", "इथे", "तिथे", "आता", "झाले", "झाली", "आणि", "नाही"}
+_SA_DEV = {"अहम्", "त्वम्", "अस्ति", "भवति", "गच्छामि", "करोति", "कथम्", "कुत्र", "नमः", "भवान्", "भवती", "भवन्ति", "अस्मि", "वदतु", "पठति", "रामः"}
 
 
 def detect_language(text: str) -> str | None:
@@ -52,7 +52,7 @@ def detect_language(text: str) -> str | None:
     else:
         return None
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-    return ranked[0][0] if ranked[0][1] > 0 and ranked[0][1] > ranked[1][1] else None
+    return ranked[0][0] if ranked[0][1] > 0 and ranked[1][1] == 0 else None
 
 
 
