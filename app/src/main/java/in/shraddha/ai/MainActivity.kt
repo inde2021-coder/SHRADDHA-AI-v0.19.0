@@ -1484,7 +1484,7 @@ class MainActivity : AppCompatActivity() {
         section(root, "ULTRON SAFE MACRO PROTOCOL", "Allowlisted action sequence preview. हर step पर approval gate है; इस screen से कोई app/device action execute नहीं होता।") {
             val macroTitle = edit("Macro title", "Prepare research workspace")
             val macroSteps = edit("Steps • action_key|human-readable title",
-                "open_app|Open the selected research app\\nscroll_forward|Review the next section\\nback|Return to the previous screen").apply {
+                "open_app|Open the selected research app\nscroll_forward|Review the next section\nback|Return to the previous screen").apply {
                 isSingleLine = false
                 minLines = 4
             }
@@ -1510,9 +1510,9 @@ class MainActivity : AppCompatActivity() {
                     )
                     val snapshot = plan.toWorkflowSnapshot()
                     macroSnapshot = snapshot
-                    macroOutput.text = "MACRO: ${plan.title}\\n\\n" +
-                        plan.steps.mapIndexed { index, step -> "${index + 1}. ${step.action.key} — ${step.title} [${step.action.risk}]" }.joinToString("\\n") +
-                        "\\n\\nStatus: ${snapshot.status} • Preview only. No external action executed."
+                    macroOutput.text = "MACRO: ${plan.title}\n\n" +
+                        plan.steps.mapIndexed { index, step -> "${index + 1}. ${step.action.key} — ${step.title} [${step.action.risk}]" }.joinToString("\n") +
+                        "\n\nStatus: ${snapshot.status} • Preview only. No external action executed."
                     `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
                         .append("macro_protocol", "preview_created", "${plan.steps.size} allowlisted steps")
                 }.onFailure { macroOutput.text = "Macro rejected: ${it.message ?: "Invalid protocol"}" }
@@ -1823,7 +1823,7 @@ class MainActivity : AppCompatActivity() {
             addView(actionButton("EXTRACT DECISIONS & ACTION ITEMS", "Only explicit DECISION:, ACTION: and QUESTION: transcript markers are extracted") {
                 runCatching { `in`.shraddha.ai.future.MeetingIntelligence.parse(meetingText.text.toString()) }
                     .onSuccess { notes ->
-                        val scribe = \`in\`.shraddha.ai.meeting.MeetingScribe.process(meetingText.text.toString())
+                        val scribe = `in`.shraddha.ai.meeting.MeetingScribe.process(meetingText.text.toString())
                         val display = buildString {
                             append("SUMMARY\n").append(notes.summary.ifBlank { scribe.summaryPreview.ifBlank { "No summary text." } })
                             append("\n\nDECISIONS\n").append(notes.decisions.joinToString("\n") { "• $it" }.ifBlank { scribe.decisions.joinToString("\n") { "• $it" }.ifBlank { "None" } })
@@ -1832,7 +1832,7 @@ class MainActivity : AppCompatActivity() {
                             append("\n\nTRANSCRIPT TURNS\n").append(scribe.turns.joinToString("\n") { turn ->
                                 val stamp = turn.timestamp?.let { "[$it] " }.orEmpty()
                                 val speaker = turn.speaker?.let { "$it: " }.orEmpty()
-                                "• $stamp$speaker\${turn.text}"
+                                "• $stamp$speaker${turn.text}"
                             }.ifBlank { "None" })
                         }
                         meetingOutput.text = display
@@ -1858,7 +1858,7 @@ class MainActivity : AppCompatActivity() {
                     }.toList()
                     `in`.shraddha.ai.future.AutonomousTaskPlanner.plan(tasks)
                 }.onSuccess { plan ->
-                    val display = "EXECUTION ORDER (PROPOSAL)\\n" + plan.ordered.mapIndexed { index, task -> "${index + 1}. ${task.title} [${task.id}] • ${task.estimatedMinutes} min" }.joinToString("\\n") + "\\n\\nTotal estimate: ${plan.totalEstimatedMinutes} minutes\\nNo task has been executed."
+                    val display = "EXECUTION ORDER (PROPOSAL)\\n" + plan.ordered.mapIndexed { index, task -> "${index + 1}. ${task.title} [${task.id}] • ${task.estimatedMinutes} min" }.joinToString("\n") + "\\n\\nTotal estimate: ${plan.totalEstimatedMinutes} minutes\\nNo task has been executed."
                     taskOutput.text = display
                     val saved = encryptedStore.put("advanced25_task_plan", display)
                     status.text = if (saved.isSuccess) "Task plan encrypted and saved." else "Plan ready, but encrypted save failed."
