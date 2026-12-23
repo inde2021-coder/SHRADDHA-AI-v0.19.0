@@ -131,11 +131,11 @@ fun NovaButton(
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 96.dp, minHeight = 50.dp)
+            .defaultMinSize(minWidth = 72.dp, minHeight = 50.dp)
             .clip(buttonShape)
             .then(bgModifier)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center
     ) {
