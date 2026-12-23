@@ -107,7 +107,7 @@ _LANGUAGE_ALIASES = {
     "mr": "mr", "mar": "mr", "marathi": "mr", "mr-in": "mr", "mr-mh": "mr",
     "sa": "sa", "san": "sa", "sanskrit": "sa",
     "hinglish": "hinglish", "hindi-english": "hinglish", "hindi english": "hinglish",
-    "hindi+english": "hinglish", "powari": "pav", "pawari": "pav", "pav": "pav",
+    "hindi+english": "hinglish", "powari": "pav", "pawari": "pav", "pav": "pav", "pwr": "pav",
 }
 
 
