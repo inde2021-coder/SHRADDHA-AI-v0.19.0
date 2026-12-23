@@ -61,7 +61,7 @@ _MR_DEV = {
 _SA_DEV = {
     "अस्ति", "भवति", "भवन्ति", "अहम्", "त्वम्", "भवान्", "भवती", "किम्",
     "कथम्", "कुत्र", "गच्छामि", "करोति", "विद्या", "धर्मः", "नमः",
-    "अस्मि", "वदतु", "पठति", "रामः",
+    "अस्मि", "वदतु", "पठति",
 }
 
 
@@ -71,7 +71,17 @@ def detect_language(text: str) -> str | None:
         return None
     value = unicodedata.normalize("NFC", text.strip()).lower()
     has_devanagari = any(0x0900 <= ord(char) <= 0x097F for char in value)
-    has_latin = any("a" <= char <= "z" for char in value)
+    has_latin = any(unicodedata.name(char, "").startswith("LATIN ") for char in value)
+    has_unsupported_script = any(
+        char.isalpha()
+        and not unicodedata.name(char, "").startswith("LATIN ")
+        and not unicodedata.name(char, "").startswith("DEVANAGARI ")
+        for char in value
+    )
+    # Match Android's fail-closed behavior: a recognized English fragment
+    # must not cause a Japanese/Arabic/etc. message to be mislabeled English.
+    if has_unsupported_script:
+        return None
     words = re.findall(r"[a-z']+|[ऀ-ॿ]+", value)
 
     hindi_markers = sum(word in _HI_DEV or word in _HI_LATIN for word in words)
