@@ -19,7 +19,7 @@ LOCALITIES = {
     "BHANDARA_MH": ("Bhandara", "MH"),
 }
 REQUIRED = {
-    "entry_id", "locality_id", "district", "source_text_language",
+    "entry_id", "locality_id", "district", "state", "source_text_language",
     "source_text", "powari_text", "gloss_hindi", "usage_context",
     "source_title", "contributor_consent_id", "licence_id",
     "commercial_use_allowed", "model_training_allowed",
@@ -70,6 +70,9 @@ def validate(path: Path) -> dict:
                 district = (row.get("district") or "").strip().casefold()
                 if district != expected_district.casefold():
                     error("district", f"District must match {expected_district} for {locality}.")
+                state = (row.get("state") or "").strip().casefold()
+                if state != expected_state.casefold():
+                    error("state", f"State must match {expected_state} for {locality}.")
                 village = (row.get("village") or "").strip()
                 if not village:
                     warnings.append({"line": line, "entry_id": entry_id or None, "field": "village", "issue": "Village not supplied; locality review must confirm partition."})
