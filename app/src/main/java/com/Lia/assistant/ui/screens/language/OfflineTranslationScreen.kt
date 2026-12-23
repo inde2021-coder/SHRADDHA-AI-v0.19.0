@@ -73,7 +73,7 @@ fun OfflineTranslationScreen(navController: NavController) {
     ) {
         TextButton(onClick = { navController.popBackStack() }) { Text("← वापस", color = colors.accent) }
         Text("ऑफ़लाइन अनुवाद", color = colors.textPrimary, fontSize = 22.sp)
-        Text("स्थानीय अनुवाद • टेक्स्ट इस सुविधा से किसी AI server को नहीं भेजा जाता।", color = colors.textSecondary, fontSize = 12.sp)
+        Text("अनुवाद डिवाइस पर होता है। यदि आप परिणाम Chat में भेजते हैं, तो Chat आपकी सामान्य AI provider और privacy settings का उपयोग करेगा।", color = colors.textSecondary, fontSize = 12.sp)
 
         NovaGlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
