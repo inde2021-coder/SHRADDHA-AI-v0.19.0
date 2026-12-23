@@ -10,11 +10,12 @@ from pc_companion.model_library import (
     list_installed,
     remove_pack,
     runtime_environment,
+    apply_runtime_environment,
 )
 
 
 class ModelLibraryTests(unittest.TestCase):
-    def _make_pack(self, root: Path, pack_id="hi-asr-test"):
+    def _make_pack(self, root: Path, pack_id="hi-asr-test", language="hi"):
         root.mkdir(parents=True, exist_ok=True)
         model = root / "model.int8.onnx"
         tokens = root / "tokens.txt"
@@ -23,9 +24,9 @@ class ModelLibraryTests(unittest.TestCase):
         manifest = {
             "schema": SCHEMA,
             "id": pack_id,
-            "name": "Hindi ASR test pack",
+            "name": f"{language.upper()} ASR test pack",
             "task": "asr",
-            "language": "hi",
+            "language": language,
             "engine": "sherpa-onnx-nemo-ctc",
             "version": "test-1",
             "license": "MIT",
@@ -46,6 +47,8 @@ class ModelLibraryTests(unittest.TestCase):
             self._make_pack(source)
             installed = install_pack(source, library)
             self.assertTrue(installed["verified"])
+            self.assertIn("file_digests", installed)
+            self.assertEqual(installed["file_digests"]["model.int8.onnx"], hashlib.sha256((library / "hi-asr-test" / "model.int8.onnx").read_bytes()).hexdigest())
             entries = list_installed(library)
             self.assertEqual(len(entries), 1)
             self.assertTrue(entries[0]["verified"])
@@ -105,6 +108,37 @@ class ModelLibraryTests(unittest.TestCase):
             (source / "shraddha-model-pack.json").write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "direction"):
                 install_pack(source, base / "library")
+
+
+    def test_english_and_sanskrit_asr_packs_have_runtime_routes(self):
+        for language in ("en", "sa"):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                source = base / "source"
+                library = base / "library"
+                self._make_pack(source, pack_id=f"{language}-asr-test", language=language)
+                install_pack(source, library)
+                pack = list_installed(library)[0]
+                environment = runtime_environment(pack)
+                self.assertEqual(
+                    Path(environment[f"SHRADDHA_ASR_MODEL_{language.upper()}"]),
+                    library / f"{language}-asr-test" / "model.int8.onnx",
+                )
+                token_key = "SHRADDHA_ASR_TOKENS_EN" if language == "en" else "SHRADDHA_ASR_TOKENS_INDIC"
+                self.assertEqual(Path(environment[token_key]), library / f"{language}-asr-test" / "tokens.txt")
+
+    def test_activation_replaces_stale_library_runtime_variables(self):
+        environment = {
+            "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR": "/models/indic-en",
+            "SHRADDHA_ASR_MODEL_HI": "/models/hindi/model.onnx",
+        }
+        active = {"SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR": "/models/en-indic"}
+        apply_runtime_environment(active, environment)
+        self.assertEqual(environment, active)
+
+    def test_activation_rejects_unmanaged_environment_keys(self):
+        with self.assertRaisesRegex(ValueError, "unsupported key"):
+            apply_runtime_environment({"PATH": "/tmp/untrusted"})
 
     def test_removal_requires_explicit_confirmation(self):
         with tempfile.TemporaryDirectory() as temp:
