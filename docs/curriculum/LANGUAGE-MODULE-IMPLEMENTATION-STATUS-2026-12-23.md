@@ -4,6 +4,15 @@
 **Repository:** `inde2021-coder/SHRADDHA-AI-v0.19.0`  
 **Release status:** partially implemented; do not mark the full five-language module complete yet.
 
+## Latest implementation changes (2026-12-23)
+
+- Android AUTO prompt hints now distinguish a clearly detected code-switch from an unresolved single-language message. A clear Hindi/English or Hinglish/English mixture is mirrored instead of triggering an unnecessary language clarification; unresolved words are preserved.
+- Android AUTO speech routing now maps uniquely detected Marathi and Sanskrit to their own configured voice paths. Playback still depends on a verified local voice pack or an installed offline Android TTS voice; this change does not guarantee that either voice is installed on a device.
+- Backend AUTO policy now explicitly mirrors clear configured-language code-switching without asking the user to restate the language.
+- Web speech output now refuses to use a manually selected browser voice when that voice does not match the detected/selected reply language; it chooses a matching locale voice instead.
+
+These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change.
+
 ## Platform implementation
 
 ### Android
