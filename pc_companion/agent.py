@@ -2120,7 +2120,7 @@ class PcCompanionApp:
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
             "nonce": nonce, "ciphertext": ciphertext
         }
-        if kind in {"translation_response", "remote_workflow_control_result"}:
+        if kind in {"translation_response", "remote_workflow_control_result", "library_status_response"}:
             envelope["requestId"] = action_id
         else:
             envelope["actionId"] = action_id
