@@ -5,7 +5,8 @@ import {
   normalizeLanguagePreference as normalizeWebLanguagePreference,
   speechRecognitionLocale,
   speechSynthesisLocale,
-  selectSpeechVoice
+  selectSpeechVoice,
+  detectLanguage
 } from '../../web/language.js';
 
 test('normalizes configured language names and aliases', () => {
@@ -82,4 +83,15 @@ test('Web auto voice output uses language markers and fails closed on ambiguous 
   assert.equal(speechSynthesisLocale('AUTO', 'unfamiliar roman text'), null);
   assert.equal(speechSynthesisLocale('AUTO', 'अस्पष्ट देवनागरी पाठ'), null);
   assert.equal(speechSynthesisLocale('PAWARI', 'मदत'), null);
+});
+
+test('Web language detection preserves code-switching and avoids script-only guesses', () => {
+  assert.equal(detectLanguage('मुझे मदद चाहिए').language, 'HINDI');
+  assert.equal(detectLanguage('मला मदत पाहिजे').language, 'MARATHI');
+  assert.equal(detectLanguage('अहम् विद्यालयं गच्छामि').language, 'SANSKRIT');
+  assert.equal(detectLanguage('hello please help').language, 'ENGLISH');
+  assert.equal(detectLanguage('hello bhai please help').codeSwitched, true);
+  assert.equal(detectLanguage('नमस्ते hello').language, 'UNKNOWN');
+  assert.equal(detectLanguage('अस्पष्ट देवनागरी पाठ').language, 'UNKNOWN');
+  assert.equal(detectLanguage('पावरी बोली').language, 'UNKNOWN');
 });
