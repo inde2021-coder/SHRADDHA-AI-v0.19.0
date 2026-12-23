@@ -248,20 +248,6 @@ def apply_runtime_environment(environment: dict[str, str], environ=None) -> dict
 
 
 
-def deactivate_runtime_environment(environment: dict[str, str], environ=None) -> None:
-    """Clear only variables that still point at the exact pack being removed."""
-    target = os.environ if environ is None else environ
-    if not isinstance(environment, dict) or any(
-        key not in MANAGED_RUNTIME_ENV_KEYS or not isinstance(value, str)
-        for key, value in environment.items()
-    ):
-        raise ValueError("Runtime environment contains an unsupported key or invalid path.")
-    for key, value in environment.items():
-        if target.get(key) == value:
-            target.pop(key, None)
-
-
-
 def deactivate_pack_runtime(pack_path: str | Path, environ=None) -> None:
     """Clear only active runtime paths contained by the exact pack being removed."""
     target = os.environ if environ is None else environ
