@@ -261,7 +261,11 @@ class OfficialLibraryDownloadActivity : Activity() {
             addCategory(android.content.Intent.CATEGORY_OPENABLE)
             type = mime
             putExtra(android.content.Intent.EXTRA_TITLE, fileName)
-            addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
         }
         runCatching { startActivityForResult(picker, REQUEST_CREATE_DOWNLOAD) }
             .onFailure { Toast.makeText(this, "Save location picker नहीं खुला: ${it.message}", Toast.LENGTH_LONG).show() }
