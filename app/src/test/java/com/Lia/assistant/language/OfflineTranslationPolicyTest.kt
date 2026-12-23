@@ -25,6 +25,21 @@ class OfflineTranslationPolicyTest {
         assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("auto", "POWARI") }.isSuccess)
     }
 
+    @Test fun pairedPcTranslationSupportsFourLanguagesAndConservativeAutoDetection() {
+        assertEquals("hi", OfflineTranslationPolicy.resolvePcSourceCode("auto", "HINDI"))
+        assertEquals("en", OfflineTranslationPolicy.resolvePcSourceCode("auto", "ENGLISH"))
+        assertEquals("mr", OfflineTranslationPolicy.resolvePcSourceCode("auto", "MARATHI"))
+        assertEquals("sa", OfflineTranslationPolicy.resolvePcSourceCode("auto", "SANSKRIT"))
+        assertEquals("sa", OfflineTranslationPolicy.resolvePcSourceCode("sa", "UNKNOWN"))
+        assertTrue(OfflineTranslationPolicy.canUsePcTranslation("sa", "hi"))
+        assertTrue(OfflineTranslationPolicy.canUsePcTranslation("mr", "en"))
+        assertFalse(OfflineTranslationPolicy.canUsePcTranslation("pav", "hi"))
+        assertFalse(OfflineTranslationPolicy.canUsePcTranslation("sa", "sa"))
+        assertFalse(runCatching { OfflineTranslationPolicy.resolvePcSourceCode("auto", "HINGLISH") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolvePcSourceCode("auto", "UNKNOWN") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolvePcSourceCode("pav", "UNKNOWN") }.isSuccess)
+    }
+
     @Test fun translationRequiresBothDistinctInstalledLanguagePacks() {
         val installed = setOf("en", "hi")
         assertTrue(OfflineTranslationPolicy.canTranslate("en", "hi", installed))
