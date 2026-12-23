@@ -270,7 +270,9 @@ function speakText(text) {
   if (!targetLocale) {
     $('#voiceStatus').textContent = preference === 'PAWARI'
       ? 'पोवारी के लिए प्रमाणित browser voice उपलब्ध नहीं है; जवाब text में उपलब्ध है।'
-      : 'मिश्रित या अस्पष्ट भाषा के लिए एकल browser voice उपलब्ध नहीं है; जवाब text में उपलब्ध है।';
+      : preference === 'HINGLISH'
+        ? 'Hinglish के लिए प्रमाणित bilingual browser voice उपलब्ध नहीं है; गलत Hindi-only voice के बजाय जवाब text में उपलब्ध है।'
+        : 'मिश्रित या अस्पष्ट भाषा के लिए एकल browser voice उपलब्ध नहीं है; जवाब text में उपलब्ध है।';
     return false;
   }
   const utterance = new SpeechSynthesisUtterance(String(text));
