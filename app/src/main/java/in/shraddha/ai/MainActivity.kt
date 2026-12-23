@@ -1488,13 +1488,19 @@ class MainActivity : AppCompatActivity() {
                 isSingleLine = false
                 minLines = 4
             }
+            val macroTypedJson = edit("Typed Macro JSON • exact target/value/postcondition",
+                """{"id":"demo_macro","title":"Demo Macro","steps":[{"actionKey":"scroll_forward","title":"Scroll down","platform":"ANDROID_ACCESSIBILITY"},{"actionKey":"back","title":"Go back","platform":"ANDROID_ACCESSIBILITY"}]}""").apply {
+                isSingleLine = false
+                minLines = 5
+                maxLines = 10
+            }
             val macroOutput = TextView(this@MainActivity).apply {
                 setTextColor(0xFFE4E9F5.toInt())
                 textSize = 12f
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = rounded(0xFF0C1525.toInt(), 14)
             }
-            addView(macroTitle); addView(macroSteps); addView(macroOutput)
+            addView(macroTitle); addView(macroSteps); addView(macroTypedJson); addView(macroOutput)
             var macroSnapshot: `in`.shraddha.ai.future.WorkflowSnapshot? = null
             val macroEngine = `in`.shraddha.ai.future.WorkflowEngine()
             addView(actionButton("BUILD MACRO PREVIEW", "Allowlisted steps only • no action execution") {
@@ -1516,6 +1522,27 @@ class MainActivity : AppCompatActivity() {
                     `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
                         .append("macro_protocol", "preview_created", "${plan.steps.size} allowlisted steps")
                 }.onFailure { macroOutput.text = "Macro rejected: ${it.message ?: "Invalid protocol"}" }
+            })
+            addView(actionButton("RUN TYPED MACRO IN OPERATOR", "Main Brain • fresh approval per step • encrypted journal • live verification") {
+                runCatching {
+                    val plan = `in`.shraddha.ai.future.MacroProtocolCatalog.fromJson(macroTypedJson.text.toString())
+                    val summary = plan.steps.mapIndexed { index, step ->
+                        "${index + 1}. ${step.action.key} • ${step.title}\nTarget: ${step.target.ifBlank { "—" }} • Platform: ${step.platform}"
+                    }.joinToString("\n")
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Typed Macro • review")
+                        .setMessage("$summary\n\nहर step से पहले अलग अनुमति होगी। गलत target, missing verification या unsupported platform पर execution रुक जाएगा।")
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("OPEN OPERATOR") { _, _ ->
+                            startActivity(android.content.Intent(
+                                this@MainActivity,
+                                `in`.shraddha.ai.operator.OperatorActivity::class.java
+                            ).putExtra("macro_protocol_json", plan.toJson()))
+                        }
+                        .show()
+                    `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
+                        .append("macro_protocol", "typed_plan_validated", "${plan.steps.size} typed steps handed to Operator after user review")
+                }.onFailure { macroOutput.text = "Typed macro rejected: ${it.message ?: "Invalid JSON or action fields"}" }
             })
             addView(actionButton("REVIEW FIRST-STEP APPROVAL GATE", "Shows the existing WorkflowEngine consent state; does not execute the step") {
                 val current = macroSnapshot
