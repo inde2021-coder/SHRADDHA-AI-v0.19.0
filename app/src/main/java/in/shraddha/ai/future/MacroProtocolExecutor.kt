@@ -1,0 +1,105 @@
+package `in`.shraddha.ai.future
+
+import `in`.shraddha.ai.operator.OperatorStepInputPolicy
+import `in`.shraddha.ai.operator.UniversalCommandAdapterRegistry
+
+/**
+ * Approval-gated bridge between a typed macro plan and registered platform adapters.
+ *
+ * This class dispatches at most one step per approval. Adapter success is not treated as
+ * independent postcondition verification: the host must call verifyCurrentStep with fresh
+ * evidence before the workflow can advance. All public transitions are serialized.
+ */
+class MacroProtocolExecutor(
+    private val adapters: UniversalCommandAdapterRegistry,
+    private val verifyPostcondition: (MacroProtocolStep) -> Boolean
+) {
+    private val engine = WorkflowEngine()
+    private var plan: MacroProtocolPlan? = null
+    private var snapshot: WorkflowSnapshot? = null
+
+    @Synchronized
+    fun start(macro: MacroProtocolPlan): WorkflowSnapshot {
+        require(snapshot == null) { "A macro executor instance can run only one plan" }
+        require(macro.steps.isNotEmpty()) { "Macro plan is empty" }
+        macro.steps.forEachIndexed { index, step ->
+            val command = step.command
+                ?: throw IllegalArgumentException("Step ${index + 1} has no typed command")
+            require(OperatorStepInputPolicy.isValid(command)) {
+                "Step ${index + 1} contains invalid command input"
+            }
+            require(command.preferredPlatform != null) {
+                "Step ${index + 1} must select an explicit execution platform"
+            }
+            val expectedAction = when (step.action) {
+                MacroAction.OPEN_APP -> `in`.shraddha.ai.operator.OperatorActionType.OPEN_APP
+                MacroAction.BACK -> `in`.shraddha.ai.operator.OperatorActionType.BACK
+                MacroAction.SCROLL_FORWARD -> `in`.shraddha.ai.operator.OperatorActionType.SCROLL_FORWARD
+                MacroAction.SCROLL_BACKWARD -> `in`.shraddha.ai.operator.OperatorActionType.SCROLL_BACKWARD
+                MacroAction.CLICK_TEXT -> `in`.shraddha.ai.operator.OperatorActionType.CLICK_TEXT
+                MacroAction.TYPE_TEXT -> `in`.shraddha.ai.operator.OperatorActionType.TYPE_TEXT
+            }
+            require(command.action == expectedAction) {
+                "Step ${index + 1} action does not match its typed command"
+            }
+        }
+        plan = macro
+        val started = engine.start(macro.toWorkflowSnapshot())
+        snapshot = started
+        return started
+    }
+
+    /** A decline pauses without dispatch. A later resume enters a fresh approval gate. */
+    @Synchronized
+    fun approveCurrentStep(accepted: Boolean): WorkflowSnapshot {
+        val current = requireSnapshot()
+        val updated = engine.approve(current, accepted)
+        snapshot = updated
+        return updated
+    }
+
+    /** Dispatch exactly the currently approved step. Calling twice cannot replay the action. */
+    @Synchronized
+    fun executeApprovedStep(): WorkflowSnapshot {
+        val current = requireSnapshot()
+        check(current.status == WorkflowStatus.RUNNING) {
+            "A fresh approval is required before dispatch"
+        }
+        val macro = requireNotNull(plan)
+        val step = macro.steps[current.currentStep]
+        val command = requireNotNull(step.command)
+        val result = adapters.executeDetailed(command, confirmed = true)
+        if (!result.succeeded) {
+            snapshot = engine.markFailed(current, result.reason)
+            return snapshot!!
+        }
+        snapshot = engine.markExecuted(current)
+        return snapshot!!
+    }
+
+    /** Independent host verification is required; adapter success alone never advances a macro. */
+    @Synchronized
+    fun verifyCurrentStep(): WorkflowSnapshot {
+        val current = requireSnapshot()
+        check(current.status == WorkflowStatus.VERIFYING) {
+            "No dispatched step is awaiting verification"
+        }
+        val step = requireNotNull(plan).steps[current.currentStep]
+        val verified = runCatching { verifyPostcondition(step) }.getOrDefault(false)
+        snapshot = engine.markVerified(current, verified)
+        return snapshot!!
+    }
+
+    @Synchronized
+    fun cancel(): WorkflowSnapshot {
+        val current = requireSnapshot()
+        snapshot = engine.cancel(current)
+        return snapshot!!
+    }
+
+    @Synchronized
+    fun current(): WorkflowSnapshot = requireSnapshot()
+
+    private fun requireSnapshot(): WorkflowSnapshot =
+        checkNotNull(snapshot) { "No macro plan has been started" }
+}
