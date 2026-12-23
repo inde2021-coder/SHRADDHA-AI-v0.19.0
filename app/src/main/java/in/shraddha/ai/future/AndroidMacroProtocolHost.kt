@@ -61,7 +61,7 @@ class AndroidMacroProtocolHost(
             before = before,
             after = after,
             expectedVisibleText = command.expectedVisibleText
-        ) ?: return executor.verifyCurrentStep(unavailableEvidence())
+        ) ?: return verifyOrReturnIfCancelled(unavailableEvidence())
         return verifyOrReturnIfCancelled(evidence)
     }
 
