@@ -76,3 +76,10 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - Consolidated Android, Web/backend and Windows PC tests after the final implementation commit, followed by device/native-speaker validation.
 
 **Completion rule:** the full Language Module remains incomplete until all release blockers that are part of the promised product scope are resolved. Unsupported capabilities must remain explicitly unavailable rather than silently falling back to another language.
+
+## Implementation update — 23 December 2026
+
+- Added four follow-on graded lessons (HI-05, EN-05, MR-05, SA-05) to the existing starter pathways; the matching HI-04, EN-04, MR-04 and SA-04 lessons are retained. Each lesson includes objectives, explanation, a worked example, an exercise and an answer key.
+- Bumped the bundled language-pathways pack to 1.1.0 and added installer assertions for its asset path and version.
+- Added a direct Home Screen entry to the existing Library and Plugin Centre. The existing Library already provides official-source discovery, download confirmation and history; the Voice screen separately provides offline voice-pack import/status.
+- These are implementation changes, not a completion claim. Lesson content remains draft pending native-speaker/subject-specialist review; Pawari content remains gated by community approval. No tests were run and no merge was made in this coding phase.
