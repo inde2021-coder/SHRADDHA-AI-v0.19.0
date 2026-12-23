@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanguageModelCapabilityCatalogTest {
-    @Test fun catalogCoversAllFiveRequestedLanguageGroups() {
+    @Test fun catalogCoversAllSixConfiguredLanguageModes() {
         assertEquals(setOf("hi", "hi-en", "en", "sa", "mr", "pav"), LanguageModelCapabilityCatalog.languages.map { it.code }.toSet())
     }
     @Test fun hindiAndSanskritAsrAreDownloadableButNotClaimedInstalled() {
