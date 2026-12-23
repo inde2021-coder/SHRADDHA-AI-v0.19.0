@@ -94,7 +94,7 @@ jobs:
       - name: Validate custom voice engine schema and Python source
         run: |
           python -m pip install --disable-pip-version-check "pydantic>=2.7,<3"
-          python -m py_compile voice-engine/app.py voice-engine/request_schema.py voice-engine/test_request_schema.py
+          python -m py_compile app.py request_schema.py test_request_schema.py
           python -m unittest -v test_request_schema
         working-directory: voice-engine
       - name: Test satellite model pack manifest and download safety
