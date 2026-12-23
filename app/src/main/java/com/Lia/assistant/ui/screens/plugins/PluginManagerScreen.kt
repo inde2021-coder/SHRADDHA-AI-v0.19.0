@@ -306,6 +306,20 @@ fun PluginManagerScreen(navController: NavController) {
             ).any { it.contains(query, ignoreCase = true) }
         }
         Text("${visibleLibraries.size} / ${officialLibraries.size} लाइब्रेरी दिखाई जा रही हैं", color = colors.textSecondary, fontSize = 12.sp)
+        NovaButton(
+            text = "डाउनलोड हिस्ट्री देखें",
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(context, OfficialLibraryDownloadActivity::class.java)
+                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
+                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, "Library download history")
+                    )
+                }.onFailure { status = "डाउनलोड हिस्ट्री नहीं खुली: ${it.message}" }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            type = NovaButtonType.SECONDARY
+        )
         if (visibleLibraries.isEmpty()) {
             NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
         }
@@ -345,6 +359,10 @@ fun PluginManagerScreen(navController: NavController) {
                                 Intent(context, OfficialLibraryDownloadActivity::class.java)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
+                                    .putExtra(
+                                        OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID,
+                                        OfficialLibraryDownloadPolicy.catalogItemId(library.name)
+                                    )
                             )
                         }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
                     },
