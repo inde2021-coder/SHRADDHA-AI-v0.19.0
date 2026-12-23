@@ -1,4 +1,4 @@
-import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale, selectSpeechVoice } from './language.js';
+import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale, selectSpeechVoice, detectLanguage } from './language.js';
 
 const RELAY_URL = 'https://shraddha-ai-secure-relay-2bvz.onrender.com';
 const SESSION_KEY = 'shraddha_password_session';
@@ -466,6 +466,11 @@ if (SpeechRecognition) {
       else interim += result[0].transcript;
     }
     if (finalText.trim()) pendingVoicePrompt = (pendingVoicePrompt + ' ' + finalText).trim();
+    if (finalText.trim() && normalizeLanguagePreference(languageSelect?.value || 'AUTO') === 'AUTO') {
+      const detected = detectLanguage(finalText);
+      const label = detected.codeSwitched ? 'मिश्रित भाषा' : ({ HINDI: 'हिंदी', MARATHI: 'मराठी', ENGLISH: 'English', SANSKRIT: 'संस्कृत' }[detected.language] || 'भाषा स्पष्ट नहीं');
+      $('#voiceStatus').textContent = 'Transcript language hint: ' + label + ' · उत्तर AUTO policy से चुना जाएगा।';
+    }
     $('#transcript').textContent = (pendingVoicePrompt + ' ' + interim).trim() || 'सुन रही हूँ…';
   };
   recognition.onerror = event => {
