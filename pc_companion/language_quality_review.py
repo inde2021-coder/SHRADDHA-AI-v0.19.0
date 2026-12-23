@@ -97,6 +97,7 @@ def summarize(input_path: Path):
     totals = {language: Counter() for language in LANGUAGES}
     sample_reviewers = {language: {} for language in LANGUAGES}
     seen_reviews = set()
+    incomplete_reviews = 0
     required = {"sample_id", "language", "reviewer_id", *RATING_FIELDS[:5]}
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -110,13 +111,15 @@ def summarize(input_path: Path):
             reviewer_id = row.get("reviewer_id", "").strip()
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}", sample_id):
                 raise ReviewDataError(f"row {row_number}: invalid sample_id")
-            if not reviewer_id or len(reviewer_id) > 120 or "\\x00" in reviewer_id:
+            if not reviewer_id or len(reviewer_id) > 120 or "\x00" in reviewer_id:
                 raise ReviewDataError(f"row {row_number}: reviewer_id is required for every review")
             review_key = (language, sample_id, reviewer_id)
             if review_key in seen_reviews:
                 raise ReviewDataError(f"row {row_number}: duplicate review by the same reviewer for sample {sample_id}")
             seen_reviews.add(review_key)
             sample_reviewers[language].setdefault(sample_id, set()).add(reviewer_id)
+            if any(not row.get(field, "").strip() for field in RATING_FIELDS[:5]):
+                incomplete_reviews += 1
             for field in RATING_FIELDS[:5]:
                 raw = row.get(field, "").strip()
                 if not raw:
@@ -139,10 +142,10 @@ def summarize(input_path: Path):
             count = totals[language][field + "_count"]
             average = totals[language][field] / count if count else None
             print(f"  {field}: {average:.2f} (n={count})" if average is not None else f"  {field}: not rated")
-        if not samples or covered != len(samples):
-            print("  GATE: pending — every sample needs at least two distinct reviewers")
+        if not samples or covered != len(samples) or incomplete_reviews:
+            print(f"  GATE: pending — two reviewers per sample and complete ratings required (incomplete review rows={incomplete_reviews})")
         else:
-            print("  GATE: reviewer coverage met; specialist sign-off, rating completeness and adjudication still require human verification")
+            print("  GATE: reviewer coverage and rating completeness met; specialist sign-off and adjudication still require human verification")
 
 
 def main(argv=None):
