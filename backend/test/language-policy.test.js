@@ -4,7 +4,8 @@ import { buildLanguagePolicyPrompt, normalizeLanguagePreference } from '../langu
 import {
   normalizeLanguagePreference as normalizeWebLanguagePreference,
   speechRecognitionLocale,
-  speechSynthesisLocale
+  speechSynthesisLocale,
+  selectSpeechVoice
 } from '../../web/language.js';
 
 test('normalizes configured language names and aliases', () => {
@@ -59,4 +60,15 @@ test('Web auto voice output uses language markers and fails closed on ambiguous 
   assert.equal(speechSynthesisLocale('AUTO', 'unfamiliar roman text'), null);
   assert.equal(speechSynthesisLocale('AUTO', 'अस्पष्ट देवनागरी पाठ'), null);
   assert.equal(speechSynthesisLocale('PAWARI', 'मदत'), null);
+});
+
+test('Web speech output never uses a manually selected voice from the wrong language', () => {
+  const hindi = { name: 'Hindi Voice', lang: 'hi-IN' };
+  const marathi = { name: 'Marathi Voice', lang: 'mr-IN' };
+  const english = { name: 'English Voice', lang: 'en-IN' };
+  const voices = [hindi, marathi, english];
+  assert.equal(selectSpeechVoice(voices, 'Hindi Voice', 'mr-IN'), marathi);
+  assert.equal(selectSpeechVoice(voices, 'Marathi Voice', 'mr-IN'), marathi);
+  assert.equal(selectSpeechVoice(voices, 'Hindi Voice', 'en-IN'), english);
+  assert.equal(selectSpeechVoice(voices, 'Hindi Voice', null), null);
 });
