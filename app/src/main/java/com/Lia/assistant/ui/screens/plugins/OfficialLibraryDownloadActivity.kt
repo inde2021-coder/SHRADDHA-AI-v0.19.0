@@ -890,38 +890,44 @@ class OfficialLibraryDownloadActivity : Activity() {
                 require(raw.length <= MAX_HISTORY_JSON_CHARS) { "Download history exceeds the safe read limit." }
                 org.json.JSONArray(raw)
             }.getOrNull() ?: return "Download history unavailable"
+            var matchingHistoryFound = false
             for (index in 0 until entries.length().coerceAtMost(MAX_HISTORY_ITEMS)) {
                 val item = entries.optJSONObject(index) ?: continue
+                val storedLibraryId = item.optString("libraryId")
+                if (storedLibraryId != libraryId || storedLibraryId.length > 128 ||
+                    storedLibraryId.any { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() }) {
+                    continue
+                }
+                matchingHistoryFound = true
                 val savedUri = item.optString("uri")
+                if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(savedUri)) continue
                 val rawFileName = item.optString("name")
                 val safeFileName = OfficialLibraryDownloadPolicy.safeDownloadFileName(rawFileName)
                     ?.takeIf { it == rawFileName } ?: continue
-                val storedLibraryId = item.optString("libraryId")
-                if (storedLibraryId == libraryId && storedLibraryId.length <= 128 &&
-                    storedLibraryId.none { it.isISOControl() || Character.getType(it.code) == Character.FORMAT.toInt() } &&
-                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(savedUri)) {
-                    // A history record is not proof that the user-selected document still
-                    // exists or that this app still has provider access. Check the descriptor
-                    // before reporting a current downloaded state. The caller performs this
-                    // provider lookup on Dispatchers.IO, never on the Compose main thread.
-                    val documentAvailable = runCatching {
-                        context.contentResolver.openFileDescriptor(Uri.parse(savedUri), "r")
-                            ?.use { true } ?: false
-                    }.getOrDefault(false)
-                    if (!documentAvailable) continue
-                    val fileName = safeFileName
-                    val bytes = item.optLong("bytes")
-                    if (bytes !in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) continue
-                    val size = String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
-                    val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
-                    return if (item.optBoolean("integrityVerified", false) && digestValid) {
-                        "Downloaded • $fileName • $size • SHA-256 verified at save time"
-                    } else {
-                        "Downloaded • $fileName • $size • integrity not verified"
-                    }
+                // A history record is not proof that the user-selected document still
+                // exists or that this app still has provider access. Check the descriptor
+                // before reporting a current downloaded state. The caller performs this
+                // provider lookup on Dispatchers.IO, never on the Compose main thread.
+                val documentAvailable = runCatching {
+                    context.contentResolver.openFileDescriptor(Uri.parse(savedUri), "r")
+                        ?.use { true } ?: false
+                }.getOrDefault(false)
+                if (!documentAvailable) continue
+                val bytes = item.optLong("bytes")
+                if (bytes !in 1L..OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) continue
+                val size = String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+                val digestValid = OfficialLibraryDownloadPolicy.isValidSha256(item.optString("sha256"))
+                return if (item.optBoolean("integrityVerified", false) && digestValid) {
+                    "Downloaded • $safeFileName • $size • SHA-256 verified at save time"
+                } else {
+                    "Downloaded • $safeFileName • $size • integrity not verified"
                 }
             }
-            return "Not downloaded in SHRADDHA AI"
+            return if (matchingHistoryFound) {
+                "History found • saved file unavailable; check storage access or choose the file again"
+            } else {
+                "Not downloaded in SHRADDHA AI"
+            }
         }
     }
 }
