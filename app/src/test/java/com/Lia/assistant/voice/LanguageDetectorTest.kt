@@ -31,6 +31,7 @@ class LanguageDetectorTest {
     fun testHinglishShortAndLong() {
         assertEquals("HINGLISH", LanguageDetector.detect("kya haal hai yaar"))
         assertEquals("HINGLISH", LanguageDetector.detect("bhai suno"))
+        assertEquals("HINGLISH", LanguageDetector.detect("mujhe madad chahiye"))
         assertEquals("HINGLISH", LanguageDetector.detect("aaj mausam kaisa hai aur baarish hogi kya"))
     }
 
