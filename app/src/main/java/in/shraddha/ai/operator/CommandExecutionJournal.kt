@@ -60,6 +60,18 @@ internal fun selectLatestRecoveryPlan(
         .maxByOrNull { it.createdAt }
 }
 
+internal fun verifiedCompletionTargetState(
+    currentState: CommandStepState,
+    evidenceCode: String
+): CommandStepState? {
+    if (evidenceCode !in setOf("operator_screen_journal_verified", "user_manually_verified_pc")) return null
+    return when (currentState) {
+        CommandStepState.UNCERTAIN, CommandStepState.FAILED, CommandStepState.SUCCEEDED ->
+            CommandStepState.SUCCEEDED
+        else -> null
+    }
+}
+
 class CommandExecutionJournal(context: Context) {
     private val store = EncryptedFeatureStore(context.applicationContext)
 
@@ -161,13 +173,15 @@ class CommandExecutionJournal(context: Context) {
         val plan = candidates.maxByOrNull { it.createdAt }
         if (plan != null) {
             return updateStep(plan.id, stepId) { step ->
-                if (step.capability != capability ||
-                    step.state !in setOf(CommandStepState.UNCERTAIN, CommandStepState.FAILED)) null
-                else step.copy(
-                    state = CommandStepState.SUCCEEDED,
-                    resultCode = code,
-                    updatedAt = System.currentTimeMillis()
-                )
+                if (step.capability != capability) null
+                else {
+                    val verifiedState = verifiedCompletionTargetState(step.state, code) ?: return@updateStep null
+                    step.copy(
+                        state = verifiedState,
+                        resultCode = code,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
             }
         }
         return plans.asSequence()
