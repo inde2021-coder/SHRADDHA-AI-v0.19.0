@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from pc_companion.model_library import (
@@ -220,7 +221,7 @@ class ModelLibraryTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 remove_pack("hi-asr-test", library)
             active_model = str(library / "hi-asr-test" / "model.int8.onnx")
-            with unittest.mock.patch.dict(os.environ, {"SHRADDHA_ASR_MODEL_HI": active_model}):
+            with patch.dict(os.environ, {"SHRADDHA_ASR_MODEL_HI": active_model}):
                 remove_pack("hi-asr-test", library, confirm=True)
                 self.assertNotIn("SHRADDHA_ASR_MODEL_HI", os.environ)
             self.assertEqual(list_installed(library), [])
