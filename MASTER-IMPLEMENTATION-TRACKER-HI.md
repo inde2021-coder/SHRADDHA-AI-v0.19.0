@@ -1137,3 +1137,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 
 - Windows Companion result-path source audit: Android sender requires exactly one online mutually E2E-trusted Windows peer; result must match peer ID + action ID + action kind. PC receiver persists the command/idempotency claim before dispatch, requires fresh local per-action approval and an active grant for the exact paired requester, and only returns `VERIFIED` after a fresh post-dispatch foreground-window postcondition. Timeout/interruption is `UNKNOWN`/uncertain and no automatic resend occurs. This is source inspection only; no live PC action or runtime integration test was performed.
+
+
+## 2026-12-23 — Android workflow recovery plan selection
+- Audit finding: Resume/Retry preserve the original command capability across newly created scheduler plans, but findPlanIdByCapability() used singleOrNull(). After a retry created a second journal plan with the same capability, subsequent recovery lookup returned null.
+- Fix: lookup now scopes by original workflow action IDs and selects the newest matching plan by monotonic createdAt. It deliberately does not fall back to an older unfinished plan if the newest matching plan is terminal.
+- MainBrain Resume and Retry now pass their action-ID set into the lookup.
+- Added pure regression tests for reused capability/newest plan, action-ID mismatch, terminal newest-plan behavior, and different capabilities.
+- Source commits: 26f66baebbbfeee4f0cd9ddda02985956d616348, 2723695bef7a0c918546455ece4a5ac6d1b8ea9c; test commit: 4320a845166a358183f9780ba5b07f03c04e2c6f.
+- Tests and CI have not yet been confirmed passing. API 34/35 and APK/AAB size audit remain deferred to final consolidated verification.
