@@ -14,7 +14,7 @@ data class MacroProtocolVerificationEvidence(
     val currentFingerprint: String,
     val expectedTextAbsentBefore: Boolean,
     val visibleText: Collection<String>,
-    val capturedAtElapsedMs: Long
+    val capturedAtElapsedNanos: Long
 )
 
 /**
@@ -100,7 +100,7 @@ class MacroProtocolExecutor(
             snapshot = engine.markFailed(current, result.reason)
             return snapshot!!
         }
-        dispatchCompletedAtElapsedMs = System.nanoTime() / 1_000_000L
+        dispatchCompletedAtElapsedMs = System.nanoTime()
         snapshot = engine.markExecuted(current)
         return snapshot!!
     }
@@ -121,8 +121,9 @@ class MacroProtocolExecutor(
             evidence.currentFingerprint.length <= 8_192 &&
             evidence.visibleText.size <= 500 &&
             evidence.visibleText.all { it.length <= 2_000 }
-        val fresh = evidence.capturedAtElapsedMs > dispatchedAt &&
-            evidence.capturedAtElapsedMs >= 0L
+        val nowElapsedNanos = System.nanoTime()
+        val fresh = evidence.capturedAtElapsedNanos > dispatchedAt &&
+            evidence.capturedAtElapsedNanos <= nowElapsedNanos
         val verified = boundedEvidence && fresh && WorkflowStepResultVerification.assess(
             expectedText = command.expectedVisibleText,
             expectedTextAbsentBefore = evidence.expectedTextAbsentBefore,
