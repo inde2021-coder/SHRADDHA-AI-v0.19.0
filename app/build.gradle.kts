@@ -250,6 +250,7 @@ dependencies {
     // BZip2 + TAR extraction for the pinned, integrity-checked Hindi offline voice pack.
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("com.google.mlkit:object-detection:17.0.2")
