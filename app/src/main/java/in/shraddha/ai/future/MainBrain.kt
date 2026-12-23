@@ -873,7 +873,8 @@ class MainBrain(
                 val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
                     it.state in setOf(
                         `in`.shraddha.ai.operator.CommandStepState.RUNNING,
-                        `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+                        `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN,
+                        `in`.shraddha.ai.operator.CommandStepState.FAILED
                     )
                 }
                 val windowsAction = unresolvedCommandStep?.let { unresolved ->
@@ -932,7 +933,8 @@ class MainBrain(
         val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
             it.state in setOf(
                 `in`.shraddha.ai.operator.CommandStepState.RUNNING,
-                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN,
+                `in`.shraddha.ai.operator.CommandStepState.FAILED
             )
         }
         val windowsAction = unresolvedCommandStep?.let { unresolved ->
@@ -1043,7 +1045,8 @@ class MainBrain(
         val unresolved = commandPlan?.steps?.firstOrNull {
             it.state in setOf(
                 `in`.shraddha.ai.operator.CommandStepState.RUNNING,
-                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN,
+                `in`.shraddha.ai.operator.CommandStepState.FAILED
             )
         }
         val windowsAction = unresolved?.let { pending ->
