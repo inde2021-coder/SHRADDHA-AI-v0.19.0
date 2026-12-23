@@ -920,3 +920,14 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - इस coding step में API 34/35 emulator, Android final build या physical-device test start नहीं किया गया। कोई feature DONE-VERIFIED mark नहीं किया गया।
 
 - अतिरिक्त host integration: Windows PC Companion में अलग `Read-only Git Audit` button जोड़ा। User स्वयं repository root चुनता है; inspection background thread में चलता है, UI freeze नहीं करता, और result/error existing UI event queue से दिखता है। Cancel करने पर कोई inspection नहीं चलता।
+
+
+### 2026-12-23 — ULTRON Macro Protocol + Meeting Scribe host wiring (coding; final Android verification pending)
+
+- PR #428 के Macro Protocol catalog को active branch में जोड़ा: allowlisted `open_app`, `back`, scroll, `click_text`, `type_text`; max 24 steps; invalid IDs/titles/actions reject; प्रत्येक step approval-required workflow snapshot में map होता है।
+- MainActivity के Future Intelligence workspace में Macro Protocol preview और first-step approval-state UI जोड़ा। यह UI approval state दर्ज करता है, पर device/app action execute नहीं करता क्योंकि इस path में approved execution adapter अभी connected नहीं है। इसे पूर्ण autonomous macro execution नहीं कहा जाएगा।
+- Macro Protocol के unit tests जोड़े: allowlist, invalid inputs, sensitive-step approval gate और WorkflowEngine lifecycle।
+- PR #429 के Meeting Scribe transcript-only parser को integrate किया और existing Meeting Intelligence workspace में speaker/timestamp turns तथा suggested action/decision extraction दिखाया। Existing encrypted local notes save flow बरकरार है।
+- Meeting Scribe input cap 100,000 characters और 2,000 turns; microphone/call recording, attendee identity inference और upload शामिल नहीं हैं। Marker-label parsing ठीक की ताकि `Action item:` और `Decision:` labels text extraction में न खोएँ।
+- Meeting Scribe unit tests जोड़े; tests अभी source में मौजूद हैं, final Android Gradle/unit test result pending है। Android API 34/35 और Android build इस coding phase में नहीं चलाए गए।
+- Windows PC Companion + backend tests (run 51150381086) SUCCESS; Digital Life Core Tests (run 51150396255) SUCCESS; multilingual Pawari validator (run 51150396332) SUCCESS। Android emulator/unit-test jobs run 51150381086 में SKIPPED रहे।
