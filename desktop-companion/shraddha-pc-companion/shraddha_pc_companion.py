@@ -1446,7 +1446,8 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     if len(aad) > 1_024 or not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
         raise ValueError("Invalid visual-frame AAD or peer key")
     ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
-    return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
+    source = sender_device_id.encode("ascii")
+    return bytes((len(source),)) + source + bytes((0x80 | frame_type,)) + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
 def _is_windows_host() -> bool:
