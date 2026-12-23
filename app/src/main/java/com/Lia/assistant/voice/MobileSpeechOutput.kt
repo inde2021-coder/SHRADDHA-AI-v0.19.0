@@ -141,14 +141,19 @@ object MobileSpeechOutput {
                 }.getOrDefault(false)
                 if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
                 if (charviReady) {
-                    val charviResult = runCatching {
+                    val charviResult = try {
                         MithiTinyCharviRuntime.speak(
                             appContext,
                             clean,
                             if (language == OfflineShraddhaVoiceRuntime.Language.HINDI) "hi" else "en"
                         ) {
                             speechEpoch.get() == request.epoch && activeCompletion.get() === request
-                        }.getOrThrow()
+                        }
+                    } catch (cancelled: CancellationException) {
+                        // A stopped/replaced speech request must never fall through to another voice.
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        Result.failure(error)
                     }
                     if (charviResult.isSuccess) {
                         if (speechEpoch.get() == request.epoch && activeCompletion.get() === request) {
