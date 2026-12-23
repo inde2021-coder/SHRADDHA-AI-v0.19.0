@@ -47,7 +47,7 @@ class MacroProtocolExecutorTest {
 
     private fun evidence(
         text: String = "Notepad opened",
-        capturedAt: Long = System.nanoTime() / 1_000_000L,
+        capturedAt: Long = System.nanoTime(),
         before: String = "screen-before",
         after: String = "screen-after",
         absentBefore: Boolean = true
@@ -56,7 +56,7 @@ class MacroProtocolExecutorTest {
         currentFingerprint = after,
         expectedTextAbsentBefore = absentBefore,
         visibleText = listOf(text),
-        capturedAtElapsedMs = capturedAt
+        capturedAtElapsedNanos = capturedAt
     )
 
     @Test fun dispatchIsBlockedUntilFreshApproval() {
