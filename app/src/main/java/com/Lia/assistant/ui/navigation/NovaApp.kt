@@ -129,6 +129,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("settings") { SettingsScreen(navController, appState) }
                     composable("api_keys") { ApiKeysScreen(navController) }
                     composable("voice") { VoiceScreen(navController, appState) }
+                    composable("offline_translation") { OfflineTranslationScreen(navController) }
                     composable("visual_lens") { VisualLensScreen(navController) }
                     composable("ar_mapping") { ArMappingScreen(navController) }
                     composable("offline_model") { OfflineModelScreen(navController) }
