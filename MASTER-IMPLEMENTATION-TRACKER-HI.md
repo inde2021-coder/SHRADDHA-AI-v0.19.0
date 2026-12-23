@@ -1088,3 +1088,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Existing Stop active Android Operator/Macro control active engine को cancel करता है; MainBrain cancellation predicate उसी engine state से जुड़ा है। प्रत्येक step का MainBrain approval अलग रहता है।
 - Current head पर earlier same-batch Digital Life Core Tests `51260288687`: SUCCESS; multilingual voice validation `51260288635`: SUCCESS. ये runs head `d0c6c29...` पर हैं, wiring fix commit `5318af2...` के बाद के नहीं; इसलिए fix अभी CI-verified नहीं है। Android CI, Branch CI और Windows Companion उस समय IN_PROGRESS; APK Size Audit SKIPPED।
 - अभी तक live device action, API 34/35 emulator test या final APK size audit नहीं किया गया। UI handoff fix source-level verified only; no module DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro handoff duplicate-dialog correction
+
+- OperatorActivity onCreate में Macro Protocol intent handler की call गलती से दो बार मौजूद थी। इससे एक ही typed macro के लिए दो final-review dialogs खुल सकते थे और user के दोहरे confirmation से duplicate workflow enqueue/execution का जोखिम बनता था।
+- दूसरी duplicate call हटाई; Council handler एक बार ही चलता है। Fix commit: 121c217199083a9f1de70bef1793ba842b003850.
+- यह source-level correction है। इस commit के बाद CI results अलग से verify किए बिना इसे CI-verified न माना जाए। API 34/35 और APK size audit अभी pending हैं। No module marked DONE-VERIFIED.
