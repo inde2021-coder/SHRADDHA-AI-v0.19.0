@@ -17,6 +17,7 @@ from pc_companion.model_library import (
     deactivate_pack_runtime,
     export_pack,
     install_pack_archive,
+    public_status_snapshot,
 )
 
 
@@ -61,6 +62,42 @@ class ModelLibraryTests(unittest.TestCase):
             environment = runtime_environment(entries[0], library_root=library)
             self.assertEqual(Path(environment["SHRADDHA_ASR_MODEL_HI"]), library / "hi-asr-test" / "model.int8.onnx")
             self.assertEqual(Path(environment["SHRADDHA_ASR_TOKENS_INDIC"]), library / "hi-asr-test" / "tokens.txt")
+
+    def test_public_status_snapshot_is_bounded_and_does_not_expose_local_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library = base / "library"
+            self._make_pack(source)
+            install_pack(source, library)
+            snapshot = public_status_snapshot(library)
+            self.assertEqual(snapshot["schema"], "shraddha-library-status/v1")
+            self.assertEqual(snapshot["totalInstalled"], 1)
+            self.assertFalse(snapshot["truncated"])
+            self.assertEqual(len(snapshot["packs"]), 1)
+            pack = snapshot["packs"][0]
+            self.assertEqual(pack["id"], "hi-asr-test")
+            self.assertTrue(pack["verified"])
+            self.assertEqual(pack["status"], "verified")
+            self.assertNotIn("path", pack)
+            self.assertNotIn("file_digests", pack)
+            self.assertNotIn(str(library), json.dumps(snapshot))
+
+    def test_public_status_snapshot_reports_integrity_failure_without_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library = base / "library"
+            self._make_pack(source)
+            install_pack(source, library)
+            (library / "hi-asr-test" / "tokens.txt").write_text("tampered", encoding="utf-8")
+            snapshot = public_status_snapshot(library)
+            self.assertFalse(snapshot["packs"][0]["verified"])
+            self.assertEqual(snapshot["packs"][0]["status"], "integrity_failed")
+
+    def test_public_status_snapshot_rejects_unbounded_limits(self):
+        with self.assertRaisesRegex(ValueError, "between 1 and 64"):
+            public_status_snapshot("/unused", limit=65)
 
     def test_import_never_overwrites_existing_pack_id(self):
         with tempfile.TemporaryDirectory() as temp:
