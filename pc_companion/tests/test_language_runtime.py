@@ -35,7 +35,7 @@ class LanguageRuntimeTests(unittest.TestCase):
 
     def test_auto_source_detection_requires_clear_language_evidence(self):
         from pc_companion.language_runtime import detect_language
-        self.assertEqual(detect_language("mujhe madad chahiye"), "hi")
+        self.assertEqual(detect_language("mujhe madad chahiye"), "hinglish")
         self.assertEqual(detect_language("mala pani pahije"), "mr")
         self.assertEqual(detect_language("mala pani pahije nahi"), "mr")
         self.assertEqual(detect_language("hello please help me"), "en")
@@ -64,6 +64,8 @@ class LanguageRuntimeTests(unittest.TestCase):
             runtime.translate("नमस्ते hello", "auto", "en")
         with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
             runtime.translate("hello bhai please help", "auto", "mr")
+        with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
+            runtime.translate("mujhe madad chahiye", "auto", "en")
         with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
             runtime.translate("unfamiliar roman words", "auto", "hi")
 
@@ -323,6 +325,7 @@ class LanguageRuntimeTests(unittest.TestCase):
             ("मला मदत पाहिजे", "mr"),
             ("अहम् विद्यालयं गच्छामि", "sa"),
             ("hello please help", "en"),
+            ("mujhe madad chahiye", "hinglish"),
             ("नमस्ते hello", "hinglish"),
             ("मुझे please help", "hinglish"),
             ("मला please help", None),
