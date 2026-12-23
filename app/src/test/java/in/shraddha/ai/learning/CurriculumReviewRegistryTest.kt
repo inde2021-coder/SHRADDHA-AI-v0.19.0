@@ -16,6 +16,7 @@ class CurriculumReviewRegistryTest {
             "curriculum_abacus_eight_levels_v1",
             "curriculum_mind_activities_18_v1",
             "curriculum_five_language_learning_v1",
+            "curriculum_language_pathways_v1",
             "curriculum_core_life_skills_hi_en_v1",
             "curriculum_advanced_practical_skills_v1"
         )
