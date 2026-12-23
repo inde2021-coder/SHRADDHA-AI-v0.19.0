@@ -1078,3 +1078,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Tests added for typed-plan JSON round-trip, invalid JSON/action rejection, MainBrain request ordering, target/value separation and approval/authorization boundaries.
 - Latest verified Digital Life Core Tests run `51259979019` on source commit `d81f46c61be45fe8a735ac81facf26a6cf210b15`: SUCCESS; multilingual validation `51259978974`: SUCCESS. These runs predate final UI/Operator handoff commits `b1fa02e...`, `da58e2e...`, `d81f46c...` and `32aabea...`; therefore latest handoff code is NOT yet CI-verified.
 - Android CI run `51259972152` and Branch CI `51259972275` were IN_PROGRESS on older commit `d81f46c...`; APK Size Audit `51259979050`: SKIPPED. API 34/35 sequential final matrix remains deferred. No live app action was executed; no module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro UI → OperatorActivity handoff wiring audit/fix
+
+- MainActivity में पहले से typed JSON review + explicit handoff था और OperatorActivity में typed JSON parser, final review dialog, MainBrain queue तथा per-step approval UI मौजूद थे।
+- Critical wiring gap मिला: OperatorActivity के `onCreate` में `handleMacroProtocolIntent(intent)` call नहीं था। इससे MainActivity से भेजा गया `macro_protocol_json` receive तो होता, लेकिन actual macro review/execution flow शुरू नहीं होता।
+- Fix commit `5318af20c90815cd5a7c02099a62cc16f7a0aac5`: `setContentView` के बाद `handleMacroProtocolIntent(intent)` invoke किया जाता है; Council intent handler अलग रखा गया है।
+- Existing Stop active Android Operator/Macro control active engine को cancel करता है; MainBrain cancellation predicate उसी engine state से जुड़ा है। प्रत्येक step का MainBrain approval अलग रहता है।
+- Current head पर earlier same-batch Digital Life Core Tests `51260288687`: SUCCESS; multilingual voice validation `51260288635`: SUCCESS. ये runs head `d0c6c29...` पर हैं, wiring fix commit `5318af2...` के बाद के नहीं; इसलिए fix अभी CI-verified नहीं है। Android CI, Branch CI और Windows Companion उस समय IN_PROGRESS; APK Size Audit SKIPPED।
+- अभी तक live device action, API 34/35 emulator test या final APK size audit नहीं किया गया। UI handoff fix source-level verified only; no module DONE-VERIFIED.
