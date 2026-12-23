@@ -88,6 +88,8 @@ test('Web auto voice output uses language markers and fails closed on ambiguous 
 test('Web language detection preserves code-switching and avoids script-only guesses', () => {
   assert.equal(detectLanguage('मुझे मदद चाहिए').language, 'HINDI');
   assert.equal(detectLanguage('मला मदत पाहिजे').language, 'MARATHI');
+  assert.equal(detectLanguage('mala pani pahije nahi').language, 'MARATHI');
+  assert.equal(speechSynthesisLocale('AUTO', 'mala pani pahije nahi'), 'mr-IN');
   assert.equal(detectLanguage('अहम् विद्यालयं गच्छामि').language, 'SANSKRIT');
   assert.equal(detectLanguage('hello please help').language, 'ENGLISH');
   assert.equal(speechSynthesisLocale('HINGLISH', 'hello bhai'), null);
