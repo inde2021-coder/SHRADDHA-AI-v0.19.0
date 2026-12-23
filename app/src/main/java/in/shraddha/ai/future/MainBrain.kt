@@ -561,8 +561,17 @@ class MainBrain(
                 workflowId, "एक workflow में Android और Windows actions mix नहीं किए जा सकते। कोई action execute नहीं हुआ.", scheduler.snapshot()
             )
         }
-        val androidMacroPlan = if (targetPlatforms.single() ==
-            `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        val macroAllowlistedActions = setOf(
+            OperatorActionType.OPEN_APP,
+            OperatorActionType.BACK,
+            OperatorActionType.SCROLL_FORWARD,
+            OperatorActionType.SCROLL_BACKWARD,
+            OperatorActionType.CLICK_TEXT,
+            OperatorActionType.TYPE_TEXT
+        )
+        val androidMacroPlan = if (
+            targetPlatforms.single() == `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY &&
+            parsed.steps.all { it.action in macroAllowlistedActions }
         ) {
             runCatching {
                 MacroProtocolCatalog.createFromUniversalSteps(
