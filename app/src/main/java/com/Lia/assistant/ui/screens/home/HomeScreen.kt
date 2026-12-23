@@ -247,6 +247,14 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 onClick = { navController.navigate("device_center") }
             )
         }
+
+        HomeAction(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(72.dp),
+            icon = Icons.Default.Devices,
+            label = "लाइब्रेरी और डाउनलोड खोलें",
+            active = false,
+            onClick = { navController.navigate("plugins") { launchSingleTop = true } }
+        )
     }
 }
 
