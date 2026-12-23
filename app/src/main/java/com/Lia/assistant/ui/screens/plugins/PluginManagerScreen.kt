@@ -345,6 +345,10 @@ fun PluginManagerScreen(navController: NavController) {
                                 Intent(context, OfficialLibraryDownloadActivity::class.java)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
+                                    .putExtra(
+                                        OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID,
+                                        OfficialLibraryDownloadPolicy.catalogItemId(library.name)
+                                    )
                             )
                         }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
                     },
