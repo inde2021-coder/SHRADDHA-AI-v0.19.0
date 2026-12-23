@@ -44,7 +44,7 @@ fun CommunicationHubScreen(navController: NavController) {
     var recipient by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var confirmed by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("SMS/WhatsApp messages are sent only after you review and confirm the exact recipient and text.") }
+    var status by remember { mutableStateOf("SMS/WhatsApp संदेश भेजने से पहले प्राप्तकर्ता और संदेश का पूरा पाठ जाँचकर पुष्टि करें।") }
 
     Column(
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState())
