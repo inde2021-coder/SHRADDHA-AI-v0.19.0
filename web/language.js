@@ -4,6 +4,8 @@ const HINDI_LATIN = new Set(['hai', 'hain', 'kya', 'kaise', 'kyun', 'mujhe', 'aa
 const MARATHI_LATIN = new Set(['mala', 'majha', 'majhi', 'majhe', 'ahe', 'aahe', 'aahat', 'tumhi', 'kuthe', 'pahije', 'udya', 'nako', 'mhanje']);
 const MARATHI_DEVANAGARI = ['मला', 'माझा', 'माझी', 'माझे', 'आहे', 'आहेत', 'नाही', 'तुम्ही', 'कुठे', 'पाहिजे', 'म्हणजे', 'आणि'];
 const SANSKRIT_DEVANAGARI = ['अहम्', 'त्वम्', 'अस्ति', 'भवति', 'गच्छामि', 'करोति', 'कथम्', 'कुत्र', 'नमः'];
+const HINDI_DEVANAGARI = ['आप', 'कैसे', 'हैं', 'क्या', 'है', 'नहीं', 'मुझे', 'मैं', 'तुम', 'कहाँ', 'क्यों', 'करना', 'करो', 'बताओ', 'अभी', 'फिर', 'बहुत', 'चाहिए', 'मेरा', 'मेरी', 'और', 'लेकिन'];
+const ENGLISH_LATIN = new Set(['hello', 'hey', 'what', 'when', 'where', 'why', 'how', 'the', 'is', 'are', 'can', 'please', 'thanks', 'you', 'your', 'this', 'that', 'have', 'do', 'does', 'open', 'show', 'tell', 'help', 'need', 'want', 'weather', 'today', 'and', 'but']);
 
 export function normalizeLanguagePreference(value) {
   const normalized = String(value || 'AUTO').trim().toUpperCase();
@@ -38,12 +40,14 @@ export function speechSynthesisLocale(preference, text = '') {
   if (hasDevanagari) {
     if (SANSKRIT_DEVANAGARI.some(marker => words.includes(marker))) return 'sa-IN';
     if (MARATHI_DEVANAGARI.some(marker => words.includes(marker))) return 'mr-IN';
-    return 'hi-IN';
+    if (HINDI_DEVANAGARI.some(marker => words.includes(marker))) return 'hi-IN';
+    return null;
   }
   if (hasLatin) {
     if (words.some(word => MARATHI_LATIN.has(word))) return 'mr-IN';
     if (words.some(word => HINDI_LATIN.has(word))) return 'hi-IN';
-    return 'en-IN';
+    if (words.some(word => ENGLISH_LATIN.has(word))) return 'en-IN';
+    return null;
   }
   return 'hi-IN';
 }

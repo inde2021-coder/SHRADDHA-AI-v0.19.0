@@ -90,4 +90,6 @@ test('Web speech synthesis does not substitute another language for Powari', () 
   assert.equal(speechSynthesisLocale('MARATHI', 'मला पाणी पाहिजे'), 'mr-IN');
   assert.equal(speechSynthesisLocale('SANSKRIT', 'अहम् विद्यालयं गच्छामि'), 'sa-IN');
   assert.equal(speechSynthesisLocale('HINGLISH', 'kya haal hai'), 'hi-IN');
+  assert.equal(speechSynthesisLocale('AUTO', 'अस्पष्ट देवनागरी पाठ'), null);
+  assert.equal(speechSynthesisLocale('AUTO', 'unfamiliar roman text'), null);
 });
