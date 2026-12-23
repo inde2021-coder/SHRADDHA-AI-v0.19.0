@@ -95,6 +95,28 @@ class LanguageQualityReviewTests(unittest.TestCase):
                 with self.assertRaisesRegex(ReviewDataError, "reviewer_consent"):
                     summarize(path)
 
+    def test_reviewer_date_must_be_iso_formatted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [self._row("reviewer-a", reviewer_date="23/12/2026")])
+            with self.assertRaisesRegex(ReviewDataError, "reviewer_date must use YYYY-MM-DD"):
+                summarize(path)
+
+    def test_major_issue_requires_corrected_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [
+                self._row("reviewer-a", reviewer_verdict="major issue", issues="Meaning reversal", corrected_text=""),
+            ])
+            with self.assertRaisesRegex(ReviewDataError, "corrected_text is required"):
+                summarize(path)
+
+    def test_non_correct_verdict_requires_issue_notes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [
+                self._row("reviewer-a", reviewer_verdict="minor issue", issues=""),
+            ])
+            with self.assertRaisesRegex(ReviewDataError, "issues must describe"):
+                summarize(path)
+
     def test_reviewer_identity_is_required(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self._write(directory, [self._row("")])
