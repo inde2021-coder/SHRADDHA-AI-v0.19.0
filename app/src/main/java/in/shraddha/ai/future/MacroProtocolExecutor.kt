@@ -7,7 +7,7 @@ import `in`.shraddha.ai.operator.learning.WorkflowStepResultVerification
 /**
  * Independent evidence captured from the live UI after the adapter has returned.
  * Fingerprints must be generated from the before/after screen snapshots; timestamps use
- * System.nanoTime()/1_000_000 (elapsed realtime), not wall-clock time.
+ * System.nanoTime() (monotonic nanoseconds), not wall-clock time.
  */
 data class MacroProtocolVerificationEvidence(
     val beforeFingerprint: String,
@@ -30,7 +30,7 @@ class MacroProtocolExecutor(
     private val engine = WorkflowEngine()
     private var plan: MacroProtocolPlan? = null
     private var snapshot: WorkflowSnapshot? = null
-    private var dispatchCompletedAtElapsedMs: Long? = null
+    private var dispatchCompletedAtElapsedNanos: Long? = null
 
     @Synchronized
     fun start(macro: MacroProtocolPlan): WorkflowSnapshot {
@@ -100,7 +100,7 @@ class MacroProtocolExecutor(
             snapshot = engine.markFailed(current, result.reason)
             return snapshot!!
         }
-        dispatchCompletedAtElapsedMs = System.nanoTime()
+        dispatchCompletedAtElapsedNanos = System.nanoTime()
         snapshot = engine.markExecuted(current)
         return snapshot!!
     }
@@ -114,7 +114,7 @@ class MacroProtocolExecutor(
         }
         val step = requireNotNull(plan).steps[current.currentStep]
         val command = requireNotNull(step.command)
-        val dispatchedAt = checkNotNull(dispatchCompletedAtElapsedMs)
+        val dispatchedAt = checkNotNull(dispatchCompletedAtElapsedNanos)
         // Bound externally supplied evidence before scanning it. Snapshot text is
         // transient and must not be written to logs or persisted by this coordinator.
         val boundedEvidence = evidence.beforeFingerprint.length <= 8_192 &&
@@ -131,7 +131,7 @@ class MacroProtocolExecutor(
             currentFingerprint = evidence.currentFingerprint,
             visibleText = evidence.visibleText.toList()
         ) == WorkflowStepResultVerification.Decision.VERIFIED
-        dispatchCompletedAtElapsedMs = null
+        dispatchCompletedAtElapsedNanos = null
         snapshot = engine.markVerified(current, verified)
         return snapshot!!
     }
