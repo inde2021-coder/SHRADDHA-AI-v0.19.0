@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Devices
@@ -253,6 +254,13 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            HomeAction(
+                modifier = Modifier.weight(1f).height(72.dp),
+                icon = Icons.Default.LibraryBooks,
+                label = "लाइब्रेरी",
+                active = false,
+                onClick = { navController.navigate("library") }
+            )
             HomeAction(
                 modifier = Modifier.weight(1f).height(72.dp),
                 icon = Icons.Default.Translate,
