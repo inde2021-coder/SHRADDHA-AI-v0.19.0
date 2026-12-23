@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.language.OfflineTranslationRuntime
+import com.Lia.assistant.voice.LanguageDetector
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
@@ -44,7 +45,7 @@ fun OfflineTranslationScreen(navController: NavController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val languages = OfflineTranslationRuntime.Language.entries
-    var source by remember { mutableStateOf(OfflineTranslationRuntime.Language.ENGLISH) }
+    var sourceCode by remember { mutableStateOf("auto") }
     var target by remember { mutableStateOf(OfflineTranslationRuntime.Language.HINDI) }
     var sourceExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
@@ -128,10 +129,13 @@ fun OfflineTranslationScreen(navController: NavController) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("से", color = colors.textSecondary, fontSize = 12.sp)
-                        TextButton(onClick = { sourceExpanded = true }, enabled = !busy) { Text(source.label, color = colors.textPrimary) }
+                        TextButton(onClick = { sourceExpanded = true }, enabled = !busy) {
+                            Text(if (sourceCode == "auto") "Auto detect" else languages.first { it.code == sourceCode }.label, color = colors.textPrimary)
+                        }
                         DropdownMenu(expanded = sourceExpanded, onDismissRequest = { sourceExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Auto detect") }, onClick = { sourceCode = "auto"; sourceExpanded = false; output = "" })
                             languages.filter { it != target }.forEach { language ->
-                                DropdownMenuItem(text = { Text(language.label) }, onClick = { source = language; sourceExpanded = false; output = "" })
+                                DropdownMenuItem(text = { Text(language.label) }, onClick = { sourceCode = language.code; sourceExpanded = false; output = "" })
                             }
                         }
                     }
@@ -161,7 +165,10 @@ fun OfflineTranslationScreen(navController: NavController) {
                         output = ""
                         scope.launch {
                             runCatching {
-                                withContext(Dispatchers.IO) { OfflineTranslationRuntime.translate(input, source, target) }
+                                val resolvedCode = OfflineTranslationPolicy.resolveSourceCode(sourceCode, LanguageDetector.detect(input))
+                                val resolvedSource = languages.first { it.code == resolvedCode }
+                                require(resolvedSource != target) { "स्रोत और लक्ष्य भाषा अलग-अलग चुनें।" }
+                                withContext(Dispatchers.IO) { OfflineTranslationRuntime.translate(input, resolvedSource, target) }
                             }.onSuccess {
                                 output = it
                                 status = "अनुवाद डिवाइस पर पूरा हुआ।"
@@ -171,7 +178,8 @@ fun OfflineTranslationScreen(navController: NavController) {
                             busy = false
                         }
                     },
-                    enabled = !busy && input.isNotBlank() && source != target && source in installed && target in installed,
+                    enabled = !busy && input.isNotBlank() && target in installed &&
+                        (sourceCode == "auto" || (languages.firstOrNull { it.code == sourceCode }?.let { it != target && it in installed } == true)),
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.PRIMARY
                 )
