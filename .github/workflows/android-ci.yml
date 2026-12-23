@@ -35,7 +35,7 @@ on:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
       - ".github/scripts/android-ci-smoke.sh"
-  # Main pull requests receive the consolidated verification in master-integration-merge.yml.
+  # Main pull requests receive consolidated verification; feature/fix branches run the full Android matrix.
   workflow_dispatch:
 
 permissions:
