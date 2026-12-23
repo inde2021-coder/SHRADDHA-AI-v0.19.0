@@ -1131,3 +1131,6 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Follow-up audit में मिला कि retry/resume नए scheduler workflow IDs बनाते हैं, जबकि durable command journal original `u_<workflowId>` capability पर रहता है। Process restart के बाद recovery lookup नए scheduler ID से journal नहीं ढूँढ पाता था।
 - `WorkflowRequest.recoveryCapability` अब bounded/validated payload field के रूप में original journal identity carry करता है। Review, resume और retry recovery उसी capability से journal खोजते हैं; newly created recovery workflows इसे आगे persist करते हैं। पुराने payloads के लिए original `u_<workflowId>` fallback बना हुआ है।
 - Source commit: `de953a474a8683bfd29d3d6529195a683060f895`। Automated tests इस turn में नहीं चले; latest source commit CI pending है। API 34/35 और APK/AAB audit अंतिम consolidated verification तक deferred हैं। No module marked DONE-VERIFIED.
+
+
+- Focused regression coverage: `MainBrainTest.recoveryCapabilityIsPersistedWithTheNewWorkflowId` checks that a recovered scheduler task stores the original command-journal capability in its durable payload. Test source commit: `7c1e7011753ed95028863b6cf2dbe989a3f4e96a`. Test/CI execution is pending; this test is not yet reported as passed.
