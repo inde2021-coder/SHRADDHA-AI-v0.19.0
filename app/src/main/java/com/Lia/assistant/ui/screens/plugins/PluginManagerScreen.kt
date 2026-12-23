@@ -207,6 +207,7 @@ fun PluginManagerScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
     var libraryQuery by remember { mutableStateOf("") }
+    var libraryRefreshToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var expandedLibraryName by remember { mutableStateOf<String?>(null) }
     var rawManifest by remember { mutableStateOf("") }
     var manifest by remember { mutableStateOf<JSONObject?>(null) }
@@ -321,13 +322,20 @@ fun PluginManagerScreen(navController: NavController) {
             modifier = Modifier.fillMaxWidth(),
             type = NovaButtonType.SECONDARY
         )
+        NovaButton(
+            text = "सभी डाउनलोड स्थितियाँ refresh करें",
+            onClick = { libraryRefreshToken++ },
+            modifier = Modifier.fillMaxWidth(),
+            type = NovaButtonType.SECONDARY
+        )
         if (visibleLibraries.isEmpty()) {
             NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
         }
         visibleLibraries.forEach { library ->
             val savedDownloadState by produceState(
                 initialValue = "डाउनलोड स्थिति जाँची जा रही है…",
-                key1 = library.name
+                key1 = library.name,
+                key2 = libraryRefreshToken
             ) {
                 value = withContext(Dispatchers.IO) {
                     OfficialLibraryDownloadActivity.libraryDownloadState(
