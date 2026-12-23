@@ -27,3 +27,8 @@
 - About screen title is consistent with Shraddha AI.
 - The Home hero orbital rings respect the saved Reduced Motion preference.
 - Shared glass cards and top bars use a centered 760dp maximum content width on wide windows, while remaining full-width on phones.
+
+
+## Validation boundary
+- Responsive card/top-bar width, palette alignment, and Home reduced-motion source changes are committed to the active feature branch.
+- Android build, unit tests, emulator checks, and physical-device UI review remain deferred until the requested module coding is complete; no test or APK build is claimed by this source update.
