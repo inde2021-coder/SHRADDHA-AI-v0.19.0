@@ -501,7 +501,9 @@ $('#listenBtn').addEventListener('click', () => {
   if (!recognition) return;
   const locale = speechRecognitionLocale(languageSelect?.value || 'AUTO', navigator.language);
   if (!locale) {
-    $('#transcript').textContent = 'पोवारी के लिए प्रमाणित speech recognition उपलब्ध नहीं है। कृपया text में लिखें।';
+    $('#transcript').textContent = normalizeLanguagePreference(languageSelect?.value || 'AUTO') === 'PAWARI'
+      ? 'पोवारी के लिए प्रमाणित speech recognition उपलब्ध नहीं है। कृपया text में लिखें।'
+      : 'इस browser/device locale के लिए configured speech recognition उपलब्ध नहीं है। भाषा चुनें या text में लिखें।';
     return;
   }
   recognition.lang = locale;
