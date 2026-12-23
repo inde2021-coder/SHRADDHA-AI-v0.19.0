@@ -25,6 +25,27 @@ internal object OfflineTranslationPolicy {
         return detected
     }
 
+    private val pcSupportedCodes = setOf("hi", "en", "mr", "sa")
+
+    /** Resolve the source for the paired Windows IndicTrans2 runtime without guessing mixed text. */
+    fun resolvePcSourceCode(selection: String, detectedLanguage: String): String {
+        val selected = selection.trim().lowercase()
+        if (selected != "auto") {
+            require(selected in pcSupportedCodes) { "चुनी गई स्रोत भाषा Windows offline translation में उपलब्ध नहीं है।" }
+            return selected
+        }
+        return when (detectedLanguage.trim().uppercase()) {
+            "HINDI" -> "hi"
+            "ENGLISH" -> "en"
+            "MARATHI" -> "mr"
+            "SANSKRIT" -> "sa"
+            else -> throw IllegalArgumentException("Auto पहचान स्पष्ट नहीं है या text मिश्रित है। स्रोत भाषा स्वयं चुनें।")
+        }
+    }
+
+    fun canUsePcTranslation(source: String, target: String): Boolean =
+        source in pcSupportedCodes && target in pcSupportedCodes && source != target
+
     fun canTranslate(source: String, target: String, installedCodes: Set<String>): Boolean =
         isSupported(source) && isSupported(target) &&
             source != target && source in installedCodes && target in installedCodes
