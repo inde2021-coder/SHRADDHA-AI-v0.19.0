@@ -97,6 +97,7 @@ object LanguageDetector {
     fun analyze(text: String): Detection {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return Detection("UNKNOWN", emptyList(), emptyList(), false, "none")
+        if (trimmed.length > 5_000) return Detection("UNKNOWN", emptyList(), emptyList(), false, "low")
 
         val scriptCounts = linkedMapOf<String, Int>()
         trimmed.forEach { ch ->
