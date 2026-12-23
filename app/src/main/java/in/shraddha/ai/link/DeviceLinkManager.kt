@@ -165,6 +165,7 @@ object DeviceLinkManager {
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     // Dedicated listener avoids clobbering the legacy Device Center message callback.
     @Volatile var onTranslationResponse: ((JSONObject) -> Unit)? = null
+    @Volatile var onLibraryStatusResponse: ((JSONObject) -> Unit)? = null
     @Volatile var onProactiveReturn: ((String, String) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onVoiceCallSignal: ((String, String, JSONObject) -> Unit)? = null
@@ -750,7 +751,7 @@ object DeviceLinkManager {
                                     payload.put("type", "library_status_response")
                                         .put("fromDeviceId", peerId)
                                         .put("requestId", requestId)
-                                    onPeerMessage?.invoke(payload)
+                                    onLibraryStatusResponse?.invoke(payload)
                                 }
                                 "translation_response" -> {
                                     val requestId = msg.optString("requestId")
