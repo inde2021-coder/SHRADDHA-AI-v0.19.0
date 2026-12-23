@@ -42,6 +42,9 @@ export function detectLanguage(text) {
   if (scores.HINDI > 0 && scores.ENGLISH > 0 && scores.MARATHI === 0 && scores.SANSKRIT === 0) {
     return { language: 'HINGLISH', languages: ['HINDI', 'ENGLISH'], codeSwitched: true };
   }
+  if (!devanagari && scores.HINDI > 0 && scores.ENGLISH === 0 && scores.MARATHI === 0 && scores.SANSKRIT === 0) {
+    return { language: 'HINGLISH', languages: ['HINGLISH'], codeSwitched: false };
+  }
   if (languages.length > 1 || (devanagari && latin)) {
     return { language: 'UNKNOWN', languages, codeSwitched: true };
   }
@@ -92,7 +95,9 @@ export function speechSynthesisLocale(preference, text = '') {
     const hasEnglish = words.some(word => ENGLISH_LATIN.has(word));
     if ((hasMarathi || hasHindi) && hasEnglish) return null;
     if (hasMarathi) return 'mr-IN';
-    if (hasHindi) return 'hi-IN';
+    // Romanized Hindi is handled as the text-first Hinglish mode; a Hindi-only
+    // browser voice can distort Latin-script output, so AUTO remains text-only.
+    if (hasHindi) return null;
     if (hasEnglish) return 'en-IN';
     return null;
   }
