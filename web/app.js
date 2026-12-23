@@ -27,6 +27,8 @@ function syncPawariLocalityUi() {
   const label = $('#pawariLocalityLabel');
   if (label) label.hidden = !visible;
   if (pawariLocalitySelect) pawariLocalitySelect.hidden = !visible;
+  const note = $('#pawariLocalityNote');
+  if (note) note.hidden = !visible;
 }
 syncPawariLocalityUi();
 let heroAvatarObjectUrl = '';
