@@ -32,6 +32,9 @@ class TrainingCurriculumInstallerTest {
         assertTrue("Eighteen mind activities", "curriculum_mind_activities_18_v1" in ids)
         assertTrue("Five languages", "curriculum_five_language_learning_v1" in ids)
         assertTrue("Graded language pathways", "curriculum_language_pathways_v1" in ids)
+        val pathways = TrainingCurriculumInstaller.catalog.single { it.id == "curriculum_language_pathways_v1" }
+        assertEquals("training/language-learning-pathways-v1.md", pathways.assetPath)
+        assertEquals("1.1.0", pathways.version)
         assertTrue("Full training catalogue", "curriculum_full_catalog_v1" in ids)
         assertTrue("Advanced practical skills", "curriculum_advanced_practical_skills_v1" in ids)
     }
