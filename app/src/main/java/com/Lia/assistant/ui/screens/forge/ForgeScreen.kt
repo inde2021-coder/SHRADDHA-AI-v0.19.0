@@ -89,7 +89,6 @@ fun ForgeScreen(
                         value = promptInput,
                         onValueChange = { promptInput = it.take(6000) },
                         modifier = Modifier.fillMaxWidth(),
-                        
                         placeholder = { Text("उदाहरण: प्रोडक्ट कैटलॉग, कार्ट और एडमिन डैशबोर्ड वाली responsive शॉप वेबसाइट बनाएँ…") },
                         minLines = 4
                     )
@@ -175,10 +174,15 @@ fun ForgeScreen(
                 onDismissRequest = { showEditDialog = false },
                 title = { Text(text = "वेबसाइट में सुधार करें", color = colors.textPrimary) },
                 text = {
-                    NovaTextField(
+                    OutlinedTextField(
                         value = editInput,
-                        onValueChange = { editInput = it },
-                        placeholder = "उदाहरण: accent रंग emerald करें, कॉफ़ी की कीमतें जोड़ें..."
+                        onValueChange = { editInput = it.take(6_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = {
+                            Text("उदाहरण: accent रंग emerald करें, कॉफ़ी की कीमतें जोड़ें...")
+                        },
+                        minLines = 3,
+                        maxLines = 5
                     )
                 },
                 confirmButton = {

@@ -135,8 +135,15 @@ fun VoiceScreen(
         localVoiceStatuses = refreshed
     }
 
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val orbSize = screenWidth * 0.70f
+    val configuration = LocalConfiguration.current
+    val screenWidth = configuration.screenWidthDp.dp
+    val screenHeight = configuration.screenHeightDp.dp
+    // Keep the voice orb legible on phones without letting it dominate tablets
+    // or short landscape windows.
+    val orbSize = (screenWidth * 0.70f).coerceIn(
+        180.dp,
+        (screenHeight * 0.38f).coerceIn(180.dp, 320.dp)
+    )
 
     var hasRecordAudioPermission by remember {
         mutableStateOf(
@@ -520,10 +527,13 @@ fun VoiceScreen(
 
                     Text(
                         text = statusText,
+                        modifier = Modifier.fillMaxWidth(),
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
-                        fontSize = 20.sp,
-                        color = colors.textPrimary
+                        fontSize = if (screenWidth < 360.dp) 18.sp else 20.sp,
+                        color = colors.textPrimary,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     if (!lastError.isNullOrBlank()) {
                         Text(
