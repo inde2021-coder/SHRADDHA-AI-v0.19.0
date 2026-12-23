@@ -703,11 +703,15 @@ class OfficialLibraryDownloadActivity : Activity() {
                     .setMessage("इससे केवल SHRADDHA AI की history हटेगी। Download की गई files delete नहीं होंगी।")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
-                        getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
+                        val cleared = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
                             .remove(HISTORY_KEY)
-                        .remove(HISTORY_BACKUP_KEY)
-                        .apply()
-                        Toast.makeText(this, "Download history साफ़ कर दी गई। Files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
+                            .remove(HISTORY_BACKUP_KEY)
+                            .commit()
+                        if (cleared) {
+                            Toast.makeText(this, "Download history साफ़ कर दी गई। Download की गई files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this, "History साफ़ नहीं हो सकी। कृपया दोबारा कोशिश करें।", Toast.LENGTH_LONG).show()
+                        }
                     }
                     .show()
             }
