@@ -8,7 +8,8 @@ const ALIASES = new Map([
 ]);
 
 export function normalizeLanguagePreference(value) {
-  return ALIASES.get(String(value || 'AUTO').trim().replaceAll('_', '-').toUpperCase()) || 'AUTO';
+  const normalized = String(value || 'AUTO').trim().replaceAll('_', '-').toUpperCase();
+  return ALIASES.get(normalized) || ALIASES.get(normalized.split('-')[0]) || 'AUTO';
 }
 
 const PAWARI_LOCALITIES = new Map([
