@@ -53,21 +53,48 @@ class AndroidMacroProtocolHost(
         if (dispatch.status != WorkflowStatus.VERIFYING) return dispatch
 
         val after = ShraddhaAccessibilityService.captureVisibleScreen()
-            ?: return executor.verifyCurrentStep(unavailableEvidence())
+            ?: return verifyOrReturnIfCancelled(unavailableEvidence())
 
         val command = executor.currentCommandForHost()
-            ?: return executor.verifyCurrentStep(unavailableEvidence())
+            ?: return verifyOrReturnIfCancelled(unavailableEvidence())
         val evidence = MacroProtocolScreenEvidence.fromSnapshots(
             before = before,
             after = after,
             expectedVisibleText = command.expectedVisibleText
         ) ?: return executor.verifyCurrentStep(unavailableEvidence())
-        return executor.verifyCurrentStep(evidence)
+        return verifyOrReturnIfCancelled(evidence)
     }
 
     fun cancel(): WorkflowSnapshot {
+        // Signal an in-flight adapter first so its cooperative wait can stop. Then
+        // reconcile with the workflow state: cancellation is idempotent and must not
+        // throw if the worker reached a terminal state while the signal was delivered.
         operatorEngine.cancel()
-        return executor.cancel()
+        val current = executor.current()
+        if (current.status in setOf(
+                WorkflowStatus.COMPLETED,
+                WorkflowStatus.FAILED,
+                WorkflowStatus.CANCELLED
+            )) return current
+        return runCatching { executor.cancel() }.getOrElse {
+            val latest = executor.current()
+            if (latest.status in setOf(
+                    WorkflowStatus.COMPLETED,
+                    WorkflowStatus.FAILED,
+                    WorkflowStatus.CANCELLED
+                )) latest else throw it
+        }
+    }
+
+    private fun verifyOrReturnIfCancelled(
+        evidence: MacroProtocolVerificationEvidence
+    ): WorkflowSnapshot {
+        val current = executor.current()
+        if (current.status == WorkflowStatus.CANCELLED) return current
+        return runCatching { executor.verifyCurrentStep(evidence) }.getOrElse { error ->
+            val latest = executor.current()
+            if (latest.status == WorkflowStatus.CANCELLED) latest else throw error
+        }
     }
 
     fun current(): WorkflowSnapshot = executor.current()
