@@ -126,6 +126,18 @@ object IndicConformerRuntime {
         return Status(language, Availability.READY, "Offline ${language.label} model verified और तैयार है।")
     }
 
+    /** Removes only this language's app-private ASR pack after releasing the native recognizer. */
+    @Synchronized
+    fun remove(context: Context, language: Language) {
+        if (activeRecognizerLanguage == language) releaseRecognizer()
+        val directory = modelDirectory(context, language)
+        if (directory.exists()) {
+            check(directory.deleteRecursively()) {
+                "Could not remove the offline model directory for " + language.label + "."
+            }
+        }
+        verifiedArtifactFingerprints.keys.removeAll { it.startsWith(directory.absolutePath + File.separator) }
+    }
     /** Downloads only files with source-controlled SHA-256 pins; .part is verified before rename. */
     /** Performs blocking network/file work; callers must dispatch this method to IO. */
     @Synchronized
