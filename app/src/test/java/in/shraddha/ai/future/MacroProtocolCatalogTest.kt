@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import `in`.shraddha.ai.operator.OperatorActionType
 import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.UniversalCommandPlatform
+import `in`.shraddha.ai.operator.UniversalVisibleStep
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -68,6 +69,61 @@ class MacroProtocolCatalogTest {
         assertEquals("Shraddha", step.command?.requiredContextText)
         assertEquals(UniversalCommandPlatform.ANDROID_ACCESSIBILITY, step.command?.preferredPlatform)
         assertEquals(WorkflowStatus.DRAFT, plan.toWorkflowSnapshot().status)
+    }
+
+    @Test fun universalAndroidStepsPreserveTypedIntentAndAuthorization() {
+        val universal = UniversalVisibleStep(
+            action = OperatorActionType.TYPE_TEXT,
+            target = "Message field",
+            value = "नमस्ते",
+            expectedVisibleText = "नमस्ते",
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Shraddha",
+            preferredPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        )
+
+        val step = MacroProtocolCatalog.createFromUniversalSteps(
+            "universal_bridge", "Universal bridge", listOf(universal)
+        ).steps.single()
+
+        assertEquals(MacroAction.TYPE_TEXT, step.action)
+        assertEquals("Message field", step.command?.target)
+        assertEquals("नमस्ते", step.command?.value)
+        assertEquals("नमस्ते", step.command?.expectedVisibleText)
+        assertEquals("Shraddha", step.command?.requiredContextText)
+        assertTrue(step.command?.explicitlyAuthorizedByUser == true)
+        assertEquals(UniversalCommandPlatform.ANDROID_ACCESSIBILITY, step.command?.preferredPlatform)
+    }
+
+    @Test fun universalWindowsStepsAreNotReinterpretedAsAndroidMacros() {
+        val windowsStep = UniversalVisibleStep(
+            action = OperatorActionType.CLICK_TEXT,
+            target = "Save",
+            expectedVisibleText = "Saved",
+            preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        try {
+            MacroProtocolCatalog.createFromUniversalSteps(
+                "windows_bridge", "Windows bridge", listOf(windowsStep)
+            )
+            fail("Windows UIA steps must remain on the Windows workflow")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun universalBridgeRejectsUnsupportedActionsAndOversizedPlans() {
+        val unsupported = UniversalVisibleStep(action = OperatorActionType.HOME)
+        val tooMany = List(25) {
+            UniversalVisibleStep(action = OperatorActionType.BACK)
+        }
+        listOf(
+            { MacroProtocolCatalog.createFromUniversalSteps("unsupported", "Unsupported", listOf(unsupported)) },
+            { MacroProtocolCatalog.createFromUniversalSteps("too_many", "Too many", tooMany) }
+        ).forEach { attempt ->
+            try {
+                attempt()
+                fail("Unsafe or oversized universal plan must be rejected")
+            } catch (_: IllegalArgumentException) { }
+        }
     }
 
     @Test fun typedPlanRejectsActionsOutsideMacroAllowlist() {
