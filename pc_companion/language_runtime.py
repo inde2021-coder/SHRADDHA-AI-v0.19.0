@@ -40,7 +40,9 @@ def detect_language(text: str) -> str | None:
     # are not enough: both language marker sets must provide positive evidence.
     hindi_markers = len(words & (_HI_DEV | _HI_LATIN))
     english_markers = len(words & _EN_LATIN)
-    if hindi_markers > 0 and english_markers > 0:
+    if hindi_markers > 0 and (english_markers > 0 or (has_latin and not has_devanagari)):
+        # Romanized Hindi is the configured text-first Hinglish mode; do not
+        # route it to English ASR/TTS or a single-language translation model.
         return "hinglish"
     if has_devanagari and has_latin:
         return None
