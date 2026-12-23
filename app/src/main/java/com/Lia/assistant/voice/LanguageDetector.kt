@@ -152,8 +152,14 @@ object LanguageDetector {
         val supportedScriptCount = scriptCounts.keys.count { it == "LATIN" || it == "DEVANAGARI" }
         val hasMixedScripts = supportedScriptCount > 1
         val hasMultipleLanguageMarkers = markerScores.keys.size > 1
+        val hasHindiEvidence = (markerScores["HINDI"] ?: 0) > 0 || (markerScores["HINGLISH"] ?: 0) > 0
+        val hasEnglishEvidence = (markerScores["ENGLISH"] ?: 0) > 0
+        val hasThirdLanguageEvidence = (markerScores["MARATHI"] ?: 0) > 0 || (markerScores["SANSKRIT"] ?: 0) > 0
+        val clearHindiEnglishMix = hasHindiEvidence && hasEnglishEvidence && !hasThirdLanguageEvidence
         val primary = when {
-            hasUnsupportedScript || hasMixedScripts || hasMultipleLanguageMarkers -> "UNKNOWN"
+            hasUnsupportedScript -> "UNKNOWN"
+            clearHindiEnglishMix -> "HINGLISH"
+            hasMixedScripts || hasMultipleLanguageMarkers -> "UNKNOWN"
             markerPrimary != null -> markerPrimary
             latinWords.isNotEmpty() && !hasDevanagari && markerScores["ENGLISH"] != null -> "ENGLISH"
             else -> "UNKNOWN"
