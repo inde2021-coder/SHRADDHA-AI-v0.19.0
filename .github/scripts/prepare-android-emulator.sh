@@ -127,7 +127,10 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then
   EMULATOR_ACCEL=(-accel on)
   echo "KVM is available; using hardware-accelerated Android emulator."
 else
-  echo "KVM is unavailable; using software-accelerated Android emulator (slower boot)."
+  echo "KVM is unavailable; enabling QEMU TCG software CPU emulation (slower boot)."
+  # Recent Android Emulator releases reject -accel off unless this explicit
+  # opt-in is present. This is required on GitHub-hosted runners without KVM.
+  export ANDROID_I_WANT_MY_TCG=yes
 fi
 
 "$EMULATOR" -avd "$AVD_NAME" "${EMULATOR_ACCEL[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
