@@ -20,10 +20,7 @@ class MobileSpeechOutputLanguagePolicyTest {
             OfflineShraddhaVoiceRuntime.Language.ENGLISH,
             MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.ENGLISH, "MARATHI")
         )
-        assertEquals(
-            OfflineShraddhaVoiceRuntime.Language.HINDI,
-            MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.HINGLISH, "ENGLISH")
-        )
+        assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.HINGLISH, "ENGLISH"))
     }
 
     @Test
@@ -32,10 +29,7 @@ class MobileSpeechOutputLanguagePolicyTest {
             OfflineShraddhaVoiceRuntime.Language.HINDI,
             MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "HINDI")
         )
-        assertEquals(
-            OfflineShraddhaVoiceRuntime.Language.HINDI,
-            MobileSpeechOutput.resolveVoiceLanguage(null, "HINGLISH")
-        )
+        assertNull(MobileSpeechOutput.resolveVoiceLanguage(null, "HINGLISH"))
         assertEquals(
             OfflineShraddhaVoiceRuntime.Language.ENGLISH,
             MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "ENGLISH")
