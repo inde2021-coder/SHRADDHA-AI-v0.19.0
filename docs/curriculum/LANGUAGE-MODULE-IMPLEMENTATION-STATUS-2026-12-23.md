@@ -39,6 +39,8 @@
 
 These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change. Regression tests have been updated for the new code paths but have deliberately not been executed yet, in line with the requested test-last workflow.
 
+- Added `pc_companion/language_quality_review.py`: a local-only workflow to validate required provenance/licence/consent metadata, prepare blinded Marathi/Sanskrit human-review CSV packets, and summarize 1–5 ratings from independent reviewers. It does not score language quality automatically or claim expert approval; fewer than two distinct reviewers remains explicitly pending. The script has been added but, per the requested test-last workflow, has not been executed.
+
 ## Platform implementation
 
 ### Android
