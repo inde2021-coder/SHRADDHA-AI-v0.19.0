@@ -28,30 +28,30 @@ data class NovaColorScheme(
     val lotus: Color
 )
 
-// Royal midnight, antique gold and emerald palette.
+// Canonical Shraddha Premium Glass palette: midnight navy, deep teal and cyan.
 val DarkNovaColors = NovaColorScheme(
-    background = Color(0xFF090E1A),
-    backgroundGradientTop = Color(0xFF1B2638),
-    surface = Color(0xFF141E2D),
-    surfaceGlass = Color(0xD91A2937),
-    surfaceBorder = Color(0x66D6B36A),
-    surfaceRaised = Color(0xFF202E3D),
-    accent = Color(0xFFD6B36A),
-    accentSecondary = Color(0xFF62C6A5),
-    accentGlow = Color(0x55D6B36A),
-    onAccent = Color(0xFF17140D),
-    textPrimary = Color(0xFFF7F1E5),
-    textSecondary = Color(0xFFB7C1C6),
-    textTertiary = Color(0xFF82929A),
-    success = Color(0xFF69C99D),
-    warning = Color(0xFFE9B86C),
-    error = Color(0xFFE97878),
-    userBubble = Color(0xFF293A49),
-    assistantBubble = Color(0xFF172535),
+    background = Color(0xFF070B14),
+    backgroundGradientTop = Color(0xFF0C202D),
+    surface = Color(0xFF102B37),
+    surfaceGlass = Color(0xD90C202D),
+    surfaceBorder = Color(0x6678D6E8),
+    surfaceRaised = Color(0xFF173540),
+    accent = Color(0xFF68E7EA),
+    accentSecondary = Color(0xFF8CE8E7),
+    accentGlow = Color(0x5568E7EA),
+    onAccent = Color(0xFF06151A),
+    textPrimary = Color(0xFFF2FBFC),
+    textSecondary = Color(0xFFB7CED2),
+    textTertiary = Color(0xFF7F9AA1),
+    success = Color(0xFF69E7C0),
+    warning = Color(0xFFF0C779),
+    error = Color(0xFFF28C8C),
+    userBubble = Color(0xFF153744),
+    assistantBubble = Color(0xFF0C2631),
     depthShadow = Color(0x99000000),
-    rimLight = Color(0x55E0C27A),
-    lagoon = Color(0xFF62C6A5),
-    lotus = Color(0xFFD6B36A)
+    rimLight = Color(0x6678D6E8),
+    lagoon = Color(0xFF8CE8E7),
+    lotus = Color(0xFF68E7EA)
 )
 
 // Warm ivory surfaces with deep emerald and antique-gold accents.
