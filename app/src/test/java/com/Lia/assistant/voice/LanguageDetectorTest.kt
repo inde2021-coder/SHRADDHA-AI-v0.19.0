@@ -14,6 +14,13 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun oversizedMessagesDoNotRunLanguageDetection() {
+        val detection = LanguageDetector.analyze("hello ".repeat(900))
+        assertEquals("UNKNOWN", detection.primaryLanguage)
+        assertEquals("low", detection.confidence)
+    }
+
+    @Test
     fun testDevanagariHindi() {
         assertEquals("HINDI", LanguageDetector.detect("नमस्ते, आप कैसे हैं?"))
         assertEquals("HINDI", LanguageDetector.detect("क्या हाल है"))
