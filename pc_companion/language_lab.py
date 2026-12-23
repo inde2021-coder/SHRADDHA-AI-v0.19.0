@@ -70,7 +70,7 @@ class LanguageLabDialog:
         ttk.Combobox(row, textvariable=source, values=("auto", "hi", "en", "mr", "sa", "pav"), state="readonly", width=10).pack(side="left", padx=6)
         ttk.Label(row, text="To").pack(side="left")
         ttk.Combobox(row, textvariable=target, values=("hi", "en", "mr", "sa", "pav"), state="readonly", width=10).pack(side="left", padx=6)
-        ttk.Label(page, text="Source Auto detects only clear Hindi/English/Marathi/Sanskrit text; mixed, unclear and Powari text require manual selection. IndicTrans2 checkpoints remain local-only.").pack(anchor="w", pady=4)
+        ttk.Label(page, text="Source Auto detects only clear Hindi/English/Marathi/Sanskrit text; mixed or unclear text requires manual selection. Select pav only to see the explicit Powari-unavailable notice; no Powari translation model is integrated. IndicTrans2 checkpoints remain local-only.").pack(anchor="w", pady=4)
         incoming = tk.Text(page, height=8, wrap="word"); incoming.pack(fill="both", expand=True, pady=6)
         outgoing = tk.Text(page, height=8, wrap="word"); outgoing.pack(fill="both", expand=True, pady=6)
         def translate():
