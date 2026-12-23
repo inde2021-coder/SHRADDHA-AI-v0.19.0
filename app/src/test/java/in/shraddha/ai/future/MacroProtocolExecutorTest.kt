@@ -19,8 +19,10 @@ class MacroProtocolExecutorTest {
         override val id = "android_macro_test"
         override val platform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
         var calls = 0
+        var lastTarget: String? = null
         override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
             calls++
+            lastTarget = step.target
             assertTrue("Adapter must receive the approval flag", confirmed)
             return result
         }
