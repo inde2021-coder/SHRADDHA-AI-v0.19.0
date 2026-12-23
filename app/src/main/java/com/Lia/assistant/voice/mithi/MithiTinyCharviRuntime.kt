@@ -5,9 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -32,10 +33,15 @@ object MithiTinyCharviRuntime {
         }
     }
 
-    fun speak(context:Context,text:String,language:String,shouldContinue:()->Boolean={true}):Result<Unit> =
-        runCatching {
-            runBlocking(Dispatchers.IO) {
+    suspend fun speak(context:Context,text:String,language:String,shouldContinue:()->Boolean={true}):Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
                 mutex.withLock { speakLocked(context.applicationContext,text,language,shouldContinue) }
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Result.failure(error)
             }
         }
 
