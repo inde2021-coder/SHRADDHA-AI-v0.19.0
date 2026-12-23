@@ -52,7 +52,8 @@ object MobileSpeechOutput {
             else -> null
         }
         null -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
-            "HINDI", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+            "HINDI" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+            "HINGLISH" -> null
             "ENGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
             "MARATHI" -> OfflineShraddhaVoiceRuntime.Language.MARATHI
             "SANSKRIT" -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
@@ -116,8 +117,7 @@ object MobileSpeechOutput {
             complete(request, Result.failure(IllegalArgumentException("Speech text is empty.")))
             return
         }
-        if (preferredLanguage == LanguagePreference.HINGLISH ||
-            (preferredLanguage == LanguagePreference.AUTO && detectedLanguage.equals("HINGLISH", true))) {
+        if (preferredLanguage == LanguagePreference.HINGLISH || detectedLanguage.equals("HINGLISH", true)) {
             complete(request, Result.failure(IllegalStateException(
                 "A verified bilingual Hinglish voice is not installed. The mixed-language text reply remains available; a Hindi-only voice will not be substituted."
             )))
