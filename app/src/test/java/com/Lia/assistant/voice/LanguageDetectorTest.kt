@@ -71,7 +71,7 @@ class LanguageDetectorTest {
         val detection = LanguageDetector.analyze("नमस्ते hello")
         val hint = detection.promptHint()
         assertTrue(detection.isCodeSwitched)
-        assertTrue(hint.contains("mirror the user's evident language mixture"))
+        assertTrue(hint.contains("Mirror the user's evident language mixture"))
         assertTrue(!hint.contains("ask which language they meant"))
     }
 
@@ -118,6 +118,8 @@ class LanguageDetectorTest {
     fun detectsMarathiRomanizedSpeechWithoutCallingItEnglish() {
         assertEquals("MARATHI", LanguageDetector.detect("mala pani pahije"))
         assertEquals("MARATHI", LanguageDetector.detect("majha ghar ithe ahe"))
+        assertEquals("MARATHI", LanguageDetector.detect("mala pani pahije nahi"))
+        assertEquals("HINGLISH", LanguageDetector.detect("mujhe pani nahi chahiye"))
     }
 
     @Test

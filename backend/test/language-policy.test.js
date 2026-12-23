@@ -4,7 +4,8 @@ import { buildLanguagePolicyPrompt, normalizeLanguagePreference } from '../langu
 import {
   normalizeLanguagePreference as normalizeWebLanguagePreference,
   speechRecognitionLocale,
-  speechSynthesisLocale
+  speechSynthesisLocale,
+  selectSpeechVoice
 } from '../../web/language.js';
 
 test('normalizes configured language names and aliases', () => {
@@ -36,6 +37,21 @@ test('explicit language modes are enforced by the backend chat route policy', ()
   assert.match(buildLanguagePolicyPrompt('hello', 'MARATHI'), /Reply entirely in natural Marathi/);
   assert.match(buildLanguagePolicyPrompt('hello', 'SANSKRIT'), /Reply in Sanskrit when capable/);
   assert.match(buildLanguagePolicyPrompt('hello', 'HINGLISH'), /natural conversational Hinglish/);
+});
+
+test('Web mixed-language replies do not use a single-language speech voice', () => {
+  assert.equal(speechSynthesisLocale('AUTO', 'नमस्ते hello'), null);
+  assert.equal(speechSynthesisLocale('AUTO', 'hello bhai'), null);
+  assert.equal(speechSynthesisLocale('AUTO', 'mala hello'), null);
+});
+
+test('browser speech voice selection only returns a matching language voice', () => {
+  const hindi = { name: 'Hindi voice', lang: 'hi-IN' };
+  const english = { name: 'English voice', lang: 'en-US' };
+  assert.equal(selectSpeechVoice([english, hindi], 'English voice', 'hi-IN'), hindi);
+  assert.equal(selectSpeechVoice([english], 'Hindi voice', 'hi-IN'), null);
+  assert.equal(selectSpeechVoice([english], 'English voice', 'en-IN'), english);
+  assert.equal(selectSpeechVoice([english], 'English voice', null), null);
 });
 
 test('Powari remains text-first and never silently falls back to Hindi or Marathi', () => {

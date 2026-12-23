@@ -35,7 +35,7 @@ object LanguageDetector {
     }
 
     private val HINDI_LATIN_MARKERS = setOf(
-        "hai", "hain", "ho", "kya", "kyun", "kaise", "nahi", "haan", "mujhe",
+        "hai", "hain", "ho", "kya", "kyun", "kaise", "haan", "mujhe",
         "tumhe", "aap", "mera", "meri", "mere", "yaar", "bhai", "accha", "theek",
         "matlab", "karna", "karo", "raha", "rahi", "rahe", "chahiye", "batao",
         "suno", "dekho", "abhi", "phir", "lekin", "bahut", "thoda", "kuch", "sab",
@@ -53,7 +53,7 @@ object LanguageDetector {
         "for", "with", "from", "about", "because", "and", "but", "or"
     )
     private val MARATHI_LATIN_MARKERS = setOf(
-        "ahe", "aahe", "aahes", "aahat", "aahot", "nahi", "mala", "tula", "tumhi",
+        "ahe", "aahe", "aahes", "aahat", "aahot", "mala", "tula", "tumhi",
         "majha", "majhi", "majhe", "majhya", "tumhala", "aapan", "kay", "kaay",
         "kasa", "kashi", "kuthe", "kiti", "ithe", "tithe", "ata", "udya", "pahije",
         "nako", "zala", "zali", "zale", "kar", "kara", "pan", "mhanje", "mhanun",
