@@ -3,6 +3,7 @@
 - Direction: cinematic 3D command cockpit, not a flat chat app.
 - Base: midnight navy (#070B14); layered deep-teal panels (#0C202D, #102B37, #173540).
 - Accents: luminous cyan (#68E7EA), aqua (#8CE8E7), cool mint status (#69E7C0).
+- Shared glass cards and top bars cap their content width at 760dp and center on wide windows; phone layouts continue to use the available width.
 - Hero: large animated orb beside concise identity and voice action.
 - Work proof: live workspace panel is empty/waiting until a real screen/task stream arrives.
 - Navigation: named workspaces; no duplicate controls for the same action.
