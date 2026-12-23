@@ -42,6 +42,8 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language("नमस्ते hello"), None)
         self.assertEqual(detect_language("unfamiliar roman words"), None)
         self.assertEqual(detect_language("पावरी अज्ञात वाक्य"), None)
+        self.assertEqual(detect_language(""), None)
+        self.assertEqual(detect_language("hello " * 1001), None)
 
     def test_translation_auto_source_fails_closed_for_mixed_or_unknown_text(self):
         from pc_companion.language_runtime import IndicTrans2Runtime
