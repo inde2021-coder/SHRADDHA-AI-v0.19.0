@@ -134,3 +134,22 @@ class LanguageDetectorTest {
         assertEquals("ENGLISH", LanguageDetector.detect("Can you open YouTube for me please?"))
     }
 }
+
+    @Test
+    fun autoSpeechRoutesMarathiAndSanskritToTheirOwnVoicePaths() {
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.MARATHI,
+            MobileSpeechOutput.resolveVoiceLanguage(com.Lia.assistant.data.LanguagePreference.AUTO, "MARATHI")
+        )
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.SANSKRIT,
+            MobileSpeechOutput.resolveVoiceLanguage(com.Lia.assistant.data.LanguagePreference.AUTO, "SANSKRIT")
+        )
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.HINDI,
+            MobileSpeechOutput.resolveVoiceLanguage(com.Lia.assistant.data.LanguagePreference.AUTO, "HINGLISH")
+        )
+        assertNull(
+            MobileSpeechOutput.resolveVoiceLanguage(com.Lia.assistant.data.LanguagePreference.AUTO, "UNKNOWN")
+        )
+    }
