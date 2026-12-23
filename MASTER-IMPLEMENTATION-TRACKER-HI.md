@@ -1176,3 +1176,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commits: `3b01a0ffe667fa0e7c1620b9e9dda9e5d4c0f9a4`, `f651d037d85e3274c657b1ebfd001a5b1ff1765a`, `e8996f4ce98b5e778a8c1396fcbbe6f141566411`, `745113870761af7c8f70beabb750d8ff871f2e37`, `e78c2cce7b0f69961be330e18fc18f1cb29376f5`, `994f41f4124c771fa17e2a7de1c8cc3a30520065`, `4442ca41cfda2465b233005ab18e77eaba5b3d4a`, `a300d1bd87a79f6afb1df347ad48a7b2c5d1e8ff`.
 - Audit cross-check: Agent Council, People Memory, Device Center, Engineering Workbench, Communication Hub, Phone Call Agent, Plugin Manager, Project Lab, API Keys, Settings, Matter Commissioning, Smart Home, Social Publishing, YouTube Publishing, and Visual Lens already have keyboard insets on their main editable layouts. Screens with no editable text input were not changed.
 - Verification is source-level only; Gradle/device visual checks have not been run for this batch. API 34/35 emulator matrix and APK/AAB size audit remain deferred until the complete implementation is ready. No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Home quick-action label clipping correction
+- Small-width UI source audit found the two lower Home quick-action cards were fixed at 82dp while their icon, spacing, vertical padding, and two-line Hindi labels could require more height. This risked clipping the “कैमरे से पूछें” and “फोन से PC चलाएँ” labels on narrow screens.
+- Increased both lower quick-action card heights to 92dp. The Home screen remains vertically scrollable, and hero sizing stays responsive to screen height.
+- Source commit: `275b508bfd656c1d15bfccc3cfde9af2535e96aa`. No screenshot/device verification was run; UI runtime verification remains pending. API 34/35 final matrix and APK/AAB size audit remain deferred until the full implementation is ready. No module marked DONE-VERIFIED.
