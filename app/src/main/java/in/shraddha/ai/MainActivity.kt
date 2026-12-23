@@ -1820,7 +1820,7 @@ class MainActivity : AppCompatActivity() {
             val meetingOutput = TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize = 12f; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF0C1525.toInt(), 14) }
             addView(TextView(this@MainActivity).apply { text = "09 • MEETING INTELLIGENCE"; setTextColor(0xFF8CE8E7.toInt()); textSize = 14f })
             addView(meetingText); addView(meetingOutput)
-            addView(actionButton("EXTRACT DECISIONS & ACTION ITEMS", "Only explicit DECISION:, ACTION: and QUESTION: transcript markers are extracted") {
+            addView(actionButton("EXTRACT DECISIONS & ACTION ITEMS", "Transcript text only • speaker/time parsing plus decision/action extraction • no microphone recording") {
                 runCatching { `in`.shraddha.ai.future.MeetingIntelligence.parse(meetingText.text.toString()) }
                     .onSuccess { notes ->
                         val scribe = `in`.shraddha.ai.meeting.MeetingScribe.process(meetingText.text.toString())
