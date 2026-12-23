@@ -940,3 +940,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Personal Knowledge Graph UI अब पुराने plaintext SharedPreferences write path के बजाय `PersistentKnowledgeGraph` / Android Keystore encrypted slot से load/save करता है। Existing legacy `nodes` data मिलने पर class का migration path encrypted save के बाद plaintext cleanup करता है।
 - UI search semantic retrieval से results दिखाता है; empty query/no match safe empty result देता है।
 - Unit tests जोड़े: Hindi retrieval, English title ranking, relationship context, empty query/graph और limit validation। Android Gradle tests अभी नहीं चलाए गए; final consolidated Android verification बाकी है।
+
+
+### 2026-12-23 — ULTRON PC workspace profiles + Chronos one-shot briefing
+
+- PR #424 के `WorkspaceProfilePolicy` को active PC Companion में selectively integrate किया: general, research, communications, social और creative profiles।
+- `CapabilityRegistry.resolve()` अब selected profile की allowlist लागू करता है। Profile केवल पहले से registered capability को narrow कर सकता है; कोई adapter या OS permission grant नहीं करता। Universal automation में optional `workspace_profile` parameter जोड़ा; default general behavior बना रहता है।
+- Chronos-inspired one-shot workstation briefing जोड़ा। Local user confirmation के बाद aggregate CPU/memory/battery और GPU/temperature availability पढ़ता है; clipboard, process list, active-window title, file paths, activity history या background monitoring शामिल नहीं।
+- PC Companion UI में `Chronos • One-time Workspace Briefing` button जोड़ा; no background watchdog, no power/performance change.
+- Workspace profile registry और briefing के unit tests जोड़े। Tests source में हैं; Windows test run for these latest commits pending. No Android API 34/35 test started.
