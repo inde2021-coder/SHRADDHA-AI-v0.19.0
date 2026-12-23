@@ -288,8 +288,8 @@ class IndicTrans2Runtime:
             return self._translate_locked(text, source, target)
 
     def _translate_locked(self, text: str, source: str, target: str) -> str:
-        source_key = source.strip().lower() if isinstance(source, str) else ""
-        target_key = target.strip().lower() if isinstance(target, str) else ""
+        source_key = normalize_language(source) or (source.strip().lower() if isinstance(source, str) else "")
+        target_key = normalize_language(target) or (target.strip().lower() if isinstance(target, str) else "")
         if source_key in {"auto", "detect"}:
             detected = detect_language(text)
             if detected is None:
