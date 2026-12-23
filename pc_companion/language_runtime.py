@@ -362,6 +362,17 @@ class IndicTrans2Runtime:
             return text.strip()
         direction = "en-indic" if source_key == "en" else "indic-en" if target_key == "en" else "indic-indic"
         self._load_direction(direction)
+        # Check the actual local checkpoint vocabulary before preprocessing. A
+        # language in our UI/policy list does not prove this installed checkpoint supports it.
+        vocabulary = self._tokenizer.get_vocab()
+        required_language_tokens = (f"__{source_code}__", f"__{target_code}__")
+        missing_language_tokens = [token for token in required_language_tokens if token not in vocabulary]
+        if missing_language_tokens:
+            raise LanguageRuntimeError(
+                "The installed local IndicTrans2 checkpoint does not advertise support for "
+                + ", ".join(missing_language_tokens)
+                + ". Install a checkpoint whose tokenizer explicitly includes both language codes; no substitute language will be used."
+            )
         try:
             batch = self._processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
             # Never silently truncate a long sentence: truncation can reverse or
