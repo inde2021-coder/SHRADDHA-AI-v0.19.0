@@ -249,7 +249,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HomeAction(
-                modifier = Modifier.weight(1f).height(82.dp),
+                modifier = Modifier.weight(1f).height(92.dp),
                 icon = Icons.Default.CameraAlt,
                 label = "कैमरे से पूछें",
                 active = false,
