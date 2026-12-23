@@ -83,7 +83,7 @@ object MeetingScribe {
         )
         val isHindiMarker = possibleSpeaker in setOf("कार्य", "निर्णय", "प्रश्न")
         return if (isMarker || isHindiMarker) {
-            MeetingTurn(null, null, "$possibleSpeaker: $text")
+            MeetingTurn(timestamp, null, "$possibleSpeaker: $text")
         } else {
             MeetingTurn(timestamp, possibleSpeaker, text)
         }
