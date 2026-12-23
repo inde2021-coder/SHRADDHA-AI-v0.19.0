@@ -893,36 +893,59 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         fun captureVisibleScreen(): ScreenSnapshot? {
             val service = active ?: return null
             val root = service.rootInActiveWindow ?: return null
+            val packageName = root.packageName?.toString().orEmpty()
+            val activityName = root.className?.toString().orEmpty()
             val found = mutableListOf<ScreenElement>()
             val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
             queue.add(root)
             var count = 0
-            while (queue.isNotEmpty() && count < 500) {
-                val node = queue.removeFirst(); count++
-                val rect = Rect(); node.getBoundsInScreen(rect)
-                if (node.isVisibleToUser && (node.text != null || node.contentDescription != null ||
-                        node.isClickable || node.isEditable || node.isScrollable)) {
-                    val sensitive = service.isSensitiveNode(node)
-                    found.add(ScreenElement(
-                        id = node.viewIdResourceName ?: "node_$count",
-                        text = if (sensitive) "" else node.text?.toString()?.take(300).orEmpty(),
-                        description = if (sensitive) "संवेदनशील फ़ील्ड छिपाया गया" else node.contentDescription?.toString()?.take(300).orEmpty(),
-                        className = node.className?.toString().orEmpty(), bounds = Rect(rect),
-                        clickable = node.isClickable, editable = node.isEditable,
-                        scrollable = node.isScrollable, password = sensitive, packageName = node.packageName?.toString().orEmpty(), longClickable = node.isLongClickable,
-                        hintText = if (sensitive) "" else node.hintText?.toString().orEmpty()
-                    ))
+            try {
+                while (queue.isNotEmpty() && count < 500) {
+                    val node = queue.removeFirst()
+                    count++
+                    try {
+                        val rect = Rect()
+                        node.getBoundsInScreen(rect)
+                        if (node.isVisibleToUser && (node.text != null || node.contentDescription != null ||
+                                node.isClickable || node.isEditable || node.isScrollable)) {
+                            val sensitive = service.isSensitiveNode(node)
+                            found.add(ScreenElement(
+                                id = node.viewIdResourceName ?: "node_$count",
+                                text = if (sensitive) "" else node.text?.toString()?.take(300).orEmpty(),
+                                description = if (sensitive) "संवेदनशील फ़ील्ड छिपाया गया" else node.contentDescription?.toString()?.take(300).orEmpty(),
+                                className = node.className?.toString().orEmpty(),
+                                bounds = Rect(rect),
+                                clickable = node.isClickable,
+                                editable = node.isEditable,
+                                scrollable = node.isScrollable,
+                                password = sensitive,
+                                packageName = node.packageName?.toString().orEmpty(),
+                                longClickable = node.isLongClickable,
+                                hintText = if (sensitive) "" else node.hintText?.toString().orEmpty()
+                            ))
+                        }
+                        for (index in 0 until node.childCount) {
+                            node.getChild(index)?.let(queue::addLast)
+                        }
+                    } finally {
+                        @Suppress("DEPRECATION")
+                        node.recycle()
+                    }
                 }
-                for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+                // A truncated tree is not a safe basis for unique-target decisions.
+                if (queue.isNotEmpty()) return null
+                return ScreenSnapshot(
+                    packageName = packageName,
+                    activityName = activityName,
+                    capturedAt = System.currentTimeMillis(),
+                    elements = found
+                )
+            } finally {
+                while (queue.isNotEmpty()) {
+                    @Suppress("DEPRECATION")
+                    queue.removeFirst().recycle()
+                }
             }
-            // A truncated tree is not a safe basis for unique-target decisions.
-            // Fail closed rather than silently omitting a duplicate control beyond the scan limit.
-            if (queue.isNotEmpty()) return null
-            return ScreenSnapshot(
-                packageName = root.packageName?.toString().orEmpty(),
-                activityName = root.className?.toString().orEmpty(),
-                capturedAt = System.currentTimeMillis(), elements = found
-            )
         }
         /**
          * Capture a fresh post-dispatch Accessibility snapshot and convert it to
