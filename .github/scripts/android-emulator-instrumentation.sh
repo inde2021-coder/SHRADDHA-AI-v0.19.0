@@ -32,9 +32,9 @@ if [ "$TEST_STATUS" -eq 0 ]; then
     echo "ERROR: camera runtime permission grant failed"
     TEST_STATUS=1
   else
-    CAMERA_PERMISSION_RESULT="$(adb shell pm check-permission android.permission.CAMERA in.shraddha.ai 0 2>&1 || true)"
+    CAMERA_PERMISSION_RESULT="$(adb shell dumpsys package in.shraddha.ai 2>&1 | grep -F "android.permission.CAMERA: granted=true" || true)"
     printf "Camera permission check: %s\n" "$CAMERA_PERMISSION_RESULT"
-    if [[ "$CAMERA_PERMISSION_RESULT" != *"granted=true"* && "$CAMERA_PERMISSION_RESULT" != "granted" ]]; then
+    if [ -z "$CAMERA_PERMISSION_RESULT" ]; then
       echo "ERROR: camera runtime permission was not granted"
       adb shell dumpsys package in.shraddha.ai | grep -A8 -B4 "android.permission.CAMERA" || true
       TEST_STATUS=1
