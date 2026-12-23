@@ -11,8 +11,12 @@
 - Backend AUTO policy now explicitly mirrors clear configured-language code-switching without asking the user to restate the language.
 - Web speech output now refuses to use a manually selected browser voice when that voice does not match the detected/selected reply language; it chooses a matching locale voice and fails closed to text if none is installed or the reply is mixed-language (until bilingual segmented TTS exists).
 - Windows PC Language Lab now offers an Auto source option for local translation. Its conservative detector recognizes only clearly evidenced Hindi, English, Marathi or Sanskrit; mixed, unclear and Powari input requires manual source selection and never silently falls back. Regression tests cover these cases, and Windows CI now runs the root `pc_companion` Language Lab tests and compile checks as well as the packaged desktop companion checks.
+- PC source detection now rejects any text with evidence for more than one source language, so an English-dominant Hinglish phrase cannot be misrouted as English for translation. Common Hindi/Marathi/Sanskrit Devanagari markers were expanded, with mixed Romanised Hindi-English regression cases.
+- Web now has a conservative per-message detector for Hindi, English, Marathi and Sanskrit, reports code-switching in AUTO voice transcripts, and preserves unknown/Powari text as unresolved. Browser TTS now stays text-only for Hinglish until a bilingual voice exists instead of sending mixed output to a Hindi-only voice.
+- Added a graded offline language-pathways curriculum for Hindi, English, Marathi and Sanskrit, plus a community-led Pawari lesson workflow that does not invent dialect content. Registered it in the APK curriculum installer, offline encrypted Knowledge Library, review registry and retrieval coverage. The curriculum is authored starter material and remains pending human review.
+- Android and Web Hinglish speech output now fail closed to text when no verified bilingual voice is available; no Hindi-only voice substitution is made.
 
-These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change.
+These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change. No test suite has been run during this implementation phase, in line with the requested test-last workflow.
 
 ## Platform implementation
 
