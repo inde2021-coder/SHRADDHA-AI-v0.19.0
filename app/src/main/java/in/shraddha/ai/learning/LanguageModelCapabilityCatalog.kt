@@ -2,7 +2,7 @@ package `in`.shraddha.ai.learning
 
 /** A licensed candidate is not the same as an integrated, evaluated or installed model. */
 object LanguageModelCapabilityCatalog {
-    enum class State { READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED }
+    enum class State { BUILT_IN, READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED }
     data class LanguageCapability(
         val code: String, val name: String,
         val asrCandidate: String, val asrState: State,
@@ -17,7 +17,7 @@ object LanguageModelCapabilityCatalog {
             "Android now has an explicit on-device translation screen and user-managed English/Hindi language packs. Once both packs are downloaded, text translation runs locally without sending the text to an AI server. This is a general-purpose model; review important translations."),
         LanguageCapability("en", "English", "sherpa-onnx NeMo FastConformer / Whisper candidate", State.CANDIDATE_NOT_INTEGRATED,
             "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
-            "Google ML Kit on-device translation (English ↔ Hindi/Marathi)", State.READY_TO_DOWNLOAD,
+            "Google ML Kit on-device translation (English built-in; Hindi/Marathi downloadable)", State.BUILT_IN,
             "Offline English ASR is not enabled. Local Piper/VITS TTS can run after importing a licensed English voice pack with per-file SHA-256 verification. Android translation uses explicitly downloaded ML Kit language packs and runs locally after installation; no cloud fallback is used."),
         LanguageCapability("sa", "Sanskrit", "AI4Bharat IndicConformer / sherpa-onnx", State.READY_TO_DOWNLOAD,
             "Piper/VITS ONNX voice pack (licensed user import; specialist review)", State.USER_IMPORT_REQUIRED,
