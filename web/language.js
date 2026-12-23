@@ -44,7 +44,7 @@ export function speechRecognitionLocale(preference, deviceLocale = 'hi-IN') {
   if (selected === 'PAWARI') return null;
   if (locales[selected]) return locales[selected];
   const deviceLanguage = String(deviceLocale || '').toLowerCase().split('-')[0];
-  return ({ hi: 'hi-IN', en: 'en-IN', mr: 'mr-IN', sa: 'sa-IN' })[deviceLanguage] || 'hi-IN';
+  return ({ hi: 'hi-IN', en: 'en-IN', mr: 'mr-IN', sa: 'sa-IN' })[deviceLanguage] || null;
 }
 
 export function speechSynthesisLocale(preference, text = '') {
@@ -79,7 +79,7 @@ export function speechSynthesisLocale(preference, text = '') {
     if (hasEnglish) return 'en-IN';
     return null;
   }
-  return 'hi-IN';
+  return null;
 }
 
 export function selectSpeechVoice(voices, selectedVoiceName, targetLocale) {
