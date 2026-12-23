@@ -67,10 +67,10 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 
 ## Remaining release blockers
 
-- Complete graded lesson packs and reviewed dictionaries for all five languages.
+- Expand the new graded starter lessons into comprehensive educator-reviewed packs and dictionaries; Pawari entries must remain community-reviewed and locality-tagged rather than fabricated.
 - Native-speaker validation for Marathi/Sanskrit speech quality and all Powari locality-specific content.
 - Licensed, installed and verified per-language model assets on release devices; a selector entry is not proof of model availability.
-- Android translation-model integration or a clearly surfaced paired-PC translation dependency.
+- Native Android offline translation model remains unintegrated. Translation is available through the configured chat provider while online; local offline IndicTrans2 is available only in the optional paired-PC Language Lab when its licensed checkpoints are installed.
 - Unified PC conversational language preference/auto-detection if PC chat is part of the release promise.
 - Consolidated Android, Web/backend and Windows PC tests after the final implementation commit, followed by device/native-speaker validation.
 
