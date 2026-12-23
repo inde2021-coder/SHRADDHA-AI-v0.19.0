@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -106,6 +107,10 @@ fun VoiceScreen(
     var voicePackRefreshKey by remember { mutableStateOf(0) }
     var offlineModelStatus by remember { mutableStateOf("") }
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
+    var isRemovingOfflineModel by remember { mutableStateOf(false) }
+    var isRemovingVoicePack by remember { mutableStateOf(false) }
+    var pendingVoicePackRemoval by remember { mutableStateOf<OfflineShraddhaVoiceRuntime.Language?>(null) }
+    var pendingOfflineModelRemoval by remember { mutableStateOf<IndicConformerRuntime.Language?>(null) }
     var allowPriyamvadaPrivateUse by remember { mutableStateOf(false) }
     var isDownloadingPriyamvada by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
@@ -359,6 +364,19 @@ fun VoiceScreen(
                                 enabled = !isActive && !isPreviewingShraddhaVoice,
                                 type = NovaButtonType.SECONDARY
                             )
+                            if (localVoiceStatus.ready) {
+                                NovaButton(
+                                    text = if (isRemovingVoicePack) "REMOVING VOICE PACK…" else "REMOVE ${voiceLanguage.name} VOICE PACK",
+                                    onClick = {
+                                        if (!isRemovingVoicePack && !isActive && !isPreviewingShraddhaVoice) {
+                                            pendingVoicePackRemoval = voiceLanguage
+                                        }
+                                    },
+                                    enabled = !isRemovingVoicePack && !isActive && !isPreviewingShraddhaVoice,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    type = NovaButtonType.TEXT
+                                )
+                            }
                             NovaButton(
                                 text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
                                 onClick = {
@@ -456,6 +474,19 @@ fun VoiceScreen(
                         enabled = !isActive && !isDownloadingOfflineModel && selectedStatus.availability != IndicConformerRuntime.Availability.CHECKSUM_NOT_PINNED,
                         type = NovaButtonType.SECONDARY
                     )
+                    if (selectedStatus.availability == IndicConformerRuntime.Availability.READY) {
+                        NovaButton(
+                            text = if (isRemovingOfflineModel) "मॉडल हटाया जा रहा है…" else "${offlineLanguage.label} ऑफ़लाइन मॉडल हटाएँ",
+                            onClick = {
+                                if (!isRemovingOfflineModel && !isActive && !isDownloadingOfflineModel) {
+                                    pendingOfflineModelRemoval = offlineLanguage
+                                }
+                            },
+                            enabled = !isRemovingOfflineModel && !isActive && !isDownloadingOfflineModel,
+                            modifier = Modifier.fillMaxWidth(),
+                            type = NovaButtonType.TEXT
+                        )
+                    }
                     NovaButton(
                         text = if (isActive) "ऑफ़लाइन माइक्रोफ़ोन बंद करें" else "ऑफ़लाइन माइक्रोफ़ोन शुरू करें",
                         onClick = {
@@ -594,4 +625,67 @@ fun VoiceScreen(
             }
         }
     }
+    pendingVoicePackRemoval?.let { languageToRemove ->
+        AlertDialog(
+            onDismissRequest = { pendingVoicePackRemoval = null },
+            title = { Text("${languageToRemove.name} voice pack हटाएँ?") },
+            text = { Text("इस डिवाइस से चुना हुआ local voice pack और उसका saved fingerprint हटेगा। Original import folder सुरक्षित रहेगा।") },
+            confirmButton = {
+                NovaButton(text = "हटाएँ", onClick = {
+                    pendingVoicePackRemoval = null
+                    if (!isRemovingVoicePack && !isActive && !isPreviewingShraddhaVoice) {
+                        isRemovingVoicePack = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                OfflineShraddhaVoiceRuntime.remove(context, languageToRemove)
+                            }
+                            offlineModelStatus = result.fold(
+                                { it.detail },
+                                { it.localizedMessage ?: "Voice pack could not be removed." }
+                            )
+                            voicePackRefreshKey++
+                            isRemovingVoicePack = false
+                        }
+                    }
+                })
+            },
+            dismissButton = {
+                NovaButton(text = "रद्द करें", onClick = { pendingVoicePackRemoval = null }, type = NovaButtonType.TEXT)
+            }
+        )
+    }
+
+    pendingOfflineModelRemoval?.let { languageToRemove ->
+        AlertDialog(
+            onDismissRequest = { pendingOfflineModelRemoval = null },
+            title = { Text("${languageToRemove.label} offline model हटाएँ?") },
+            text = { Text("इससे चुना हुआ ASR मॉडल और उसके tokenizer files इस डिवाइस से हटेंगे। दोबारा उपयोग करने के लिए मॉडल फिर डाउनलोड करना होगा।") },
+            confirmButton = {
+                NovaButton(text = "हटाएँ", onClick = {
+                    pendingOfflineModelRemoval = null
+                    if (!isRemovingOfflineModel && !isActive && !isDownloadingOfflineModel) {
+                        isRemovingOfflineModel = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { IndicConformerRuntime.remove(context, languageToRemove) }
+                            }
+                            val refreshed = withContext(Dispatchers.IO) {
+                                IndicConformerRuntime.status(context.applicationContext, languageToRemove)
+                            }
+                            if (offlineLanguage == languageToRemove) selectedModelStatus = refreshed
+                            offlineModelStatus = result.fold(
+                                { "${languageToRemove.label} मॉडल इस डिवाइस से हटा दिया गया।" },
+                                { it.localizedMessage ?: "ऑफ़लाइन मॉडल नहीं हटाया जा सका।" }
+                            )
+                            isRemovingOfflineModel = false
+                        }
+                    }
+                })
+            },
+            dismissButton = {
+                NovaButton(text = "रद्द करें", onClick = { pendingOfflineModelRemoval = null }, type = NovaButtonType.TEXT)
+            }
+        )
+    }
+
 }
