@@ -65,7 +65,12 @@ object MithiTinyAssetManager {
                 }
                 completed+=part.size
             }
-            check(parts.all { PinnedDownload.verify(File(staging,it.name),it.size.toLong(),it.sha256) })
+            val invalidPart = parts.firstOrNull { part ->
+                !PinnedDownload.verify(File(staging, part.name), part.size.toLong(), part.sha256)
+            }
+            check(invalidPart == null) {
+                "Charvi model integrity verification failed for ${invalidPart?.name}: expected ${invalidPart?.size} bytes, got ${invalidPart?.let { File(staging, it.name).length() }}."
+            }
             backup.deleteRecursively()
             if(target.exists()) check(target.renameTo(backup)) { "Cannot preserve previous Charvi model." }
             if(!staging.renameTo(target)) {
