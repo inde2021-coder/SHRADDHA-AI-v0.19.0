@@ -43,8 +43,13 @@ class MacroProtocolExecutor(
                 "Step ${index + 1} action does not match its typed command"
             }
         }
-        plan = macro
-        val started = engine.start(macro.toWorkflowSnapshot())
+        // Freeze the caller-owned list before retaining it; mutable list aliases must not
+        // be able to swap a command after validation or after the user approves a step.
+        val frozenPlan = macro.copy(steps = macro.steps.map { step ->
+            step.copy(command = step.command?.copy())
+        })
+        plan = frozenPlan
+        val started = engine.start(frozenPlan.toWorkflowSnapshot())
         snapshot = started
         return started
     }
