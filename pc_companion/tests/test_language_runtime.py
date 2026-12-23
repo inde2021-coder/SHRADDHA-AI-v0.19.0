@@ -59,6 +59,28 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
 
+    def test_language_aliases_and_same_language_reply_policy(self):
+        from pc_companion.language_runtime import (
+            normalize_language, resolve_reply_language, same_language_reply_instruction
+        )
+        self.assertEqual(normalize_language("mr-Deva-IN"), "mr")
+        self.assertEqual(normalize_language("hi_Latn_IN"), "hi")
+        self.assertEqual(normalize_language("en-AU"), "en")
+        self.assertEqual(normalize_language("hin"), "hi")
+        self.assertEqual(normalize_language("san"), "sa")
+        self.assertEqual(normalize_language("hindi+english"), "hinglish")
+        self.assertEqual(normalize_language("Powari"), "pav")
+        self.assertIsNone(normalize_language("xx-ZZ"))
+        self.assertEqual(resolve_reply_language("नमस्ते", "auto"), "hi")
+        self.assertEqual(resolve_reply_language("मला मदत पाहिजे", "auto"), "mr")
+        self.assertEqual(resolve_reply_language("hello please help", "auto"), "en")
+        self.assertEqual(resolve_reply_language("अहम् विद्यालयं गच्छामि", "auto"), "sa")
+        self.assertEqual(resolve_reply_language("मुझे please help", "auto"), "hinglish")
+        self.assertIn("Reply in Marathi", same_language_reply_instruction("hello", "mr"))
+        self.assertIn("Reply in Sanskrit", same_language_reply_instruction("hello", "sa"))
+        self.assertIn("Preserve the user's Powari wording", same_language_reply_instruction("माझे शब्द", "pav"))
+        self.assertIn("do not guess a single language", same_language_reply_instruction("unclear words", "auto"))
+
     def test_pawari_translation_is_explicitly_unavailable(self):
         from pc_companion.language_runtime import IndicTrans2Runtime
         with self.assertRaisesRegex(LanguageRuntimeError, "Pawari remains disabled"):
