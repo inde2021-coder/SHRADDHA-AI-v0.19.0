@@ -1028,12 +1028,20 @@ class PcCompanionApp:
                     if not isinstance(payload, dict):
                         raise ValueError("Invalid translation payload.")
                     text_value = payload.get("text")
-                    source = str(payload.get("sourceLanguage", "")).strip().lower()
-                    target = str(payload.get("targetLanguage", "")).strip().lower()
+                    raw_source = str(payload.get("sourceLanguage", "")).strip()
+                    raw_target = str(payload.get("targetLanguage", "")).strip()
                     if not isinstance(text_value, str) or not text_value.strip() or len(text_value) > 5000 or "\x00" in text_value:
                         raise ValueError("Translation text must contain 1–5000 valid characters.")
+                    try:
+                        from .language_runtime import normalize_language, detect_language
+                    except (ImportError, ValueError):
+                        from language_runtime import normalize_language, detect_language
+                    source = normalize_language(raw_source) or raw_source.lower()
+                    target = normalize_language(raw_target) or raw_target.lower()
+                    if source == "auto":
+                        source = detect_language(text_value) or ""
                     if source not in {"hi", "mr", "sa", "en"} or target not in {"hi", "mr", "sa", "en"} or source == target:
-                        raise ValueError("Unsupported translation language pair.")
+                        raise ValueError("Unsupported or ambiguous translation language pair. Choose a clear supported source language.")
                 except Exception as exc:
                     self.status_var.set(f"Translation request rejected: {str(exc)[:140]}")
                     return
