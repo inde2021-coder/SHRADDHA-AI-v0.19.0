@@ -35,6 +35,8 @@ import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
+import `in`.shraddha.ai.biometric.BiometricModelInstaller
 
 /**
  * Single entry point for model, voice and official-resource libraries.
@@ -47,6 +49,7 @@ fun LibraryScreen(navController: NavController) {
     var asrStatuses by remember { mutableStateOf<Map<IndicConformerRuntime.Language, IndicConformerRuntime.Status>>(emptyMap()) }
     var voiceStatuses by remember { mutableStateOf<Map<OfflineShraddhaVoiceRuntime.Language, OfflineShraddhaVoiceRuntime.Status>>(emptyMap()) }
     var modelImportStatus by remember { mutableStateOf("स्थिति जाँची जा रही है…") }
+    var biometricStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     LaunchedEffect(context) {
         val asr = withContext(Dispatchers.IO) {
@@ -61,13 +64,32 @@ fun LibraryScreen(navController: NavController) {
         }
         val importedPath = context.getSharedPreferences("shraddha_offline_model", android.content.Context.MODE_PRIVATE)
             .getString("active_model_path", "").orEmpty()
-        asrStatuses = asr
-        voiceStatuses = voices
-        modelImportStatus = if (importedPath.isNotBlank() && File(importedPath).isFile) {
-            "इम्पोर्ट फ़ाइल मिली: ${File(importedPath).name} • Runtime/RAM जाँच अलग से आवश्यक है।"
+        val llmFile = importedPath.takeIf { it.isNotBlank() }?.let(::File)
+        val llmStatus = if (llmFile?.isFile == true) {
+            val digest = sha256ForLibrary(llmFile)
+            val sizeMb = llmFile.length() / (1024.0 * 1024.0)
+            "इम्पोर्टेड ${llmFile.name} • %.1f MB • local SHA-256 %s… (publisher signature और runtime compatibility अभी verified नहीं हैं)।"
+                .format(java.util.Locale.ROOT, sizeMb, digest.take(16))
         } else {
             "कोई LiteRT-LM मॉडल इम्पोर्ट नहीं है।"
         }
+        val biometrics = BiometricModelInstaller.supportedModels().associate { spec ->
+            val file = File(context.filesDir, "biometric-models/${spec.fileName}")
+            val verified = file.isFile &&
+                (spec.expectedBytes == null || file.length() == spec.expectedBytes) &&
+                runCatching { sha256ForLibrary(file).equals(spec.sha256, ignoreCase = true) }.getOrDefault(false)
+            spec.kind to if (verified) {
+                "SHA-256 verified • ${file.length()} bytes"
+            } else if (file.exists()) {
+                "Present but integrity check failed — blocked"
+            } else {
+                "Not installed"
+            }
+        }
+        asrStatuses = asr
+        voiceStatuses = voices
+        biometricStatuses = biometrics
+        modelImportStatus = llmStatus
     }
 
     Column(
@@ -106,6 +128,9 @@ fun LibraryScreen(navController: NavController) {
                     }
                 }
                 Text("Offline LLM • $modelImportStatus", color = colors.textSecondary, fontSize = 11.sp)
+                biometricStatuses.forEach { (kind, status) ->
+                    Text("Biometric • $kind: $status", color = colors.textSecondary, fontSize = 11.sp)
+                }
             }
         }
 
@@ -193,4 +218,23 @@ private fun LibraryEntry(
             }
         }
     }
+}
+
+
+/** Local fingerprint for diagnostics only; this does not authenticate the publisher. */
+private fun sha256ForLibrary(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        try {
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        } finally {
+            buffer.fill(0)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }
