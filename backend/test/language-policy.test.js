@@ -15,6 +15,9 @@ test('normalizes configured language names and aliases', () => {
   assert.equal(normalizeLanguagePreference('mr'), 'MARATHI');
   assert.equal(normalizeLanguagePreference('sa-IN'), 'SANSKRIT');
   assert.equal(normalizeLanguagePreference('pwr'), 'PAWARI');
+  assert.equal(normalizeLanguagePreference('pawri'), 'PAWARI');
+  assert.equal(normalizeLanguagePreference('पोवारी'), 'PAWARI');
+  assert.equal(normalizeWebLanguagePreference('pawaro'), 'PAWARI');
   assert.equal(normalizeLanguagePreference('not-a-language'), 'AUTO');
 });
 
