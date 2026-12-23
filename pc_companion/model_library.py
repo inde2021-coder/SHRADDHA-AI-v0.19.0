@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
@@ -209,6 +210,77 @@ def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm
     deactivate_pack_runtime(target)
     shutil.rmtree(target)
 
+
+
+def export_pack(pack_id: str, destination_zip: str | Path, library_root: str | Path | None = None) -> Path:
+    """Export a verified pack as a portable ZIP without changing the installed copy."""
+    if not isinstance(pack_id, str) or not PACK_ID.fullmatch(pack_id):
+        raise ValueError("Invalid model pack ID.")
+    root = Path(library_root) if library_root is not None else default_library_root()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Model library root is not a trusted directory.")
+    folder = root / pack_id
+    if folder.is_symlink() or not folder.is_dir() or folder.parent.resolve() != root.resolve():
+        raise FileNotFoundError("The exact model pack is not installed in this library.")
+    manifest = _load_and_validate_manifest(folder)
+    if manifest["id"] != pack_id:
+        raise ValueError("Installed folder name does not match manifest ID.")
+    _verify_tree(folder, manifest)
+    destination = Path(destination_zip).expanduser()
+    if destination.suffix.lower() != ".zip":
+        raise ValueError("Choose a .zip destination for portable model-pack export.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".partial")
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+            archive.write(folder / "shraddha-model-pack.json", "shraddha-model-pack.json")
+            for relative in manifest["files"]:
+                archive.write(folder.joinpath(*PurePosixPath(relative).parts), relative)
+        os.replace(temporary, destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def install_pack_archive(archive_path: str | Path, library_root: str | Path | None = None) -> dict:
+    """Safely unpack and verify a portable ZIP before using the normal atomic installer."""
+    source = Path(archive_path).expanduser()
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("Choose a regular local ZIP file.")
+    root = Path(library_root) if library_root is not None else default_library_root()
+    root.mkdir(parents=True, exist_ok=True)
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Model library root must not be a symbolic link.")
+    with tempfile.TemporaryDirectory(prefix="shraddha-pack-transfer-") as temporary:
+        staging = Path(temporary)
+        try:
+            with zipfile.ZipFile(source, "r") as archive:
+                members = archive.infolist()
+                if not 1 <= len(members) <= MAX_FILES + 1:
+                    raise ValueError("Portable pack archive has an invalid number of entries.")
+                total = 0
+                seen = set()
+                for member in members:
+                    name = member.filename
+                    relative = _safe_relative_path(name)
+                    normalized = relative.as_posix()
+                    if normalized in seen or member.is_dir():
+                        raise ValueError("Portable pack archive contains duplicate paths or directory entries.")
+                    seen.add(normalized)
+                    mode = (member.external_attr >> 16) & 0xFFFF
+                    if mode and (mode & 0o170000) not in (0, 0o100000):
+                        raise ValueError("Portable pack archive contains a non-regular file.")
+                    total += member.file_size
+                    if total > MAX_PACK_BYTES + MAX_MANIFEST_BYTES:
+                        raise ValueError("Portable pack archive exceeds the 10 GiB safety limit.")
+                    target = staging.joinpath(*relative.parts)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(member, "r") as incoming, target.open("xb") as outgoing:
+                        shutil.copyfileobj(incoming, outgoing, length=1024 * 1024)
+            return install_pack(staging, root)
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Selected portable model pack is not a valid ZIP archive.") from exc
 
 
 MANAGED_RUNTIME_ENV_GROUPS = {
