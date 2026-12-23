@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -156,7 +157,7 @@ fun OfflineModelScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().nightSky().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "ऑफलाइन AI मॉडल", navigationIcon = {
