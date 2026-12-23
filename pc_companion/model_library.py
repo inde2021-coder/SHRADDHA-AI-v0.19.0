@@ -215,26 +215,37 @@ def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm
 
 
 
-MANAGED_RUNTIME_ENV_KEYS = {
-    "SHRADDHA_ASR_MODEL_HI", "SHRADDHA_ASR_MODEL_EN",
-    "SHRADDHA_ASR_MODEL_MR", "SHRADDHA_ASR_MODEL_SA",
-    "SHRADDHA_ASR_TOKENS_EN", "SHRADDHA_ASR_TOKENS_INDIC",
-    "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
-    "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
-    "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR",
-    "SHRADDHA_INDICF5_MODEL_DIR",
+MANAGED_RUNTIME_ENV_GROUPS = {
+    "asr": {
+        "SHRADDHA_ASR_MODEL_HI", "SHRADDHA_ASR_MODEL_EN",
+        "SHRADDHA_ASR_MODEL_MR", "SHRADDHA_ASR_MODEL_SA",
+        "SHRADDHA_ASR_TOKENS_EN", "SHRADDHA_ASR_TOKENS_INDIC",
+    },
+    "translation": {
+        "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
+        "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
+        "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR",
+    },
+    "tts": {"SHRADDHA_INDICF5_MODEL_DIR"},
 }
+MANAGED_RUNTIME_ENV_KEYS = set().union(*MANAGED_RUNTIME_ENV_GROUPS.values())
 
 
 def apply_runtime_environment(environment: dict[str, str], environ=None) -> dict[str, str]:
-    """Replace, rather than accumulate, the Library-managed runtime selection."""
+    """Replace the selected task's Library model, preserving other active task families."""
     target = os.environ if environ is None else environ
     if not isinstance(environment, dict) or any(
         key not in MANAGED_RUNTIME_ENV_KEYS or not isinstance(value, str) or not value.strip()
         for key, value in environment.items()
     ):
         raise ValueError("Runtime environment contains an unsupported key or invalid path.")
-    for key in MANAGED_RUNTIME_ENV_KEYS:
+    selected_groups = [
+        keys for keys in MANAGED_RUNTIME_ENV_GROUPS.values()
+        if set(environment).intersection(keys)
+    ]
+    if len(selected_groups) != 1:
+        raise ValueError("A single model activation must target exactly one supported task family.")
+    for key in selected_groups[0]:
         target.pop(key, None)
     target.update(environment)
     return dict(environment)
