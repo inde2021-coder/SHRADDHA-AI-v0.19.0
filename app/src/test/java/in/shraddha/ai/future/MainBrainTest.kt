@@ -140,4 +140,19 @@ class MainBrainTest {
         assertEquals(0, executions)
         brain.approveCurrentStep(false)
     }
+
+    @Test fun recoveryCapabilityIsPersistedWithTheNewWorkflowId() {
+        val brain = MainBrain(executeVerified = { _, _ -> false })
+        brain.enqueueOperatorWorkflow(MainBrain.WorkflowRequest(
+            id = "retry-workflow-2",
+            title = "Recover original command",
+            actions = listOf(PlannedOperatorAction(
+                "open_app", "Open app", OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad")
+            )),
+            recoveryCapability = "u_original-workflow"
+        ))
+
+        val payload = brain.queueSnapshot().single().task.payload
+        assertTrue(payload.contains("\\"recoveryCapability\\":\\"u_original-workflow\\""))
+    }
 }
