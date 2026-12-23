@@ -27,7 +27,7 @@ class MobileSpeechOutputLanguagePolicyTest {
     }
 
     @Test
-    fun autoVoiceOnlyUsesUniquelyDetectedHindiOrEnglish() {
+    fun autoVoiceRoutesAllUniquelyDetectedConfiguredLanguages() {
         assertEquals(
             OfflineShraddhaVoiceRuntime.Language.HINDI,
             MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "HINDI")
@@ -49,8 +49,14 @@ class MobileSpeechOutputLanguagePolicyTest {
             MobileSpeechOutput.resolveVoiceLanguage(null, "SANSKRIT")
         )
         assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "UNKNOWN"))
-        assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "MARATHI"))
-        assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "SANSKRIT"))
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.MARATHI,
+            MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "MARATHI")
+        )
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.SANSKRIT,
+            MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "SANSKRIT")
+        )
         assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.AUTO, "MIXED"))
     }
 
