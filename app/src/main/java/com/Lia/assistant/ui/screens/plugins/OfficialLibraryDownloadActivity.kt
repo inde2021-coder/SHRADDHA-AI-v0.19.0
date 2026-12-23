@@ -727,19 +727,36 @@ class OfficialLibraryDownloadActivity : Activity() {
                 val uri = Uri.parse(uriText)
                 AlertDialog.Builder(this)
                     .setTitle(item.optString("name").ifBlank { "Downloaded file" })
-                    .setItems(arrayOf("Open downloaded file", "Remove from history")) { _, action ->
-                        if (action == 0) {
-                            runCatching {
+                    .setItems(arrayOf("Open downloaded file", "Share downloaded file", "Remove from history")) { _, action ->
+                        when (action) {
+                            0 -> runCatching {
+                                val mimeType = contentResolver.getType(uri) ?: "*/*"
                                 val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, "*/*")
+                                    setDataAndType(uri, mimeType)
                                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 startActivity(android.content.Intent.createChooser(open, "Open downloaded file"))
-                            }.onFailure {
-                                Toast.makeText(this, "File खोलने के लिए कोई compatible app नहीं मिला।", Toast.LENGTH_LONG).show()
+                            }.onFailure { error ->
+                                val message = when (error) {
+                                    is SecurityException -> "इस file की storage permission उपलब्ध नहीं है। History से entry हटाकर file दोबारा download करें।"
+                                    is android.content.ActivityNotFoundException -> "इस file type को खोलने वाला app नहीं मिला।"
+                                    else -> "File उपलब्ध नहीं है या उसे खोला नहीं जा सका।"
+                                }
+                                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                             }
-                        } else {
-                            removeDownloadHistoryEntry(uriText)
+                            1 -> runCatching {
+                                val mimeType = contentResolver.getType(uri) ?: "*/*"
+                                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = mimeType
+                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                    clipData = android.content.ClipData.newUri(contentResolver, item.optString("name"), uri)
+                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(android.content.Intent.createChooser(share, "Share downloaded file"))
+                            }.onFailure {
+                                Toast.makeText(this, "File share नहीं हो सकी। Storage permission और उपलब्धता जाँचें।", Toast.LENGTH_LONG).show()
+                            }
+                            2 -> removeDownloadHistoryEntry(uriText)
                         }
                     }
                     .setNegativeButton("Cancel", null)
