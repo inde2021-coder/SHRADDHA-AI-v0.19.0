@@ -25,6 +25,13 @@ test('auto policy mirrors only configured languages and preserves code switching
   assert.ok(!prompt.includes('\\\\n\\\\n'));
 });
 
+test('AUTO policy mirrors clear code-switching without unnecessary clarification', () => {
+  const prompt = buildLanguagePolicyPrompt('नमस्ते hello, kaise ho?', 'AUTO');
+  assert.match(prompt, /When two configured languages are clearly present/);
+  assert.match(prompt, /do not ask which language the user meant/);
+  assert.match(prompt, /keep those words unchanged/);
+});
+
 test('explicit language modes are enforced by the backend chat route policy', () => {
   assert.match(buildLanguagePolicyPrompt('hello', 'MARATHI'), /Reply entirely in natural Marathi/);
   assert.match(buildLanguagePolicyPrompt('hello', 'SANSKRIT'), /Reply in Sanskrit when capable/);
