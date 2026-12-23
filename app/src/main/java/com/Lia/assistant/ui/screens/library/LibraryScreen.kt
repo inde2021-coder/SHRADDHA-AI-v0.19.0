@@ -44,6 +44,7 @@ import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.File
 import java.security.MessageDigest
 import java.nio.file.Files
@@ -69,15 +70,19 @@ fun LibraryScreen(navController: NavController) {
     var biometricActionStatus by remember { mutableStateOf("") }
     var pcLibraryStatus by remember { mutableStateOf<JSONObject?>(null) }
     var pcLibraryStatusMessage by remember { mutableStateOf("") }
+    var pcLibraryPendingPeer by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val listener: (JSONObject) -> Unit = { response ->
             scope.launch {
-                pcLibraryStatus = response
-                pcLibraryStatusMessage = if (response.optBoolean("ok")) {
-                    "PC की verified Library स्थिति प्राप्त हुई।"
-                } else {
-                    response.optString("error", "PC ने Library स्थिति साझा नहीं की।")
+                if (response.optString("fromDeviceId") == pcLibraryPendingPeer) {
+                    pcLibraryStatus = response
+                    pcLibraryPendingPeer = null
+                    pcLibraryStatusMessage = if (response.optBoolean("ok")) {
+                        "PC की verified Library स्थिति प्राप्त हुई।"
+                    } else {
+                        response.optString("error", "PC ने Library स्थिति साझा नहीं की।")
+                    }
                 }
             }
         }
@@ -289,13 +294,23 @@ fun LibraryScreen(navController: NavController) {
                             text = "इस PC की Library स्थिति माँगें",
                             onClick = {
                                 pcLibraryStatus = null
+                                pcLibraryPendingPeer = peer.id
                                 val requestId = DeviceLinkManager.requestPcLibraryStatus(peer.id)
                                 pcLibraryStatusMessage = if (requestId != null) {
                                     "अनुरोध सुरक्षित रूप से भेजा गया। PC पर अनुमति की प्रतीक्षा है।"
                                 } else {
+                                    pcLibraryPendingPeer = null
                                     "अनुरोध नहीं भेजा जा सका। PC की pairing और connection जाँचें।"
                                 }
+                                if (requestId != null) scope.launch {
+                                    delay(120_000)
+                                    if (pcLibraryPendingPeer == peer.id) {
+                                        pcLibraryPendingPeer = null
+                                        pcLibraryStatusMessage = "PC से जवाब नहीं मिला। Connection जाँचकर फिर अनुरोध करें।"
+                                    }
+                                }
                             },
+                            enabled = pcLibraryPendingPeer == null,
                             modifier = Modifier.fillMaxWidth(),
                             type = NovaButtonType.SECONDARY
                         )
