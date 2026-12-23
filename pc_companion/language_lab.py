@@ -213,7 +213,7 @@ class LanguageLabDialog:
                 return runtime_environment(pack)
             def activate(environment):
                 apply_runtime_environment(environment)
-                details.set("Activated for this PC companion process only; previous Library-managed model selections were replaced: " + ", ".join(sorted(environment)))
+                details.set("Activated for this PC companion process only; the previous selection for this task family was replaced: " + ", ".join(sorted(environment)))
                 self.status.set("Selected verified model pack is active for this session. Restart is not required for the current process.")
             self._run(task, activate)
 
