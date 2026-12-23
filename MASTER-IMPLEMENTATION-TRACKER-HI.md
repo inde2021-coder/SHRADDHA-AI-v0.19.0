@@ -1095,3 +1095,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OperatorActivity onCreate में Macro Protocol intent handler की call गलती से दो बार मौजूद थी। इससे एक ही typed macro के लिए दो final-review dialogs खुल सकते थे और user के दोहरे confirmation से duplicate workflow enqueue/execution का जोखिम बनता था।
 - दूसरी duplicate call हटाई; Council handler एक बार ही चलता है। Fix commit: 121c217199083a9f1de70bef1793ba842b003850.
 - यह source-level correction है। इस commit के बाद CI results अलग से verify किए बिना इसे CI-verified न माना जाए। API 34/35 और APK size audit अभी pending हैं। No module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro lifecycle audit + CI evidence refresh
+
+- Reviewed Macro handoff, MainBrain queue, step approval callbacks, terminal-state cleanup and Activity destruction cancellation.
+- Confirmed: typed request enters MainBrain; each planned step has requiresApproval=true; declining approval cancels the workflow; Activity onDestroy cancels the active OperatorEngine. No automatic replay is introduced by this flow.
+- Duplicate macro intent handler removal is present in commit 121c217199083a9f1de70bef1793ba842b003850.
+- CI for 121c217199083a9f1de70bef1793ba842b003850: Android CI run 51261132612 SUCCESS; Branch CI run 51261132669 SUCCESS; Core Tests run 51261140291 SUCCESS; Windows Companion run 51261140359 SUCCESS; Voice validation run 51261140323 SUCCESS. APK Size Audit run 51261140390 SKIPPED.
+- Later docs-only tracker commit c73a1e5ea30b202161f1ce26deecb1cb19dba64d also has Branch CI run 51261146115 SUCCESS, Core Tests 51261153076 SUCCESS, Windows Companion 51261153056 SUCCESS and Voice validation 51261153151 SUCCESS. Android CI result is from preceding source commit 121c217; APK Size Audit remains SKIPPED.
+- API 34/35 emulator matrix and APK/AAB size audit are NOT verified. Macro lifecycle review is source-level; no live device action was executed. No module marked DONE-VERIFIED.
