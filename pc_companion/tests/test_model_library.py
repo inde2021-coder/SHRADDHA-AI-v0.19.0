@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -218,7 +219,10 @@ class ModelLibraryTests(unittest.TestCase):
             install_pack(source, library)
             with self.assertRaises(PermissionError):
                 remove_pack("hi-asr-test", library)
-            remove_pack("hi-asr-test", library, confirm=True)
+            active_model = str(library / "hi-asr-test" / "model.int8.onnx")
+            with unittest.mock.patch.dict(os.environ, {"SHRADDHA_ASR_MODEL_HI": active_model}):
+                remove_pack("hi-asr-test", library, confirm=True)
+                self.assertNotIn("SHRADDHA_ASR_MODEL_HI", os.environ)
             self.assertEqual(list_installed(library), [])
 
 
