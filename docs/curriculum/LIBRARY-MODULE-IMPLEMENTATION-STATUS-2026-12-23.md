@@ -24,6 +24,7 @@
 - PC Model Library now exposes imported pack provenance (license, publisher URL, per-file SHA-256 digests and translation direction), enforces a free-space reserve, rejects executable/serialized-code extensions, and re-verifies copied assets before activation.
 - PC runtime activation is restricted to immediate children of the trusted Library root; ASR, translation and TTS model selections remain independently active, and changing a model replaces only the selected task family's previous route.
 - Removing an activated PC model pack clears only environment variables that still point to that exact pack; unrelated active task families and newer model selections are preserved.
+- Added portable PC model-pack ZIP export/import. Export verifies the installed manifest and all file digests; import rejects traversal, duplicate paths, directory/special-file entries and oversized archives, then uses the normal staged installer and digest verification. This transfers model files only, not active state or chat data.
 - ML Kit English/Hindi/Marathi offline translation screen.
 
 ## Remaining blockers — do not mark Library complete yet
@@ -32,7 +33,7 @@
 2. **TTS pack supply and licensing:** the runtime accepts Hindi/Marathi/Sanskrit/English imports, but the repository does not provide a verified default voice pack for each language. Hindi Priyamvada's upstream dataset is marked CC BY-NC-SA 4.0 and the ONNX weight licence is not independently established. Do not claim commercial redistribution rights.
 3. **Native-language quality:** English/Hindi/Marathi/Sanskrit ASR and imported TTS require native-speaker intelligibility, pronunciation, latency and device-memory evaluation before release claims.
 4. **Pawari:** requires district/locality-specific, consented community speech and text data, licensing review and native-speaker validation. No synthetic model or unverified corpus should be presented as ready.
-5. **Cross-platform state sync:** Android and PC now have their own local libraries, but there is no shared cross-device install-state catalogue or safe model-pack transfer/sync workflow.
+5. **Cross-platform state sync:** PC model files can now be transferred manually through verified ZIP export/import. There is still no shared Android/PC install-state catalogue or automatic synchronization; Android import/storage formats remain separate and must not be silently overwritten.
 6. **Model provenance and licensing:** Android ASR pinned sources/digests and the English CC BY 4.0 attribution are displayed; imported TTS manifest metadata and PC pack provenance are also visible. Publisher identity, exact upstream model-card/license verification and quality evaluation remain manual blockers. A manifest SHA-256 alone is not publisher authentication.
 7. **PC model supply:** the PC manager is a secure import/activation layer, not a verified catalogue of ready-to-use downloadable weights. Real upstream model packs still need their publisher-provided manifests and digest pins.
 
