@@ -41,7 +41,7 @@ def _safe_relative_path(raw: str) -> PurePosixPath:
         raise ValueError("Model manifest contains an invalid relative file path.")
     path = PurePosixPath(raw)
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
-        raise ValueError("Model manifest file paths must remain inside the selected pack.")
+        raise ValueError("Model manifest contains an invalid relative file path; paths must remain inside the selected pack.")
     if Path(*path.parts).suffix.lower() in BLOCKED_SUFFIXES:
         raise ValueError("Executable or unsafe serialized code files are not accepted as model assets.")
     return path
