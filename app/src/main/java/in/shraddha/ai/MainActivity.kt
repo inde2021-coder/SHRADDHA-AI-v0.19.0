@@ -1729,17 +1729,34 @@ class MainActivity : AppCompatActivity() {
             val query=edit("Search saved memories","दुकान, project, device...")
             val graphResult=TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize=12f; setPadding(dp(12),dp(12),dp(12),dp(12)); background=rounded(0xFF0C1525.toInt(),14) }
             addView(label); addView(kind); addView(note); addView(query); addView(graphResult)
-            val memoryPrefs=getSharedPreferences("shraddha_knowledge_graph", MODE_PRIVATE)
-            fun graphArray()=runCatching { JSONArray(memoryPrefs.getString("nodes","[]")) }.getOrElse { JSONArray() }
-            addView(actionButton("Save knowledge node","Explicitly user-entered local memory") {
-                if(label.text.isNullOrBlank()) { graphResult.text="Memory title जरूरी है।"; return@actionButton }
-                val arr=graphArray(); arr.put(JSONObject().put("id","n-${System.currentTimeMillis()}").put("label",label.text.toString().trim()).put("kind",kind.text.toString().trim().ifBlank { "Note" }).put("note",note.text.toString().take(1000)).put("updated",System.currentTimeMillis()))
-                memoryPrefs.edit().putString("nodes",arr.toString()).apply(); `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("knowledge_node","saved",label.text.toString()); graphResult.text="Memory locally saved. Total nodes: ${arr.length()}"
+            val persistentGraph = `in`.shraddha.ai.future.PersistentKnowledgeGraph(this@MainActivity)
+            addView(actionButton("Save knowledge node","Encrypted with Android Keystore on this device") {
+                val title = label.text.toString().trim()
+                if (title.isBlank()) { graphResult.text="Memory title जरूरी है।"; return@actionButton }
+                runCatching {
+                    val graph = persistentGraph.load().getOrThrow()
+                    graph.upsert(`in`.shraddha.ai.future.KnowledgeNode(
+                        id = "n-${System.currentTimeMillis()}",
+                        label = title,
+                        kind = kind.text.toString().trim().ifBlank { "Note" },
+                        note = note.text.toString().take(1000),
+                        updatedAt = System.currentTimeMillis()
+                    ))
+                    persistentGraph.save(graph).getOrThrow()
+                    `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("knowledge_node","saved",title)
+                    graphResult.text="Memory securely saved. Total nodes: ${graph.allNodes().size}"
+                }.onFailure { graphResult.text=it.message ?: "Encrypted memory could not be saved." }
             })
-            addView(actionButton("Search knowledge graph","Search titles, categories and notes") {
-                val q=query.text.toString().trim(); val arr=graphArray()
-                val hits=(0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optString("label").contains(q,true) || it.optString("kind").contains(q,true) || it.optString("note").contains(q,true) }
-                graphResult.text=if(hits.isEmpty()) "कोई matching memory नहीं मिली।" else hits.joinToString("\n\n") { "${it.optString("label")} [${it.optString("kind")}]\n${it.optString("note")}" }
+            addView(actionButton("Search knowledge graph","Encrypted local multilingual retrieval") {
+                val q = query.text.toString().trim()
+                if (q.isBlank()) { graphResult.text="खोजने के लिए प्रश्न लिखें।"; return@actionButton }
+                runCatching { persistentGraph.search(q, 10).getOrThrow() }
+                    .onSuccess { hits ->
+                        graphResult.text=if(hits.isEmpty()) "कोई matching memory नहीं मिली।" else hits.joinToString("\\n\\n") {
+                            "${it.label} [${it.kind}]\\n${it.note}"
+                        }
+                    }
+                    .onFailure { graphResult.text=it.message ?: "Encrypted memory could not be searched." }
             })
         }
         addAdvancedFeatureStudios(root)
