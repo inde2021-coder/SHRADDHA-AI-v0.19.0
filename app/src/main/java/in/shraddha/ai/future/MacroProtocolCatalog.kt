@@ -65,8 +65,8 @@ data class MacroProtocolStep(
             step.action.name, step.target, step.value, step.expectedVisibleText,
             step.explicitlyAuthorizedByUser, step.requiredContextText
         )
-        require(decision.risk != OperatorSafetyPolicy.Risk.BLOCK) {
-            "Macro step blocked by operator safety policy: ${decision.reason}"
+        require(decision.risk == OperatorSafetyPolicy.Risk.LOW) {
+            "Macro step requires a separate explicit user-intent flow and cannot be pre-authorized by a saved macro: " + decision.reason
         }
         return PlannedOperatorAction(
             id = id,
