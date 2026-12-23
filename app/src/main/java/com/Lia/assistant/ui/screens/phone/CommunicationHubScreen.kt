@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -47,7 +48,7 @@ fun CommunicationHubScreen(navController: NavController) {
     var status by remember { mutableStateOf("SMS/WhatsApp संदेश भेजने से पहले प्राप्तकर्ता और संदेश का पूरा पाठ जाँचकर पुष्टि करें।") }
 
     Column(
-        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().nightSky().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
