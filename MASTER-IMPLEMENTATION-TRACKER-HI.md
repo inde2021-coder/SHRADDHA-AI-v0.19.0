@@ -1027,3 +1027,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - सीमाएँ: recipient का exact chat label/number visible list में होना चाहिए; WhatsApp Web में पहले user sign-in करे। Chat reading/searching और bulk messaging इस adapter में implemented नहीं हैं।
 - यह source audit है; live WhatsApp account पर कोई message नहीं भेजा गया और कोई runtime send test नहीं किया गया।
 - Latest active branch head `be7c696f0c3a6c7be3bfffdeace44105de0d3971`: Branch CI `51219193913` SUCCESS, Digital Life Core `51219200288` SUCCESS, Windows Companion `51219200422` SUCCESS, multilingual voice validation `51219200463` SUCCESS; APK Size Audit `51219200243` SKIPPED।
+
+
+### 2026-12-23 — Message Review chooser status correction
+
+- `MessageReviewActivity` `Intent.createChooser()` खोलने के तुरंत बाद status पहले सीधे “WhatsApp/Email app खुला है” कह रहा था, जबकि उस समय केवल app chooser खुला होता है।
+- Status copy को ठीक किया: अब Email/WhatsApp/SMS chooser खुलने की बात बताता है और स्पष्ट करता है कि सही app चुनकर recipient/message जाँचने के बाद user स्वयं Send दबाए। इससे UI delivery/launch state को बढ़ा-चढ़ाकर नहीं बताता।
+- Commit: `1e9d196048e351f95d1cfe0fcab1d5b2ce33eb6a`। Source fetch से updated strings की पुष्टि की। Android Gradle/unit/device test अभी नहीं चला; latest code commit पर CI trigger/result pending है।
+- पिछले code+tracker head `cf2076ea199cd6b133eb8f3aebed6e880ca3a20a` पर Branch CI, Digital Life Core, Windows Companion और multilingual validation queued/in progress थे; APK Size Audit SKIPPED। इस result को नए commit का PASS न माना जाए।
