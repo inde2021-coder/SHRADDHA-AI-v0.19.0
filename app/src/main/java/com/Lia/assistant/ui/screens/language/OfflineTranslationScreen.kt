@@ -54,6 +54,9 @@ fun OfflineTranslationScreen(navController: NavController) {
     var status by remember { mutableStateOf("पहले अपनी भाषा के मॉडल डाउनलोड करें। उसके बाद अनुवाद बिना इंटरनेट चलेगा।") }
     var installed by remember { mutableStateOf<Set<OfflineTranslationRuntime.Language>>(emptySet()) }
     var busy by remember { mutableStateOf(false) }
+    val autoDetection = remember(input, sourceCode) {
+        if (sourceCode == "auto" && input.isNotBlank()) LanguageDetector.analyze(input) else null
+    }
 
     suspend fun refreshPacks() {
         installed = withContext(Dispatchers.IO) { OfflineTranslationRuntime.installedPacks() }
@@ -148,6 +151,17 @@ fun OfflineTranslationScreen(navController: NavController) {
                             }
                         }
                     }
+                }
+                if (sourceCode == "auto" && input.isNotBlank()) {
+                    val detectionLabel = when (autoDetection?.primaryLanguage) {
+                        "ENGLISH" -> "English पहचानी गई"
+                        "HINDI" -> "हिन्दी पहचानी गई"
+                        "MARATHI" -> "मराठी पहचानी गई"
+                        "SANSKRIT" -> "संस्कृत पहचानी गई, लेकिन इस अनुवाद इंजन में उपलब्ध नहीं"
+                        "HINGLISH" -> "Hinglish / मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
+                        else -> "भाषा स्पष्ट नहीं — स्रोत भाषा स्वयं चुनें"
+                    }
+                    Text(detectionLabel, color = colors.textSecondary, fontSize = 11.sp)
                 }
                 OutlinedTextField(
                     value = input,
