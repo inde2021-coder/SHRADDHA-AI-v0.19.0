@@ -14,11 +14,11 @@ enum class LanguagePreference(val displayName: String, val description: String) 
             val normalized = value.trim().lowercase(java.util.Locale.ROOT)
             return when (normalized) {
                 "auto", "auto-detect" -> AUTO
-                "hindi", "hi", "hi-in" -> HINDI
-                "hinglish", "hi-en" -> HINGLISH
-                "english", "en", "en-in" -> ENGLISH
-                "marathi", "mr", "mr-in" -> MARATHI
-                "sanskrit", "sa", "sa-in" -> SANSKRIT
+                "hindi", "hi", "hi-in", "hin" -> HINDI
+                "hinglish", "hi-en", "hindi-english", "hindi english", "hindi+english" -> HINGLISH
+                "english", "en", "en-in", "eng" -> ENGLISH
+                "marathi", "mr", "mr-in", "mar" -> MARATHI
+                "sanskrit", "sa", "sa-in", "san" -> SANSKRIT
                 "pawari", "pawri", "powari", "powri", "pawaro", "powaro", "pav", "pwr", "पवारी", "पोवारी" -> PAWARI
                 else -> entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) } ?: AUTO
             }
