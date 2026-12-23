@@ -67,15 +67,18 @@ class LanguageLabDialog:
         source, target = tk.StringVar(value="hi"), tk.StringVar(value="en")
         row = ttk.Frame(page); row.pack(fill="x", pady=4)
         ttk.Label(row, text="From").pack(side="left")
-        ttk.Combobox(row, textvariable=source, values=("auto", "hi", "en", "mr", "sa"), state="readonly", width=10).pack(side="left", padx=6)
+        ttk.Combobox(row, textvariable=source, values=("auto", "hi", "en", "mr", "sa", "pav"), state="readonly", width=10).pack(side="left", padx=6)
         ttk.Label(row, text="To").pack(side="left")
-        ttk.Combobox(row, textvariable=target, values=("hi", "en", "mr", "sa"), state="readonly", width=10).pack(side="left", padx=6)
+        ttk.Combobox(row, textvariable=target, values=("hi", "en", "mr", "sa", "pav"), state="readonly", width=10).pack(side="left", padx=6)
         ttk.Label(page, text="Source Auto detects only clear Hindi/English/Marathi/Sanskrit text; mixed, unclear and Powari text require manual selection. IndicTrans2 checkpoints remain local-only.").pack(anchor="w", pady=4)
         incoming = tk.Text(page, height=8, wrap="word"); incoming.pack(fill="both", expand=True, pady=6)
         outgoing = tk.Text(page, height=8, wrap="word"); outgoing.pack(fill="both", expand=True, pady=6)
         def translate():
             source_code, target_code = source.get(), target.get()
             text_value = incoming.get("1.0", "end").strip()
+            if source_code == "pav" or target_code == "pav":
+                self.status.set("Powari translation is not available yet: no licensed, locality-reviewed translation model is integrated. Keep the source text unchanged or choose a verified supported language only when it is genuinely that language.")
+                return
             import os
             model_dir = os.environ.get("SHRADDHA_TRANSLATION_MODEL_DIR", "").strip()
             direction_envs = ("SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR", "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR", "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR")
