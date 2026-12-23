@@ -37,13 +37,15 @@ object MobileSpeechOutput {
         preferredLanguage: LanguagePreference?,
         detectedLanguage: String
     ): OfflineShraddhaVoiceRuntime.Language? = when (preferredLanguage) {
-        LanguagePreference.HINDI, LanguagePreference.HINGLISH -> OfflineShraddhaVoiceRuntime.Language.HINDI
+        LanguagePreference.HINDI -> OfflineShraddhaVoiceRuntime.Language.HINDI
+        LanguagePreference.HINGLISH -> null
         LanguagePreference.ENGLISH -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
         LanguagePreference.MARATHI -> OfflineShraddhaVoiceRuntime.Language.MARATHI
         LanguagePreference.SANSKRIT -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
         LanguagePreference.PAWARI -> null
         LanguagePreference.AUTO -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
-            "HINDI", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+            "HINDI" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+            "HINGLISH" -> null
             "ENGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
             "MARATHI" -> OfflineShraddhaVoiceRuntime.Language.MARATHI
             "SANSKRIT" -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
@@ -114,6 +116,14 @@ object MobileSpeechOutput {
             complete(request, Result.failure(IllegalArgumentException("Speech text is empty.")))
             return
         }
+        if (preferredLanguage == LanguagePreference.HINGLISH ||
+            (preferredLanguage == LanguagePreference.AUTO && detectedLanguage.equals("HINGLISH", true))) {
+            complete(request, Result.failure(IllegalStateException(
+                "A verified bilingual Hinglish voice is not installed. The mixed-language text reply remains available; a Hindi-only voice will not be substituted."
+            )))
+            return
+        }
+
         if (preferredLanguage == LanguagePreference.PAWARI) {
             complete(request, Result.failure(IllegalStateException(
                 "Dedicated Balaghat–Seoni Pawari TTS is not installed or verified. Text reply is available; Hindi/Marathi voice substitution is disabled."
