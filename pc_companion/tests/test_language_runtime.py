@@ -312,6 +312,30 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(resolve_reply_language("hello please help", "auto"), "en")
         self.assertEqual(resolve_reply_language("hello please help", "mr-IN"), "mr")
 
+    def test_pc_conformance_vectors_match_android_web_auto_detection_contract(self):
+        from pc_companion.language_runtime import detect_language
+        vectors = [
+            ("मुझे मदद चाहिए", "hi"),
+            ("मला मदत पाहिजे", "mr"),
+            ("अहम् विद्यालयं गच्छामि", "sa"),
+            ("hello please help", "en"),
+            ("नमस्ते hello", None),
+            ("hello bhai please help", None),
+            ("mala hello", None),
+            ("अस्पष्ट देवनागरी पाठ", None),
+            ("मोर घर", None),
+            ("पावरी अज्ञात वाक्य", None),
+        ]
+        for text, expected in vectors:
+            with self.subTest(text=text):
+                self.assertEqual(detect_language(text), expected)
+
+    def test_explicit_pc_reply_preference_overrides_detected_source(self):
+        from pc_companion.language_runtime import resolve_reply_language
+        self.assertEqual(resolve_reply_language("hello please help", "mr-IN"), "mr")
+        self.assertEqual(resolve_reply_language("मुझे मदद चाहिए", "en-US"), "en")
+        self.assertEqual(resolve_reply_language("hello", "hindi-english"), "hinglish")
+
     def test_pc_same_language_reply_policy_preserves_language_and_mixture(self):
         from pc_companion.language_runtime import same_language_reply_instruction, resolve_reply_language
         self.assertIn("Hindi", same_language_reply_instruction("मुझे मदद चाहिए"))
