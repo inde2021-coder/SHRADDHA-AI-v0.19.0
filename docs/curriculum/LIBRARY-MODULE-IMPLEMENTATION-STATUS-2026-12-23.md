@@ -20,6 +20,9 @@
 - LiteRT-LM .litertlm manual import and device preflight.
 - Official library download browser with explicit confirmation and download history.
 - Biometric ONNX model installer with source pins and SHA-256 checks.
+- PC Model Library now exposes imported pack provenance (license, publisher URL, per-file SHA-256 digests and translation direction), enforces a free-space reserve, rejects executable/serialized-code extensions, and re-verifies copied assets before activation.
+- PC runtime activation is restricted to immediate children of the trusted Library root; ASR, translation and TTS model selections remain independently active, and changing a model replaces only the selected task family's previous route.
+- Removing an activated PC model pack clears only environment variables that still point to that exact pack; unrelated active task families and newer model selections are preserved.
 - ML Kit English/Hindi/Marathi offline translation screen.
 
 ## Remaining blockers — do not mark Library complete yet
