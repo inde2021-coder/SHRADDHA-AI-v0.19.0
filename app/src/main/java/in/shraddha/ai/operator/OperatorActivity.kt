@@ -16,6 +16,7 @@ import `in`.shraddha.ai.future.Risk
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 import `in`.shraddha.ai.future.WorkflowStatus
+import `in`.shraddha.ai.future.toMainBrainRequest
 import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.future.WellbeingCheckInPolicy
 import `in`.shraddha.ai.link.DeviceLinkManager
@@ -631,7 +632,7 @@ class OperatorActivity : Activity() {
             return
         }
         val summary = plan.steps.mapIndexed { index, step ->
-            "${index + 1}. ${step.action.key} • ${step.title}\n   Target: ${step.target.ifBlank { "—" }} • Platform: ${step.platform}"
+            "${index + 1}. ${step.action.key} • ${step.title}\n   Target: ${step.command?.target?.ifBlank { "—" } ?: "—"} • Platform: ${step.command?.preferredPlatform?.name ?: "ANDROID_ACCESSIBILITY"}"
         }.joinToString("\n")
         android.app.AlertDialog.Builder(this)
             .setTitle("ULTRON Macro • अंतिम समीक्षा")
