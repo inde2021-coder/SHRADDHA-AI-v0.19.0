@@ -1146,3 +1146,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Added pure regression tests for reused capability/newest plan, action-ID mismatch, terminal newest-plan behavior, and different capabilities.
 - Source commits: 26f66baebbbfeee4f0cd9ddda02985956d616348, 2723695bef7a0c918546455ece4a5ac6d1b8ea9c; test commit: 4320a845166a358183f9780ba5b07f03c04e2c6f.
 - Tests and CI have not yet been confirmed passing. API 34/35 and APK/AAB size audit remain deferred to final consolidated verification.
+
+
+- Recovery follow-up: verified Resume could still fail when the latest command step was already `FAILED`: `reconcileForCapability()` intentionally only transitions `UNCERTAIN`, so manual PC verification or independent Android screen-journal evidence could not complete the step. Added `verifyCompletedForCapability()` restricted to `UNCERTAIN`/`FAILED` and two exact evidence codes (`user_manually_verified_pc`, `operator_screen_journal_verified`); MainBrain now uses it only after its existing explicit verification gates. No automatic completion/replay path was added.
+- Follow-up source commits: `29307ba18f4bbf3c60034f23c83bb5c1870aad9a` (review lookup scope), `d634d0326bd2622c0cabfe78755c36bebda912e4` (verified completion reconciliation), `e7c70574c888bce138d4d21410b703da7f3668cf` (MainBrain wiring). Tests/CI pending; no claim of runtime verification.
