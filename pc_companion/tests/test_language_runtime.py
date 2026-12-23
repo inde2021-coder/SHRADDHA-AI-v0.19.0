@@ -49,6 +49,13 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language("नमस्ते, मुझे मदद चाहिए"), "hi")
         self.assertEqual(detect_language("मला मदत पाहिजे"), "mr")
         self.assertEqual(detect_language("hello bhai please help"), "hinglish")
+        # Android/PC parity vectors: uncommon but configured markers and NFC.
+        self.assertEqual(detect_language("theek ho mujhe batao"), "hinglish")
+        self.assertEqual(detect_language("tumhe kya chahiye"), "hinglish")
+        self.assertEqual(detect_language("आहेत आणि मला"), "mr")
+        self.assertEqual(detect_language("भवति गच्छामि"), "sa")
+        self.assertEqual(detect_language("नमस्ते hello"), "hinglish")
+        self.assertEqual(detect_language("मला please help"), None)
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
 
