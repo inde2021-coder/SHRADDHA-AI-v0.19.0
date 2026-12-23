@@ -1066,3 +1066,15 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 
 - Verification refresh (2026-12-23): latest safety-gate commit `1175d500b6670b2da18e5a43dd33baf43e2ce799` पर Digital Life Core Tests run `51231266067`: SUCCESS; multilingual validation run `51231265898`: SUCCESS. Windows Companion `51231265851`, Branch CI `51231258402` और Android CI `51231258394` last check पर IN_PROGRESS थे। APK Size Audit `51231265814`: SKIPPED. Android API 34/35 emulator matrix को इससे PASS नहीं माना जाए।
+
+
+### 2026-12-23 — Macro Protocol → Main Brain → Operator handoff
+
+- Typed macro plans अब JSON transport के साथ भेजे जा सकते हैं। `MacroProtocolCatalog.fromJson()` untrusted JSON को strict typed-step validation से गुजारता है; `toJson()` केवल validated plan fields serialize करता है।
+- `toMainBrainRequest()` typed steps को ordered `MainBrain.WorkflowRequest` में बदलता है। हर step पर approval-required रहता है; sequence dependency भी explicit है।
+- MainActivity Future Intelligence workspace में typed JSON editor + review summary + explicit OPEN OPERATOR confirmation जोड़ा। Confirmation से पहले कोई Activity handoff या action नहीं होता।
+- OperatorActivity अब `macro_protocol_json` receive करके दोबारा strict parse करता है, full-plan review dialog दिखाता है, फिर MainBrain में queue करता है। MainBrain के existing Android/Windows routing, encrypted journals, live screen capture/target resolution, postcondition verification और per-step approval flow reuse होते हैं।
+- Operator screen में active Android Operator/Macro के लिए Stop control जोड़ा; यह engine cancellation request भेजता है, जिससे current safe boundary के बाद future steps रुकते हैं। Approval dialog खुला हो तो cancellation को प्रभावी करने के लिए उस step को decline करना होगा; approval prompt को Stop button अपने-आप dismiss नहीं करता।
+- Tests added for typed-plan JSON round-trip, invalid JSON/action rejection, MainBrain request ordering, target/value separation and approval/authorization boundaries.
+- Latest verified Digital Life Core Tests run `51259979019` on source commit `d81f46c61be45fe8a735ac81facf26a6cf210b15`: SUCCESS; multilingual validation `51259978974`: SUCCESS. These runs predate final UI/Operator handoff commits `b1fa02e...`, `da58e2e...`, `d81f46c...` and `32aabea...`; therefore latest handoff code is NOT yet CI-verified.
+- Android CI run `51259972152` and Branch CI `51259972275` were IN_PROGRESS on older commit `d81f46c...`; APK Size Audit `51259979050`: SKIPPED. API 34/35 sequential final matrix remains deferred. No live app action was executed; no module marked DONE-VERIFIED.
