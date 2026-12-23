@@ -274,8 +274,12 @@ function speakText(text) {
   const utterance = new SpeechSynthesisUtterance(String(text));
   const voices = availableSpeechVoices();
   const chosen = selectSpeechVoice(voices, $('#voiceSelect').value, targetLocale);
+  if (!chosen) {
+    $('#voiceStatus').textContent = 'इस भाषा की matching browser voice उपलब्ध नहीं है; जवाब text में उपलब्ध है।';
+    return false;
+  }
   utterance.voice = chosen;
-  utterance.lang = chosen?.lang || targetLocale;
+  utterance.lang = chosen.lang || targetLocale;
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
   return true;
