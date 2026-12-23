@@ -13,8 +13,12 @@ class MithiTinyCharviInstrumentedTest {
     @Test
     fun downloadsAndSynthesizesHindiAndEnglishOnDevice() = runBlocking(Dispatchers.IO) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val installed = MithiTinyAssetManager.install(context) {}
-        assertTrue("Pinned Charvi model/G2P install failed: " + installed.exceptionOrNull()?.message, installed.isSuccess)
+        val progress = mutableListOf<String>()
+        val installed = MithiTinyAssetManager.install(context) { progress += it }
+        assertTrue(
+            "Pinned Charvi model/G2P install failed: ${installed.exceptionOrNull()?.message}; progress=${progress.takeLast(8).joinToString()}",
+            installed.isSuccess
+        )
 
         val engine = MithiTinyCharviEngine(context)
         try {
