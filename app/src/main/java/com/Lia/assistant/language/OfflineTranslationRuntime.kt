@@ -23,7 +23,8 @@ object OfflineTranslationRuntime {
     suspend fun installedPacks(): Set<Language> {
         val models = manager.getDownloadedModels(TranslateRemoteModel::class.java).await()
         val codes = models.map { it.language }.toSet()
-        return Language.entries.filter { it.code in codes }.toSet()
+        // English is the built-in pivot language in ML Kit and has no downloadable pack.
+        return setOf(Language.ENGLISH) + Language.entries.filter { it != Language.ENGLISH && it.code in codes }
     }
 
     suspend fun status(): List<PackStatus> {
@@ -33,10 +34,12 @@ object OfflineTranslationRuntime {
 
     /** Invoked only after an explicit user action; no silent model downloads. */
     suspend fun download(language: Language) {
+        require(language != Language.ENGLISH) { "English ML Kit में built-in है; अलग डाउनलोड की आवश्यकता नहीं है।" }
         manager.download(model(language), DownloadConditions.Builder().requireWifi().build()).await()
     }
 
     suspend fun delete(language: Language) {
+        require(language != Language.ENGLISH) { "Built-in English model हटाया नहीं जा सकता।" }
         manager.deleteDownloadedModel(model(language)).await()
     }
 
