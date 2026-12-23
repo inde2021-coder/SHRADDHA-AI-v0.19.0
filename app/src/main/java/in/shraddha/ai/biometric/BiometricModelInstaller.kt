@@ -116,8 +116,16 @@ object BiometricModelInstaller {
             ?: throw IllegalArgumentException("Unsupported ONNX model type: $kind")
         val directory = File(context.applicationContext.filesDir, MODEL_DIRECTORY)
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create private model directory." }
+        check(!Files.isSymbolicLink(directory.toPath())) { "Biometric model directory must not be a symbolic link." }
 
         val target = File(directory, model.fileName)
+        val temporary = File(directory, model.fileName + ".part")
+        val previous = File(directory, model.fileName + ".previous")
+        check(!Files.isSymbolicLink(target.toPath()) &&
+            !Files.isSymbolicLink(temporary.toPath()) &&
+            !Files.isSymbolicLink(previous.toPath())) {
+            "Biometric model files must not be symbolic links."
+        }
         val cachedFingerprint = verifiedFiles[model.fileName]
         if (target.isFile && cachedFingerprint == (target.length() to target.lastModified())) return target
         if (target.isFile && sha256(target) == model.sha256) {
@@ -126,8 +134,6 @@ object BiometricModelInstaller {
             return target
         }
 
-        val temporary = File(directory, model.fileName + ".part")
-        val previous = File(directory, model.fileName + ".previous")
         var lastError: Exception? = null
         for (attempt in 1..3) {
             try {
