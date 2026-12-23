@@ -1,6 +1,6 @@
 # Android Indic Speech Runtime Feasibility Audit
 
-Status: Hindi, Sanskrit and Marathi offline ASR model wiring is implemented on the current integration branch. Build, unit-test execution, and end-to-end Android device validation remain deliberately deferred until the full coding phase is declared complete.
+Status: English, Hindi, Sanskrit and Marathi offline ASR model wiring is implemented on the current integration branch. English uses a pinned NeMo Conformer-CTC small export; the other Indic packs use their pinned IndicConformer artifacts. Build, unit-test execution, and end-to-end Android device validation remain deliberately deferred until the full coding phase is declared complete.
 
 ## 1. ASR runtime selected
 
@@ -9,6 +9,7 @@ Status: Hindi, Sanskrit and Marathi offline ASR model wiring is implemented on t
 - Audio contract: mono Float32 PCM, 16 kHz.
 - Model files are downloaded to app-private storage, written as `.part`, checked against source-controlled SHA-256 pins, then installed. Unpinned artifacts are blocked.
 - Hindi and Sanskrit use pinned model digests and the shared IndicConformer tokenizer digest.
+- English uses sherpa-onnx NeMo Conformer-CTC small, pinned to Hugging Face revision `808a1d9d688b060b008b4fb50817e0b1cb51e572`; model SHA-256 `66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2`; tokenizer SHA-256 `1adce7866285e6a4aac6208b120d5b8e4302b7cae5f2ae541c343097773fd988`. NVIDIA model weights are attributed under CC BY 4.0.
 - Marathi uses the pinned sherpa-onnx `indic-v1` release model and its matching language-specific token file; both exact SHA-256 digests are recorded in the third-party notice and source code.
 - No model weights are bundled in the APK.
 
@@ -17,7 +18,7 @@ Sources: sherpa-onnx Android/JitPack documentation; IndicConformer Android model
 ## 2. Live microphone and Brain routing
 
 The Android implementation now has an explicit offline microphone pipeline:
-- User selects Hindi, Marathi, or Sanskrit; the chosen language is not auto-switched silently.
+- User selects English, Hindi, Marathi, or Sanskrit; the chosen language is not auto-switched silently.
 - AudioRecord input is captured by the existing 16 kHz LiveAudioIO layer.
 - Speech segments use a bounded primitive PCM buffer, support utterances up to 60 seconds, and close after a configurable silence tail before being sent to the local IndicConformer recognizer.
 - A bounded two-segment decode queue prevents silent overwrite; overflow is surfaced to the user. PCM buffers are cleared after use or cancellation.
@@ -34,13 +35,9 @@ Still pending as validation (not implementation): Android build verification, ex
 
 ## 3. Translation implementation and Android feasibility
 
-A small Android-oriented IndicTrans2 ONNX export is available as a technical candidate:
-- INT8 encoder/decoder files total about 333 MB, plus tokenizer metadata.
-- Its documented language direction is Indic-to-English and the published tested languages are Hindi and Tamil.
-- The repository includes a Kotlin/JVM reference implementation, but this is not yet an Android integration or a validated Hindi↔Marathi/Sanskrit translator.
-- The larger general IndicTrans2 ONNX export is multi-gigabyte and is not a sensible default APK payload.
+Android now exposes a separate ML Kit on-device translation screen for English, Hindi and Marathi. English is the built-in pivot language; Hindi and Marathi model packs are downloaded explicitly and retained for local inference. Translation does not silently fall back to a cloud translator. Sanskrit and Pawari translation are not advertised as supported by this Android screen.
 
-Windows PC Language Lab now uses the local IndicTrans2 Transformers adapter with separate `en-indic`, `indic-en` and `indic-indic` checkpoints and supports Hindi, English, Marathi and Sanskrit tags. No network download or cloud fallback is used. Android-native offline translation remains pending; do not silently wire the one-way Hindi/Tamil candidate as a general-purpose translator.
+Windows PC Language Lab uses the local IndicTrans2 Transformers adapter with separate `en-indic`, `indic-en` and `indic-indic` checkpoints and supports Hindi, English, Marathi and Sanskrit tags. No network download or cloud fallback is used. Do not silently wire the older one-way Hindi/Tamil candidate as a general-purpose translator.
 
 ## 4. TTS implementation and model availability
 
