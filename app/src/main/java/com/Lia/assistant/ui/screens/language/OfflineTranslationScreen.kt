@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.language.OfflineTranslationRuntime
+import com.Lia.assistant.language.OfflineTranslationPolicy
 import com.Lia.assistant.voice.LanguageDetector
 import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.ui.components.NovaButton
