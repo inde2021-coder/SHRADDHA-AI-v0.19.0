@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLanguagePolicyPrompt, normalizeLanguagePreference } from '../language-policy.js';
+import {
+  normalizeLanguagePreference as normalizeWebLanguagePreference,
+  speechRecognitionLocale,
+  speechSynthesisLocale
+} from '../../web/language.js';
 
 test('normalizes configured language names and aliases', () => {
   assert.equal(normalizeLanguagePreference('hi-IN'), 'HINDI');
@@ -31,4 +36,27 @@ test('Powari remains text-first and never silently falls back to Hindi or Marath
   assert.match(prompt, /36-kul Parmar\/Powar\/Panwar community/);
   assert.match(prompt, /Do not silently substitute Hindi, Marathi or Hinglish/);
   assert.match(prompt, /verified Powari ASR, TTS and translation are not available/);
+});
+
+
+test('Web language preference and speech locale helpers support configured languages only', () => {
+  for (const language of ['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH', 'MARATHI', 'SANSKRIT', 'PAWARI']) {
+    assert.equal(normalizeWebLanguagePreference(language.toLowerCase()), language);
+  }
+  assert.equal(normalizeWebLanguagePreference('unsupported'), 'AUTO');
+  assert.equal(speechRecognitionLocale('HINDI', 'en-US'), 'hi-IN');
+  assert.equal(speechRecognitionLocale('MARATHI', 'en-US'), 'mr-IN');
+  assert.equal(speechRecognitionLocale('SANSKRIT', 'en-US'), 'sa-IN');
+  assert.equal(speechRecognitionLocale('AUTO', 'en-US'), 'en-IN');
+  assert.equal(speechRecognitionLocale('PAWARI', 'hi-IN'), null);
+});
+
+test('Web auto voice output uses language markers and fails closed on ambiguous text', () => {
+  assert.equal(speechSynthesisLocale('AUTO', 'मुझे मदद चाहिए'), 'hi-IN');
+  assert.equal(speechSynthesisLocale('AUTO', 'मला पाणी पाहिजे'), 'mr-IN');
+  assert.equal(speechSynthesisLocale('AUTO', 'अहम् विद्यालयं गच्छामि'), 'sa-IN');
+  assert.equal(speechSynthesisLocale('AUTO', 'hello, what can you do'), 'en-IN');
+  assert.equal(speechSynthesisLocale('AUTO', 'unfamiliar roman text'), null);
+  assert.equal(speechSynthesisLocale('AUTO', 'अस्पष्ट देवनागरी पाठ'), null);
+  assert.equal(speechSynthesisLocale('PAWARI', 'मदत'), null);
 });

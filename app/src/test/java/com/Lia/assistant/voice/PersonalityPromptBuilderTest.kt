@@ -112,6 +112,9 @@ class PersonalityPromptBuilderTest {
         assertTrue(prompt.contains("genuinely contains two or more configured languages"))
         assertTrue(prompt.contains("Never introduce a language that the user did not use"))
         assertTrue(prompt.contains("do not default to Hindi or English from script alone"))
+        assertTrue(prompt.contains("Best-effort language analysis: primary=UNKNOWN"))
+        assertTrue(prompt.contains("possible languages=HINGLISH, ENGLISH"))
+        assertTrue(prompt.contains("code-switched=true"))
     }
 
     @Test
