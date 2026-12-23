@@ -31,7 +31,7 @@ These are implementation changes, not a module-completion claim. The consolidate
 ### Web
 - Voice Studio has a persistent language preference selector for all seven modes.
 - Chat requests send the selected preference to the secure backend; the backend adds a language policy for Auto, Hindi, Hinglish, English, Marathi, Sanskrit or Powari.
-- Browser speech recognition uses the selected locale; Auto uses the browser/device locale, not acoustic automatic language detection.
+- Browser speech recognition uses the selected locale; Auto uses a supported browser/device locale, not acoustic automatic language detection. Unsupported device locales fail closed instead of silently selecting Hindi. The recognized transcript is then analysed for a conservative language hint before backend AUTO policy handles the response.
 - Browser speech synthesis chooses a locale only when the output contains recognizable configured-language markers. Ambiguous text remains text-only rather than being silently labelled English or Hindi.
 - Powari is text-only in the browser because no verified Powari ASR/TTS model is available.
 
@@ -47,7 +47,7 @@ These are implementation changes, not a module-completion claim. The consolidate
 |---|---|---|---|---|
 | Hindi | Supported by configured chat providers | Android/PC model path; installation/device validation required | Android local pack or installed offline system voice; PC IndicF5 requires consented reference voice | PC local IndicTrans2; Android native translation model not integrated |
 | English | Supported by configured chat providers | PC local model path; Android/browser support depends on installed recognizer | Android local pack/system voice; PC IndicF5 does not provide English | PC local IndicTrans2 |
-| Hinglish | Prompt-policy support; mixed-language replies follow the user's mixture | Uses Hindi/English recognition locale; no separate verified bilingual ASR model | Hindi voice path for selected Hinglish; not a dedicated bilingual voice | Translate through Hindi/English routes, not a separate Hinglish model |
+| Hinglish | Prompt-policy support; mixed-language replies follow the user's mixture | Uses Hindi/English recognition locale; no separate verified bilingual ASR model | Text-only until a verified bilingual voice exists; no Hindi-only substitution | Translate through Hindi/English routes, not a separate Hinglish model |
 | Marathi | Supported by configured chat providers | Android/PC model path; installation/device validation required | Android imported pack/system voice; PC IndicF5 with consent | PC local IndicTrans2 |
 | Sanskrit | Prompt-policy support; grammar accuracy still needs specialist review | Android candidate/model path and device validation required; PC ASR disabled | Android imported pack/system voice; PC IndicF5 does not provide Sanskrit | PC local IndicTrans2; specialist evaluation required |
 | Powari / Pawari | Experimental text mode only; locality-aware prompt and reviewed/reference resources | Not available / community validation required | Not available; never substitute Hindi or Marathi | Community validation and licensed corpus required |
