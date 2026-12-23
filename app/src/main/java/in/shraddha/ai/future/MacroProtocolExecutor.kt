@@ -116,7 +116,7 @@ class MacroProtocolExecutor(
         val step = requireNotNull(plan).steps[current.currentStep]
         val command = requireNotNull(step.command)
         val dispatchedAt = checkNotNull(dispatchCompletedAtElapsedMs)
-        val fresh = evidence.capturedAtElapsedMs >= dispatchedAt &&
+        val fresh = evidence.capturedAtElapsedMs > dispatchedAt &&
             evidence.capturedAtElapsedMs >= 0L
         val verified = fresh && WorkflowStepResultVerification.assess(
             expectedText = command.expectedVisibleText,
