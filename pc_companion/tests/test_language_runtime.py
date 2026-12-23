@@ -41,12 +41,12 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language("hello please help me"), "en")
         self.assertEqual(detect_language("अहम् विद्यालयं गच्छामि"), "sa")
         self.assertEqual(detect_language("नमस्ते"), "hi")
-        self.assertEqual(detect_language("नमस्ते hello"), None)
+        self.assertEqual(detect_language("नमस्ते hello"), "hinglish")
         self.assertEqual(detect_language("unfamiliar roman words"), None)
         self.assertEqual(detect_language("पावरी अज्ञात वाक्य"), None)
         self.assertEqual(detect_language("नमस्ते, मुझे मदद चाहिए"), "hi")
         self.assertEqual(detect_language("मला मदत पाहिजे"), "mr")
-        self.assertEqual(detect_language("hello bhai please help"), None)
+        self.assertEqual(detect_language("hello bhai please help"), "hinglish")
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
 
@@ -319,8 +319,8 @@ class LanguageRuntimeTests(unittest.TestCase):
             ("मला मदत पाहिजे", "mr"),
             ("अहम् विद्यालयं गच्छामि", "sa"),
             ("hello please help", "en"),
-            ("नमस्ते hello", None),
-            ("hello bhai please help", None),
+            ("नमस्ते hello", "hinglish"),
+            ("hello bhai please help", "hinglish"),
             ("mala hello", None),
             ("अस्पष्ट देवनागरी पाठ", None),
             ("मोर घर", None),
@@ -345,8 +345,8 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertIn("Hinglish", same_language_reply_instruction("hello", "hindi-english"))
         self.assertIn("Powari", same_language_reply_instruction("मोर घर", "pav"))
         self.assertIn("uncertain", same_language_reply_instruction("unfamiliar words only"))
-        self.assertIsNone(resolve_reply_language("नमस्ते hello"))
-        self.assertIsNone(resolve_reply_language("hello bhai please help"))
+        self.assertEqual(resolve_reply_language("नमस्ते hello"), "hinglish")
+        self.assertEqual(resolve_reply_language("hello bhai please help"), "hinglish")
         self.assertEqual(resolve_reply_language("मला मदत पाहिजे"), "mr")
         self.assertEqual(resolve_reply_language("अहम् विद्यालयं गच्छामि"), "sa")
 
