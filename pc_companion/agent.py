@@ -140,6 +140,7 @@ class PcCompanionApp:
         )
         self.recovered_remote_workflows = self.remote_workflow_journal.recover()
         self.seen_translation_requests = {}
+        self.seen_library_status_requests = {}
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
         self.frame_window = None
@@ -1007,6 +1008,82 @@ class PcCompanionApp:
                 return
             if message_kind == "remote_workflow_control":
                 self._handle_remote_workflow_control_message(msg, peer_id)
+                return
+            if message_kind == "library_status_request":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", request_id):
+                    self.status_var.set("Blocked malformed Library status request ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                        state = None
+                    key = bytes(state["key"]) if state else None
+                if key is None:
+                    self.status_var.set("Blocked Library status request: paired-device fingerprint is not mutually verified.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|library_status_request|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    payload = json.loads(plain.decode("utf-8"))
+                    if (not isinstance(payload, dict) or payload.get("schema") != "shraddha-library-status-request/v1" or
+                            type(payload.get("requestedAt")) is not int or
+                            abs(int(time.time() * 1000) - payload["requestedAt"]) > 120_000):
+                        raise ValueError("Invalid or expired Library status request.")
+                except Exception as exc:
+                    self.status_var.set(f"Library status request rejected: {str(exc)[:120]}")
+                    return
+                now = time.time()
+                with self.e2e_lock:
+                    self.seen_library_status_requests = {
+                        k: v for k, v in self.seen_library_status_requests.items() if now - v < 900
+                    }
+                    replay_key = (peer_id, request_id)
+                    if replay_key in self.seen_library_status_requests:
+                        self.status_var.set("Blocked replayed Library status request.")
+                        return
+                    self.seen_library_status_requests[replay_key] = now
+
+                def approve_library_status():
+                    approved = messagebox.askyesno(
+                        "Shraddha AI • Library status sharing",
+                        "The paired Android device requests a read-only summary of installed PC model packs. "
+                        "Only pack name, task, language, version and integrity status will be shared; "
+                        "local paths, file contents and model binaries are never sent. Share this summary?",
+                        parent=self.root
+                    )
+                    if not approved:
+                        self._send_e2e_message(peer_id, "library_status_response", {
+                            "schema": "shraddha-library-status-response/v1",
+                            "ok": False, "error": "Sharing was declined on this PC.",
+                            "generatedAt": int(time.time() * 1000), "totalInstalled": 0,
+                            "truncated": False, "packs": []
+                        }, request_id)
+                        self.status_var.set("Library status sharing declined locally.")
+                        return
+
+                    def status_worker():
+                        try:
+                            try:
+                                from .model_library import public_status_snapshot
+                            except ImportError:
+                                from model_library import public_status_snapshot
+                            snapshot = public_status_snapshot()
+                            response = {"schema": "shraddha-library-status-response/v1", "ok": True, **snapshot}
+                        except Exception as exc:
+                            response = {
+                                "schema": "shraddha-library-status-response/v1", "ok": False,
+                                "error": str(exc)[:240], "generatedAt": int(time.time() * 1000),
+                                "totalInstalled": 0, "truncated": False, "packs": []
+                            }
+                        sent = self._send_e2e_message(peer_id, "library_status_response", response, request_id)
+                        self.root.after(0, lambda: self.status_var.set(
+                            "Read-only PC Library status shared securely." if sent else
+                            "Could not deliver the encrypted PC Library status response."
+                        ))
+                    threading.Thread(target=status_worker, daemon=True).start()
+
+                self._invoke_on_ui_thread(approve_library_status)
                 return
             if message_kind == "translation_request":
                 request_id = str(msg.get("requestId", ""))
