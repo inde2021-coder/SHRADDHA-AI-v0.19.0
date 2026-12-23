@@ -41,7 +41,7 @@ export function detectLanguage(text) {
   return { language: languages[0], languages, codeSwitched: false };
 }
 export function normalizeLanguagePreference(value) {
-  const normalized = String(value || 'AUTO').trim().toUpperCase();
+  const normalized = String(value || 'AUTO').trim().replaceAll('_', '-').toUpperCase();
   return LANGUAGE_ALIASES.get(normalized) || 'AUTO';
 }
 
