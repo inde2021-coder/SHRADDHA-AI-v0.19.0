@@ -42,7 +42,7 @@ export function detectLanguage(text) {
 }
 export function normalizeLanguagePreference(value) {
   const normalized = String(value || 'AUTO').trim().replaceAll('_', '-').toUpperCase();
-  return LANGUAGE_ALIASES.get(normalized) || 'AUTO';
+  return LANGUAGE_ALIASES.get(normalized) || LANGUAGE_ALIASES.get(normalized.split('-')[0]) || 'AUTO';
 }
 
 export function speechRecognitionLocale(preference, deviceLocale = 'hi-IN') {
