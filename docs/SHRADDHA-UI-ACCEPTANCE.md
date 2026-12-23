@@ -21,8 +21,9 @@
 - Capability descriptions must distinguish implemented, optional, permission-gated and not-yet-verified features.
 
 ## Current branch changes
-- Main app enters through `ShraddhaTheme` using the canonical dark teal + cyan Premium Glass palette.
+- `MainActivity` applies `NovaTheme` with the user's saved theme and reduced-motion preferences; the default dark palette is the canonical teal + cyan Premium Glass system.
 - `nightSky()` uses the same dark palette instead of a fixed lavender background.
 - Main bottom navigation uses the Shraddha-branded component name.
 - About screen title is consistent with Shraddha AI.
 - The Home hero orbital rings respect the saved Reduced Motion preference.
+- Shared glass cards and top bars use a centered 760dp maximum content width on wide windows, while remaining full-width on phones.
