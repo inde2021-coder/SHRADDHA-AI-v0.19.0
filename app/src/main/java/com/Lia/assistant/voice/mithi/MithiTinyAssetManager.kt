@@ -162,6 +162,12 @@ internal object PinnedDownload {
                         }
                         check(total==expectedSize) { "Downloaded file size mismatch: expected $expectedSize, received $total." }
                         check(digest.digest().hex().equals(expectedHash,true)) { "Downloaded file integrity check failed." }
+                        if (destination.exists()) {
+                            check(destination.delete()) { "Cannot replace invalid pinned asset: ${destination.name}." }
+                        }
+                        check(temp.renameTo(destination)) {
+                            "Cannot activate verified pinned asset: ${destination.name}."
+                        }
                         return
                     }
                 }
