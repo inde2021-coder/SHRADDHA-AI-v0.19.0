@@ -339,6 +339,9 @@ class OfficialLibraryDownloadActivity : Activity() {
 
     private fun downloadToUserUri(initialUrl: String, fileName: String, destination: Uri) {
         if (activeDownloadThread?.isAlive == true) {
+            // The picker grant was already persisted before this guard. Do not leak it
+            // when a second download is rejected while another transfer is active.
+            releaseGrantIfUnreferenced(destination)
             Toast.makeText(this, "एक download पहले से चल रहा है।", Toast.LENGTH_SHORT).show()
             return
         }
