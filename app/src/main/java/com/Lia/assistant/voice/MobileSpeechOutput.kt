@@ -32,7 +32,7 @@ object MobileSpeechOutput {
     private val activeTts = AtomicReference<TextToSpeech?>(null)
     private val activeCompletion = AtomicReference<PendingSpeech?>(null)
 
-    /** Explicit selection wins; AUTO speaks only when the detector uniquely identifies Hindi or English. */
+    /** Explicit selection wins; AUTO routes only a uniquely detected configured language with a matching local/system voice path. */
     internal fun resolveVoiceLanguage(
         preferredLanguage: LanguagePreference?,
         detectedLanguage: String
@@ -45,6 +45,8 @@ object MobileSpeechOutput {
         LanguagePreference.AUTO -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
             "HINDI", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.HINDI
             "ENGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+            "MARATHI" -> OfflineShraddhaVoiceRuntime.Language.MARATHI
+            "SANSKRIT" -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
             else -> null
         }
         null -> when (detectedLanguage.trim().uppercase(Locale.ROOT)) {
