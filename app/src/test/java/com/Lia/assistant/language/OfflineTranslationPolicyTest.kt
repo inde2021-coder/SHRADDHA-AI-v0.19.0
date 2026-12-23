@@ -14,6 +14,17 @@ class OfflineTranslationPolicyTest {
         assertFalse(OfflineTranslationPolicy.isSupported("pav"))
     }
 
+    @Test fun autoSourceUsesOnlyClearSupportedLanguageDetection() {
+        assertEquals("hi", OfflineTranslationPolicy.resolveSourceCode("auto", "HINDI"))
+        assertEquals("en", OfflineTranslationPolicy.resolveSourceCode("auto", "ENGLISH"))
+        assertEquals("mr", OfflineTranslationPolicy.resolveSourceCode("auto", "MARATHI"))
+        assertEquals("mr", OfflineTranslationPolicy.resolveSourceCode("mr", "UNKNOWN"))
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("auto", "UNKNOWN") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("auto", "HINGLISH") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("auto", "SANSKRIT") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("auto", "POWARI") }.isSuccess)
+    }
+
     @Test fun translationRequiresBothDistinctInstalledLanguagePacks() {
         val installed = setOf("en", "hi")
         assertTrue(OfflineTranslationPolicy.canTranslate("en", "hi", installed))
