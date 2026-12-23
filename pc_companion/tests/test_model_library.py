@@ -145,10 +145,14 @@ class ModelLibraryTests(unittest.TestCase):
         environment = {
             "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR": "/models/indic-en",
             "SHRADDHA_ASR_MODEL_HI": "/models/hindi/model.onnx",
+            "SHRADDHA_INDICF5_MODEL_DIR": "/models/tts",
         }
         active = {"SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR": "/models/en-indic"}
         apply_runtime_environment(active, environment)
-        self.assertEqual(environment, active)
+        self.assertNotIn("SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR", environment)
+        self.assertEqual(environment["SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR"], "/models/en-indic")
+        self.assertEqual(environment["SHRADDHA_ASR_MODEL_HI"], "/models/hindi/model.onnx")
+        self.assertEqual(environment["SHRADDHA_INDICF5_MODEL_DIR"], "/models/tts")
 
     def test_activation_rejects_unmanaged_environment_keys(self):
         with self.assertRaisesRegex(ValueError, "unsupported key"):
