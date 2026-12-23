@@ -5,6 +5,7 @@
 - Accents: luminous cyan (#68E7EA), aqua (#8CE8E7), cool mint status (#69E7C0).
 - Shared glass cards and top bars cap their content width at 760dp and center on wide windows; phone layouts continue to use the available width.
 - Hero: large animated orb beside concise identity and voice action.
+- Home ring animation is fully suspended (not merely frozen at a zero target) when Reduced Motion is enabled; the Voice workspace orb is capped at 360dp so tablet and split-window layouts do not scale it without bound.
 - Work proof: live workspace panel is empty/waiting until a real screen/task stream arrives.
 - Navigation: named workspaces; no duplicate controls for the same action.
 - Cards: 19–30dp corners, subtle edge stroke, restrained elevation, compact hierarchy.
