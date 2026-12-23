@@ -1,5 +1,5 @@
 const ALIASES = new Map([
-  ['AUTO', 'AUTO'], ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'],
+  ['AUTO', 'AUTO'], ['AUTO-DETECT', 'AUTO'], ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'],
   ['HINGLISH', 'HINGLISH'], ['HI-EN', 'HINGLISH'],
   ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'],
   ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'],
