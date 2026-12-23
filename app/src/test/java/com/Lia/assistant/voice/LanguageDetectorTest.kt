@@ -67,6 +67,24 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun detectedHindiEnglishCodeSwitchDoesNotTriggerLanguageClarification() {
+        val detection = LanguageDetector.analyze("नमस्ते hello")
+        val hint = detection.promptHint()
+        assertTrue(detection.isCodeSwitched)
+        assertTrue(hint.contains("mirror the user's evident language mixture"))
+        assertTrue(!hint.contains("ask which language they meant"))
+    }
+
+    @Test
+    fun detectedHinglishEnglishCodeSwitchIsMirrored() {
+        val detection = LanguageDetector.analyze("hello bhai")
+        val hint = detection.promptHint()
+        assertTrue(detection.isCodeSwitched)
+        assertTrue(detection.languages.size >= 2)
+        assertTrue(hint.contains("mirror the user's evident language mixture"))
+    }
+
+    @Test
     fun mixedUnsupportedScriptDoesNotSelectAnEnglishVoice() {
         val detection = LanguageDetector.analyze("hello नमस्ते привет")
         assertEquals("UNKNOWN", detection.primaryLanguage)
