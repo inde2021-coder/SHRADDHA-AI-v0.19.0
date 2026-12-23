@@ -5,6 +5,7 @@
 - Added a dedicated Android Library hub reachable directly from Home, with real installed-state and integrity details for ASR, TTS, local LLM and biometric models.
 - The hub links to existing canonical screens instead of creating duplicate model stores: IndicConformer offline ASR, Shraddha Piper/VITS voice packs, LiteRT-LM local model import, official library downloads, ML Kit translation and biometric models.
 - The hub reads actual app-private ASR and TTS runtime status on Dispatchers.IO; it does not infer installation from catalog labels.
+- Added a user-triggered refresh action to the hub; status also refreshes automatically when the screen resumes.
 - Added checksum-pinned English NeMo Conformer-CTC small ASR alongside Hindi, Marathi and Sanskrit packs. English model/token files are pinned to the sherpa-onnx Hugging Face export revision; NVIDIA model weights are attributed under CC BY 4.0.
 - Added explicit user-confirmed removal for Hindi, English, Marathi and Sanskrit ASR packs. The active recognizer is released before files are removed and cached integrity fingerprints are cleared.
 - Added explicit user-confirmed removal for imported Hindi, Marathi, Sanskrit and English Piper/VITS packs. Playback is stopped, app-private pack files and recovery/import staging directories are removed, and the committed local pack fingerprint is cleared.
