@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.Lia.assistant.language.OfflineTranslationRuntime
 import com.Lia.assistant.voice.LanguageDetector
+import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
@@ -54,6 +55,21 @@ fun OfflineTranslationScreen(navController: NavController) {
     var status by remember { mutableStateOf("पहले अपनी भाषा के मॉडल डाउनलोड करें। उसके बाद अनुवाद बिना इंटरनेट चलेगा।") }
     var installed by remember { mutableStateOf<Set<OfflineTranslationRuntime.Language>>(emptySet()) }
     var busy by remember { mutableStateOf(false) }
+    val pcLanguageOptions = listOf("hi" to "हिन्दी", "en" to "English", "mr" to "मराठी", "sa" to "संस्कृत")
+    var pcDevices by remember { mutableStateOf(emptyList<DeviceLinkManager.PairedDeviceSnapshot>()) }
+    var selectedPcId by remember { mutableStateOf("") }
+    var pcSource by remember { mutableStateOf("auto") }
+    var pcTarget by remember { mutableStateOf("sa") }
+    var pcDeviceExpanded by remember { mutableStateOf(false) }
+    var pcSourceExpanded by remember { mutableStateOf(false) }
+    var pcTargetExpanded by remember { mutableStateOf(false) }
+    var pcStatus by remember { mutableStateOf("Sanskrit सहित चार भाषाओं के लिए paired Windows PC का offline model उपयोग करें।") }
+    fun refreshWindowsDevices() {
+        pcDevices = DeviceLinkManager.pairedDevices().filter {
+            it.online && it.platform.contains("windows", ignoreCase = true)
+        }
+        if (pcDevices.none { it.id == selectedPcId }) selectedPcId = pcDevices.firstOrNull()?.id.orEmpty()
+    }
     val autoDetection = remember(input, sourceCode) {
         if (sourceCode == "auto" && input.isNotBlank()) LanguageDetector.analyze(input) else null
     }
@@ -66,6 +82,7 @@ fun OfflineTranslationScreen(navController: NavController) {
             input = pending
             navController.previousBackStackEntry?.savedStateHandle?.remove<String>("offline_translation_input")
         }
+        refreshWindowsDevices()
         runCatching { refreshPacks() }
             .onFailure { status = "भाषा पैक स्थिति नहीं मिली: ${it.message ?: "अज्ञात त्रुटि"}" }
     }
@@ -215,10 +232,89 @@ fun OfflineTranslationScreen(navController: NavController) {
                 }
             }
         }
+        NovaGlassCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Paired Windows PC • Offline Translation", color = colors.accent)
+                Text(
+                    "Hindi, English, Marathi और Sanskrit का अनुवाद Windows PC पर स्थानीय IndicTrans2 मॉडल से होगा। अनुरोध end-to-end encrypted है; PC पर अनुमति देना जरूरी है। कोई cloud translation fallback नहीं है।",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Windows PC", color = colors.textSecondary, fontSize = 12.sp)
+                        TextButton(onClick = { pcDeviceExpanded = true }) {
+                            Text(pcDevices.firstOrNull { it.id == selectedPcId }?.name ?: "PC चुनें", color = colors.textPrimary)
+                        }
+                        DropdownMenu(expanded = pcDeviceExpanded, onDismissRequest = { pcDeviceExpanded = false }) {
+                            pcDevices.forEach { device ->
+                                DropdownMenuItem(
+                                    text = { Text(device.name) },
+                                    onClick = { selectedPcId = device.id; pcDeviceExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = {
+                        refreshWindowsDevices()
+                        pcStatus = if (pcDevices.isEmpty()) "कोई online paired Windows PC नहीं मिला।" else "Windows PC connection सूची refresh हुई।"
+                    }) { Text("Refresh", color = colors.accent) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("से", color = colors.textSecondary, fontSize = 12.sp)
+                        TextButton(onClick = { pcSourceExpanded = true }) {
+                            Text(if (pcSource == "auto") "Auto" else pcLanguageOptions.first { it.first == pcSource }.second, color = colors.textPrimary)
+                        }
+                        DropdownMenu(expanded = pcSourceExpanded, onDismissRequest = { pcSourceExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Auto पहचानें") }, onClick = { pcSource = "auto"; pcSourceExpanded = false })
+                            pcLanguageOptions.forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = { pcSource = code; pcSourceExpanded = false })
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("में", color = colors.textSecondary, fontSize = 12.sp)
+                        TextButton(onClick = { pcTargetExpanded = true }) {
+                            Text(pcLanguageOptions.first { it.first == pcTarget }.second, color = colors.textPrimary)
+                        }
+                        DropdownMenu(expanded = pcTargetExpanded, onDismissRequest = { pcTargetExpanded = false }) {
+                            pcLanguageOptions.filter { it.first != pcSource || pcSource == "auto" }.forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = { pcTarget = code; pcTargetExpanded = false })
+                            }
+                        }
+                    }
+                }
+                NovaButton(
+                    text = "Windows PC पर Offline Translate करें",
+                    onClick = {
+                        runCatching {
+                            val resolvedSource = if (pcSource == "auto") {
+                                when (LanguageDetector.detect(input)) {
+                                    "HINDI" -> "hi"
+                                    "ENGLISH" -> "en"
+                                    "MARATHI" -> "mr"
+                                    "SANSKRIT" -> "sa"
+                                    else -> throw IllegalArgumentException("Auto पहचान स्पष्ट नहीं है या text मिश्रित है। स्रोत भाषा स्वयं चुनें।")
+                                }
+                            } else pcSource
+                            require(resolvedSource != pcTarget) { "स्रोत और लक्ष्य भाषा अलग-अलग चुनें।" }
+                            val requestId = DeviceLinkManager.requestPcTranslation(selectedPcId, input, resolvedSource, pcTarget)
+                                ?: throw IllegalStateException("Encrypted PC connection तैयार नहीं है। दोनों devices पर pairing और fingerprint verification जाँचें।")
+                            pcStatus = "Encrypted request भेजी गई ($requestId)। Windows PC पर अनुमति दें; परिणाम Shraddha AI में आएगा।"
+                        }.onFailure { pcStatus = it.message ?: "PC translation request नहीं भेजी जा सकी।" }
+                    },
+                    enabled = !busy && input.isNotBlank() && selectedPcId.isNotBlank() && pcDevices.any { it.id == selectedPcId },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.PRIMARY
+                )
+                Text(pcStatus, color = colors.textSecondary, fontSize = 11.sp)
+            }
+        }
         NovaGlassCard { Text(status, color = colors.textSecondary, fontSize = 12.sp) }
         Spacer(Modifier.height(8.dp))
         Text(
-            "अनुवाद इंजन: Google ML Kit on-device translation. यह सामान्य उपयोग के लिए है; गैर-अंग्रेज़ी भाषा जोड़ों में English मध्यवर्ती भाषा होती है, इसलिए गुणवत्ता बदल सकती है। कानूनी/चिकित्सा अनुवाद की विशेषज्ञ समीक्षा करें। Sanskrit और Pawari इस इंजन में उपलब्ध नहीं हैं।",
+            "अनुवाद इंजन: Android पर Google ML Kit स्थानीय रूप से Hindi, English और Marathi के लिए; paired Windows PC पर स्थानीय IndicTrans2 Hindi, English, Marathi और Sanskrit के लिए। किसी भी मार्ग में cloud fallback नहीं है। Pawari translation community-validated model मिलने तक उपलब्ध नहीं है। कानूनी/चिकित्सा अनुवाद की विशेषज्ञ समीक्षा करें।",
             color = colors.textSecondary,
             fontSize = 11.sp
         )
