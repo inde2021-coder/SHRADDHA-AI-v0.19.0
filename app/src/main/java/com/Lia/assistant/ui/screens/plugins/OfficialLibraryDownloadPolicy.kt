@@ -84,14 +84,6 @@ object OfficialLibraryDownloadPolicy {
             !numericAddress && !host.contains(":")
     }.getOrDefault(false)
 
-    /** Stable catalog key shared by the library card and its download-history records. */
-    fun catalogItemId(name: String): String = name
-        .lowercase(Locale.ROOT)
-        .replace(Regex("[^a-z0-9]+"), "-")
-        .trim('-')
-        .take(96)
-        .ifBlank { "library" }
-
     const val MAX_DOWNLOAD_BYTES = 2L * 1024L * 1024L * 1024L
     const val MAX_REDIRECTS = 5
 
