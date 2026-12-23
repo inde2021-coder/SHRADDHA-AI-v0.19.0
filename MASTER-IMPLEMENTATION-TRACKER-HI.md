@@ -1112,3 +1112,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Recovery review, resume, और retry lookup अब `RUNNING` / `UNCERTAIN` के साथ `FAILED` command-step को भी पहचानते हैं। इससे user-confirmed “PC पर action नहीं हुआ” reconciliation के बाद queue failure होने पर retry record अगली recovery में गायब नहीं होगा।
 - यह change automatic replay सक्षम नहीं करता: retry के लिए user की explicit “action execute नहीं हुआ” confirmation और command-journal readiness अभी भी आवश्यक है; resume के लिए PC action की manual verification आवश्यक है।
 - Verification: source-level change recorded; इस turn में Gradle/Android/PC tests नहीं चलाए गए। API 34/35 emulator matrix और APK/AAB size audit final consolidated verification में pending हैं। इसे DONE-VERIFIED नहीं माना गया है।
+
+
+## 2026-12-23 — Windows planner capability alignment
+- Source commit: `73a0a19993da6c127fa6b5c4a53be403c795017b`.
+- Audit में मिला कि Universal Command Planner prompt Windows के लिए CLICK_TEXT / TYPE_TEXT / SCROLL actions बताता था, जबकि registered `WindowsCompanionCommandAdapter` केवल `OPEN_APP` advertise और dispatch करता है। Registry उन्हें fail-closed रोकता था, लेकिन planner contract भ्रामक था।
+- Prompt अब Windows के लिए केवल `OPEN_APP` plan करता है; unsupported PC actions पर empty plan देता है। Android live-screen verification और Windows PC UIA evidence के बीच कोई cross-platform substitution नहीं है।
+- Verification: source contract alignment inspected and committed; इस turn में automated tests/device tests नहीं चलाए गए। API 34/35 और APK/AAB size audit final consolidated verification में pending हैं। No module marked DONE-VERIFIED.
