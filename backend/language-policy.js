@@ -4,7 +4,7 @@ const ALIASES = new Map([
   ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'],
   ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'],
   ['SANSKRIT', 'SANSKRIT'], ['SA', 'SANSKRIT'], ['SA-IN', 'SANSKRIT'],
-  ['PAWARI', 'PAWARI'], ['POWARI', 'PAWARI'], ['PAV', 'PAWARI'], ['PWR', 'PAWARI']
+  ['PAWARI', 'PAWARI'], ['PAWRI', 'PAWARI'], ['POWARI', 'PAWARI'], ['POWRI', 'PAWARI'], ['PAWARO', 'PAWARI'], ['POWARO', 'PAWARI'], ['PAV', 'PAWARI'], ['PWR', 'PAWARI'], ['पवारी', 'PAWARI'], ['पोवारी', 'PAWARI']
 ]);
 
 export function normalizeLanguagePreference(value) {
