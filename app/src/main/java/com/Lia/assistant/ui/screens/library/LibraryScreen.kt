@@ -14,6 +14,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,6 +30,11 @@ import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import com.Lia.assistant.voice.IndicConformerRuntime
+import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Single entry point for model, voice and official-resource libraries.
@@ -32,6 +43,32 @@ import com.Lia.assistant.ui.theme.nightSky
 @Composable
 fun LibraryScreen(navController: NavController) {
     val colors = LocalNovaColors.current
+    val context = LocalContext.current
+    var asrStatuses by remember { mutableStateOf<Map<IndicConformerRuntime.Language, IndicConformerRuntime.Status>>(emptyMap()) }
+    var voiceStatuses by remember { mutableStateOf<Map<OfflineShraddhaVoiceRuntime.Language, OfflineShraddhaVoiceRuntime.Status>>(emptyMap()) }
+    var modelImportStatus by remember { mutableStateOf("स्थिति जाँची जा रही है…") }
+
+    LaunchedEffect(context) {
+        val asr = withContext(Dispatchers.IO) {
+            IndicConformerRuntime.Language.entries.associateWith { language ->
+                IndicConformerRuntime.status(context.applicationContext, language)
+            }
+        }
+        val voices = withContext(Dispatchers.IO) {
+            OfflineShraddhaVoiceRuntime.Language.entries.associateWith { language ->
+                OfflineShraddhaVoiceRuntime.status(context.applicationContext, language)
+            }
+        }
+        val importedPath = context.getSharedPreferences("shraddha_offline_model", android.content.Context.MODE_PRIVATE)
+            .getString("active_model_path", "").orEmpty()
+        asrStatuses = asr
+        voiceStatuses = voices
+        modelImportStatus = if (importedPath.isNotBlank() && File(importedPath).isFile) {
+            "इम्पोर्ट फ़ाइल मिली: ${File(importedPath).name} • Runtime/RAM जाँच अलग से आवश्यक है।"
+        } else {
+            "कोई LiteRT-LM मॉडल इम्पोर्ट नहीं है।"
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().nightSky().navigationBarsPadding()
@@ -52,6 +89,23 @@ fun LibraryScreen(navController: NavController) {
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
+            }
+        }
+
+        NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("वास्तविक इंस्टॉल स्थिति", color = colors.accent)
+                if (asrStatuses.isEmpty() || voiceStatuses.isEmpty()) {
+                    Text("Installed model और voice pack status जाँचे जा रहे हैं…", color = colors.textSecondary, fontSize = 12.sp)
+                } else {
+                    asrStatuses.values.forEach { status ->
+                        Text("ASR • ${status.language.label}: ${status.availability} — ${status.detail}", color = colors.textSecondary, fontSize = 11.sp)
+                    }
+                    voiceStatuses.forEach { (language, status) ->
+                        Text("TTS • ${language.name}: ${if (status.ready) "READY" else "NOT INSTALLED"} — ${status.detail}", color = colors.textSecondary, fontSize = 11.sp)
+                    }
+                }
+                Text("Offline LLM • $modelImportStatus", color = colors.textSecondary, fontSize = 11.sp)
             }
         }
 
