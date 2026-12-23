@@ -101,6 +101,19 @@ class PersonalityPromptBuilderTest {
     }
 
     @Test
+    fun chatPromptSeparatesTranslationFromTransliterationAndPreservesLocalTerms() {
+        val prompt = ChatPromptBuilder.build(
+            personality = Personality.NORMAL,
+            language = LanguagePreference.AUTO,
+            assistantName = "Shraddha AI",
+            currentUserMessage = "mala pani pahije"
+        )
+        assertTrue(prompt.contains("distinguish script conversion/transliteration as distinct from translation"))
+        assertTrue(prompt.contains("literal translation, natural translation"))
+        assertTrue(prompt.contains("Preserve code-switching and mark uncertain or region-specific forms"))
+    }
+
+    @Test
     fun autoModeExplicitlyMirrorsMultilingualCodeSwitching() {
         val prompt = ChatPromptBuilder.build(
             personality = Personality.NORMAL,
