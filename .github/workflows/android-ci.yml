@@ -35,6 +35,7 @@ on:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
       - ".github/scripts/android-ci-smoke.sh"
+      - ".github/scripts/android-emulator-instrumentation.sh"
   # Main pull requests receive the consolidated verification in master-integration-merge.yml.
   workflow_dispatch:
 
@@ -98,6 +99,7 @@ jobs:
               - 'gradle.properties'
               - '.github/workflows/android-ci.yml'
               - '.github/scripts/android-ci-smoke.sh'
+              - '.github/scripts/android-emulator-instrumentation.sh'
 
   android:
     needs: changes
