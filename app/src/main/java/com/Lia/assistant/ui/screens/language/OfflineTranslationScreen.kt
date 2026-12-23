@@ -153,12 +153,13 @@ fun OfflineTranslationScreen(navController: NavController) {
                     }
                 }
                 if (sourceCode == "auto" && input.isNotBlank()) {
-                    val detectionLabel = when (autoDetection?.primaryLanguage) {
-                        "ENGLISH" -> "English पहचानी गई"
-                        "HINDI" -> "हिन्दी पहचानी गई"
-                        "MARATHI" -> "मराठी पहचानी गई"
-                        "SANSKRIT" -> "संस्कृत पहचानी गई, लेकिन इस अनुवाद इंजन में उपलब्ध नहीं"
-                        "HINGLISH" -> "Hinglish / मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
+                    val detectionLabel = when {
+                        autoDetection?.isCodeSwitched == true -> "मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
+                        autoDetection?.primaryLanguage == "ENGLISH" -> "English पहचानी गई"
+                        autoDetection?.primaryLanguage == "HINDI" -> "हिन्दी पहचानी गई"
+                        autoDetection?.primaryLanguage == "MARATHI" -> "मराठी पहचानी गई"
+                        autoDetection?.primaryLanguage == "SANSKRIT" -> "संस्कृत पहचानी गई, लेकिन इस अनुवाद इंजन में उपलब्ध नहीं"
+                        autoDetection?.primaryLanguage == "HINGLISH" -> "Hinglish / मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
                         else -> "भाषा स्पष्ट नहीं — स्रोत भाषा स्वयं चुनें"
                     }
                     Text(detectionLabel, color = colors.textSecondary, fontSize = 11.sp)
