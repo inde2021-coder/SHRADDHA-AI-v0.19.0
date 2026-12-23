@@ -32,30 +32,27 @@ def detect_language(text: str) -> str | None:
         return None
     import re
     value = text.strip().lower()
-    has_devanagari = bool(re.search(r"\\p{Script=Devanagari}", value)) if False else any(
-        "\\u0900" <= char <= "\\u097f" for char in value
-    )
-    has_latin = any(("a" <= char <= "z") for char in value)
+    has_devanagari = any(0x0900 <= ord(char) <= 0x097F for char in value)
+    has_latin = any("a" <= char <= "z" for char in value)
     if has_devanagari and has_latin:
         return None
-    words = set(re.findall(r"[a-z]+|[\\u0900-\\u097f]+", value))
+    words = set(re.findall(r"[a-z]+|[ऀ-ॿ]+", value))
     if has_devanagari:
         scores = {
             "sa": len(words & _SA_DEV),
             "mr": len(words & _MR_DEV),
             "hi": len(words & _HI_DEV),
         }
-        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-        return ranked[0][0] if ranked[0][1] > 0 and ranked[0][1] > ranked[1][1] else None
-    if has_latin:
+    elif has_latin:
         scores = {
             "mr": len(words & _MR_LATIN),
             "hi": len(words & _HI_LATIN),
             "en": len(words & _EN_LATIN),
         }
-        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-        return ranked[0][0] if ranked[0][1] > 0 and ranked[0][1] > ranked[1][1] else None
-    return None
+    else:
+        return None
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    return ranked[0][0] if ranked[0][1] > 0 and ranked[0][1] > ranked[1][1] else None
 
 
 
