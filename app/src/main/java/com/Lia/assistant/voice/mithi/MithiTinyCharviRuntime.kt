@@ -7,6 +7,8 @@ import android.media.AudioTrack
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -51,7 +53,10 @@ object MithiTinyCharviRuntime {
         val lang=language.trim().lowercase().takeIf { it=="hi"||it=="en" }
             ?:throw IllegalArgumentException("Charvi supports Hindi and English only.")
         val expectedEpoch=epoch.get()
-        check(shouldContinue()) { "Speech was cancelled." }
+        val playbackJob=currentCoroutineContext()[Job]
+        fun playbackActive():Boolean =
+            playbackJob?.isActive != false && epoch.get()==expectedEpoch && shouldContinue()
+        check(playbackActive()) { "Speech was cancelled." }
 
         var local=engine
         if(local==null||!local.isInitialized()) {
@@ -76,18 +81,18 @@ object MithiTinyCharviRuntime {
         var frames=0L
         synchronized(lock) { activeTrack=track }
         try {
-            check(epoch.get()==expectedEpoch&&shouldContinue()) { "Speech was cancelled." }
+            check(playbackActive()) { "Speech was cancelled." }
             track.play()
             val sink=object:TtsAudioSink {
                 override fun onAudioAvailable(samples:FloatArray):Boolean {
-                    if(epoch.get()!=expectedEpoch||!shouldContinue()||samples.isEmpty()) { samples.fill(0f); return false }
+                    if(!playbackActive()||samples.isEmpty()) { samples.fill(0f); return false }
                     if(frames+samples.size>rate.toLong()*90L) { samples.fill(0f); return false }
                     val pcm=ShortArray(samples.size) { (samples[it].coerceIn(-1f,1f)*32767f).toInt().toShort() }
                     samples.fill(0f)
                     try {
                         var offset=0
                         while(offset<pcm.size) {
-                            if(epoch.get()!=expectedEpoch||!shouldContinue())return false
+                            if(!playbackActive())return false
                             val written=track.write(pcm,offset,pcm.size-offset,AudioTrack.WRITE_BLOCKING)
                             if(written<=0)return false
                             offset+=written
@@ -96,7 +101,7 @@ object MithiTinyCharviRuntime {
                         return true
                     } finally { pcm.fill(0) }
                 }
-                override fun isCancelled():Boolean=epoch.get()!=expectedEpoch||!shouldContinue()
+                override fun isCancelled():Boolean=!playbackActive()
                 override fun getSampleRate():Int=rate
             }
             local.synthesize(
@@ -105,7 +110,7 @@ object MithiTinyCharviRuntime {
                     voice = "mithi:$lang:charvi",
                     speed = 1.0f,
                     language = lang,
-                    isCancelled = { epoch.get()!=expectedEpoch || !shouldContinue() }
+                    isCancelled = { !playbackActive() }
                 ),
                 sink
             )
