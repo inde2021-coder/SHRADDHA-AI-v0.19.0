@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pc_companion.language_runtime import (
     IndicConformerRuntime, LanguageRuntimeError, _read_pcm16_mono,
-    require_reference_voice_consent, SUPPORTED_TRANSLATION,
+    require_reference_voice_consent, SUPPORTED_TRANSLATION, _atomic_write_wav,
 )
 
 
@@ -215,6 +215,32 @@ class LanguageRuntimeTests(unittest.TestCase):
             runtime.translate("hello\x00world", "en", "hi")
         with self.assertRaises(LanguageRuntimeError):
             runtime.translate("hello", "unknown", "hi")
+
+    def test_atomic_wav_write_preserves_existing_output_when_writer_fails(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "voice.wav"
+            target.write_bytes(b"previous-valid-output")
+            def fail_write(path, audio, samplerate):
+                Path(path).write_bytes(b"partial")
+                raise OSError("simulated disk failure")
+            writer = SimpleNamespace(write=fail_write)
+            with self.assertRaisesRegex(OSError, "simulated disk failure"):
+                _atomic_write_wav(writer, target, b"audio")
+            self.assertEqual(target.read_bytes(), b"previous-valid-output")
+            self.assertEqual(list(Path(directory).glob(".voice.*.wav")), [])
+
+    def test_atomic_wav_write_publishes_only_complete_file(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "voice.wav"
+            def write_complete(path, audio, samplerate):
+                Path(path).write_bytes(b"RIFF" + b"x" * 64)
+            writer = SimpleNamespace(write=write_complete)
+            result = _atomic_write_wav(writer, target, b"audio")
+            self.assertEqual(result, target)
+            self.assertGreater(target.stat().st_size, 44)
+            self.assertEqual(list(Path(directory).glob(".voice.*.wav")), [])
 
     def test_voice_synthesis_requires_explicit_owner_consent(self):
         with self.assertRaises(LanguageRuntimeError):
