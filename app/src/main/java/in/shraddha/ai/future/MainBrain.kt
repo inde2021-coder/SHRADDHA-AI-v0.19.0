@@ -871,7 +871,7 @@ class MainBrain(
                 val request = decodeRequest(snapshot.task.payload)
                 val capability = request?.recoveryCapability?.takeIf { it.isNotBlank() }
                     ?: ("u_" + snapshot.task.id)
-                val commandPlanId = commandJournal?.findPlanIdByCapability(capability)
+                val commandPlanId = commandJournal?.findPlanIdByCapability(capability, request?.actions?.map { it.id }?.toSet().orEmpty())
                 val commandPlan = commandPlanId?.let { commandJournal.get(it) }
                 val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
                     it.state in setOf(
