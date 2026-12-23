@@ -41,7 +41,7 @@ object ChatPromptBuilder {
                 }
             }
             LanguagePreference.HINDI -> "Language Policy: Always respond in natural Hindi."
-            LanguagePreference.HINGLISH -> "Language Policy: Always respond in natural conversational Hinglish."
+            LanguagePreference.HINGLISH -> "Language Policy: Respond in natural conversational Hinglish, mirroring the user’s actual Hindi-English mixture and script choices. Do not force extra English when the user writes only Romanized Hindi."
             LanguagePreference.ENGLISH -> "Language Policy: Always respond in clear, expressive English."
             LanguagePreference.MARATHI -> "Language Policy: Respond in Marathi when selected. Do not claim offline speech recognition unless the verified Marathi model is installed."
             LanguagePreference.SANSKRIT -> "Language Policy: Respond in Sanskrit when selected. Be transparent about pronunciation and speech-recognition limitations."
