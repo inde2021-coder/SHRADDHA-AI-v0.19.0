@@ -2,6 +2,7 @@
 Version: 1.0
 Date: 2026-11-26
 Status: Detailed product/content specification and starter lessons. This file does not claim that ASR, TTS, OCR, translation models or every language workflow are already integrated in the APK.
+Implementation note (2026-12-23): a graded starter pathway asset is bundled as `app/src/main/assets/training/language-learning-pathways-v1.md` and registered in `TrainingCurriculumInstaller`; it remains pending educator/community review and does not replace this full specification.
 
 ## Languages in scope
 1. Hindi — हिन्दी; Devanagari; standard Hindi plus common conversational registers.
