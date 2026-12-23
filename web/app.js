@@ -14,8 +14,21 @@ const AVATAR_STORE_NAME = 'media';
 const AUTO_SPEAK_STORAGE_KEY = 'shraddha_auto_speak';
 const VOICE_STORAGE_KEY = 'shraddha_voice_name';
 const LANGUAGE_STORAGE_KEY = 'shraddha_language_preference';
+const PAWARI_LOCALITY_STORAGE_KEY = 'shraddha_pawari_locality';
 const languageSelect = $('#languagePreference');
+const pawariLocalitySelect = $('#pawariLocality');
 if (languageSelect) languageSelect.value = normalizeLanguagePreference(localStorage.getItem(LANGUAGE_STORAGE_KEY) || 'AUTO');
+if (pawariLocalitySelect) {
+  const savedLocality = localStorage.getItem(PAWARI_LOCALITY_STORAGE_KEY) || '';
+  if ([...pawariLocalitySelect.options].some(option => option.value === savedLocality)) pawariLocalitySelect.value = savedLocality;
+}
+function syncPawariLocalityUi() {
+  const visible = normalizeLanguagePreference(languageSelect?.value || 'AUTO') === 'PAWARI';
+  const label = $('#pawariLocalityLabel');
+  if (label) label.hidden = !visible;
+  if (pawariLocalitySelect) pawariLocalitySelect.hidden = !visible;
+}
+syncPawariLocalityUi();
 let heroAvatarObjectUrl = '';
 
 function openAvatarDatabase() {
@@ -317,7 +330,7 @@ async function send(prompt) {
     const response = await fetch(RELAY_URL + '/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sessionToken },
-      body: JSON.stringify({ prompt: value, provider: 'auto', languagePreference })
+      body: JSON.stringify({ prompt: value, provider: 'auto', languagePreference, pawariLocality: languagePreference === 'PAWARI' ? (pawariLocalitySelect?.value || '') : '' })
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401) { sessionStorage.removeItem(SESSION_KEY); sessionToken = ''; setAuthUi(false); }
@@ -524,12 +537,18 @@ languageSelect?.addEventListener('change', () => {
   const preference = normalizeLanguagePreference(languageSelect.value);
   languageSelect.value = preference;
   localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
+  syncPawariLocalityUi();
   const locale = speechRecognitionLocale(preference, navigator.language);
   if (recognition && locale) recognition.lang = locale;
   populateVoiceOptions();
   $('#voiceStatus').textContent = preference === 'PAWARI'
     ? 'पोवारी text mode सक्रिय है; प्रमाणित browser speech recognition और voice उपलब्ध नहीं हैं।'
     : 'जवाब की भाषा: ' + preference + (locale ? ' · voice locale ' + locale : '');
+});
+
+pawariLocalitySelect?.addEventListener('change', () => {
+  try { localStorage.setItem(PAWARI_LOCALITY_STORAGE_KEY, pawariLocalitySelect.value); }
+  catch { $('#voiceStatus').textContent = 'क्षेत्र चयन इस session तक लागू रहेगा; browser storage उपलब्ध नहीं है।'; }
 });
 const savedAutoSpeak = localStorage.getItem(AUTO_SPEAK_STORAGE_KEY) === 'true';
 $('#autoSpeakToggle').checked = savedAutoSpeak;
