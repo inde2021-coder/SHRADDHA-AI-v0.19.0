@@ -300,9 +300,9 @@ MANAGED_RUNTIME_ENV_KEYS = set().union(*MANAGED_RUNTIME_ENV_GROUPS.values())
 
 
 def apply_runtime_environment(environment: dict[str, str], environ=None) -> dict[str, str]:
-    """Replace the selected task's Library model, preserving other active task families."""
+    """Activate exact model routes without disabling other languages or translation directions."""
     target = os.environ if environ is None else environ
-    if not isinstance(environment, dict) or any(
+    if not isinstance(environment, dict) or not environment or any(
         key not in MANAGED_RUNTIME_ENV_KEYS or not isinstance(value, str) or not value.strip()
         for key, value in environment.items()
     ):
@@ -313,8 +313,9 @@ def apply_runtime_environment(environment: dict[str, str], environ=None) -> dict
     ]
     if len(selected_groups) != 1:
         raise ValueError("A single model activation must target exactly one supported task family.")
-    for key in selected_groups[0]:
-        target.pop(key, None)
+    # Each environment key represents one language or translation direction.
+    # Replacing an entire task family made it impossible to activate the three
+    # IndicTrans2 directions together or keep Hindi and Marathi ASR side by side.
     target.update(environment)
     return dict(environment)
 
