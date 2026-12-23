@@ -1007,3 +1007,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Chat पहले से `imePadding()` उपयोग कर रहा था।
 - Source edits compile/device verified नहीं हैं। कई commit के बीच auto-cancel हुए Branch CI/Android CI runs को PASS नहीं माना गया। Latest stable combined run को अंतिम tracker refresh में दर्ज करना है।
 - Android API 34/35 final matrix और APK size audit अभी deferred हैं। No module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — latest CI + Android WhatsApp deep-link audit
+
+- Active PR #423 head `a9ba69215dbae0282e1a394ec0349a9671bbe8fd` पर Branch CI SUCCESS (run `51218671708`), Digital Life Core Tests SUCCESS (`51218681450`), multilingual voice data validation SUCCESS (`51218681361`) और Windows Desktop Companion SUCCESS (`51218681344`)। Android APK Size Audit SKIPPED; यह API 34/35 या Android build का pass नहीं है।
+- Android PR #427 source audit: `MainActivity.onCreate()` और `onNewIntent()` दोनों deep link handle करते हैं; इसलिए app पहले से foreground/singleTop होने पर भी compose handoff route मौजूद है। Deep link exact `shraddha://whatsapp/compose` तक सीमित है और query/fragment/userinfo reject करता है।
+- PR #427 का WhatsApp path केवल MessageCompose खोलता है; recipient/message user स्वयं भरता है, SHRADDHA review करता है, फिर WhatsApp में अंतिम Send user दबाता है। Inbox reading, background auto-send और Business API integration नहीं है। PR #427 अलग open PR है; इसे #423 में merged नहीं माना जाए।
+- #424 source audit: semantic retrieval existing Android-Keystore encrypted Knowledge Graph पर wired है; `PersistentKnowledgeGraph.search()` → `KnowledgeGraphSemanticSearch.search()` → `LocalKnowledgeConversationBridge.retrieve()` flow मिला। इसे neural embedding/LLM search नहीं, deterministic Unicode word + character n-gram retrieval कहना सही है।
+- API 34/35 emulator matrix, consolidated Android Gradle/unit build, APK/AAB final audit और physical-device checks अभी pending हैं; user preference के अनुसार coding/integration पूरा होने से पहले इन्हें शुरू नहीं करना है।
