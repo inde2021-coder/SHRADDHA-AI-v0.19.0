@@ -367,6 +367,15 @@ class OperatorActivity : Activity() {
         row(controls,
             "PC Workflow Cancel" to { sendWindowsWorkflowControl("cancel") },
             "PC Workflow Retry" to { sendWindowsWorkflowControl("retry") })
+        controls.addView(chip("⏹ Stop active Android Operator / Macro", true) {
+            val active = activeUniversalEngine
+            if (active == null) {
+                log.text = "कोई active Android Operator task नहीं है।"
+            } else {
+                active.cancel()
+                log.text = "Stop request भेजा गया। मौजूदा सुरक्षित boundary के बाद आगे के macro steps नहीं चलेंगे।\\n" + log.text.take(4500)
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(controls)
 
         val toolsCard = card("AUTOMATION TOOLS", "सीखे हुए ऐप, फ़ॉर्म और फ़ाइल वर्कफ़्लो")
@@ -408,6 +417,7 @@ class OperatorActivity : Activity() {
 
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; setPadding(0, 0, 0, dp(8)); addView(page) }
         setContentView(scroll)
+        handleMacroProtocolIntent(intent)
         handleCouncilOperatorPlan(intent)
     }
 
@@ -609,6 +619,66 @@ class OperatorActivity : Activity() {
                     }
                     .setNegativeButton("बंद करें", null)
                     .show()
+            }
+        }.start()
+    }
+
+    /** Receives only a strictly parsed typed macro and sends it through MainBrain's journals and per-step approval gate. */
+    private fun handleMacroProtocolIntent(source: android.content.Intent?) {
+        val raw = source?.getStringExtra("macro_protocol_json") ?: return
+        val plan = runCatching { `in`.shraddha.ai.future.MacroProtocolCatalog.fromJson(raw) }.getOrElse { error ->
+            log.text = "Macro JSON reject हुआ: ${error.localizedMessage ?: "Invalid typed plan"}. कोई action नहीं चला।"
+            return
+        }
+        val summary = plan.steps.mapIndexed { index, step ->
+            "${index + 1}. ${step.action.key} • ${step.title}\n   Target: ${step.target.ifBlank { "—" }} • Platform: ${step.platform}"
+        }.joinToString("\n")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ULTRON Macro • अंतिम समीक्षा")
+            .setMessage("$summary\n\nहर चरण से ठीक पहले अलग अनुमति माँगी जाएगी। मना करने या Cancel करने पर आगे के चरण रुकेंगे। Live screen resolution, encrypted journal और postcondition verification Main Brain संभालेगा।")
+            .setNegativeButton("रद्द करें") { _, _ ->
+                log.text = "Macro रद्द। कोई action execute नहीं हुआ।"
+            }
+            .setPositiveButton("Macro शुरू करें") { _, _ -> runMacroProtocol(plan) }
+            .show()
+    }
+
+    private fun runMacroProtocol(plan: `in`.shraddha.ai.future.MacroProtocolPlan) {
+        Thread {
+            val engine = OperatorEngine(
+                emit = { event -> postOperatorUi {
+                    val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
+                    log.text = "Macro Operator • ${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
+                } },
+                audit = { event, outcome, detail ->
+                    LocalAuditTrail(this@OperatorActivity).append("macro_$event", outcome, detail)
+                }
+            )
+            if (!registerActiveEngine(engine)) {
+                postOperatorUi { log.text = "पहले चल रहा Operator task पूरा या Cancel करें। Macro शुरू नहीं हुआ।" }
+                return@Thread
+            }
+            try {
+                val brain = `in`.shraddha.ai.future.MainBrain(
+                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    audit = { event, outcome, detail ->
+                        LocalAuditTrail(this@OperatorActivity).append("macro_brain_$event", outcome, detail)
+                    },
+                    context = this@OperatorActivity,
+                    isExecutionCancelled = { engine.isCancelled() }
+                )
+                val queued = brain.enqueueOperatorWorkflow(plan.toMainBrainRequest())
+                val result = brain.startNextWorkflow()
+                postOperatorUi {
+                    log.text = "Macro queue: ${queued.state} • ${plan.steps.size} typed steps\\n" + log.text.take(4500)
+                    showMainBrainResult(brain, result)
+                }
+            } catch (error: Exception) {
+                clearActiveEngine(engine)
+                postOperatorUi {
+                    log.text = "Macro safely stopped: ${error.localizedMessage ?: "Execution could not start"}\\n" +
+                        log.text.take(4500)
+                }
             }
         }.start()
     }
@@ -1073,18 +1143,18 @@ class OperatorActivity : Activity() {
                         .put("scrollable", element.scrollable))
                 }
         }
-        val system = """You are Shraddha AI's Universal Command Planner. Convert one new Hindi/English/Hinglish user command into a short, ordered plan for the CURRENT target UI. Android commands use the observed Android screen; explicitly named Windows commands may use only the PC companion's independently verified app launch, exact UIA text click, exact focused-field text entry, and bounded scroll with fresh UIA postcondition.
+        val system = """You are Shraddha AI's Universal Command Planner. Convert one new Hindi/English/Hinglish user command into a short, ordered plan for the CURRENT target UI. Android commands use the observed Android screen; explicitly named Windows commands may currently use only the PC companion's independently verified app launch. Do not plan Windows click, typing, scrolling, navigation, or file selection until the Android Windows adapter exposes and verifies those actions.
 Return JSON only: {"steps":[{"action":"OPEN_APP|CLICK_TEXT|LONG_CLICK|TYPE_TEXT|SELECT_FILE|BACK|HOME|SCROLL_FORWARD|SCROLL_BACKWARD|SWIPE_UP|SWIPE_DOWN|SWIPE_LEFT|SWIPE_RIGHT","target":"exact visible label, app name, or editable field label","value":"literal user-provided text only","expectedVisibleText":"observable postcondition text"}]}.
 Rules:
 - Use only the listed actions. Never invent an API, hidden endpoint, coordinate, shell command, password, OTP, PIN, or field value.
-- For an explicitly named Windows PC/Desktop target, use only OPEN_APP, CLICK_TEXT, TYPE_TEXT, SCROLL_FORWARD, and SCROLL_BACKWARD. The Android phone has no PC UIA snapshot in this prompt: only name a PC control when its exact label is explicitly present in the user's command; never guess an unseen label. Windows CLICK_TEXT must resolve one exact visible UI Automation control on the PC and include a postcondition absent before the click and present in a fresh same-window UIA snapshot. Windows TYPE_TEXT must target the exact focused, non-sensitive editable control and use only literal text from the user's command; the companion must read back the exact value from that same control. Windows scroll must be bounded and include exact text absent before and visible after in a fresh same-window UIA snapshot. The Windows companion resolves the live scrollable target; do not use the phone's accessibility tree. Never plan BACK/HOME/swipe/file selection or Android Accessibility actions for a PC target.
+- For an explicitly named Windows PC/Desktop target, use only OPEN_APP. The Windows adapter currently advertises and independently verifies app launch only. The Android phone has no PC UIA snapshot in this prompt, and must not infer that a PC app is foreground from the phone screen. For Windows CLICK_TEXT, TYPE_TEXT, SCROLL_FORWARD, SCROLL_BACKWARD, BACK, HOME, SWIPE, LONG_CLICK, or SELECT_FILE, return {"steps":[]} rather than planning an unsupported action.
 - OPEN_APP target must be the app explicitly named by the user.
 - CLICK_TEXT targets must be exact visible labels now, or a label that will be re-observed after a prior app/navigation transition. Never use coordinates.
 - TYPE_TEXT target must be a visible editable field now, or one expected after a prior transition. Its value must be copied exactly from the user's command; do not infer personal data.
 - SELECT_FILE target must be the exact file name explicitly mentioned by the user; the file picker adapter re-observes the live picker and never guesses another file.
-- SCROLL_BACKWARD may be used for Android or Windows only when the visible page has exactly one verifiable scrollable area; it is re-observed after dispatch.
+- SCROLL_BACKWARD may be used for Android only when the visible page has exactly one verifiable scrollable area; it is re-observed after dispatch.
 - Prefer a short sequence (maximum 16 steps). The executor re-observes the screen and re-resolves each target before dispatch.
-- Every Android CLICK_TEXT, LONG_CLICK, BACK, HOME, SCROLL_FORWARD, SCROLL_BACKWARD and SWIPE_* step must include exact expectedVisibleText that is absent before the step and visible after it. Windows CLICK_TEXT and SCROLL_* are verified by a fresh same-window UIA state change; Windows TYPE_TEXT by exact read-back from the same focused field. OPEN_APP is verified by the requested app's foreground identity; SELECT_FILE by the exact attachment after returning to the caller app.
+- Every Android CLICK_TEXT, LONG_CLICK, BACK, HOME, SCROLL_FORWARD, SCROLL_BACKWARD and SWIPE_* step must include exact expectedVisibleText that is absent before the step and visible after it. Windows OPEN_APP is verified only by the paired PC companion's fresh foreground app identity. OPEN_APP is verified by the requested app's foreground identity; SELECT_FILE by the exact attachment after returning to the caller app.
 - For recipient selection use the newly shown composer/recipient context, not the recipient name already visible. For Like use the resulting Unlike/Liked state; follow use Following; comment use the exact comment; send use the exact message body.
 - Never send, share, comment, follow/unfollow, publish, delete, pay, purchase, or submit unless the user explicitly requested that exact side effect. Share/comment/follow, destructive, payment and publish/submit actions must pass the runtime step-specific confirmation gate; a clear single-recipient Send may execute without a second confirmation only after exact recipient + exact message verification.
 - A Send step is allowed only when the command explicitly says send, the exact recipient is explicitly named and selected in a prior CLICK_TEXT step, the exact message is typed in a prior TYPE_TEXT step, and the final target is the exact visible Send button. Set expectedVisibleText to the exact message body. No mass messaging.

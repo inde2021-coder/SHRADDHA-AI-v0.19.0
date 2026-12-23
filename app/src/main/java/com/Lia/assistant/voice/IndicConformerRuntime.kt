@@ -64,7 +64,7 @@ internal fun recoverModelBackup(destination: File, backup: File, expectedSha256:
 /** Optional local-only IndicConformer runtime. It never authorizes cloud fallback. */
 object IndicConformerRuntime {
     enum class Language(val code: String, val label: String) {
-        HINDI("hi", "Hindi"), MARATHI("mr", "Marathi"), SANSKRIT("sa", "Sanskrit")
+        HINDI("hi", "Hindi"), ENGLISH("en", "English"), MARATHI("mr", "Marathi"), SANSKRIT("sa", "Sanskrit")
     }
     enum class Availability { READY, CHECKSUM_NOT_PINNED, MODEL_MISSING, TOKENS_MISSING, INVALID_MODEL }
     data class Pack(
@@ -109,10 +109,17 @@ object IndicConformerRuntime {
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.MINUTES).followRedirects(true).build()
 
-    fun canDownload(language: Language): Boolean = packs.getValue(language).checksumsPinned
+    fun canDownload(language: Language): Boolean = if (language == Language.ENGLISH) true else packs.getValue(language).checksumsPinned
 
     /** May hash large model artifacts; always call from Dispatchers.IO, never from UI composition. */
     fun status(context: Context, language: Language): Status {
+        if (language == Language.ENGLISH) {
+            return if (EnglishOfflineAsrRuntime.isInstalled(context)) {
+                Status(language, Availability.READY, "Offline English Parakeet model verified और तैयार है।")
+            } else {
+                Status(language, Availability.MODEL_MISSING, "English Parakeet offline model डाउनलोड नहीं हुआ है।")
+            }
+        }
         val pack = packs.getValue(language)
         if (!pack.checksumsPinned) return Status(language, Availability.CHECKSUM_NOT_PINNED,
             "इस भाषा के model/token files के verified SHA-256 अभी pin नहीं हैं। सुरक्षा के लिए download/load रोका गया है।")
@@ -130,6 +137,10 @@ object IndicConformerRuntime {
     /** Performs blocking network/file work; callers must dispatch this method to IO. */
     @Synchronized
     fun download(context: Context, language: Language, onProgress: (String) -> Unit = {}) {
+        if (language == Language.ENGLISH) {
+            EnglishOfflineAsrRuntime.download(context, onProgress)
+            return
+        }
         val pack = packs.getValue(language)
         require(pack.checksumsPinned) {
             "${language.label} model download blocked: model और tokenizer SHA-256 pin नहीं हैं।"
@@ -223,6 +234,11 @@ object IndicConformerRuntime {
     @Synchronized
     fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
         validateOfflineIndicPcm(pcm16kMono)
+        if (language == Language.ENGLISH) {
+            releaseRecognizer()
+            return EnglishOfflineAsrRuntime.transcribe(context, pcm16kMono)
+        }
+        EnglishOfflineAsrRuntime.close()
         val current = status(context, language)
         check(current.availability == Availability.READY) { current.detail }
         val dir = modelDirectory(context, language)

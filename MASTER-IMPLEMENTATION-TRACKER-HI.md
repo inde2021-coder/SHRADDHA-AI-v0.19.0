@@ -882,3 +882,309 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Windows companion audit में पता चला कि वास्तविक Windows app की `shraddha_pc_companion.py` E2E implementation अलग थी और Android के strict session/device binding तथा unpadded Base64 envelope से पूरी तरह aligned नहीं थी। अब P-256 peer/session IDs, request correlation, AES-GCM AAD/payload bounds, canonical Base64 और encrypted visual-frame replay checks को Android contract के अनुरूप किया; regression cases जोड़े। Presence heartbeat के खाली correlation को explicit allow किया।
 - Windows companion में Android द्वारा भेजा जा सकने वाला `remote_workflow_control` route relay allowlist/PC executor में मौजूद नहीं था। Android API अब इसे चुपचाप भेजने के बजाय स्पष्ट रूप से unavailable बताकर fail-closed रहता है; unsupported E2E kind PC allowlist से हटाया।
 - Sandbox workflow में Windows job अब desktop companion tests के अतिरिक्त साझा `pc_companion/tests` भी चलाने के लिए configured है, ताकि E2E helper और approved-path/file-security code छूटे नहीं। Android emulator setup अब सिर्फ चुने हुए API level का SDK platform install करता है; API 34 job में अनावश्यक API 35 platform download नहीं होगा।
+
+## 2026-12-22 — coding continuation, UI media fit and final-test gating
+
+- Home dashboard और Profile avatar में selected image/GIF/video को circle के किनारों पर काटने से बचाने के लिए media viewport को circular frame के अंदर inset किया। Home पर responsive 15% inset और Profile पर 20 dp inset है; AssistantAvatarMedia में unavailable/broken image URI पर default avatar fallback भी जोड़ा। यह source change है; visual/device verification अभी बाकी है।
+- UI audit: PR #421 के 55-file UI source changes में Home, Chat, Agent Council, People Memory, Personality और About की जाँची गई files active branch feat/charvi-main-integration से byte-for-byte समान हैं। इसलिए PR #421 को दोबारा merge/cherry-pick नहीं करना। उसका source branch main से बहुत diverged है; wholesale merge नहीं करना।
+- Chat, Agent Council, Visual Lens और People Memory के प्रमुख inputs खाली value + placeholder से शुरू होते हैं; source inspection में user text को initial value के रूप में inject करने का प्रमाण नहीं मिला।
+- Android test workflow बदला: सामान्य push/PR coding पर Android unit/build और API 34/35 emulator jobs स्वतः नहीं चलेंगे। Final run के लिए manual workflow_dispatch में run_final_emulator_matrix=true आवश्यक है। API 34 फिर API 35 क्रम से चलेंगे (max-parallel: 1)।
+- Android APK Size Audit भी सामान्य PR update पर नहीं चलेगा; final verification में manual run_final_android_size_audit=true आवश्यक है।
+- पुराने Android CI run 51119491022 का अब final result SUCCESS है: API 34 PASS, API 35 PASS, Android unit tests/APK-AAB build PASS, backend tests PASS और Windows companion tests/package PASS। यह केवल SHA 98bde04 का प्रमाण है; इसके बाद के avatar/workflow commits पर कोई नया Android/emulator test नहीं चलाया।
+- Open PR audit: #423 current Charvi/local voice integration branch है; #422 में 1,998 changed files और 473,243 deletions दिखते हैं, इसलिए उसे बिना विस्तृत review merge नहीं करना। ULTRON PR #424 unmergeable है; #426, #428 और #429 क्रमशः #424 → #426 → #428 पर stacked हैं, इसलिए base conflict ठीक किए बिना इन्हें Main में merge नहीं करना। #428 अभी preview-only macro planner है; #429 transcript processor है, microphone/meeting UI integration नहीं।
+- इस entry में कोई feature DONE-VERIFIED घोषित नहीं किया गया। API 34/35, full Android build, physical-device UI और consolidated module verification अंतिम चरण के लिए pending हैं।
+
+### PR dependency status correction — 2026-12-22
+
+- Fresh GitHub API check: PR #424 `feat/ultron-capability-integration` currently reports `mergeable=true` (previous tracker note saying unmergeable is stale and superseded). Its digital-life unit tests and backend syntax/unit tests are PASS; arm64 release APK size/audit job is still IN_PROGRESS at run 51123409313. Do not merge until that required release job reaches a successful conclusion and the full diff has been reviewed.
+- PR #426 remains based on #424, #428 remains based on #426, and #429 remains based on #428. They are all currently mergeable against their declared parent branches; preserve the dependency order if these PRs are integrated.
+- Current active branch head is d51ebcb5e489e5870fd3cfca1b1f1f1f6b5dd4a7. Confirmed that final-test workflow gates, sequential API matrix setting, Home/Profile avatar inset and broken-image fallback are still present on this head.
+
+### 2026-12-23 — Charvi model downloader hardening और CAD/Engineering input guards (केवल coding)
+
+- Charvi/Mithi Tiny model downloader में OkHttp automatic redirects बंद किए। अब हर redirect को manually resolve करके HTTPS, standard port 443, no user-info और Hugging Face / hf.co / raw.githubusercontent.com host allowlist पर validate किया जाता है; redirect chain अधिकतम 5 hops है। इससे untrusted redirect target पर request भेजने का जोखिम घटता है।
+- PinnedDownloadPolicyTest में accepted official model/CDN hosts और HTTP, lookalike host, untrusted host, non-standard port तथा user-info URL rejection के regression cases जोड़े गए।
+- PR #430 के source audit में Engineering Workbench के BOM export में blank inputs को 0.0 मानने और CAD XYZ Move/Scale/Rotate में blank inputs को NaN के रूप में भेजने के paths मिले; guards जोड़े गए। ये changes अभी PR #430 branch पर हैं और main में merge नहीं हुए।
+- PR #421 stale/conflicted है (main से बहुत पीछे); उसे wholesale merge नहीं करना। UI changes को current main-compatible source पर selectively reconcile करना होगा।
+- Final Android workflow gate PR #423 में है: API 34/35 emulator matrix और APK/AAB final build manual dispatch के explicit boolean opt-in के बिना नहीं चलेंगे। Coding phase में emulator matrix शुरू नहीं करनी है।
+- इस entry के लिए कोई API 34/35 emulator, APK/AAB final build या physical-device test manually शुरू नहीं किया गया। New source/test files का consolidated verification अंतिम coding-complete phase में बाकी है।
+
+
+### 2026-12-23 — ULTRON Git Sentinel selective integration (coding only)
+
+- PR #424 का ARM64 release APK audit run 51123409313 अब SUCCESS है; यह केवल उस PR head का APK audit प्रमाण है, API 34/35 emulator या physical-device verification नहीं।
+- PR #426 के read-only Git Sentinel को active branch `feat/charvi-main-integration` में selectively port किया: `git_sentinel.py`, `git_inspection_adapter.py`, `universal_task_planner.py` और `universal_automation.py` में integration।
+- अब PC workflow explicit absolute repository path के साथ `inspect git repository <path>` plan कर सकता है। केवल Git status, diff summary और recent commit summary पढ़े जाते हैं; arbitrary shell, push/pull/commit/checkout/stash/network operations allow नहीं हैं। Output bounded है, timeout bounded है, repository root explicit होना जरूरी है और Windows process environment के आवश्यक variables preserve होते हैं।
+- Regression tests जोड़े: Git command allowlist/read-only boundary, invalid root/timeout, planner absolute-path requirement, adapter verification और forged-observation rejection। ये tests अभी source में जोड़े गए हैं; final consolidated test result pending है।
+- PR #424 का full capability branch अभी active branch पर wholesale merge नहीं किया गया; active branch और PR branch diverged हैं। PR #428 Macro Protocol और #429 Meeting Scribe की source files भी अभी active branch पर integrate नहीं हुईं। उनके dependencies और actual host/UI wiring अलग से audit होंगे।
+- इस coding step में API 34/35 emulator, Android final build या physical-device test start नहीं किया गया। कोई feature DONE-VERIFIED mark नहीं किया गया।
+
+- अतिरिक्त host integration: Windows PC Companion में अलग `Read-only Git Audit` button जोड़ा। User स्वयं repository root चुनता है; inspection background thread में चलता है, UI freeze नहीं करता, और result/error existing UI event queue से दिखता है। Cancel करने पर कोई inspection नहीं चलता।
+
+
+### 2026-12-23 — ULTRON Macro Protocol + Meeting Scribe host wiring (coding; final Android verification pending)
+
+- PR #428 के Macro Protocol catalog को active branch में जोड़ा: allowlisted `open_app`, `back`, scroll, `click_text`, `type_text`; max 24 steps; invalid IDs/titles/actions reject; प्रत्येक step approval-required workflow snapshot में map होता है।
+- MainActivity के Future Intelligence workspace में Macro Protocol preview और first-step approval-state UI जोड़ा। यह UI approval state दर्ज करता है, पर device/app action execute नहीं करता क्योंकि इस path में approved execution adapter अभी connected नहीं है। इसे पूर्ण autonomous macro execution नहीं कहा जाएगा।
+- Macro Protocol के unit tests जोड़े: allowlist, invalid inputs, sensitive-step approval gate और WorkflowEngine lifecycle।
+- PR #429 के Meeting Scribe transcript-only parser को integrate किया और existing Meeting Intelligence workspace में speaker/timestamp turns तथा suggested action/decision extraction दिखाया। Existing encrypted local notes save flow बरकरार है।
+- Meeting Scribe input cap 100,000 characters और 2,000 turns; microphone/call recording, attendee identity inference और upload शामिल नहीं हैं। Marker-label parsing ठीक की ताकि `Action item:` और `Decision:` labels text extraction में न खोएँ।
+- Meeting Scribe unit tests जोड़े; tests अभी source में मौजूद हैं, final Android Gradle/unit test result pending है। Android API 34/35 और Android build इस coding phase में नहीं चलाए गए।
+- Windows PC Companion + backend tests (run 51150381086) SUCCESS; Digital Life Core Tests (run 51150396255) SUCCESS; multilingual Pawari validator (run 51150396332) SUCCESS। Android emulator/unit-test jobs run 51150381086 में SKIPPED रहे।
+
+
+### 2026-12-23 — Knowledge Graph privacy + semantic retrieval integration (coding; Android tests deferred)
+
+- PR #424 के offline semantic retrieval को active branch में selectively port किया: `KnowledgeGraphSemanticSearch.kt` और regression tests।
+- Search Unicode word features + character n-grams + relationship context से Hindi/Devanagari और English local notes match करता है। यह remote embeddings/LLM नहीं है और कोई note/query upload नहीं करता।
+- Personal Knowledge Graph UI अब पुराने plaintext SharedPreferences write path के बजाय `PersistentKnowledgeGraph` / Android Keystore encrypted slot से load/save करता है। Existing legacy `nodes` data मिलने पर class का migration path encrypted save के बाद plaintext cleanup करता है।
+- UI search semantic retrieval से results दिखाता है; empty query/no match safe empty result देता है।
+- Unit tests जोड़े: Hindi retrieval, English title ranking, relationship context, empty query/graph और limit validation। Android Gradle tests अभी नहीं चलाए गए; final consolidated Android verification बाकी है।
+
+
+### 2026-12-23 — ULTRON PC workspace profiles + Chronos one-shot briefing
+
+- PR #424 के `WorkspaceProfilePolicy` को active PC Companion में selectively integrate किया: general, research, communications, social और creative profiles।
+- `CapabilityRegistry.resolve()` अब selected profile की allowlist लागू करता है। Profile केवल पहले से registered capability को narrow कर सकता है; कोई adapter या OS permission grant नहीं करता। Universal automation में optional `workspace_profile` parameter जोड़ा; default general behavior बना रहता है।
+- Chronos-inspired one-shot workstation briefing जोड़ा। Local user confirmation के बाद aggregate CPU/memory/battery और GPU/temperature availability पढ़ता है; clipboard, process list, active-window title, file paths, activity history या background monitoring शामिल नहीं।
+- PC Companion UI में `Chronos • One-time Workspace Briefing` button जोड़ा; no background watchdog, no power/performance change.
+- Workspace profile registry और briefing के unit tests जोड़े। Tests source में हैं; Windows test run for these latest commits pending. No Android API 34/35 test started.
+
+### 2026-12-23 — PR #430 UI/input fixes का selective integration
+
+- PR #430 branch Main से diverged था (current compare: 13 commits ahead, 142 behind); इसलिए उसे wholesale merge नहीं किया।
+- PR #430 के non-overlapping सात screens को active integration branch में port किया: CAD Export, Engineering Workbench, Forge, Onboarding, Communication Hub, Smart Home और Social Publishing। इनमें blank numeric/model fields, Hindi status/help text और compact-screen layout adjustments शामिल हैं।
+- Home, Profile, Offline Model और Voice screens में पुराने Charvi/media/voice बदलाव सुरक्षित रखते हुए केवल compatible fixes manually merge किए: short-screen hero height, responsive avatar size (full-frame inset कायम), Hindi offline-model status, responsive voice orb तथा narrow-screen status text wrapping।
+- PR #430 के WhatsApp Web adapter regression tests और private-connection Hindi guide भी active branch में जोड़े। Guide स्पष्ट करता है कि PC path visible WhatsApp Web UI, explicit user confirmation और post-send verification पर निर्भर है; ambiguous result पर automatic retry नहीं होता।
+- Commits: `006aec7` (7 non-overlap screens), `022cff5` (4 overlap screens का safe manual merge), `e428c6d` (WhatsApp adapter tests + Hindi guide)।
+- PR #430 head `250b9a5` पर Branch CI और APK Size Audit SUCCESS थे। Active branch के नए head `022cff5` पर multilingual voice validation SUCCESS; Windows Companion और Digital Life Core Tests अभी IN_PROGRESS; Android APK Size Audit SKIPPED; API 34/35 final emulator matrix शुरू नहीं की गई।
+- कोई UI visual/device result या पूरा module DONE-VERIFIED mark नहीं किया गया। Active branch के current commits पर source/Windows checks पूरे होने के बाद ही अगला code batch लिया जाएगा; API 34/35 और final APK/AAB अभी भी consolidated अंतिम चरण में रहेंगे।
+
+### 2026-12-23 — Android personal WhatsApp no-Business-API handoff
+
+- Android Message Review में WhatsApp channel अब provider/Twilio send path पर निर्भर नहीं है। अंतिम confirmation के बाद official `https://wa.me/<E164 digits>?text=<encoded exact message>` link खुलता है।
+- नया `WhatsAppMessageLink` builder E.164 recipient, nonblank message और 4,000-character cap validate करता है; Hindi और reserved URL characters encode करता है।
+- नया `WhatsAppMessageLinkTest` valid number/link, Hindi UTF-8 encoding, reserved characters और invalid recipient/blank message regression cases रखता है।
+- Communication Hub guidance सुधारी: personal WhatsApp के लिए Business API नहीं; सही chat/message खुलने के बाद user को WhatsApp में स्वयं Send दबाना है। SMS अभी अलग provider-gateway path पर है।
+- सुरक्षा/सीमा: SHRADDHA AI WhatsApp में silently या background auto-send नहीं करता; message delivery WhatsApp app और user की अंतिम Send action पर निर्भर है।
+- Commits: `de29bcf` review-screen route, `51aafb3` URL builder, `1a400a7` tests, `62168d3` Communication Hub copy.
+- Targeted Android unit test source जोड़ा गया है; इस coding step में Gradle/APK/API 34/35 tests नहीं चलाए गए। Automatic CI result आने के बाद tracker update होगा।
+
+### 2026-12-23 — Active branch CI reconciliation (8d8c015)
+
+- Active branch head: `8d8c015e40dce4b5d21eca8eb957528a631fef99`.
+- इस head पर Branch CI run `51217151792` SUCCESS; Digital Life Core Tests run `51217157940` SUCCESS; multilingual voice data validation run `51217157938` SUCCESS; Windows Desktop Companion run `51217157999` SUCCESS।
+- Android APK Size Audit run `51217157925` SKIPPED (final audit opt-in नहीं दिया गया)। इस head पर API 34/35 final matrix या नया Android Gradle build run नहीं हुआ; पुराने Android CI result को इस head का प्रमाण नहीं माना जाएगा।
+- यह CI reconciliation है, नया feature verification नहीं। Macro Protocol अभी preview/approval-state तक सीमित है; real approved-action adapter इस UI path में connected नहीं। Meeting Scribe transcript-only है।
+- Android unit/build, API 34 फिर API 35 sequential matrix और APK/AAB size audit अभी coding-complete अंतिम verification के लिए pending हैं। कोई module DONE-VERIFIED mark नहीं किया गया।
+
+
+### 2026-12-23 — responsive UI source audit batch 1 (source inspection only)
+
+- Chat: message list is a weighted `LazyColumn`, input is a separate bottom row, keyboard handling uses `imePadding()`; input starts as an empty string and shows placeholder.
+- Agent Council: page scrolls vertically; goal input starts empty and shows placeholder. Goal editor currently has a fixed 112 dp height; keep under review for compact-height visual verification rather than changing without screenshot evidence.
+- Visual Lens: page scrolls vertically; preview height scales to 28% of screen height and clamps to 160–240 dp; question input starts empty. Result text has bounded 72–140 dp scrollable area.
+- People Memory: page scrolls vertically; name/relationship/notes start empty and show placeholders; consent toggles start false.
+- Voice, Device Center, Engineering Workbench, Communication Hub, Smart Home and Social Publishing source scan: main page containers use vertical scrolling; Chat and Visual Lens also have bounded inner scroll regions where needed.
+- This batch found no source-level evidence of placeholder text being injected as actual user input. This is not a screenshot/device overlap verification; actual 360 dp/short-height, keyboard-open and large-font checks remain pending.
+- No code/test changes were made in this audit batch; final Android tests remain deferred until coding completion.
+
+
+### 2026-12-23 — Responsive UI audit batch 2 + keyboard visibility fixes
+
+- Source audit: About, Offline Task Handoff, App Builder Studio, Offline Model, CAD Export, Data Vault, Debug, Forge, History, Onboarding, Orb Style, Permissions, Personality, Phone Call Agent, Plugin Manager, Privacy, Project Lab, Quick Actions, API Keys, Command Recovery, Settings, Matter Commissioning, YouTube Publishing और AR Mapping screens.
+- अधिकांश audited long-form pages में verticalScroll/LazyColumn/LazyVerticalGrid मिला। Personality screen का LazyVerticalGrid weighted height में है; यह scroll container के भीतर nested नहीं है और list खुद scroll करती है।
+- Input वाले scrollable screens में keyboard inset gap मिला। `imePadding()` जोड़ा: PhoneCallAgentScreen, PluginManagerScreen, ProjectLabScreen, ApiKeysScreen, SettingsScreen, MatterCommissioningScreen, YouTubePublishScreen.
+- ये source-level changes हैं; अभी device screenshot/keyboard-open test नहीं हुआ। Compose compile और UI regression verification pending है।
+- Latest CI trigger on latest commits: Branch CI run `51218485775` pending; Android CI run `51218485838` pending. Earlier overlapping runs cancelled by newer commits; do not interpret cancelled as pass. Android APK size audit still intentionally skipped; API 34/35 final matrix not started.
+- No feature/module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Responsive UI audit batch 3 + keyboard visibility fixes
+
+- Input-heavy scrollable screens में keyboard inset handling जोड़ा: Agent Council, Visual Lens, People Memory, Device Center, Smart Home, Social Publishing और Engineering Workbench, Communication Hub.
+- पिछले batch के साथ कुल 15 forms/screens में `imePadding()` जोड़ा गया: Phone Call Agent, Plugin Manager, Project Lab, API Keys, Settings, Matter Commissioning, YouTube Publishing, Agent Council, Visual Lens, People Memory, Device Center, Smart Home, Social Publishing, Engineering Workbench, Communication Hub.
+- Chat पहले से `imePadding()` उपयोग कर रहा था।
+- Source edits compile/device verified नहीं हैं। कई commit के बीच auto-cancel हुए Branch CI/Android CI runs को PASS नहीं माना गया। Latest stable combined run को अंतिम tracker refresh में दर्ज करना है।
+- Android API 34/35 final matrix और APK size audit अभी deferred हैं। No module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — latest CI + Android WhatsApp deep-link audit
+
+- Active PR #423 head `a9ba69215dbae0282e1a394ec0349a9671bbe8fd` पर Branch CI SUCCESS (run `51218671708`), Digital Life Core Tests SUCCESS (`51218681450`), multilingual voice data validation SUCCESS (`51218681361`) और Windows Desktop Companion SUCCESS (`51218681344`)। Android APK Size Audit SKIPPED; यह API 34/35 या Android build का pass नहीं है।
+- Android PR #427 source audit: `MainActivity.onCreate()` और `onNewIntent()` दोनों deep link handle करते हैं; इसलिए app पहले से foreground/singleTop होने पर भी compose handoff route मौजूद है। Deep link exact `shraddha://whatsapp/compose` तक सीमित है और query/fragment/userinfo reject करता है।
+- PR #427 का WhatsApp path केवल MessageCompose खोलता है; recipient/message user स्वयं भरता है, SHRADDHA review करता है, फिर WhatsApp में अंतिम Send user दबाता है। Inbox reading, background auto-send और Business API integration नहीं है। PR #427 अलग open PR है; इसे #423 में merged नहीं माना जाए।
+- #424 source audit: semantic retrieval existing Android-Keystore encrypted Knowledge Graph पर wired है; `PersistentKnowledgeGraph.search()` → `KnowledgeGraphSemanticSearch.search()` → `LocalKnowledgeConversationBridge.retrieve()` flow मिला। इसे neural embedding/LLM search नहीं, deterministic Unicode word + character n-gram retrieval कहना सही है।
+- API 34/35 emulator matrix, consolidated Android Gradle/unit build, APK/AAB final audit और physical-device checks अभी pending हैं; user preference के अनुसार coding/integration पूरा होने से पहले इन्हें शुरू नहीं करना है।
+
+
+### 2026-12-23 — PC WhatsApp command-to-send flow audit
+
+- `universal_task_planner.py` में explicit one-recipient WhatsApp command (English + Hindi pattern) recipient और exact quoted message निकालकर `whatsapp.messaging/send_message` step बनाता है; message limit 1,000 chars है।
+- `WhatsAppWebAdapter` केवल official HTTPS `web.whatsapp.com` origin पर चलता है; exact unique visible chat row और active chat heading verify करता है; composer में exact message भरने के बाद unique enabled Send button क्लिक करता है।
+- Post-send verification के लिए composer empty, message count increase और sent indicator आवश्यक हैं। इनमें से कोई प्रमाण न मिले तो workflow VERIFIED नहीं होगा; adapter स्वयं retry नहीं करता।
+- यह PC Companion का visible WhatsApp Web UI automation path है; Business API नहीं। इसे Android `wa.me` handoff से अलग समझें: Android पर user स्वयं WhatsApp Send दबाता है, जबकि PC path explicit send command पर visible UI में Send click करता है।
+- सीमाएँ: recipient का exact chat label/number visible list में होना चाहिए; WhatsApp Web में पहले user sign-in करे। Chat reading/searching और bulk messaging इस adapter में implemented नहीं हैं।
+- यह source audit है; live WhatsApp account पर कोई message नहीं भेजा गया और कोई runtime send test नहीं किया गया।
+- Latest active branch head `be7c696f0c3a6c7be3bfffdeace44105de0d3971`: Branch CI `51219193913` SUCCESS, Digital Life Core `51219200288` SUCCESS, Windows Companion `51219200422` SUCCESS, multilingual voice validation `51219200463` SUCCESS; APK Size Audit `51219200243` SKIPPED।
+
+
+### 2026-12-23 — Message Review chooser status correction
+
+- `MessageReviewActivity` `Intent.createChooser()` खोलने के तुरंत बाद status पहले सीधे “WhatsApp/Email app खुला है” कह रहा था, जबकि उस समय केवल app chooser खुला होता है।
+- Status copy को ठीक किया: अब Email/WhatsApp/SMS chooser खुलने की बात बताता है और स्पष्ट करता है कि सही app चुनकर recipient/message जाँचने के बाद user स्वयं Send दबाए। इससे UI delivery/launch state को बढ़ा-चढ़ाकर नहीं बताता।
+- Commit: `1e9d196048e351f95d1cfe0fcab1d5b2ce33eb6a`। Source fetch से updated strings की पुष्टि की। Android Gradle/unit/device test अभी नहीं चला; latest code commit पर CI trigger/result pending है।
+- पिछले code+tracker head `cf2076ea199cd6b133eb8f3aebed6e880ca3a20a` पर Branch CI, Digital Life Core, Windows Companion और multilingual validation queued/in progress थे; APK Size Audit SKIPPED। इस result को नए commit का PASS न माना जाए।
+
+
+### 2026-12-23 — latest PR #423 CI recheck + Macro Protocol execution-boundary audit
+
+- PR #423 head `be7c696f0c3a6c7be3bfffdeace44105de0d3971` पर दोबारा authoritative run records जाँचे:
+  - Branch CI `51219193913`: SUCCESS
+  - Digital Life Core Tests `51219200288`: SUCCESS
+  - Windows Desktop Companion `51219200422`: SUCCESS
+  - Multilingual voice data validation `51219200463`: SUCCESS
+  - Android APK Size Audit `51219200243`: SKIPPED
+- Earlier Windows companion failure run `51115721835` में 129 tests में 2 failures + 1 error थे। बाद के Windows runs `51218652737` और `51219200422` SUCCESS हैं; इसलिए पुराने failures को current failure नहीं माना जाए। Android API 34/35 emulator matrix इस batch में नहीं चला।
+- Macro Protocol integration audit: `OperatorActivity` में पहले से live-screen observe → resolve → execute → verify वाला `OperatorEngine` path और `MainBrain` में encrypted action/command journals, typed `OperatorStep`, per-step approval तथा `UniversalCommandAdapterRegistry` मौजूद हैं। MainActivity का Macro Protocol अभी केवल preview/WorkflowEngine approval-state है; यह MainBrain/Operator path को invoke नहीं करता।
+- वर्तमान macro input `action_key|title` केवल label देता है; `type_text` जैसे action के लिए target field और value अलग-अलग संरचित रूप में उपलब्ध नहीं। इसलिए raw title को action target/value मानकर execution bridge जोड़ना unsafe होगा। कोई arbitrary macro execution या permission bypass नहीं जोड़ा गया।
+- अगला implementation gate: Macro Protocol के लिए structured, typed step schema (target/value/context), explicit Android-vs-Windows route, action-by-action fresh confirmation, live target resolution, existing MainBrain journals, postcondition verification और cancellation/stop integration; इसके बाद UI को वास्तविक execution path से जोड़ना और focused tests लिखना।
+- ये source/CI audits हैं; कोई live external action execute नहीं किया गया। APK size audit, consolidated Android Gradle/unit build, API 34 फिर API 35 sequential emulator tests और physical-device checks अभी pending हैं। No module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro Protocol typed-step contract implementation
+
+- `MacroProtocolCatalog.kt` में structured `MacroProtocolStepInput` जोड़ा: action key, display title, target, value, visible postcondition, required context और explicit Android/Windows platform अलग fields हैं। Display title को target/value की तरह interpret नहीं किया जाता।
+- Legacy `action_key|title` builder अभी भी केवल preview-only plan बनाता है; इससे पुराने UI को accidental executable permissions नहीं मिलतीं।
+- Typed plan strict validation करता है: allowlisted action, target/value requirements, input size/control-character bounds और supported platform route। Browser route को Android पर silently fallback नहीं किया जाता।
+- Typed plan का pure conversion `PlannedOperatorAction` बनाता है, लेकिन हर step approval-required रहता है और `explicitlyAuthorizedByUser=false`; conversion स्वयं queue या execute नहीं करता।
+- Saved macro destructive controls (जैसे Send/Pay/Publish) को अपने-आप pre-authorize नहीं कर सकता। ऐसे actions के लिए अलग explicit user-intent flow आवश्यक है; इस macro contract से send permission नहीं मिलती।
+- Focused tests जोड़े: title/target/value separation, missing target/value rejection, unsupported platform/formatting-control rejection और destructive Send pre-authorization rejection।
+- Commits: typed contract `1a16692e22dede08b5ee9b65753bf8da52ecd497`; tests `49960e1d0f013c8fb6db87dc7740450d9e606779`; destructive-action gate `1175d500b6670b2da18e5a43dd33baf43e2ce799`.
+- Digital Life Core Tests run `51231230185` on test commit `49960e1d0f013c8fb6db87dc7740450d9e606779` was IN_PROGRESS at last check; earlier core run `51231182232` on prior source/test commit `1868d3f91ec9ebf03af036a03e8f4847fd5930a7` was SUCCESS. The final safety-gate commit `1175d500...` was newer than those runs and therefore is NOT yet verified by CI.
+- Android APK Size Audit remained SKIPPED; API 34/35 final matrix and final consolidated Android build remain deferred. Macro UI is not yet wired to MainBrain; no live app/device action was executed. No module marked DONE-VERIFIED.
+
+
+- Verification refresh (2026-12-23): latest safety-gate commit `1175d500b6670b2da18e5a43dd33baf43e2ce799` पर Digital Life Core Tests run `51231266067`: SUCCESS; multilingual validation run `51231265898`: SUCCESS. Windows Companion `51231265851`, Branch CI `51231258402` और Android CI `51231258394` last check पर IN_PROGRESS थे। APK Size Audit `51231265814`: SKIPPED. Android API 34/35 emulator matrix को इससे PASS नहीं माना जाए।
+
+
+### 2026-12-23 — Macro Protocol → Main Brain → Operator handoff
+
+- Typed macro plans अब JSON transport के साथ भेजे जा सकते हैं। `MacroProtocolCatalog.fromJson()` untrusted JSON को strict typed-step validation से गुजारता है; `toJson()` केवल validated plan fields serialize करता है।
+- `toMainBrainRequest()` typed steps को ordered `MainBrain.WorkflowRequest` में बदलता है। हर step पर approval-required रहता है; sequence dependency भी explicit है।
+- MainActivity Future Intelligence workspace में typed JSON editor + review summary + explicit OPEN OPERATOR confirmation जोड़ा। Confirmation से पहले कोई Activity handoff या action नहीं होता।
+- OperatorActivity अब `macro_protocol_json` receive करके दोबारा strict parse करता है, full-plan review dialog दिखाता है, फिर MainBrain में queue करता है। MainBrain के existing Android/Windows routing, encrypted journals, live screen capture/target resolution, postcondition verification और per-step approval flow reuse होते हैं।
+- Operator screen में active Android Operator/Macro के लिए Stop control जोड़ा; यह engine cancellation request भेजता है, जिससे current safe boundary के बाद future steps रुकते हैं। Approval dialog खुला हो तो cancellation को प्रभावी करने के लिए उस step को decline करना होगा; approval prompt को Stop button अपने-आप dismiss नहीं करता।
+- Tests added for typed-plan JSON round-trip, invalid JSON/action rejection, MainBrain request ordering, target/value separation and approval/authorization boundaries.
+- Latest verified Digital Life Core Tests run `51259979019` on source commit `d81f46c61be45fe8a735ac81facf26a6cf210b15`: SUCCESS; multilingual validation `51259978974`: SUCCESS. These runs predate final UI/Operator handoff commits `b1fa02e...`, `da58e2e...`, `d81f46c...` and `32aabea...`; therefore latest handoff code is NOT yet CI-verified.
+- Android CI run `51259972152` and Branch CI `51259972275` were IN_PROGRESS on older commit `d81f46c...`; APK Size Audit `51259979050`: SKIPPED. API 34/35 sequential final matrix remains deferred. No live app action was executed; no module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro UI → OperatorActivity handoff wiring audit/fix
+
+- MainActivity में पहले से typed JSON review + explicit handoff था और OperatorActivity में typed JSON parser, final review dialog, MainBrain queue तथा per-step approval UI मौजूद थे।
+- Critical wiring gap मिला: OperatorActivity के `onCreate` में `handleMacroProtocolIntent(intent)` call नहीं था। इससे MainActivity से भेजा गया `macro_protocol_json` receive तो होता, लेकिन actual macro review/execution flow शुरू नहीं होता।
+- Fix commit `5318af20c90815cd5a7c02099a62cc16f7a0aac5`: `setContentView` के बाद `handleMacroProtocolIntent(intent)` invoke किया जाता है; Council intent handler अलग रखा गया है।
+- Existing Stop active Android Operator/Macro control active engine को cancel करता है; MainBrain cancellation predicate उसी engine state से जुड़ा है। प्रत्येक step का MainBrain approval अलग रहता है।
+- Current head पर earlier same-batch Digital Life Core Tests `51260288687`: SUCCESS; multilingual voice validation `51260288635`: SUCCESS. ये runs head `d0c6c29...` पर हैं, wiring fix commit `5318af2...` के बाद के नहीं; इसलिए fix अभी CI-verified नहीं है। Android CI, Branch CI और Windows Companion उस समय IN_PROGRESS; APK Size Audit SKIPPED।
+- अभी तक live device action, API 34/35 emulator test या final APK size audit नहीं किया गया। UI handoff fix source-level verified only; no module DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro handoff duplicate-dialog correction
+
+- OperatorActivity onCreate में Macro Protocol intent handler की call गलती से दो बार मौजूद थी। इससे एक ही typed macro के लिए दो final-review dialogs खुल सकते थे और user के दोहरे confirmation से duplicate workflow enqueue/execution का जोखिम बनता था।
+- दूसरी duplicate call हटाई; Council handler एक बार ही चलता है। Fix commit: 121c217199083a9f1de70bef1793ba842b003850.
+- यह source-level correction है। इस commit के बाद CI results अलग से verify किए बिना इसे CI-verified न माना जाए। API 34/35 और APK size audit अभी pending हैं। No module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro lifecycle audit + CI evidence refresh
+
+- Reviewed Macro handoff, MainBrain queue, step approval callbacks, terminal-state cleanup and Activity destruction cancellation.
+- Confirmed: typed request enters MainBrain; each planned step has requiresApproval=true; declining approval cancels the workflow; Activity onDestroy cancels the active OperatorEngine. No automatic replay is introduced by this flow.
+- Duplicate macro intent handler removal is present in commit 121c217199083a9f1de70bef1793ba842b003850.
+- CI for 121c217199083a9f1de70bef1793ba842b003850: Android CI run 51261132612 SUCCESS; Branch CI run 51261132669 SUCCESS; Core Tests run 51261140291 SUCCESS; Windows Companion run 51261140359 SUCCESS; Voice validation run 51261140323 SUCCESS. APK Size Audit run 51261140390 SKIPPED.
+- Later docs-only tracker commit c73a1e5ea30b202161f1ce26deecb1cb19dba64d also has Branch CI run 51261146115 SUCCESS, Core Tests 51261153076 SUCCESS, Windows Companion 51261153056 SUCCESS and Voice validation 51261153151 SUCCESS. Android CI result is from preceding source commit 121c217; APK Size Audit remains SKIPPED.
+- API 34/35 emulator matrix and APK/AAB size audit are NOT verified. Macro lifecycle review is source-level; no live device action was executed. No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Windows workflow recovery retry-path correction
+- Source commit: `842242e849b4d71b4f06b26a4b00f9e62f3c61a9`.
+- Recovery review, resume, और retry lookup अब `RUNNING` / `UNCERTAIN` के साथ `FAILED` command-step को भी पहचानते हैं। इससे user-confirmed “PC पर action नहीं हुआ” reconciliation के बाद queue failure होने पर retry record अगली recovery में गायब नहीं होगा।
+- यह change automatic replay सक्षम नहीं करता: retry के लिए user की explicit “action execute नहीं हुआ” confirmation और command-journal readiness अभी भी आवश्यक है; resume के लिए PC action की manual verification आवश्यक है।
+- Verification: source-level change recorded; इस turn में Gradle/Android/PC tests नहीं चलाए गए। API 34/35 emulator matrix और APK/AAB size audit final consolidated verification में pending हैं। इसे DONE-VERIFIED नहीं माना गया है।
+
+
+## 2026-12-23 — Windows planner capability alignment
+- Source commit: `73a0a19993da6c127fa6b5c4a53be403c795017b`.
+- Audit में मिला कि Universal Command Planner prompt Windows के लिए CLICK_TEXT / TYPE_TEXT / SCROLL actions बताता था, जबकि registered `WindowsCompanionCommandAdapter` केवल `OPEN_APP` advertise और dispatch करता है। Registry उन्हें fail-closed रोकता था, लेकिन planner contract भ्रामक था।
+- Prompt अब Windows के लिए केवल `OPEN_APP` plan करता है; unsupported PC actions पर empty plan देता है। Android live-screen verification और Windows PC UIA evidence के बीच कोई cross-platform substitution नहीं है।
+- Verification: source contract alignment inspected and committed; इस turn में automated tests/device tests नहीं चलाए गए। API 34/35 और APK/AAB size audit final consolidated verification में pending हैं। No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Windows FAILED-step retry reconciliation correction
+- Audit में मिला कि `retryInterruptedWorkflow` Windows branch `FAILED` command-step को भी lookup करता था, लेकिन उसे `reconcileForCapability()` में भेजता था; वह API केवल `UNCERTAIN` state से reconciliation स्वीकार करती है। इसलिए user द्वारा PC पर action न होने की पुष्टि के बाद भी पहले से `FAILED` step retry नहीं हो पाता था।
+- Fix: `UNCERTAIN` पर user-attested reconciliation पहले की तरह अनिवार्य है; पहले से `FAILED` step को उसी सुरक्षित state में retry source बनाया जाता है, बशर्ते attempt सीमा (2) पार न हुई हो। `RUNNING`/अन्य states fail-closed रहती हैं। कोई automatic retry नहीं जोड़ा गया।
+- Source commit: 3f603af2f3e483a54c60a6612abb522c07ab6670। इस बदलाव के लिए automated tests इस turn में नहीं चलाए गए; current commit का CI result pending है। API 34/35 और APK/AAB audit final consolidated verification में pending हैं। No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Recovery workflow command-journal identity persistence
+- Follow-up audit में मिला कि retry/resume नए scheduler workflow IDs बनाते हैं, जबकि durable command journal original `u_<workflowId>` capability पर रहता है। Process restart के बाद recovery lookup नए scheduler ID से journal नहीं ढूँढ पाता था।
+- `WorkflowRequest.recoveryCapability` अब bounded/validated payload field के रूप में original journal identity carry करता है। Review, resume और retry recovery उसी capability से journal खोजते हैं; newly created recovery workflows इसे आगे persist करते हैं। पुराने payloads के लिए original `u_<workflowId>` fallback बना हुआ है।
+- Source commit: `de953a474a8683bfd29d3d6529195a683060f895`। Automated tests इस turn में नहीं चले; latest source commit CI pending है। API 34/35 और APK/AAB audit अंतिम consolidated verification तक deferred हैं। No module marked DONE-VERIFIED.
+
+
+- Focused regression coverage: `MainBrainTest.recoveryCapabilityIsPersistedWithTheNewWorkflowId` checks that a recovered scheduler task stores the original command-journal capability in its durable payload. Test source commit: `7c1e7011753ed95028863b6cf2dbe989a3f4e96a`. Test/CI execution is pending; this test is not yet reported as passed.
+
+
+- Windows Companion result-path source audit: Android sender requires exactly one online mutually E2E-trusted Windows peer; result must match peer ID + action ID + action kind. PC receiver persists the command/idempotency claim before dispatch, requires fresh local per-action approval and an active grant for the exact paired requester, and only returns `VERIFIED` after a fresh post-dispatch foreground-window postcondition. Timeout/interruption is `UNKNOWN`/uncertain and no automatic resend occurs. This is source inspection only; no live PC action or runtime integration test was performed.
+
+
+## 2026-12-23 — Android workflow recovery plan selection
+- Audit finding: Resume/Retry preserve the original command capability across newly created scheduler plans, but findPlanIdByCapability() used singleOrNull(). After a retry created a second journal plan with the same capability, subsequent recovery lookup returned null.
+- Fix: lookup now scopes by original workflow action IDs and selects the newest matching plan by monotonic createdAt. It deliberately does not fall back to an older unfinished plan if the newest matching plan is terminal.
+- MainBrain Resume and Retry now pass their action-ID set into the lookup.
+- Added pure regression tests for reused capability/newest plan, action-ID mismatch, terminal newest-plan behavior, and different capabilities.
+- Source commits: 26f66baebbbfeee4f0cd9ddda02985956d616348, 2723695bef7a0c918546455ece4a5ac6d1b8ea9c; test commit: 4320a845166a358183f9780ba5b07f03c04e2c6f.
+- Tests and CI have not yet been confirmed passing. API 34/35 and APK/AAB size audit remain deferred to final consolidated verification.
+
+
+- Recovery follow-up: verified Resume could still fail when the latest command step was already `FAILED`: `reconcileForCapability()` intentionally only transitions `UNCERTAIN`, so manual PC verification or independent Android screen-journal evidence could not complete the step. Added `verifyCompletedForCapability()` restricted to `UNCERTAIN`/`FAILED` and two exact evidence codes (`user_manually_verified_pc`, `operator_screen_journal_verified`); MainBrain now uses it only after its existing explicit verification gates. No automatic completion/replay path was added.
+- Follow-up source commits: `29307ba18f4bbf3c60034f23c83bb5c1870aad9a` (review lookup scope), `d634d0326bd2622c0cabfe78755c36bebda912e4` (verified completion reconciliation), `e7c70574c888bce138d4d21410b703da7f3668cf` (MainBrain wiring). Tests/CI pending; no claim of runtime verification.
+
+- Added a pure recovery-transition policy and regression coverage: only `UNCERTAIN`/`FAILED` may become `SUCCEEDED` with the two whitelisted independent evidence codes; `PENDING`/`RUNNING` and transport-only evidence are rejected. Test commit: `d839df69de51de1034d0a01bb58e2a7f0f753d85`. This is test source, not a test-pass claim.
+
+- Journal corruption/read-error handling: Resume and review now wrap encrypted journal lookup/read operations and return a blocked/no-review result on failure instead of allowing storage exceptions to escape. Retry already used this fail-closed pattern. No fallback execution is introduced. Source commit: `8a818b969f943260015663f4ef1825ee266f3d20`.
+
+
+## CI evidence — recovery source batch (23 Dec 2026)
+- Android CI run `51272453384` for source commit `8a818b969f943260015663f4ef1825ee266f3d20`: workflow conclusion SUCCESS.
+- Windows PC companion tests/EXE packaging, backend API/policy tests, and custom voice source validation jobs: SUCCESS.
+- Android unit tests + APK/AAB build and API 34/35 emulator instrumentation: SKIPPED by the workflow's explicit `workflow_dispatch` + `run_final_emulator_matrix=true` gate. Therefore this is not an Android unit-test pass, not an emulator pass, and not an APK/AAB size result.
+- Branch CI run for that source commit was CANCELLED by workflow concurrency. No retry loop was started. Final API 34 then API 35 and APK/AAB size audit remain deferred until the complete implementation is ready.
+
+
+## 2026-12-23 — Home/Profile default avatar consistency
+- Source audit confirmed HomeScreen and ProfileScreen already share `appState.assistantAvatarUri`, but their fallback resources differed (`shraddha_ai_avatar` vs `shraddha_ai_hero`). This could display different default identities when no custom avatar is configured.
+- HomeScreen now uses the same `shraddha_ai_hero` fallback as ProfileScreen. Custom image/GIF/video URI behavior is unchanged.
+- Source commit: `0147f57e6304492b08c59de3d489a339ef14999e`. Visual runtime/screenshot verification remains pending; no UI module marked DONE-VERIFIED.
+
+- Profile keyboard-inset follow-up: full screen scan found `ProfileScreen` has editable display-name fields but was absent from the earlier keyboard-inset batch. Added `imePadding()` before its scroll container so the active field and Save action can remain reachable while the keyboard is open. Source commit: `59fadc3da4f22bcc588ecdc0125318c7c0799841`. Device visual verification is pending.
+
+
+## 2026-12-23 — Form-heavy screens keyboard-inset audit (follow-up batch)
+- Added `imePadding()` ahead of the scroll containers on Offline Task Handoff, App Builder Studio, CAD / 3D Studio, Data Vault, Expert Studio, Conversation History search, Offline Model, and Forge screens. This keeps focused inputs and lower form actions reachable when the Android keyboard is open.
+- Source commits: `3b01a0ffe667fa0e7c1620b9e9dda9e5d4c0f9a4`, `f651d037d85e3274c657b1ebfd001a5b1ff1765a`, `e8996f4ce98b5e778a8c1396fcbbe6f141566411`, `745113870761af7c8f70beabb750d8ff871f2e37`, `e78c2cce7b0f69961be330e18fc18f1cb29376f5`, `994f41f4124c771fa17e2a7de1c8cc3a30520065`, `4442ca41cfda2465b233005ab18e77eaba5b3d4a`, `a300d1bd87a79f6afb1df347ad48a7b2c5d1e8ff`.
+- Audit cross-check: Agent Council, People Memory, Device Center, Engineering Workbench, Communication Hub, Phone Call Agent, Plugin Manager, Project Lab, API Keys, Settings, Matter Commissioning, Smart Home, Social Publishing, YouTube Publishing, and Visual Lens already have keyboard insets on their main editable layouts. Screens with no editable text input were not changed.
+- Verification is source-level only; Gradle/device visual checks have not been run for this batch. API 34/35 emulator matrix and APK/AAB size audit remain deferred until the complete implementation is ready. No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Home quick-action label clipping correction
+- Small-width UI source audit found the two lower Home quick-action cards were fixed at 82dp while their icon, spacing, vertical padding, and two-line Hindi labels could require more height. This risked clipping the “कैमरे से पूछें” and “फोन से PC चलाएँ” labels on narrow screens.
+- Increased both lower quick-action card heights to 92dp. The Home screen remains vertically scrollable, and hero sizing stays responsive to screen height.
+- Source commit: `275b508bfd656c1d15bfccc3cfde9af2535e96aa`. No screenshot/device verification was run; UI runtime verification remains pending. API 34/35 final matrix and APK/AAB size audit remain deferred until the full implementation is ready. No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Agent Council evidence text clipping correction
+- Audit found the final background-task report was capped at 12 lines and each saved specialist-stage output at 6 lines with ellipsis, without an in-screen “open full result” action. This hid part of the execution evidence from the user.
+- Removed those display truncation limits so the complete report and saved stage outputs are readable in the existing vertically scrollable screen. No execution or storage behavior changed.
+- Source commits: `972ab6f77af9c3810381d9e35615cdf364e2739e`, `5fd349cf32439fe973a023910931746855f7c42a`. Runtime/screenshot verification remains pending; no test pass is claimed. API 34/35 final matrix and APK/AAB size audit remain deferred until implementation completion. No module marked DONE-VERIFIED.

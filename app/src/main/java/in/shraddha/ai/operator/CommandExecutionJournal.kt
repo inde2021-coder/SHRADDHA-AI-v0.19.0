@@ -39,6 +39,39 @@ data class CommandTaskPlan(
  * UNCERTAIN is deliberately non-runnable until an adapter independently reconciles the
  * side effect. This prevents blind duplicate sends/submits after a timeout or process death.
  */
+/**
+ * Pure selector for durable workflow recovery. A newer plan supersedes older plans
+ * sharing the same capability; terminal newest plans intentionally block fallback
+ * to stale unfinished plans.
+ */
+internal fun selectLatestRecoveryPlan(
+    plans: List<CommandTaskPlan>,
+    capability: String,
+    actionIds: Set<String>
+): CommandTaskPlan? {
+    if (capability.isBlank()) return null
+    return plans.asSequence()
+        .filter { plan ->
+            plan.steps.any { step ->
+                step.capability == capability &&
+                    (actionIds.isEmpty() || step.id in actionIds)
+            }
+        }
+        .maxByOrNull { it.createdAt }
+}
+
+internal fun verifiedCompletionTargetState(
+    currentState: CommandStepState,
+    evidenceCode: String
+): CommandStepState? {
+    if (evidenceCode !in setOf("operator_screen_journal_verified", "user_manually_verified_pc")) return null
+    return when (currentState) {
+        CommandStepState.UNCERTAIN, CommandStepState.FAILED, CommandStepState.SUCCEEDED ->
+            CommandStepState.SUCCEEDED
+        else -> null
+    }
+}
+
 class CommandExecutionJournal(context: Context) {
     private val store = EncryptedFeatureStore(context.applicationContext)
 
@@ -101,12 +134,61 @@ class CommandExecutionJournal(context: Context) {
     @Synchronized
     fun get(planId: String): CommandTaskPlan? = loadAll().firstOrNull { it.id == planId }
 
-    /** Finds the unique plan tagged to a universal workflow for safe process-restart recovery. */
+    /**
+     * Finds the newest plan for a recovered workflow. A capability is deliberately
+     * preserved across resume/retry plans, so historical matches are expected.
+     * Restrict by the original workflow's action IDs when available; choosing the
+     * newest matching plan prevents stale completed/failed plans from shadowing a retry.
+     */
     @Synchronized
-    fun findPlanIdByCapability(capability: String): String? {
-        if (!safeCapability(capability)) return null
-        val matches = loadAll().filter { plan -> plan.steps.any { it.capability == capability } }
-        return matches.singleOrNull()?.id
+    fun findPlanIdByCapability(
+        capability: String,
+        actionIds: Set<String> = emptySet()
+    ): String? {
+        if (!safeCapability(capability) ||
+            actionIds.any { !safeIdentifier(it, 80) }) return null
+        return selectLatestRecoveryPlan(loadAll(), capability, actionIds)?.id
+    }
+
+    /**
+     * Marks a previously uncertain/failed step complete only when an independent
+     * screen journal or an explicit PC inspection confirms the postcondition.
+     */
+    @Synchronized
+    fun verifyCompletedForCapability(
+        capability: String,
+        stepId: String,
+        evidenceCode: String
+    ): CommandTaskStep? {
+        if (!safeCapability(capability) || !safeIdentifier(stepId, 80)) return null
+        val code = safeCode(evidenceCode)
+        if (code !in setOf("operator_screen_journal_verified", "user_manually_verified_pc")) return null
+        val plans = loadAll()
+        val candidates = plans.filter { plan ->
+            plan.steps.any { step ->
+                step.id == stepId && step.capability == capability &&
+                    step.state in setOf(CommandStepState.UNCERTAIN, CommandStepState.FAILED)
+            }
+        }
+        val plan = candidates.maxByOrNull { it.createdAt }
+        if (plan != null) {
+            return updateStep(plan.id, stepId) { step ->
+                if (step.capability != capability) null
+                else {
+                    val verifiedState = verifiedCompletionTargetState(step.state, code) ?: return@updateStep null
+                    step.copy(
+                        state = verifiedState,
+                        resultCode = code,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+        }
+        return plans.asSequence()
+            .filter { it.steps.any { step -> step.id == stepId && step.capability == capability } }
+            .maxByOrNull { it.createdAt }
+            ?.steps?.firstOrNull { it.id == stepId && it.capability == capability &&
+                it.state == CommandStepState.SUCCEEDED && it.resultCode == code }
     }
 
     /** Reconciles one interrupted universal step only after the separate Operator journal verified it. */

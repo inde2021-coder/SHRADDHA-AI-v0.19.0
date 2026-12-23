@@ -23,6 +23,8 @@ import java.io.File
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
+import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
 
 /** Local-only Indic microphone pipeline; no network client or cloud fallback exists here. */
 class OfflineIndicVoiceSession(
@@ -65,11 +67,27 @@ class OfflineIndicVoiceSession(
         failureMessage: String
     ) {
         if (muted || !running.get() || sessionEpoch.get() != epoch) return
-        val result = OfflineShraddhaVoiceRuntime.speak(context, text, language)
-        if (running.get() && sessionEpoch.get() == epoch) {
-            emitStatus(result.fold({ successMessage }, {
-                failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
-            }))
+        scope.launch {
+            val charviLanguage = when (language) {
+                OfflineShraddhaVoiceRuntime.Language.HINDI -> "hi"
+                OfflineShraddhaVoiceRuntime.Language.ENGLISH -> "en"
+                else -> null
+            }
+            val charviReady = charviLanguage != null && runCatching {
+                MithiTinyAssetManager.isInstalled(context.applicationContext)
+            }.getOrDefault(false)
+            val result = if (charviReady) {
+                MithiTinyCharviRuntime.speak(context, text, charviLanguage!!) {
+                    !muted && running.get() && sessionEpoch.get() == epoch
+                }
+            } else {
+                OfflineShraddhaVoiceRuntime.speak(context, text, language)
+            }
+            if (running.get() && sessionEpoch.get() == epoch) {
+                emitStatus(result.fold({ successMessage }, {
+                    failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
+                }))
+            }
         }
     }
     private val pendingSegments = ArrayDeque<FloatArray>()
@@ -312,6 +330,7 @@ class OfflineIndicVoiceSession(
                 while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
             }
             OfflineShraddhaVoiceRuntime.stop()
+            MithiTinyCharviRuntime.stop()
             emitStatus("Microphone muted")
         } else if (running.get()) {
             emitStatus("Microphone unmuted")
@@ -332,6 +351,7 @@ class OfflineIndicVoiceSession(
         audio = null
         // Stopping the microphone/session must also stop any in-progress local TTS playback.
         OfflineShraddhaVoiceRuntime.stop()
+        MithiTinyCharviRuntime.stop()
         segmenter.reset()
         emitStatus("Offline microphone stopped")
     }
