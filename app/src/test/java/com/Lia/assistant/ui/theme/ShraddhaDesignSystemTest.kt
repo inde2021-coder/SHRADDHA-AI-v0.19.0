@@ -29,7 +29,7 @@ class ShraddhaDesignSystemTest {
                 val value = channel.toDouble()
                 return if (value <= 0.04045) value / 12.92 else Math.pow((value + 0.055) / 1.055, 2.4)
             }
-            return 0.2126 * linear(foreground = color.red) +
+            return 0.2126 * linear(color.red) +
                 0.7152 * linear(color.green) +
                 0.0722 * linear(color.blue)
         }
