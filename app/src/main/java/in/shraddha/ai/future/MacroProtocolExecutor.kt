@@ -146,6 +146,24 @@ class MacroProtocolExecutor(
     @Synchronized
     fun current(): WorkflowSnapshot = requireSnapshot()
 
+    /** Read-only command access for a trusted platform host to construct evidence. */
+    @Synchronized
+    fun currentCommandForHost(): OperatorStep? {
+        val current = requireSnapshot()
+        return plan?.steps?.getOrNull(current.currentStep)?.command?.copy()
+    }
+
+    /** Fail a freshly approved step before dispatch when its live precondition is unavailable. */
+    @Synchronized
+    fun failBeforeDispatch(reason: String): WorkflowSnapshot {
+        val current = requireSnapshot()
+        check(current.status == WorkflowStatus.RUNNING) {
+            "A freshly approved step is required before reporting a pre-dispatch failure"
+        }
+        snapshot = engine.markFailed(current, reason.take(240))
+        return snapshot!!
+    }
+
     private fun requireSnapshot(): WorkflowSnapshot =
         checkNotNull(snapshot) { "No macro plan has been started" }
 }
