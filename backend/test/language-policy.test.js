@@ -36,6 +36,8 @@ test('AUTO policy mirrors clear code-switching without unnecessary clarification
   assert.match(prompt, /do not ask which language the user meant/);
   assert.match(prompt, /distinguish transliteration or script conversion from translation/);
   assert.match(prompt, /literal translation, natural translation/);
+  assert.match(prompt, /DICTIONARY POLICY/);
+  assert.match(prompt, /Never invent an entry/);
   assert.match(prompt, /keep those words unchanged/);
 });
 
