@@ -6,6 +6,7 @@ import `in`.shraddha.ai.operator.OperatorEngine
 import `in`.shraddha.ai.operator.OperatorEvent
 import `in`.shraddha.ai.operator.ScreenSnapshot
 import `in`.shraddha.ai.operator.UniversalCommandAdapterRegistry
+import android.os.Looper
 
 /**
  * Android host for the approval-gated macro coordinator.
@@ -40,6 +41,9 @@ class AndroidMacroProtocolHost(
      */
     @Synchronized
     fun executeAndVerifyApprovedStep(): WorkflowSnapshot {
+        check(Looper.myLooper() != Looper.getMainLooper()) {
+            "Macro execution must run on a worker thread; the Android main thread must remain responsive"
+        }
         check(executor.current().status == WorkflowStatus.RUNNING) {
             "A fresh approval is required before capturing and dispatching a macro step"
         }
@@ -53,17 +57,11 @@ class AndroidMacroProtocolHost(
 
         val command = executor.currentCommandForHost()
             ?: return executor.verifyCurrentStep(unavailableEvidence())
-        val expected = command.expectedVisibleText.trim()
-        val evidence = MacroProtocolVerificationEvidence(
-            beforeFingerprint = fingerprint(before),
-            currentFingerprint = fingerprint(after),
-            expectedTextAbsentBefore = expected.isNotBlank() &&
-                before.elements.none { visibleText(it).contains(expected, ignoreCase = true) },
-            visibleText = after.elements.flatMap { element ->
-                listOf(element.text, element.description, element.hintText)
-            }.filter { it.isNotBlank() }.take(500),
-            capturedAtElapsedNanos = System.nanoTime()
-        )
+        val evidence = MacroProtocolScreenEvidence.fromSnapshots(
+            before = before,
+            after = after,
+            expectedVisibleText = command.expectedVisibleText
+        ) ?: return executor.verifyCurrentStep(unavailableEvidence())
         return executor.verifyCurrentStep(evidence)
     }
 
@@ -88,27 +86,4 @@ class AndroidMacroProtocolHost(
         capturedAtElapsedNanos = System.nanoTime()
     )
 
-    private fun visibleText(element: `in`.shraddha.ai.operator.ScreenElement): String =
-        listOf(element.text, element.description, element.hintText).joinToString(" ")
-
-    private fun fingerprint(snapshot: ScreenSnapshot): String {
-        val canonical = buildString {
-            append(snapshot.packageName).append('|').append(snapshot.activityName)
-            snapshot.elements.forEach { element ->
-                append('|').append(element.id).append(':')
-                    .append(element.text).append(':').append(element.description)
-                    .append(':').append(element.hintText).append(':')
-                    .append(element.className).append(':').append(element.packageName)
-                    .append(':').append(element.screenLeft).append(',')
-                    .append(element.screenTop).append(',')
-                    .append(element.screenRight).append(',')
-                    .append(element.screenBottom).append(':')
-                    .append(element.clickable).append(':').append(element.editable)
-                    .append(':').append(element.password).append(':').append(element.scrollable)
-            }
-        }
-        return java.security.MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-    }
 }
