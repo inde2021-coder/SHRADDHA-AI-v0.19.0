@@ -5,6 +5,8 @@ import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.PlannedOperatorAction
 import `in`.shraddha.ai.operator.UniversalCommandPlatform
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * ULTRON-inspired macro protocol planner.
@@ -113,10 +115,54 @@ data class MacroProtocolPlan(val id: String, val title: String, val steps: List<
         actions = toOperatorActions(),
         priority = 2
     )
+
+    /** JSON transport to OperatorActivity; contains only the reviewed typed plan. */
+    fun toJson(): String = JSONObject().put("id", id).put("title", title).put(
+        "steps", JSONArray().apply {
+            steps.forEach { step ->
+                put(JSONObject()
+                    .put("actionKey", step.action.key)
+                    .put("title", step.title)
+                    .put("target", step.target)
+                    .put("value", step.value)
+                    .put("expectedVisibleText", step.expectedVisibleText)
+                    .put("requiredContextText", step.requiredContextText)
+                    .put("expectedMessageText", step.expectedMessageText)
+                    .put("platform", step.platform.name))
+            }
+        }
+    ).toString()
 }
 
 object MacroProtocolCatalog {
     private const val MAX_STEPS = 24
+
+    /** Parse untrusted UI JSON through the same strict typed-plan validation as programmatic input. */
+    fun fromJson(raw: String): MacroProtocolPlan {
+        require(raw.length in 2..64_000) { "Macro JSON size must be 2-64,000 characters" }
+        val root = JSONObject(raw)
+        val array = root.getJSONArray("steps")
+        val inputs = (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            MacroProtocolStepInput(
+                actionKey = item.getString("actionKey"),
+                title = item.getString("title"),
+                target = item.optString("target"),
+                value = item.optString("value"),
+                expectedVisibleText = item.optString("expectedVisibleText"),
+                requiredContextText = item.optString("requiredContextText"),
+                expectedMessageText = item.optString("expectedMessageText"),
+                platform = UniversalCommandPlatform.valueOf(
+                    item.optString("platform", UniversalCommandPlatform.ANDROID_ACCESSIBILITY.name)
+                )
+            )
+        }
+        return createTyped(
+            id = root.getString("id"),
+            title = root.getString("title"),
+            inputs = inputs
+        )
+    }
     private const val MAX_TARGET = 160
     private const val MAX_VALUE = 1_000
     private const val MAX_POSTCONDITION = 300
