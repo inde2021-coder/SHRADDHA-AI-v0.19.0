@@ -1,5 +1,9 @@
 package `in`.shraddha.ai.future
 
+import `in`.shraddha.ai.operator.OperatorActionType
+import `in`.shraddha.ai.operator.OperatorStep
+import `in`.shraddha.ai.operator.OperatorStepInputPolicy
+
 /**
  * ULTRON-inspired macro protocol planner.
  *
@@ -57,6 +61,32 @@ object MacroProtocolCatalog {
      * Builds a plan from explicit user-selected actions. Unknown action IDs fail closed.
      * The caller must not turn free-form command text into action IDs without review.
      */
+    /**
+     * Builds a typed plan using the existing OperatorStep target/value/context/platform contract.
+     * This does not dispatch actions; a host must obtain fresh approval and verify each step.
+     */
+    fun createTyped(id: String, title: String, commands: List<OperatorStep>): MacroProtocolPlan {
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Invalid protocol ID" }
+        require(title.isNotBlank() && title.length <= 120) { "Invalid protocol title" }
+        require(commands.isNotEmpty() && commands.size <= MAX_STEPS) {
+            "A protocol must contain 1-$MAX_STEPS steps"
+        }
+        val steps = commands.mapIndexed { index, command ->
+            require(OperatorStepInputPolicy.isValid(command)) { "Invalid command input at step ${index + 1}" }
+            val action = when (command.action) {
+                OperatorActionType.OPEN_APP -> MacroAction.OPEN_APP
+                OperatorActionType.BACK -> MacroAction.BACK
+                OperatorActionType.SCROLL_FORWARD -> MacroAction.SCROLL_FORWARD
+                OperatorActionType.SCROLL_BACKWARD -> MacroAction.SCROLL_BACKWARD
+                OperatorActionType.CLICK_TEXT -> MacroAction.CLICK_TEXT
+                OperatorActionType.TYPE_TEXT -> MacroAction.TYPE_TEXT
+                else -> throw IllegalArgumentException("Action is not allowlisted: ${command.action}")
+            }
+            MacroProtocolStep("step_${index + 1}", action, command.action.name.replace('_', ' ').lowercase(), command)
+        }
+        return MacroProtocolPlan(id, title.trim(), steps)
+    }
+
     fun create(
         id: String,
         title: String,
