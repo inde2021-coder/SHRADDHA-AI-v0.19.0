@@ -72,6 +72,7 @@ test('Web language preference and speech locale helpers support configured langu
   assert.equal(speechRecognitionLocale('MARATHI', 'en-US'), 'mr-IN');
   assert.equal(speechRecognitionLocale('SANSKRIT', 'en-US'), 'sa-IN');
   assert.equal(speechRecognitionLocale('AUTO', 'en-US'), 'en-IN');
+  assert.equal(speechRecognitionLocale('AUTO', 'fr-FR'), null);
   assert.equal(speechRecognitionLocale('PAWARI', 'hi-IN'), null);
 });
 
@@ -82,6 +83,7 @@ test('Web auto voice output uses language markers and fails closed on ambiguous 
   assert.equal(speechSynthesisLocale('AUTO', 'hello, what can you do'), 'en-IN');
   assert.equal(speechSynthesisLocale('AUTO', 'unfamiliar roman text'), null);
   assert.equal(speechSynthesisLocale('AUTO', 'अस्पष्ट देवनागरी पाठ'), null);
+  assert.equal(speechSynthesisLocale('AUTO', '12345'), null);
   assert.equal(speechSynthesisLocale('PAWARI', 'मदत'), null);
 });
 
