@@ -89,7 +89,8 @@ class UniversalCommandAdapterRegistry {
                 reason = "The selected adapter was removed before dispatch. " + suggestedAlternative(step.action))
         val executed = runCatching { adapter.execute(step, confirmed) }.getOrDefault(false)
         return if (executed) UniversalCommandDispatchResult(
-            UniversalCommandDispatchStatus.EXECUTED, adapter.id, "Adapter reported verified execution.")
+            UniversalCommandDispatchStatus.EXECUTED, adapter.id,
+            "Adapter reported dispatch success; independent postcondition verification is still required.")
         else UniversalCommandDispatchResult(UniversalCommandDispatchStatus.ADAPTER_FAILED, adapter.id,
             "The adapter did not verify the action. Do not report success or blindly retry an external side effect.")
     }
