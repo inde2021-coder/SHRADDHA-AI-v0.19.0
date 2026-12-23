@@ -11,6 +11,7 @@ from pc_companion.model_library import (
     remove_pack,
     runtime_environment,
     apply_runtime_environment,
+    deactivate_runtime_environment,
 )
 
 
@@ -139,6 +140,24 @@ class ModelLibraryTests(unittest.TestCase):
     def test_activation_rejects_unmanaged_environment_keys(self):
         with self.assertRaisesRegex(ValueError, "unsupported key"):
             apply_runtime_environment({"PATH": "/tmp/untrusted"})
+
+
+    def test_removing_activated_pack_clears_only_its_runtime_route(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library = base / "library"
+            self._make_pack(source)
+            install_pack(source, library)
+            pack = list_installed(library)[0]
+            active = runtime_environment(pack)
+            environment = dict(active)
+            environment["SHRADDHA_ASR_MODEL_EN"] = "/models/other/model.onnx"
+            remove_pack("hi-asr-test", library, confirm=True)
+            deactivate_runtime_environment(active, environment)
+            self.assertNotIn("SHRADDHA_ASR_MODEL_HI", environment)
+            self.assertEqual(environment["SHRADDHA_ASR_MODEL_EN"], "/models/other/model.onnx")
+
 
     def test_removal_requires_explicit_confirmation(self):
         with tempfile.TemporaryDirectory() as temp:
