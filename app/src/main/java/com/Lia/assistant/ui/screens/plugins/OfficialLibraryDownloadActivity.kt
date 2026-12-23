@@ -292,14 +292,40 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "Android file picker ने सुरक्षित document URI नहीं दिया।", Toast.LENGTH_LONG).show()
             return
         }
-        runCatching {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
-        }.onFailure {
-            android.util.Log.i("ShraddhaLibrary", "Destination provider did not grant persistable access", it)
+        val requiredGrantFlags =
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val grantedFlags = data?.flags ?: 0
+        val persistableFlag = android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        if ((grantedFlags and requiredGrantFlags) != requiredGrantFlags ||
+            (grantedFlags and persistableFlag) == 0) {
+            Toast.makeText(
+                this,
+                "चुने हुए storage provider ने स्थायी read/write permission नहीं दी। Download शुरू नहीं किया गया; कृपया दूसरा save location चुनें।",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        try {
+            contentResolver.takePersistableUriPermission(uri, grantedFlags and requiredGrantFlags)
+        } catch (error: SecurityException) {
+            Toast.makeText(
+                this,
+                "Storage permission सुरक्षित नहीं हो सकी। Download शुरू नहीं किया गया: ${error.message}",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val persistedGrant = contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && it.isWritePermission
+        }
+        if (!persistedGrant) {
+            Toast.makeText(
+                this,
+                "Storage provider की स्थायी permission की पुष्टि नहीं हुई। Download शुरू नहीं किया गया।",
+                Toast.LENGTH_LONG
+            ).show()
+            return
         }
         downloadToUserUri(url, name, uri)
     }
