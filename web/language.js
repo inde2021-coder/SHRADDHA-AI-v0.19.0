@@ -14,7 +14,7 @@ const HINDI_LATIN = new Set(['hai', 'hain', 'kya', 'kaise', 'kyun', 'mujhe', 'aa
 const MARATHI_LATIN = new Set(['mala', 'majha', 'majhi', 'majhe', 'ahe', 'aahe', 'aahat', 'tumhi', 'kuthe', 'pahije', 'udya', 'nako', 'mhanje']);
 const MARATHI_DEVANAGARI = ['मला', 'माझा', 'माझी', 'माझे', 'आहे', 'आहेत', 'नाही', 'तुम्ही', 'कुठे', 'पाहिजे', 'म्हणजे', 'आणि'];
 const SANSKRIT_DEVANAGARI = ['अहम्', 'त्वम्', 'अस्ति', 'भवति', 'गच्छामि', 'करोति', 'कथम्', 'कुत्र', 'नमः'];
-const HINDI_DEVANAGARI = ['आप', 'कैसे', 'हैं', 'क्या', 'है', 'नहीं', 'मुझे', 'मैं', 'तुम', 'कहाँ', 'क्यों', 'करना', 'करो', 'बताओ', 'अभी', 'फिर', 'बहुत', 'चाहिए', 'मेरा', 'मेरी', 'और', 'लेकिन'];
+const HINDI_DEVANAGARI = ['आप', 'कैसे', 'हैं', 'क्या', 'है', 'नमस्ते', 'नहीं', 'मुझे', 'मैं', 'तुम', 'कहाँ', 'क्यों', 'करना', 'करो', 'बताओ', 'अभी', 'फिर', 'बहुत', 'चाहिए', 'मेरा', 'मेरी', 'और', 'लेकिन'];
 const ENGLISH_LATIN = new Set(['hello', 'hey', 'what', 'when', 'where', 'why', 'how', 'the', 'is', 'are', 'can', 'please', 'thanks', 'you', 'your', 'this', 'that', 'have', 'do', 'does', 'open', 'show', 'tell', 'help', 'need', 'want', 'weather', 'today', 'and', 'but']);
 
 /**
