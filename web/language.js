@@ -14,8 +14,8 @@ const ENGLISH_LATIN = new Set(['hello', 'hey', 'what', 'when', 'where', 'why', '
 export function detectLanguage(text) {
   const value = String(text || '').normalize('NFC').toLowerCase().trim();
   if (!value || value.length > 5000) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
-  const words = value.match(/[a-z']+|\\p{Script=Devanagari}+/gu) || [];
-  const devanagari = /\\p{Script=Devanagari}/u.test(value);
+  const words = value.match(/[a-z']+|\p{Script=Devanagari}+/gu) || [];
+  const devanagari = /\p{Script=Devanagari}/u.test(value);
   const latin = /[a-z]/i.test(value);
   if (devanagari && latin) return { language: 'UNKNOWN', languages: [], codeSwitched: true };
   const scores = {
