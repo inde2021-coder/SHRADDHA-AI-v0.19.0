@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale } from './language.js';
+import { detectLanguage, normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale } from './language.js';
 import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
@@ -75,6 +75,21 @@ test('Web language selector normalizes only the configured language choices', ()
     assert.equal(normalizeLanguagePreference(language.toLowerCase()), language);
   }
   assert.equal(normalizeLanguagePreference('unknown-language'), 'AUTO');
+});
+
+test('Web language detection mirrors Android and PC configured marker policy', () => {
+  assert.equal(detectLanguage('theek ho mujhe batao').language, 'HINGLISH');
+  assert.equal(detectLanguage('tumhe kya chahiye').language, 'HINGLISH');
+  assert.equal(detectLanguage('hello please help me').language, 'ENGLISH');
+  assert.equal(detectLanguage('नमस्ते, मुझे मदद चाहिए').language, 'HINDI');
+  assert.equal(detectLanguage('मला मदत पाहिजे').language, 'MARATHI');
+  assert.equal(detectLanguage('अहम् विद्यालयं गच्छामि').language, 'SANSKRIT');
+  assert.equal(detectLanguage('नमस्ते hello').language, 'HINGLISH');
+  assert.equal(detectLanguage('मला please help').language, 'UNKNOWN');
+  assert.equal(detectLanguage('पावरी अज्ञात वाक्य').language, 'UNKNOWN');
+  assert.equal(detectLanguage('unfamiliar roman words').language, 'UNKNOWN');
+  assert.equal(detectLanguage(''), 'UNKNOWN');
+  assert.equal(detectLanguage('hello '.repeat(1001)).language, 'UNKNOWN');
 });
 
 test('Web speech recognition uses the selected locale and blocks unverified Powari ASR', () => {
