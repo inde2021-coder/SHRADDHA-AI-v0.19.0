@@ -110,7 +110,7 @@ class LanguageLabDialog:
                     from .language_runtime import IndicTrans2Runtime
                 except (ImportError, ValueError):
                     from language_runtime import IndicTrans2Runtime
-                return IndicTrans2Runtime(model_dir or None).translate(text_value, source_code, target_code)
+                return IndicTrans2Runtime(model_dir or None).translate(text_value, resolved_source, target_code)
             self._run(task, lambda value: (outgoing.delete("1.0", "end"), outgoing.insert("1.0", value)))
         ttk.Button(page, text="TRANSLATE OFFLINE", command=translate).pack(anchor="w", pady=6)
 
