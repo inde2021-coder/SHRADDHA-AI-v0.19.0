@@ -2,7 +2,7 @@ package `in`.shraddha.ai.learning
 
 /** A licensed candidate is not the same as an integrated, evaluated or installed model. */
 object LanguageModelCapabilityCatalog {
-    enum class State { READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED }
+    enum class State { READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED, NOT_AVAILABLE }
     data class LanguageCapability(
         val code: String, val name: String,
         val asrCandidate: String, val asrState: State,
@@ -15,6 +15,10 @@ object LanguageModelCapabilityCatalog {
             "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
             "AI4Bharat IndicTrans2 (MIT)", State.CANDIDATE_NOT_INTEGRATED,
             "Offline ASR runtime is integrated. Local Piper/VITS TTS runtime is integrated; import requires a licensed voice pack with per-file SHA-256 verification. Translation requests can use the configured chat provider while online; a native Android offline translation model is not integrated. Local IndicTrans2 is available in the optional paired-PC Language Lab when installed."),
+        LanguageCapability("hi-en", "Hinglish", "Hindi/English recognition locale; no dedicated bilingual ASR model", State.CANDIDATE_NOT_INTEGRATED,
+            "No verified bilingual Hinglish voice", State.NOT_AVAILABLE,
+            "Route through Hindi/English translation pairs; no separate Hinglish model", State.CANDIDATE_NOT_INTEGRATED,
+            "Hinglish text chat is supported by the prompt policy. Speech recognition uses a selected Hindi/English locale and may not preserve all code-switches. Speech synthesis deliberately remains text-only until a verified bilingual voice is available; never substitute a Hindi-only voice. Translation uses Hindi/English routes rather than claiming a standalone Hinglish model."),
         LanguageCapability("en", "English", "sherpa-onnx NeMo FastConformer / Whisper candidate", State.CANDIDATE_NOT_INTEGRATED,
             "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
             "IndicTrans2 English-Indic", State.CANDIDATE_NOT_INTEGRATED,
