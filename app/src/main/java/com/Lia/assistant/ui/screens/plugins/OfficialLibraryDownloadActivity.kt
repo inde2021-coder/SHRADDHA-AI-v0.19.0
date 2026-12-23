@@ -799,11 +799,24 @@ class OfficialLibraryDownloadActivity : Activity() {
                     .setMessage("इससे केवल SHRADDHA AI की history हटेगी। Download की गई files delete नहीं होंगी।")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
-                        val cleared = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
+                        val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
+                        val historyUris = runCatching {
+                            val raw = prefs.getString(HISTORY_KEY, "[]").orEmpty()
+                            require(raw.length <= MAX_HISTORY_JSON_CHARS)
+                            val entries = org.json.JSONArray(raw)
+                            (0 until entries.length()).mapNotNull { index ->
+                                val item = entries.optJSONObject(index) ?: return@mapNotNull null
+                                item.optString("uri").takeIf {
+                                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(it)
+                                }
+                            }.toSet()
+                        }.getOrDefault(emptySet())
+                        val cleared = prefs.edit()
                             .remove(HISTORY_KEY)
                             .remove(HISTORY_BACKUP_KEY)
                             .commit()
                         if (cleared) {
+                            releaseUnusedHistoryGrants(historyUris, org.json.JSONArray())
                             Toast.makeText(this, "Download history साफ़ कर दी गई। Download की गई files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(this, "History साफ़ नहीं हो सकी। कृपया दोबारा कोशिश करें।", Toast.LENGTH_LONG).show()
@@ -839,6 +852,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
                 "History update could not be saved."
             }
+            releaseUnusedHistoryGrants(setOf(uriText), updated)
             true
         }.getOrDefault(false)
         Toast.makeText(
@@ -847,6 +861,31 @@ class OfficialLibraryDownloadActivity : Activity() {
             else "History entry नहीं हटाई जा सकी। दोबारा कोशिश करें।",
             if (result) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
         ).show()
+    }
+
+    /**
+     * Drop only this app's persisted SAF grant after its last history reference is gone.
+     * The user-selected document is never deleted or modified by history cleanup.
+     */
+    private fun releaseUnusedHistoryGrants(candidateUris: Set<String>, remainingHistory: org.json.JSONArray) {
+        val stillReferenced = (0 until remainingHistory.length()).mapNotNull { index ->
+            remainingHistory.optJSONObject(index)?.optString("uri")
+        }.toSet()
+        candidateUris.filter { it !in stillReferenced }.forEach { rawUri ->
+            if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(rawUri)) return@forEach
+            val uri = Uri.parse(rawUri)
+            val grant = contentResolver.persistedUriPermissions.firstOrNull { it.uri == uri }
+                ?: return@forEach
+            var flags = 0
+            if (grant.isReadPermission) flags = flags or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            if (grant.isWritePermission) flags = flags or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            if (flags != 0) {
+                runCatching { contentResolver.releasePersistableUriPermission(uri, flags) }
+                    .onFailure {
+                        android.util.Log.w("ShraddhaLibrary", "Unable to release an unused Library SAF grant", it)
+                    }
+            }
+        }
     }
 
     /** Independently hashes the persisted document and checks its exact byte length. */
