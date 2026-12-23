@@ -1152,3 +1152,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Follow-up source commits: `29307ba18f4bbf3c60034f23c83bb5c1870aad9a` (review lookup scope), `d634d0326bd2622c0cabfe78755c36bebda912e4` (verified completion reconciliation), `e7c70574c888bce138d4d21410b703da7f3668cf` (MainBrain wiring). Tests/CI pending; no claim of runtime verification.
 
 - Added a pure recovery-transition policy and regression coverage: only `UNCERTAIN`/`FAILED` may become `SUCCEEDED` with the two whitelisted independent evidence codes; `PENDING`/`RUNNING` and transport-only evidence are rejected. Test commit: `d839df69de51de1034d0a01bb58e2a7f0f753d85`. This is test source, not a test-pass claim.
+
+- Journal corruption/read-error handling: Resume and review now wrap encrypted journal lookup/read operations and return a blocked/no-review result on failure instead of allowing storage exceptions to escape. Retry already used this fail-closed pattern. No fallback execution is introduced. Source commit: `8a818b969f943260015663f4ef1825ee266f3d20`.
