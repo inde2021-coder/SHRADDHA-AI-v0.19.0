@@ -76,3 +76,9 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - Consolidated Android, Web/backend and Windows PC tests after the final implementation commit, followed by device/native-speaker validation.
 
 **Completion rule:** the full Language Module remains incomplete until all release blockers that are part of the promised product scope are resolved. Unsupported capabilities must remain explicitly unavailable rather than silently falling back to another language.
+## 2026-12-23 implementation update (coding only)
+
+- Added four further graded lessons to the existing pathway asset: HI-05, EN-05, MR-05 and SA-05. Together with HI-04, EN-04, MR-04 and SA-04, the starter pathway now contains eight lesson units with objectives, explanations, worked examples, exercises and answer keys.
+- Bumped the registered pathway pack to version 1.1.0 and added installer assertions for its asset path and version.
+- Added a Home Screen shortcut to the existing Plugin Manager / official Library entry. This reuses the current official download browser and history instead of creating a second download store.
+- This is an implementation record, not a completion claim. No tests, APK builds, device runs or merge were performed as part of this update. The remaining release blockers above still apply.
