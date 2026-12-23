@@ -111,4 +111,33 @@ class MainBrainTest {
         val second = brain.startNextWorkflow() as MainBrainExecutionResult.Started
         assertEquals("child", second.workflowId)
     }
+
+    @Test fun approvalReviewExposesExactCurrentTargetAndValueWithoutExecuting() {
+        var executions = 0
+        val brain = MainBrain(executeVerified = { _, _ -> executions++; true })
+        brain.enqueueOperatorWorkflow(MainBrain.WorkflowRequest(
+            id = "review-typed", title = "Review typed action",
+            actions = listOf(PlannedOperatorAction(
+                id = "type_note",
+                title = "Enter reviewed note",
+                step = OperatorStep(
+                    action = OperatorActionType.TYPE_TEXT,
+                    target = "Notes",
+                    value = "Draft text",
+                    expectedVisibleText = "Draft text",
+                    requiresConfirmation = true
+                ),
+                risk = Risk.SENSITIVE,
+                requiresApproval = true
+            ))
+        ))
+        val started = brain.startNextWorkflow() as MainBrainExecutionResult.Started
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, started.session.workflow.status)
+        val current = brain.currentOperatorAction()
+        assertEquals("Notes", current?.step?.target)
+        assertEquals("Draft text", current?.step?.value)
+        assertEquals("Draft text", current?.step?.expectedVisibleText)
+        assertEquals(0, executions)
+        brain.approveCurrentStep(false)
+    }
 }
