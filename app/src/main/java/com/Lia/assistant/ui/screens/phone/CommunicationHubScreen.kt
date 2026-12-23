@@ -104,7 +104,7 @@ fun CommunicationHubScreen(navController: NavController) {
                 )
                 Text(status, color = colors.textSecondary)
                 Text(
-                    "अंतिम समीक्षा में एक बार की अनुमति और Firebase-प्रमाणित प्रदाता गेटवे उपयोग होता है। संदेश पहुँचने के लिए Twilio क्रेडेंशियल और WhatsApp पर स्वीकृत टेम्पलेट व प्राप्तकर्ता की संदेश विंडो आवश्यक है।",
+                    "WhatsApp निजी खाते के लिए Business API की जरूरत नहीं: अंतिम समीक्षा के बाद WhatsApp में सही नंबर और संदेश खुलेंगे; भेजने के लिए WhatsApp में स्वयं Send दबाएँ। SMS भेजना अलग से configured provider gateway पर निर्भर है।",
                     color = colors.textSecondary
                 )
             }
