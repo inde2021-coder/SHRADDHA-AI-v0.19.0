@@ -949,3 +949,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Chronos-inspired one-shot workstation briefing जोड़ा। Local user confirmation के बाद aggregate CPU/memory/battery और GPU/temperature availability पढ़ता है; clipboard, process list, active-window title, file paths, activity history या background monitoring शामिल नहीं।
 - PC Companion UI में `Chronos • One-time Workspace Briefing` button जोड़ा; no background watchdog, no power/performance change.
 - Workspace profile registry और briefing के unit tests जोड़े। Tests source में हैं; Windows test run for these latest commits pending. No Android API 34/35 test started.
+
+### 2026-12-23 — PR #430 UI/input fixes का selective integration
+
+- PR #430 branch Main से diverged था (current compare: 13 commits ahead, 142 behind); इसलिए उसे wholesale merge नहीं किया।
+- PR #430 के non-overlapping सात screens को active integration branch में port किया: CAD Export, Engineering Workbench, Forge, Onboarding, Communication Hub, Smart Home और Social Publishing। इनमें blank numeric/model fields, Hindi status/help text और compact-screen layout adjustments शामिल हैं।
+- Home, Profile, Offline Model और Voice screens में पुराने Charvi/media/voice बदलाव सुरक्षित रखते हुए केवल compatible fixes manually merge किए: short-screen hero height, responsive avatar size (full-frame inset कायम), Hindi offline-model status, responsive voice orb तथा narrow-screen status text wrapping।
+- PR #430 के WhatsApp Web adapter regression tests और private-connection Hindi guide भी active branch में जोड़े। Guide स्पष्ट करता है कि PC path visible WhatsApp Web UI, explicit user confirmation और post-send verification पर निर्भर है; ambiguous result पर automatic retry नहीं होता।
+- Commits: `006aec7` (7 non-overlap screens), `022cff5` (4 overlap screens का safe manual merge), `e428c6d` (WhatsApp adapter tests + Hindi guide)।
+- PR #430 head `250b9a5` पर Branch CI और APK Size Audit SUCCESS थे। Active branch के नए head `022cff5` पर multilingual voice validation SUCCESS; Windows Companion और Digital Life Core Tests अभी IN_PROGRESS; Android APK Size Audit SKIPPED; API 34/35 final emulator matrix शुरू नहीं की गई।
+- कोई UI visual/device result या पूरा module DONE-VERIFIED mark नहीं किया गया। Active branch के current commits पर source/Windows checks पूरे होने के बाद ही अगला code batch लिया जाएगा; API 34/35 और final APK/AAB अभी भी consolidated अंतिम चरण में रहेंगे।
