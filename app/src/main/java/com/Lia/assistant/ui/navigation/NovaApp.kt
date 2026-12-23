@@ -33,6 +33,7 @@ import com.Lia.assistant.ui.screens.projects.ProjectLabScreen
 import com.Lia.assistant.ui.screens.forge.ForgeScreen
 import com.Lia.assistant.ui.screens.history.HistoryScreen
 import com.Lia.assistant.ui.screens.home.HomeScreen
+import com.Lia.assistant.ui.screens.language.OfflineTranslationScreen
 import com.Lia.assistant.ui.screens.onboarding.OnboardingScreen
 import com.Lia.assistant.ui.screens.orb.OrbStyleScreen
 import com.Lia.assistant.ui.screens.permissions.PermissionsScreen
@@ -124,6 +125,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("onboarding") { OnboardingScreen(navController) }
                     composable("home") { HomeScreen(navController, appState) }
                     composable("chat") { ChatScreen(navController, appState) }
+                    composable("offline_translation") { OfflineTranslationScreen(navController) }
                     composable("history") { HistoryScreen(navController, appState) }
                     composable("settings") { SettingsScreen(navController, appState) }
                     composable("api_keys") { ApiKeysScreen(navController) }
