@@ -279,7 +279,7 @@ fun LibraryScreen(navController: NavController) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Android ↔ PC Library स्थिति", color = colors.accent)
+                Text("PC Library स्थिति", color = colors.accent)
                 Text(
                     "Verified paired PC से केवल read-only model-pack summary माँगी जा सकती है। PC पर अनुमति देने के बाद नाम, task, भाषा, version और integrity status आएँगे। कोई file path, model binary या निजी file content साझा नहीं होगा।",
                     color = colors.textSecondary,
