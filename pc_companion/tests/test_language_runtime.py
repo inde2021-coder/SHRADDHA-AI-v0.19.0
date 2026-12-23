@@ -82,6 +82,29 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertIn("Preserve the user's Powari wording", same_language_reply_instruction("माझे शब्द", "pav"))
         self.assertIn("do not guess a single language", same_language_reply_instruction("unclear words", "auto"))
 
+    def test_same_language_policy_adapter_preserves_existing_provider_instructions(self):
+        from pc_companion.language_runtime import apply_same_language_reply_policy
+        original = [
+            {"role": "system", "content": "Follow safety policy."},
+            {"role": "developer", "content": "Be concise."},
+            {"role": "user", "content": "मला मदत पाहिजे"},
+        ]
+        result = apply_same_language_reply_policy(original, "मला मदत पाहिजे")
+        self.assertEqual(result[0], original[0])
+        self.assertEqual(result[1], original[1])
+        self.assertIn("Reply in Marathi", result[2]["content"])
+        self.assertEqual(result[3], original[2])
+        self.assertEqual(len(original), 3)
+
+    def test_same_language_policy_adapter_rejects_invalid_provider_messages(self):
+        from pc_companion.language_runtime import apply_same_language_reply_policy
+        with self.assertRaises(ValueError):
+            apply_same_language_reply_policy([{"role": "tool", "content": "bad"}], "hello")
+        with self.assertRaises(ValueError):
+            apply_same_language_reply_policy([{"role": "user", "content": 42}], "hello")
+        with self.assertRaises(ValueError):
+            apply_same_language_reply_policy([], "")
+
     def test_pawari_translation_is_explicitly_unavailable(self):
         from pc_companion.language_runtime import IndicTrans2Runtime
         with self.assertRaisesRegex(LanguageRuntimeError, "Pawari remains disabled"):
