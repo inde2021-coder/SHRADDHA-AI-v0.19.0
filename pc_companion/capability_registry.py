@@ -4,6 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, Any
 
+try:
+    from .workspace_profiles import WorkspaceProfilePolicy
+except ImportError:
+    from workspace_profiles import WorkspaceProfilePolicy
+
 
 class TaskAdapter(Protocol):
     """Adapters must observe current state and independently verify side effects."""
@@ -28,6 +33,7 @@ class CapabilityRegistry:
     def __init__(self):
         self._adapters: dict[str, TaskAdapter] = {}
         self._capabilities: dict[str, Capability] = {}
+        self.workspace_profiles = WorkspaceProfilePolicy()
 
     def register(self, adapter: TaskAdapter):
         name = getattr(adapter, "name", None)
@@ -54,7 +60,15 @@ class CapabilityRegistry:
             raise ValueError("invalid_capability_reason")
         self._capabilities[capability] = Capability(capability, "", False, reason)
 
+    def set_workspace_profile(self, name: str):
+        """Select a local allowlist without registering or granting capabilities."""
+        return self.workspace_profiles.activate(name)
+
     def resolve(self, capability: str):
+        if not self.workspace_profiles.allows(capability):
+            raise LookupError(
+                f"capability_blocked_by_workspace_profile:{self.workspace_profiles.active_profile.name}:{capability}"
+            )
         item = self._capabilities.get(capability)
         if item is None:
             raise LookupError(f"unsupported_capability:{capability}")
