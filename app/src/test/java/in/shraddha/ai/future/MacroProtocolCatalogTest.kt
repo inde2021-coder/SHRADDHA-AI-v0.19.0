@@ -55,4 +55,75 @@ class MacroProtocolCatalogTest {
             catch (_: IllegalArgumentException) { }
         }
     }
+
+    @Test fun typedMacroKeepsTargetAndValueSeparateFromPresentationTitle() {
+        val plan = MacroProtocolCatalog.createTyped(
+            "typed_entry", "Reviewed entry",
+            listOf(MacroProtocolStepInput(
+                actionKey = "type_text", title = "Enter the reviewed note",
+                target = "Notes", value = "Meeting starts at ten",
+                expectedVisibleText = "Meeting starts at ten"
+            ))
+        )
+        val action = plan.toOperatorActions().single()
+        assertEquals("Enter the reviewed note", action.title)
+        assertEquals("Notes", action.step.target)
+        assertEquals("Meeting starts at ten", action.step.value)
+        assertTrue(action.requiresApproval)
+        assertEquals(false, action.step.explicitlyAuthorizedByUser)
+    }
+
+    @Test fun typedMacroRejectsMissingTargetOrValueInsteadOfGuessingFromTitle() {
+        val invalid = listOf(
+            MacroProtocolStepInput("type_text", "Put this somewhere", value = "hello",
+                expectedVisibleText = "hello"),
+            MacroProtocolStepInput("type_text", "Type a note", target = "Notes",
+                expectedVisibleText = "hello")
+        )
+        invalid.forEach { step ->
+            try {
+                MacroProtocolCatalog.createTyped("typed_bad", "Bad plan", listOf(step))
+                fail("Underspecified typed action must be rejected")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
+    @Test fun typedMacroRejectsUnsupportedPlatformAndFormattingControls() {
+        try {
+            MacroProtocolCatalog.createTyped(
+                "typed_bad", "Bad platform",
+                listOf(MacroProtocolStepInput(
+                    "back", "Go back",
+                    platform = `in`.shraddha.ai.operator.UniversalCommandPlatform.BROWSER
+                ))
+            )
+            fail("Browser platform must not be silently routed to Android")
+        } catch (_: IllegalArgumentException) { }
+
+        try {
+            MacroProtocolCatalog.createTyped(
+                "typed_bad", "Bad text",
+                listOf(MacroProtocolStepInput(
+                    "type_text", "Type note", target = "Notes",
+                    value = "hello" + 0x202E.toChar() + "world",
+                    expectedVisibleText = "hello"
+                ))
+            )
+            fail("Formatting controls must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun typedMacroDoesNotPreAuthorizeSensitiveSendActions() {
+        try {
+            MacroProtocolCatalog.createTyped(
+                "typed_send", "Send message",
+                listOf(MacroProtocolStepInput(
+                    "click_text", "Send message", target = "Send",
+                    expectedVisibleText = "Message sent",
+                    requiredContextText = "Alex"
+                ))
+            )
+            fail("Macro plan must not self-authorize a send action")
+        } catch (_: IllegalArgumentException) { }
+    }
 }
