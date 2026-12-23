@@ -1134,3 +1134,6 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 
 - Focused regression coverage: `MainBrainTest.recoveryCapabilityIsPersistedWithTheNewWorkflowId` checks that a recovered scheduler task stores the original command-journal capability in its durable payload. Test source commit: `7c1e7011753ed95028863b6cf2dbe989a3f4e96a`. Test/CI execution is pending; this test is not yet reported as passed.
+
+
+- Windows Companion result-path source audit: Android sender requires exactly one online mutually E2E-trusted Windows peer; result must match peer ID + action ID + action kind. PC receiver persists the command/idempotency claim before dispatch, requires fresh local per-action approval and an active grant for the exact paired requester, and only returns `VERIFIED` after a fresh post-dispatch foreground-window postcondition. Timeout/interruption is `UNKNOWN`/uncertain and no automatic resend occurs. This is source inspection only; no live PC action or runtime integration test was performed.
