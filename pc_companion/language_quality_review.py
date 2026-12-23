@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from datetime import date
 import json
 import re
 import sys
@@ -135,6 +136,14 @@ def summarize(input_path: Path):
             for field in ("reviewer_date", "approval_reference", "model_version", "prompt_version"):
                 if not row.get(field, "").strip():
                     raise ReviewDataError(f"row {row_number}: {field} is required")
+            try:
+                date.fromisoformat(row["reviewer_date"].strip())
+            except ValueError as exc:
+                raise ReviewDataError(f"row {row_number}: reviewer_date must use YYYY-MM-DD") from exc
+            if verdict in {"minor issue", "major issue", "unsafe"} and not row.get("issues", "").strip():
+                raise ReviewDataError(f"row {row_number}: issues must describe non-correct verdicts")
+            if verdict in {"major issue", "unsafe"} and not row.get("corrected_text", "").strip():
+                raise ReviewDataError(f"row {row_number}: corrected_text is required for major issue/unsafe verdicts")
             review_key = (language, sample_id, reviewer_id)
             if review_key in seen_reviews:
                 raise ReviewDataError(f"row {row_number}: duplicate review by the same reviewer for sample {sample_id}")
