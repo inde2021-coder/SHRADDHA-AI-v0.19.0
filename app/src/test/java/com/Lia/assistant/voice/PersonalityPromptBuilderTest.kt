@@ -89,6 +89,18 @@ class PersonalityPromptBuilderTest {
     }
 
     @Test
+    fun typedAutoChatPromptIncludesTheCurrentMessageLanguageEvidence() {
+        val prompt = ChatPromptBuilder.build(
+            personality = Personality.NORMAL,
+            language = LanguagePreference.AUTO,
+            assistantName = "Shraddha AI",
+            currentUserMessage = "mala pani pahije"
+        )
+        assertTrue(prompt.contains("Best-effort language analysis: primary=MARATHI"))
+        assertTrue(prompt.contains("possible languages=MARATHI"))
+    }
+
+    @Test
     fun autoModeExplicitlyMirrorsMultilingualCodeSwitching() {
         val prompt = ChatPromptBuilder.build(
             personality = Personality.NORMAL,

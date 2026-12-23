@@ -144,15 +144,21 @@ fun ChatScreen(
         val historySnapshot = messages.takeLast(40)
             .map { ChatTurn(isUser = it.isUser, text = it.text.take(8_000)) }
 
+        // Snapshot the selected language/personality before leaving the Compose main thread.
+        val selectedLanguage = appState.language
+        val selectedPersonality = appState.personality
+        val selectedAssistantName = appState.assistantName
+
         // Call the selected AI provider
         isTyping = true
         scope.launch(Dispatchers.IO) {
             // Persistent memory is opt-in and encrypted locally. If disabled, no recap is read or saved.
             PersistentChatMemory.record(context, "User", trimmed)
             val systemInstruction = ChatPromptBuilder.build(
-                personality = appState.personality,
-                language = appState.language,
-                assistantName = appState.assistantName
+                personality = selectedPersonality,
+                language = selectedLanguage,
+                assistantName = selectedAssistantName,
+                currentUserMessage = trimmed
             )
             val memoryRecap = PersistentChatMemory.recap(context)
             val relevantMemory = memoryRecap?.let { recap ->
@@ -277,7 +283,12 @@ fun ChatScreen(
                             }
                             // Speak every completed assistant reply on the phone. This path
                             // prefers the verified local Piper pack and never calls a gateway.
-                            MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply)) { speechResult ->
+                            MobileSpeechOutput.speak(
+                                context,
+                                fullReply,
+                                LanguageDetector.detect(fullReply),
+                                selectedLanguage.takeIf { it != LanguagePreference.AUTO }
+                            ) { speechResult ->
                                 speechResult.exceptionOrNull()?.let { error ->
                                     android.widget.Toast.makeText(
                                         context,
@@ -427,7 +438,12 @@ fun ChatScreen(
                 NovaMessageBubble(
                     message = msg,
                     onSpeakClick = {
-                        MobileSpeechOutput.speak(context, msg.text, LanguageDetector.detect(msg.text)) { result ->
+                        MobileSpeechOutput.speak(
+                            context,
+                            msg.text,
+                            LanguageDetector.detect(msg.text),
+                            appState.language.takeIf { it != LanguagePreference.AUTO }
+                        ) { result ->
                             result.exceptionOrNull()?.let { error ->
                                 android.widget.Toast.makeText(context, error.localizedMessage ?: "Offline voice is not ready.", android.widget.Toast.LENGTH_LONG).show()
                             }
