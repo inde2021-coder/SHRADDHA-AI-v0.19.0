@@ -8,7 +8,7 @@
 - Work proof: live workspace panel is empty/waiting until a real screen/task stream arrives.
 - Navigation: named workspaces; no duplicate controls for the same action.
 - Cards: 19–30dp corners, subtle edge stroke, restrained elevation, compact hierarchy.
-- Accessibility: preserve readable contrast, tap targets, labels and reduced-motion option as a future preference.
+- Accessibility: preserve readable contrast, labelled 48dp-class tap targets, scalable text, and the saved Reduced Motion preference. Home orbital animation and the shared orb renderer must not animate continuously when Reduced Motion is enabled.
 - Content rule: never show fabricated "online", "working", percentage or task-complete indicators.
 
 
