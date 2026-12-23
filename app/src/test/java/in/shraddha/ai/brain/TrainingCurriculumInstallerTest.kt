@@ -7,7 +7,7 @@ import org.junit.Test
 class TrainingCurriculumInstallerTest {
     @Test fun curriculumCatalogHasUniqueIdsAndValidOfflineAssets() {
         val catalog = TrainingCurriculumInstaller.catalog
-        assertEquals(27, catalog.size)
+        assertEquals(28, catalog.size)
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
         assertTrue(catalog.all { it.id.startsWith("curriculum_") })
         assertTrue(catalog.all { it.version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) })
@@ -17,6 +17,7 @@ class TrainingCurriculumInstallerTest {
 
     @Test fun onlyManifestIdsAreRecognisedAsBundledTraining() {
         assertTrue(TrainingCurriculumInstaller.isBundledPackId("curriculum_core_life_skills_hi_en_v1"))
+        assertTrue(TrainingCurriculumInstaller.isBundledPackId("curriculum_language_pathways_v1"))
         assertTrue(!TrainingCurriculumInstaller.isBundledPackId("curriculum_user_private_document"))
         assertTrue(!TrainingCurriculumInstaller.isBundledPackId("knowledge_private_document"))
     }
@@ -30,6 +31,10 @@ class TrainingCurriculumInstallerTest {
         assertTrue("Eight-level abacus", "curriculum_abacus_eight_levels_v1" in ids)
         assertTrue("Eighteen mind activities", "curriculum_mind_activities_18_v1" in ids)
         assertTrue("Five languages", "curriculum_five_language_learning_v1" in ids)
+        assertTrue("Graded language pathways", "curriculum_language_pathways_v1" in ids)
+        val pathways = TrainingCurriculumInstaller.catalog.single { it.id == "curriculum_language_pathways_v1" }
+        assertEquals("training/language-learning-pathways-v1.md", pathways.assetPath)
+        assertEquals("1.1.0", pathways.version)
         assertTrue("Full training catalogue", "curriculum_full_catalog_v1" in ids)
         assertTrue("Advanced practical skills", "curriculum_advanced_practical_skills_v1" in ids)
     }
