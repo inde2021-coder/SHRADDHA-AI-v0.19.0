@@ -64,6 +64,7 @@ class LanguageDetectorTest {
         assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते hello"))
         assertEquals("HINGLISH", LanguageDetector.detect("hello bhai"))
         assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते आप hello"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("मला please help"))
     }
 
     @Test
