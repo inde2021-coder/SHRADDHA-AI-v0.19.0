@@ -14,10 +14,12 @@
 - PC source detection now rejects any text with evidence for more than one source language, so an English-dominant Hinglish phrase cannot be misrouted as English for translation. Common Hindi/Marathi/Sanskrit Devanagari markers were expanded, with mixed Romanised Hindi-English regression cases.
 - Web now has a conservative per-message detector for Hindi, English, Marathi and Sanskrit, reports code-switching in AUTO voice transcripts, and preserves unknown/Powari text as unresolved. Browser TTS now stays text-only for Hinglish until a bilingual voice exists instead of sending mixed output to a Hindi-only voice.
 - Web now exposes the four separate Pawari locality profiles and persists the selected profile. Chat requests carry the profile to Backend, where only the four allowlisted IDs are accepted and injected as a locality hint only when PAWARI is selected; the prompt explicitly forbids generalising one district's forms to another.
+- Language preference aliases are now aligned across Android, Web and Backend, including Pawari/Powari spellings and the Devanagari display names. Web and Android chat prompts share an explicit translation policy that distinguishes transliteration from translation and preserves names, local terms and code-switching.
+- PC Language Lab exposes `pav` as an explicit unavailable translation choice, so a user can avoid accidental Hindi/Marathi substitution; the runtime rejects it with a clear message. Auto source detection remains limited to clear Hindi/English/Marathi/Sanskrit text.
 - Added a graded offline language-pathways curriculum for Hindi, English, Marathi and Sanskrit, plus a community-led Pawari lesson workflow that does not invent dialect content. Registered it in the APK curriculum installer, offline encrypted Knowledge Library, review registry and retrieval coverage. The curriculum is authored starter material and remains pending human review.
 - Android and Web Hinglish speech output now fail closed to text when no verified bilingual voice is available; no Hindi-only voice substitution is made.
 
-These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change. No test suite has been run during this implementation phase, in line with the requested test-last workflow.
+These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change. Regression tests have been updated for the new code paths but have deliberately not been executed yet, in line with the requested test-last workflow.
 
 ## Platform implementation
 
