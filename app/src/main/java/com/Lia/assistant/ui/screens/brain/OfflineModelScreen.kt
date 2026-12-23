@@ -59,7 +59,7 @@ fun OfflineModelScreen(navController: NavController) {
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE) }
     var modelPath by remember { mutableStateOf(prefs.getString(MODEL_PATH_KEY, "").orEmpty()) }
-    var status by remember { mutableStateOf("Import a compatible LiteRT-LM .litertlm model to run text inference fully on this phone.") }
+    var status by remember { mutableStateOf("इस फोन पर लोकल टेक्स्ट AI चलाने के लिए LiteRT-LM .litertlm मॉडल इम्पोर्ट करें।") }
     var report by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }

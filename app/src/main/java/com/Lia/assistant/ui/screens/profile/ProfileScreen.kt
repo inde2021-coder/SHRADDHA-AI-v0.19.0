@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,8 @@ fun ProfileScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val avatarSize = (screenWidth * 0.34f).coerceIn(104.dp, 132.dp)
     val assistantName = appState.assistantName.ifBlank { AssistantBrand.FULL_NAME }
     var nameInput by remember { mutableStateOf("") }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -83,7 +86,7 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Box(
-            modifier = Modifier.align(Alignment.CenterHorizontally).size(132.dp)
+            modifier = Modifier.align(Alignment.CenterHorizontally).size(avatarSize)
                 .clip(CircleShape).background(colors.accentGlow),
             contentAlignment = Alignment.Center
         ) {
@@ -93,7 +96,7 @@ fun ProfileScreen(
                 contentDescription = "$assistantName अवतार",
                 // Keep the full source frame inside the circular avatar instead of
                 // clipping portrait/square media at the circle's outer corners.
-                modifier = Modifier.fillMaxSize().padding(20.dp)
+                modifier = Modifier.fillMaxSize().padding(avatarSize * 0.15f)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
