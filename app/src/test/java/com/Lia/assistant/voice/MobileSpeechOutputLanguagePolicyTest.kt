@@ -21,6 +21,10 @@ class MobileSpeechOutputLanguagePolicyTest {
             MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.ENGLISH, "MARATHI")
         )
         assertNull(MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.HINGLISH, "ENGLISH"))
+        assertEquals(
+            OfflineShraddhaVoiceRuntime.Language.ENGLISH,
+            MobileSpeechOutput.resolveVoiceLanguage(LanguagePreference.ENGLISH, "HINGLISH")
+        )
     }
 
     @Test
