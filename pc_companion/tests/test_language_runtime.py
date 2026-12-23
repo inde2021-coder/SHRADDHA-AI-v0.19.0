@@ -49,6 +49,11 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
 
+    def test_pawari_translation_is_explicitly_unavailable(self):
+        from pc_companion.language_runtime import IndicTrans2Runtime
+        with self.assertRaisesRegex(LanguageRuntimeError, "Pawari remains disabled"):
+            IndicTrans2Runtime().translate("माझे शब्द", "pav", "hi")
+
     def test_translation_auto_source_fails_closed_for_mixed_or_unknown_text(self):
         from pc_companion.language_runtime import IndicTrans2Runtime
         runtime = IndicTrans2Runtime()
