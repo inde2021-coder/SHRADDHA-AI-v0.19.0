@@ -1823,11 +1823,17 @@ class MainActivity : AppCompatActivity() {
             addView(actionButton("EXTRACT DECISIONS & ACTION ITEMS", "Only explicit DECISION:, ACTION: and QUESTION: transcript markers are extracted") {
                 runCatching { `in`.shraddha.ai.future.MeetingIntelligence.parse(meetingText.text.toString()) }
                     .onSuccess { notes ->
+                        val scribe = \`in\`.shraddha.ai.meeting.MeetingScribe.process(meetingText.text.toString())
                         val display = buildString {
-                            append("SUMMARY\\n").append(notes.summary.ifBlank { "No unmarked summary text." })
-                            append("\\n\\nDECISIONS\\n").append(notes.decisions.joinToString("\\n") { "• $it" }.ifBlank { "None" })
-                            append("\\n\\nACTION ITEMS\\n").append(notes.actions.joinToString("\\n") { "• ${it.owner?.let { owner -> "@$owner: " }.orEmpty()}${it.task}" }.ifBlank { "None" })
-                            append("\\n\\nOPEN QUESTIONS\\n").append(notes.openQuestions.joinToString("\\n") { "• $it" }.ifBlank { "None" })
+                            append("SUMMARY\n").append(notes.summary.ifBlank { scribe.summaryPreview.ifBlank { "No summary text." } })
+                            append("\n\nDECISIONS\n").append(notes.decisions.joinToString("\n") { "• $it" }.ifBlank { scribe.decisions.joinToString("\n") { "• $it" }.ifBlank { "None" } })
+                            append("\n\nACTION ITEMS\n").append(notes.actions.joinToString("\n") { "• \${it.owner?.let { owner -> "@$owner: " }.orEmpty()}\${it.task}" }.ifBlank { scribe.actionItems.joinToString("\n") { "• $it" }.ifBlank { "None" } })
+                            append("\n\nOPEN QUESTIONS\n").append(notes.openQuestions.joinToString("\n") { "• $it" }.ifBlank { "None" })
+                            append("\n\nTRANSCRIPT TURNS\n").append(scribe.turns.joinToString("\n") { turn ->
+                                val stamp = turn.timestamp?.let { "[$it] " }.orEmpty()
+                                val speaker = turn.speaker?.let { "$it: " }.orEmpty()
+                                "• $stamp$speaker\${turn.text}"
+                            }.ifBlank { "None" })
                         }
                         meetingOutput.text = display
                         val saved = encryptedStore.put("advanced25_meeting_latest", display)
