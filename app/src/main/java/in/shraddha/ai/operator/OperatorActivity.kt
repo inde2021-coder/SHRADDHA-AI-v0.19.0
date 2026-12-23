@@ -419,7 +419,6 @@ class OperatorActivity : Activity() {
         setContentView(scroll)
         handleMacroProtocolIntent(intent)
         handleCouncilOperatorPlan(intent)
-        handleMacroProtocolIntent(intent)
     }
 
 
