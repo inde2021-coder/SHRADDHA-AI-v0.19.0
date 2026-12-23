@@ -10,6 +10,8 @@ import {
 } from '../../web/language.js';
 
 test('normalizes configured language names and aliases', () => {
+  assert.equal(normalizeLanguagePreference('auto-detect'), 'AUTO');
+  assert.equal(normalizeWebLanguagePreference('auto-detect'), 'AUTO');
   assert.equal(normalizeLanguagePreference('hi-IN'), 'HINDI');
   assert.equal(normalizeLanguagePreference('hi-en'), 'HINGLISH');
   assert.equal(normalizeLanguagePreference('mr'), 'MARATHI');
