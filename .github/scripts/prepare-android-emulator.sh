@@ -119,7 +119,18 @@ if ! "$EMULATOR" -list-avds | grep -Fxq "$AVD_NAME"; then
 fi
 
 EMULATOR_LOG="${RUNNER_TEMP:-/tmp}/emulator-api-$API_LEVEL.log"
-"$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
+# GitHub-hosted Ubuntu runners do not consistently expose /dev/kvm.
+# Use hardware acceleration only when KVM is actually available; otherwise
+# explicitly select QEMU software emulation instead of letting auto-detection fail.
+EMULATOR_ACCEL=(-accel off)
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+  EMULATOR_ACCEL=(-accel on)
+  echo "KVM is available; using hardware-accelerated Android emulator."
+else
+  echo "KVM is unavailable; using software-accelerated Android emulator (slower boot)."
+fi
+
+"$EMULATOR" -avd "$AVD_NAME" "${EMULATOR_ACCEL[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
 echo "Started Android API $API_LEVEL emulator ($AVD_NAME, ${MEMORY_MB} MB RAM)."
 
 "$ADB" start-server
