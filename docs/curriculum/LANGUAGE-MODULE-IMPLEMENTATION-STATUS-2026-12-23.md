@@ -101,3 +101,11 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - Consolidated Android, Web/backend and Windows PC tests after the final implementation commit, followed by device/native-speaker validation.
 
 **Completion rule:** the full Language Module remains incomplete until all release blockers that are part of the promised product scope are resolved. Unsupported capabilities must remain explicitly unavailable rather than silently falling back to another language.
+
+
+## Latest implementation additions
+
+- `pc_companion/powari_corpus_intake.py` adds a standard-library, fail-closed TSV preflight for the four locality partitions. It checks mandatory provenance/content, exact district-to-locality pairing, unique IDs, independent affirmative commercial/training/offline-redistribution permissions, per-entry reviewer approval and separate audio consent.
+- `pc_companion/tests/test_powari_corpus_intake.py` adds deferred unit coverage for valid preflight, missing permissions, wrong locality, unreviewed rows, duplicate IDs, missing audio consent and header-only files. These tests have deliberately not been run under the current no-testing-before-complete instruction.
+- PC language normalization now accepts the Powari ISO 639-3 code `pwr` as an alias for the app's internal `pav` identifier; translation remains explicitly disabled for Powari until licensed regional data and community validation exist.
+- A passing preflight never grants production-import authority; legal documents, speaker identity/locality, rights-holder permission and community sign-off remain manual release gates.
