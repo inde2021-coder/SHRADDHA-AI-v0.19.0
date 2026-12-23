@@ -161,6 +161,36 @@ def same_language_reply_instruction(user_text: str, preference: str = "auto") ->
             "do not guess a single language. Ask briefly only if the reply language cannot be chosen safely.")
 
 
+def apply_same_language_reply_policy(messages, user_text: str, preference: str = "auto") -> list[dict]:
+    """Return a provider-neutral chat message list with an explicit language policy.
+
+    Existing system/developer instructions are retained verbatim. The caller owns
+    the provider request and conversation history; this helper never mutates input.
+    """
+    if not isinstance(messages, (list, tuple)) or len(messages) > 200:
+        raise ValueError("Chat messages must be a list or tuple containing at most 200 entries.")
+    if not isinstance(user_text, str) or not user_text.strip() or len(user_text) > 5000:
+        raise ValueError("The latest user message must contain 1–5000 characters.")
+    copied = []
+    for item in messages:
+        if not isinstance(item, dict):
+            raise ValueError("Each chat message must be an object.")
+        role, content = item.get("role"), item.get("content")
+        if role not in {"system", "developer", "user", "assistant"}:
+            raise ValueError("Chat message contains an unsupported role.")
+        if not isinstance(content, str) or len(content) > 100_000:
+            raise ValueError("Chat message content must be text up to 100,000 characters.")
+        copied.append(dict(item))
+    policy = same_language_reply_instruction(user_text, preference)
+    # Place the policy after existing system/developer messages so it is visible
+    # to common chat-completion providers without replacing application rules.
+    insert_at = 0
+    while insert_at < len(copied) and copied[insert_at].get("role") in {"system", "developer"}:
+        insert_at += 1
+    copied.insert(insert_at, {"role": "system", "content": "Language response policy: " + policy})
+    return copied
+
+
 
 class LanguageRuntimeError(RuntimeError):
     pass
