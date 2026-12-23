@@ -248,13 +248,25 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 onClick = { navController.navigate("device_center") }
             )
         }
-        HomeAction(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(72.dp),
-            icon = Icons.Default.Devices,
-            label = "लाइब्रेरी और डाउनलोड खोलें",
-            active = false,
-            onClick = { navController.navigate("plugins") { launchSingleTop = true } }
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HomeAction(
+                modifier = Modifier.weight(1f).height(72.dp),
+                icon = Icons.Default.Translate,
+                label = "ऑफ़लाइन अनुवाद",
+                active = false,
+                onClick = { navController.navigate("offline_translation") }
+            )
+            HomeAction(
+                modifier = Modifier.weight(1f).height(72.dp),
+                icon = Icons.Default.Devices,
+                label = "लाइब्रेरी और डाउनलोड खोलें",
+                active = false,
+                onClick = { navController.navigate("plugins") { launchSingleTop = true } }
+            )
+        }
     }
 }
 
