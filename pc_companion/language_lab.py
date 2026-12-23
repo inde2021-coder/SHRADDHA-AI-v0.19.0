@@ -212,6 +212,10 @@ class LanguageLabDialog:
                     raise ValueError("Selected pack is missing or failed integrity verification.")
                 return runtime_environment(pack)
             def activate(environment):
+                try:
+                    from .model_library import apply_runtime_environment
+                except ImportError:
+                    from model_library import apply_runtime_environment
                 apply_runtime_environment(environment)
                 details.set("Activated for this PC companion process only; the previous selection for this task family was replaced: " + ", ".join(sorted(environment)))
                 self.status.set("Selected verified model pack is active for this session. Restart is not required for the current process.")
