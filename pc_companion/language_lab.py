@@ -245,9 +245,9 @@ class LanguageLabDialog:
                 return
             def task():
                 try:
-                    from .model_library import apply_runtime_environment, list_installed, runtime_environment
+                    from .model_library import list_installed, runtime_environment
                 except ImportError:
-                    from model_library import apply_runtime_environment, list_installed, runtime_environment
+                    from model_library import list_installed, runtime_environment
                 pack = next((item for item in list_installed() if item["id"] == pack_id), None)
                 if not pack or not pack.get("verified"):
                     raise ValueError("Selected pack is missing or failed integrity verification.")
