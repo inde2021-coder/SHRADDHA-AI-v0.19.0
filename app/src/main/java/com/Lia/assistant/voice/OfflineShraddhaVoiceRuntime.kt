@@ -33,7 +33,14 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object OfflineShraddhaVoiceRuntime {
     enum class Language(val folder: String) { HINDI("hi"), MARATHI("mr"), SANSKRIT("sa"), ENGLISH("en") }
-    data class Status(val ready: Boolean, val detail: String)
+    data class Status(
+        val ready: Boolean,
+        val detail: String,
+        val source: String? = null,
+        val version: String? = null,
+        val license: String? = null,
+        val attribution: String? = null
+    )
 
     @Volatile private var activeTrack: AudioTrack? = null
     @Volatile private var activeCompletion: CountDownLatch? = null
@@ -101,7 +108,15 @@ object OfflineShraddhaVoiceRuntime {
         if (!actualDigest.equals(importedDigest, ignoreCase = true)) {
             return Status(false, "Local voice pack fingerprint mismatch. Re-import the voice pack before playback.")
         }
-        return Status(true, "Local ${language.name.lowercase()} voice pack is installed and its complete fingerprint is verified. Voice identity/license still depends on the supplied model.")
+        val manifest = runCatching { JSONObject(packManifest.readText(Charsets.UTF_8)) }.getOrNull()
+        return Status(
+            true,
+            "Local ${language.name.lowercase()} voice pack is installed and its complete fingerprint is verified. Publisher identity is not independently authenticated.",
+            source = manifest?.optString("source_url")?.takeIf { it.startsWith("https://") },
+            version = manifest?.optString("model_version")?.takeIf { it.isNotBlank() },
+            license = manifest?.optString("license")?.takeIf { it.isNotBlank() },
+            attribution = manifest?.optString("attribution")?.takeIf { it.isNotBlank() }
+        )
     }
 
     /** Removes one imported language pack and its committed local fingerprint. */
