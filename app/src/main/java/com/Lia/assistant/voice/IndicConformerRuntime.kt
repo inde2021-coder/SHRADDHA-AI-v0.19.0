@@ -74,6 +74,20 @@ object IndicConformerRuntime {
         val checksumsPinned: Boolean get() = isSha256Digest(modelSha256) && isSha256Digest(tokensSha256)
     }
     data class Status(val language: Language, val availability: Availability, val detail: String)
+    data class PackInfo(
+        val language: Language,
+        val modelUrl: String,
+        val modelSha256: String,
+        val tokensUrl: String,
+        val tokensSha256: String
+    )
+    /** Read-only catalogue; hashes are source-controlled pins, not a claim of upstream licensing. */
+    fun catalogue(): List<PackInfo> = packs.values.map { pack ->
+        PackInfo(
+            pack.language, pack.modelUrl, pack.modelSha256.orEmpty(),
+            pack.tokensUrl, pack.tokensSha256.orEmpty()
+        )
+    }
 
     // Hindi/Sanskrit use the pinned IndicConformer export; Marathi uses the published
     // sherpa-onnx release manifest with exact model and language-token SHA-256 pins.
