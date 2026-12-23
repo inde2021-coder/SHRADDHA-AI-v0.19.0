@@ -228,6 +228,8 @@ dependencies {
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.mlkit:face-detection:16.1.7")
+    // Explicitly managed on-device text translation packs (English, Hindi and Marathi).
+    implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
     // Prefixed WebRTC API avoids collisions with other bundled org.webrtc namespaces.
     implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
