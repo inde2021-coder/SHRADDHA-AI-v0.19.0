@@ -8,7 +8,7 @@ from pc_companion.powari_corpus_intake import validate
 
 
 HEADERS = [
-    "entry_id", "locality_id", "district", "tehsil", "village",
+    "entry_id", "locality_id", "district", "state", "tehsil", "village",
     "source_text_language", "source_text", "powari_text",
     "pronunciation_ipa", "gloss_hindi", "grammar_tag", "usage_context",
     "source_title", "source_url", "contributor_name_or_code",
@@ -25,6 +25,7 @@ def valid_row(**overrides):
         "entry_id": "BAL-0001",
         "locality_id": "BALAGHAT_MP",
         "district": "Balaghat",
+        "state": "MP",
         "source_text_language": "hi",
         "source_text": "नमूना",
         "powari_text": "speaker supplied form",
@@ -67,6 +68,11 @@ class PowariCorpusIntakeTests(unittest.TestCase):
         report = validate(self.write_tsv([valid_row(district="Seoni")]))
         self.assertFalse(report["ok"])
         self.assertTrue(any(x["field"] == "district" for x in report["errors"]))
+
+    def test_wrong_state_for_locality_is_blocked(self):
+        report = validate(self.write_tsv([valid_row(state="MH")]))
+        self.assertFalse(report["ok"])
+        self.assertTrue(any(x["field"] == "state" for x in report["errors"]))
 
     def test_unreviewed_entry_is_blocked(self):
         report = validate(self.write_tsv([valid_row(review_status="pending")]))
