@@ -91,8 +91,8 @@ class AndroidMacroProtocolHost(
     private fun visibleText(element: `in`.shraddha.ai.operator.ScreenElement): String =
         listOf(element.text, element.description, element.hintText).joinToString(" ")
 
-    private fun fingerprint(snapshot: ScreenSnapshot): String =
-        buildString {
+    private fun fingerprint(snapshot: ScreenSnapshot): String {
+        val canonical = buildString {
             append(snapshot.packageName).append('|').append(snapshot.activityName)
             snapshot.elements.forEach { element ->
                 append('|').append(element.id).append(':')
@@ -107,4 +107,8 @@ class AndroidMacroProtocolHost(
                     .append(':').append(element.password).append(':').append(element.scrollable)
             }
         }
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
 }
