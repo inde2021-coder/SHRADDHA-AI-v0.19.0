@@ -3,6 +3,8 @@ package `in`.shraddha.ai.future
 import `in`.shraddha.ai.operator.OperatorActionType
 import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.OperatorStepInputPolicy
+import `in`.shraddha.ai.operator.UniversalVisibleStep
+import `in`.shraddha.ai.operator.UniversalCommandPlatform
 
 /**
  * ULTRON-inspired macro protocol planner.
@@ -83,6 +85,40 @@ object MacroProtocolCatalog {
             MacroProtocolStep("step_${index + 1}", action, command.action.name.replace('_', ' ').lowercase(), command)
         }
         return MacroProtocolPlan(id, title.trim(), steps)
+    }
+
+    /**
+     * Adapts the existing Universal Task Planner output into the macro approval
+     * protocol. This bridge is Android-only: Windows steps must stay on the PC
+     * UIA workflow and are never reinterpreted as Android Accessibility actions.
+     */
+    fun createFromUniversalSteps(
+        id: String,
+        title: String,
+        steps: List<UniversalVisibleStep>
+    ): MacroProtocolPlan {
+        require(steps.isNotEmpty() && steps.size <= MAX_STEPS) {
+            "A protocol must contain 1-$MAX_STEPS steps"
+        }
+        val commands = steps.mapIndexed { index, step ->
+            require(step.preferredPlatform == UniversalCommandPlatform.ANDROID_ACCESSIBILITY) {
+                "Universal step ${index + 1} targets an unsupported macro platform"
+            }
+            OperatorStep(
+                action = step.action,
+                target = step.target,
+                value = step.value,
+                expectedVisibleText = step.expectedVisibleText,
+                requiresConfirmation = step.action in setOf(
+                    OperatorActionType.CLICK_TEXT,
+                    OperatorActionType.TYPE_TEXT
+                ),
+                explicitlyAuthorizedByUser = step.explicitlyAuthorizedByUser,
+                requiredContextText = step.requiredContextText,
+                preferredPlatform = step.preferredPlatform
+            )
+        }
+        return createTyped(id, title, commands)
     }
 
     /**
