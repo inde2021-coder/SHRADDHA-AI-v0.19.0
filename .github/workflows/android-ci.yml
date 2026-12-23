@@ -285,6 +285,10 @@ jobs:
       - name: Run PC companion policy and protocol tests
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m unittest discover -s . -p "test_*.py" -v
+      - name: Run root PC Language Lab regression tests
+        run: python -m unittest pc_companion.tests.test_language_runtime -v
+      - name: Compile root PC Language Lab modules
+        run: python -m py_compile pc_companion/language_runtime.py pc_companion/language_lab.py
       - name: Compile PC companion
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m py_compile shraddha_pc_companion.py
