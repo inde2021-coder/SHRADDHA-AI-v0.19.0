@@ -115,9 +115,9 @@ export function speechSynthesisLocale(preference, text = '') {
   // Keep mixed-script output text-only rather than speaking it in one wrong locale.
   if (hasDevanagari && hasLatin) return null;
   if (hasDevanagari) {
-    if (SANSKRIT_DEVANAGARI.some(marker => words.includes(marker))) return 'sa-IN';
-    if (MARATHI_DEVANAGARI.some(marker => words.includes(marker))) return 'mr-IN';
-    if (HINDI_DEVANAGARI.some(marker => words.includes(marker))) return 'hi-IN';
+    if (words.some(word => SANSKRIT_DEVANAGARI.has(word))) return 'sa-IN';
+    if (words.some(word => MARATHI_DEVANAGARI.has(word))) return 'mr-IN';
+    if (words.some(word => HINDI_DEVANAGARI.has(word))) return 'hi-IN';
     return null;
   }
   if (hasLatin) {
