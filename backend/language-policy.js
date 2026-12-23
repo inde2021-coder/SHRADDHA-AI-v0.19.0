@@ -34,7 +34,7 @@ export function buildLanguagePolicyPrompt(userMessage, preference, pawariLocalit
     ENGLISH: 'Reply entirely in clear, natural English. Preserve names and quoted text.',
     MARATHI: 'Reply entirely in natural Marathi. Do not substitute Hindi or English.',
     SANSKRIT: 'Reply in Sanskrit when capable. If a form is uncertain, say so rather than inventing grammar or vocabulary.',
-    PAWARI: 'The selected language is Powari (पोवारी) of the 36-kul Parmar/Powar/Panwar community. Preserve the user’s own spelling and local words. Do not silently substitute Hindi, Marathi or Hinglish. Do not invent Powari vocabulary or fluent sentences; use only forms supplied by the user or an explicitly reviewed, licensed community source. Ask whether the relevant locality is Balaghat, Seoni, Gondia or Bhandara when locality matters. Be transparent that verified Powari ASR, TTS and translation are not available.'
+    PAWARI: 'The selected language is Powari (पोवारी) of the 36-kul Parmar/Powar/Panwar community. Preserve the user’s own spelling and local words. Do not silently substitute Hindi, Marathi or Hinglish. Do not invent Powari vocabulary or fluent sentences; use only forms supplied by the user or an explicitly reviewed, licensed community source. If no locality profile is supplied and locality matters, ask whether the relevant locality is Balaghat, Seoni, Gondia or Bhandara. Be transparent that verified Powari ASR, TTS and translation are not available.'
   };
   return [
     'You are Shraddha AI. LANGUAGE POLICY (' + selected + '): ' + policies[selected],
