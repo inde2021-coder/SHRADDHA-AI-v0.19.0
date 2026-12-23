@@ -1,4 +1,14 @@
-const SUPPORTED = new Set(['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH', 'MARATHI', 'SANSKRIT', 'PAWARI']);
+const LANGUAGE_ALIASES = new Map([
+  ['AUTO', 'AUTO'], ['AUTO-DETECT', 'AUTO'],
+  ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'],
+  ['HINGLISH', 'HINGLISH'], ['HI-EN', 'HINGLISH'],
+  ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'],
+  ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'],
+  ['SANSKRIT', 'SANSKRIT'], ['SA', 'SANSKRIT'], ['SA-IN', 'SANSKRIT'],
+  ['PAWARI', 'PAWARI'], ['PAWRI', 'PAWARI'], ['POWARI', 'PAWARI'], ['POWRI', 'PAWARI'],
+  ['PAWARO', 'PAWARI'], ['POWARO', 'PAWARI'], ['PAV', 'PAWARI'], ['PWR', 'PAWARI'],
+  ['पवारी', 'PAWARI'], ['पोवारी', 'PAWARI']
+]);
 
 const HINDI_LATIN = new Set(['hai', 'hain', 'kya', 'kaise', 'kyun', 'mujhe', 'aap', 'bhai', 'yaar', 'haan', 'mera', 'meri', 'raha', 'rahi', 'chahiye']);
 const MARATHI_LATIN = new Set(['mala', 'majha', 'majhi', 'majhe', 'ahe', 'aahe', 'aahat', 'tumhi', 'kuthe', 'pahije', 'udya', 'nako', 'mhanje']);
@@ -32,7 +42,7 @@ export function detectLanguage(text) {
 }
 export function normalizeLanguagePreference(value) {
   const normalized = String(value || 'AUTO').trim().toUpperCase();
-  return SUPPORTED.has(normalized) ? normalized : 'AUTO';
+  return LANGUAGE_ALIASES.get(normalized) || 'AUTO';
 }
 
 export function speechRecognitionLocale(preference, deviceLocale = 'hi-IN') {
