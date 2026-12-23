@@ -135,17 +135,6 @@ fun VoiceScreen(
         localVoiceStatuses = refreshed
     }
 
-    // Voice-pack status touches app-private files. Resolve all language cards off the
-    // main thread and refresh after an import instead of doing file I/O on every recomposition.
-    LaunchedEffect(context, voicePackRefreshKey) {
-        val refreshed = withContext(Dispatchers.IO) {
-            OfflineShraddhaVoiceRuntime.Language.entries.associateWith { language ->
-                OfflineShraddhaVoiceRuntime.status(context.applicationContext, language)
-            }
-        }
-        localVoiceStatuses = refreshed
-    }
-
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
     val screenHeight = configuration.screenHeightDp.dp
