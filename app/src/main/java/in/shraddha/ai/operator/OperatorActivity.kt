@@ -409,6 +409,7 @@ class OperatorActivity : Activity() {
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; setPadding(0, 0, 0, dp(8)); addView(page) }
         setContentView(scroll)
         handleCouncilOperatorPlan(intent)
+        handleMacroProtocolIntent(intent)
     }
 
 
@@ -609,6 +610,66 @@ class OperatorActivity : Activity() {
                     }
                     .setNegativeButton("बंद करें", null)
                     .show()
+            }
+        }.start()
+    }
+
+    /** Receives only a strictly parsed typed macro and sends it through MainBrain's journals and per-step approval gate. */
+    private fun handleMacroProtocolIntent(source: android.content.Intent?) {
+        val raw = source?.getStringExtra("macro_protocol_json") ?: return
+        val plan = runCatching { `in`.shraddha.ai.future.MacroProtocolCatalog.fromJson(raw) }.getOrElse { error ->
+            log.text = "Macro JSON reject हुआ: ${error.localizedMessage ?: "Invalid typed plan"}. कोई action नहीं चला।"
+            return
+        }
+        val summary = plan.steps.mapIndexed { index, step ->
+            "${index + 1}. ${step.action.key} • ${step.title}\n   Target: ${step.target.ifBlank { "—" }} • Platform: ${step.platform}"
+        }.joinToString("\n")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ULTRON Macro • अंतिम समीक्षा")
+            .setMessage("$summary\n\nहर चरण से ठीक पहले अलग अनुमति माँगी जाएगी। मना करने या Cancel करने पर आगे के चरण रुकेंगे। Live screen resolution, encrypted journal और postcondition verification Main Brain संभालेगा।")
+            .setNegativeButton("रद्द करें") { _, _ ->
+                log.text = "Macro रद्द। कोई action execute नहीं हुआ।"
+            }
+            .setPositiveButton("Macro शुरू करें") { _, _ -> runMacroProtocol(plan) }
+            .show()
+    }
+
+    private fun runMacroProtocol(plan: `in`.shraddha.ai.future.MacroProtocolPlan) {
+        Thread {
+            val engine = OperatorEngine(
+                emit = { event -> postOperatorUi {
+                    val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
+                    log.text = "Macro Operator • ${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
+                } },
+                audit = { event, outcome, detail ->
+                    LocalAuditTrail(this@OperatorActivity).append("macro_$event", outcome, detail)
+                }
+            )
+            if (!registerActiveEngine(engine)) {
+                postOperatorUi { log.text = "पहले चल रहा Operator task पूरा या Cancel करें। Macro शुरू नहीं हुआ।" }
+                return@Thread
+            }
+            try {
+                val brain = `in`.shraddha.ai.future.MainBrain(
+                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    audit = { event, outcome, detail ->
+                        LocalAuditTrail(this@OperatorActivity).append("macro_brain_$event", outcome, detail)
+                    },
+                    context = this@OperatorActivity,
+                    isExecutionCancelled = { engine.isCancelled() }
+                )
+                val queued = brain.enqueueOperatorWorkflow(plan.toMainBrainRequest())
+                val result = brain.startNextWorkflow()
+                postOperatorUi {
+                    log.text = "Macro queue: ${queued.state} • ${plan.steps.size} typed steps\\n" + log.text.take(4500)
+                    showMainBrainResult(brain, result)
+                }
+            } catch (error: Exception) {
+                clearActiveEngine(engine)
+                postOperatorUi {
+                    log.text = "Macro safely stopped: ${error.localizedMessage ?: "Execution could not start"}\\n" +
+                        log.text.take(4500)
+                }
             }
         }.start()
     }
