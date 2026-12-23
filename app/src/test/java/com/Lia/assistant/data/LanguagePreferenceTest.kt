@@ -10,6 +10,8 @@ class LanguagePreferenceTest {
         assertEquals(LanguagePreference.HINGLISH, LanguagePreference.fromString("hi-en"))
         assertEquals(LanguagePreference.ENGLISH, LanguagePreference.fromString("en-IN"))
         assertEquals(LanguagePreference.MARATHI, LanguagePreference.fromString("mr-IN"))
+        assertEquals(LanguagePreference.MARATHI, LanguagePreference.fromString("mr_IN"))
+        assertEquals(LanguagePreference.HINGLISH, LanguagePreference.fromString("hindi_english"))
         assertEquals(LanguagePreference.SANSKRIT, LanguagePreference.fromString("sa-IN"))
         listOf("hin").forEach { assertEquals(LanguagePreference.HINDI, LanguagePreference.fromString(it)) }
         listOf("eng").forEach { assertEquals(LanguagePreference.ENGLISH, LanguagePreference.fromString(it)) }
