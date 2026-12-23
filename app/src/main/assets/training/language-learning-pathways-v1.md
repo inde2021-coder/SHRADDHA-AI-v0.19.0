@@ -142,3 +142,47 @@ Every item must include: random record ID; district profile; speaker self-identi
 - Pawari ASR, TTS and translation remain unavailable until rights-cleared locality-specific data, speaker consent and independent community evaluation are complete.
 - Speech capability is independent of text curriculum: keep text mode available when a voice model is absent.
 - The existing encrypted offline Knowledge Library remains the single retrieval store. Do not create a duplicate vector database for language content.
+
+### HI-05 · कारक-चिह्न और स्पष्ट लेखन · Intermediate
+**Objectives:** वाक्य में संबंध बताने वाले सामान्य कारक-चिह्न पहचानना और अनुच्छेद संपादित करना।
+**Explanation:** “मोहन ने रीना को पुस्तक दी।” में “ने” कर्ता-चिह्न, “को” प्राप्तकर्ता का चिह्न है। कारक-चिह्न का प्रयोग वाक्य और क्रिया के अनुसार समझें; केवल शब्द-क्रम से अर्थ तय न करें।
+**Worked example:** “सीमा ने बच्चे के लिए पानी रखा।” — किसने? सीमा ने; किसके लिए? बच्चे के लिए।
+**Exercise:** “रवि ने मित्र को पत्र लिखा।” में कर्ता, प्राप्तकर्ता और कर्म बताइए।
+**Answer key:** रवि ने—कर्ता; मित्र को—प्राप्तकर्ता; पत्र—कर्म।
+
+### English pathway — continued
+
+### EN-05 · Paragraph structure and evidence · Intermediate
+**Objectives:** Write a focused paragraph with a topic sentence, supporting detail and a closing sentence.
+**Explanation:** A clear paragraph develops one main idea. Supporting details should explain or give evidence; do not add unrelated facts.
+**Worked example:** Topic: “Reading every day builds vocabulary.” Support: “A reader meets words in context and sees how they are used.” Closing: “A short daily habit can therefore improve language over time.”
+**Exercise:** Write three sentences on “Why clean water matters”: one topic sentence, one supporting reason and one closing sentence.
+**Answer key:** Answers vary. Accept only if all three sentences stay on topic and the reason supports the claim.
+
+### Marathi pathway — continued
+
+### MR-05 · काळ आणि जोडवाक्ये · Intermediate
+**Objectives:** काळ ओळखणे आणि दोन संबंधित कल्पना जोडून स्पष्ट वाक्य लिहिणे.
+**Explanation:** “मी अभ्यास करतो”, “मी अभ्यास केला”, “मी अभ्यास करेन” ही वर्तमान, भूत आणि भविष्यकाळाची साधी उदाहरणे आहेत. काळाचे रूप कर्ता आणि संदर्भानुसार बदलू शकते.
+**Worked example:** “पाऊस आला, म्हणून आम्ही घरी थांबलो.” “म्हणून” कारण-परिणाम जोडते.
+**Exercise:** “ती पुस्तक वाचते” याचे भूतकाळातील रूप लिहा आणि “कारण” वापरून एक जोडवाक्य तयार करा.
+**Answer key:** “तिने पुस्तक वाचले.” हे एक सामान्य रूप; जोडवाक्याचे उत्तर संदर्भानुसार तपासा.
+
+### Sanskrit pathway — continued
+
+### SA-05 · लट् लकार के सरल क्रियारूप · Beginner to Intermediate
+**Objectives:** पठ् धातु के वर्तमानकालीन परस्मैपदी रूपों में पुरुष और वचन का सम्बन्ध पहचानना।
+**Explanation:** पठ् धातु का लट् लकार: प्रथम पुरुष—पठति, पठतः, पठन्ति; मध्यम पुरुष—पठसि, पठथः, पठथ; उत्तम पुरुष—पठामि, पठावः, पठामः। यहाँ पारम्परिक संस्कृत व्याकरण का परस्मैपदी रूप दिया गया है।
+**Worked example:** “वयं पठामः।” — वयम् उत्तम पुरुष बहुवचन; पठामः क्रिया।
+**Exercise:** “यूयं पठथ” का पुरुष और वचन बताइए।
+**Answer key:** मध्यम पुरुष, बहुवचन।
+**Review note:** Sanskrit subject-specialist review is mandatory before this table is labelled authoritative or used for high-stakes assessment.
+
+## Teaching and assessment rules for every lesson
+
+- Start with a short diagnostic question; do not assume age, grade or prior knowledge.
+- Present one concept, one worked example and one exercise per turn. Reveal the answer key only after the learner attempts the exercise, unless they ask for it.
+- Accept equivalent correct answers and explain why; do not mark spelling variants as errors without a stated standard.
+- Track attempts and mastery separately. A lesson viewed is not a lesson passed.
+- For Marathi and Sanskrit, keep the review label visible until native-speaker/subject-specialist review is recorded.
+- For Pawari, only community-approved records may become scored exercises. Unreviewed historical candidates remain reference-only and must never be used as an answer key.
