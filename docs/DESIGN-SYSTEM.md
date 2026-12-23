@@ -35,3 +35,5 @@ The Visual Lens workspace now uses the shared teal glass cards/buttons and the c
 
 
 The native Home energy core now reads the saved `NovaOrbStyle` selection, including Nova, Aurora, Plasma, Glass, Energy, Minimal, Archer and Saturn presets. The native renderer changes ring count, palette, orbital geometry and motion rate by preset, and refreshes the choice when the activity resumes.
+
+- Shared action buttons keep a 50dp minimum touch height while allowing a 72dp minimum width and 12dp horizontal inset, so short actions fit compact rows without forcing every button to consume 96dp; longer labels wrap to two lines with ellipsis as a final guard.
