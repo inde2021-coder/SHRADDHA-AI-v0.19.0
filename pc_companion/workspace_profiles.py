@@ -32,7 +32,7 @@ _PROFILES = {
         "general", "All capabilities already registered by the active application.", None
     ),
     "research": WorkspaceProfile(
-        "research", "Visible browser reading and navigation only.", _BROWSER
+        "research", "Visible browser reading and navigation plus read-only local Git inspection.", _BROWSER | frozenset({"git.inspect"})
     ),
     "communications": WorkspaceProfile(
         "communications", "Visible browser, one-recipient messaging and email adapters.", _COMMUNICATIONS

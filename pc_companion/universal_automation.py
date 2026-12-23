@@ -18,6 +18,8 @@ try:
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
     from .workspace_briefing import WorkspaceBriefing
+    from .git_sentinel import inspect_git_workspace
+    from .git_inspection_adapter import GitInspectionAdapter
 except ImportError:
     from capability_registry import CapabilityRegistry
     from playwright_browser_adapter import PlaywrightBrowserAdapter
@@ -32,12 +34,15 @@ except ImportError:
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
     from workspace_briefing import WorkspaceBriefing
+    from git_sentinel import inspect_git_workspace
+    from git_inspection_adapter import GitInspectionAdapter
 
 
 def build_default_registry(browser_page=None, workspace_profile="general"):
     """Register only adapters actually supplied by the running application."""
     registry = CapabilityRegistry()
     registry.set_workspace_profile(workspace_profile)
+    registry.register(GitInspectionAdapter())
     if browser_page is not None:
         registry.register(PlaywrightBrowserAdapter(browser_page))
         host = urlsplit(str(getattr(browser_page, "url", ""))).hostname
@@ -122,3 +127,8 @@ def get_workspace_briefing(user_approved=False, profile="general", include_hardw
         profile=profile,
         include_hardware=include_hardware,
     )
+
+
+def inspect_local_git_workspace(repo_path, timeout=5):
+    """Inspect a caller-selected local repository using read-only Git commands only."""
+    return inspect_git_workspace(repo_path, timeout=timeout)

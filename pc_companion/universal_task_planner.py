@@ -85,6 +85,14 @@ def _plan_single_command(command: str, request_id: str) -> TaskPlan:
     folded = text.casefold()
     steps = []
 
+    # Read-only local Git inspection requires an explicit absolute repository path.
+    git_match = re.match(r"(?is)^(?:inspect|check)\s+(?:the\s+)?git\s+repository\s+(.+)$", text)
+    if git_match:
+        repo_path = _safe_text(git_match.group(1), "repository_path", 500)
+        if not (repo_path.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", repo_path)):
+            raise ValueError("absolute_repository_path_required")
+        steps.append(_step("git.inspect", "inspect_repository", repo_path))
+
     # Explicit one-recipient message: final Send is part of the requested action.
     match = re.search(
         r"(?is)(?:whatsapp\s+(?:पर\s+)?|(?:send|भेजो|भेज)\s+(?:a\s+)?whatsapp\s+message\s+to\s+)"
