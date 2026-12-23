@@ -954,10 +954,9 @@ class MainBrain(
             // Require the user to inspect the PC and explicitly confirm before resuming.
             if (!manuallyVerified || commandJournal == null ||
                 !`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
-            val reconciled = commandJournal.reconcileForCapability(
+            val reconciled = commandJournal.verifyCompletedForCapability(
                 commandCapability,
                 unresolvedCommandStep.id,
-                `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
                 "user_manually_verified_pc"
             ) ?: return null
             if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
@@ -974,10 +973,9 @@ class MainBrain(
             val entry = journal.getResult(workflowId).getOrNull() ?: return null
             if (commandPlanId != null && commandJournal != null) {
                 if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
-                val reconciled = commandJournal.reconcileForCapability(
+                val reconciled = commandJournal.verifyCompletedForCapability(
                     commandCapability,
                     entry.stepId,
-                    `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
                     "operator_screen_journal_verified"
                 ) ?: return null
                 if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
