@@ -1,3 +1,4 @@
+# Feature/fix branches are validated on the same Android build workflow as main.
 name: Android build and tests
 
 env:
