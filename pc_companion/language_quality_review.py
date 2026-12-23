@@ -137,7 +137,7 @@ def summarize(input_path: Path):
                 if not row.get(field, "").strip():
                     raise ReviewDataError(f"row {row_number}: {field} is required")
             reviewer_date = row["reviewer_date"].strip()
-            if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", reviewer_date):
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", reviewer_date):
                 raise ReviewDataError(f"row {row_number}: reviewer_date must use YYYY-MM-DD")
             try:
                 parsed_date = date.fromisoformat(reviewer_date)
