@@ -56,6 +56,7 @@ test('explicit language modes are enforced by the backend chat route policy', ()
   assert.match(buildLanguagePolicyPrompt('hello', 'MARATHI'), /Reply entirely in natural Marathi/);
   assert.match(buildLanguagePolicyPrompt('hello', 'SANSKRIT'), /Reply in Sanskrit when capable/);
   assert.match(buildLanguagePolicyPrompt('hello', 'HINGLISH'), /natural conversational Hinglish/);
+  assert.match(buildLanguagePolicyPrompt('hello', 'HINGLISH'), /do not force extra English when the user writes only Romanized Hindi/);
 });
 
 test('Web mixed-language replies do not use a single-language speech voice', () => {
