@@ -206,12 +206,8 @@ def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm
     target = root / pack_id
     if target.is_symlink() or not target.is_dir() or target.parent.resolve() != root.resolve():
         raise FileNotFoundError("The exact model pack is not installed in this library.")
-    try:
-        active_environment = runtime_environment({"id": pack_id, "path": str(target)}, library_root=root)
-    except ValueError:
-        active_environment = {}
     shutil.rmtree(target)
-    deactivate_runtime_environment(active_environment)
+    deactivate_pack_runtime(target)
 
 
 
@@ -262,6 +258,20 @@ def deactivate_runtime_environment(environment: dict[str, str], environ=None) ->
         raise ValueError("Runtime environment contains an unsupported key or invalid path.")
     for key, value in environment.items():
         if target.get(key) == value:
+            target.pop(key, None)
+
+
+
+def deactivate_pack_runtime(pack_path: str | Path, environ=None) -> None:
+    """Clear only active runtime paths contained by the exact pack being removed."""
+    target = os.environ if environ is None else environ
+    root = Path(pack_path).expanduser().resolve()
+    for key in MANAGED_RUNTIME_ENV_KEYS:
+        raw_value = target.get(key)
+        if not isinstance(raw_value, str) or not raw_value.strip():
+            continue
+        candidate = Path(raw_value).expanduser().resolve()
+        if candidate == root or root in candidate.parents:
             target.pop(key, None)
 
 
