@@ -2,7 +2,7 @@ package `in`.shraddha.ai.learning
 
 /** A licensed candidate is not the same as an integrated, evaluated or installed model. */
 object LanguageModelCapabilityCatalog {
-    enum class State { READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED }
+    enum class State { READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED, NOT_AVAILABLE }
     data class LanguageCapability(
         val code: String, val name: String,
         val asrCandidate: String, val asrState: State,
