@@ -126,4 +126,25 @@ class MacroProtocolCatalogTest {
             fail("Macro plan must not self-authorize a send action")
         } catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun mainBrainRequestPreservesMacroOrderAndApprovalForEveryStep() {
+        val plan = MacroProtocolCatalog.createTyped(
+            "ordered_macro", "Ordered macro",
+            listOf(
+                MacroProtocolStepInput("open_app", "Open app", target = "Notes"),
+                MacroProtocolStepInput("type_text", "Write note", target = "Notes",
+                    value = "Draft only", expectedVisibleText = "Draft only"),
+                MacroProtocolStepInput("back", "Return")
+            )
+        )
+        val request = plan.toMainBrainRequest()
+        assertEquals("ordered_macro", request.id)
+        assertEquals("Ordered macro", request.title)
+        assertEquals(3, request.actions.size)
+        assertTrue(request.actions.all { it.requiresApproval })
+        assertTrue(request.actions.all { !it.step.explicitlyAuthorizedByUser })
+        assertEquals(emptySet<String>(), request.actions[0].dependsOn)
+        assertEquals(setOf("step_1"), request.actions[1].dependsOn)
+        assertEquals(setOf("step_2"), request.actions[2].dependsOn)
+    }
 }
