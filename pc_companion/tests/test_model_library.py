@@ -53,7 +53,7 @@ class ModelLibraryTests(unittest.TestCase):
             entries = list_installed(library)
             self.assertEqual(len(entries), 1)
             self.assertTrue(entries[0]["verified"])
-            environment = runtime_environment(entries[0])
+            environment = runtime_environment(entries[0], library_root=library)
             self.assertEqual(Path(environment["SHRADDHA_ASR_MODEL_HI"]), library / "hi-asr-test" / "model.int8.onnx")
             self.assertEqual(Path(environment["SHRADDHA_ASR_TOKENS_INDIC"]), library / "hi-asr-test" / "tokens.txt")
 
@@ -120,13 +120,26 @@ class ModelLibraryTests(unittest.TestCase):
                 self._make_pack(source, pack_id=f"{language}-asr-test", language=language)
                 install_pack(source, library)
                 pack = list_installed(library)[0]
-                environment = runtime_environment(pack)
+                environment = runtime_environment(pack, library_root=library)
                 self.assertEqual(
                     Path(environment[f"SHRADDHA_ASR_MODEL_{language.upper()}"]),
                     library / f"{language}-asr-test" / "model.int8.onnx",
                 )
                 token_key = "SHRADDHA_ASR_TOKENS_EN" if language == "en" else "SHRADDHA_ASR_TOKENS_INDIC"
                 self.assertEqual(Path(environment[token_key]), library / f"{language}-asr-test" / "tokens.txt")
+
+
+    def test_runtime_activation_rejects_pack_outside_trusted_library_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            outside = base / "outside"
+            library = base / "library"
+            self._make_pack(outside)
+            pack = install_pack(outside, library)
+            pack["path"] = str(outside)
+            with self.assertRaisesRegex(ValueError, "trusted Library root"):
+                runtime_environment(pack, library_root=library)
+
 
     def test_activation_replaces_stale_library_runtime_variables(self):
         environment = {
@@ -150,7 +163,7 @@ class ModelLibraryTests(unittest.TestCase):
             self._make_pack(source)
             install_pack(source, library)
             pack = list_installed(library)[0]
-            active = runtime_environment(pack)
+            active = runtime_environment(pack, library_root=library)
             environment = dict(active)
             environment["SHRADDHA_ASR_MODEL_EN"] = "/models/other/model.onnx"
             remove_pack("hi-asr-test", library, confirm=True)
