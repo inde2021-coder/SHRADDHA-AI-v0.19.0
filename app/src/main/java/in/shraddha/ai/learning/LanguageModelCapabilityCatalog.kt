@@ -36,5 +36,17 @@ object LanguageModelCapabilityCatalog {
             "LDC-IL Mother Tongue Parallel Text Corpus of India Vol. I — Pawari/Powari component (catalogue 1501; terms and regional fit pending)", State.COMMUNITY_DATA_REQUIRED,
             "Experimental best-effort Pawari/Powari text replies may be attempted by the general language model, but this is not a trained or verified Pawari model. The app now includes a searchable 60-entry historical reference list sourced from LanguageKnow/CLDF LSI v1.1 (Grierson-derived), clearly marked unreviewed and not used as an approved modern dialect corpus; free community reading sources include 24 Balaghat Powari stories listed in Devghar and the separately labelled pwr Open Bible Stories resource (50 audio recordings; current public page has 48 story texts). CIIL/LDC-IL catalogue 1501 (Mother Tongue Parallel Text Corpus of India Vol. I) explicitly lists Pawari/Powari among 147 mother tongues; its catalogue describes 5,332 parallel sentences and 152 grammatical categories. The Pawari component must be requested through LDC-IL and its commercial/non-commercial undertaking and exact locality provenance checked before import or model training. This text corpus is not a speech dataset. Balaghat and Seoni remain separate language-data partitions; ASR/TTS/translation stay blocked until licensed text, consented speech data and native-speaker review pass.")
     )
-    fun get(code: String): LanguageCapability? = languages.firstOrNull { it.code.equals(code, true) }
+    fun get(code: String): LanguageCapability? {
+        val normalized = code.trim().replace('_', '-').lowercase()
+        val canonical = when (normalized) {
+            "hindi", "hin", "hi-in" -> "hi"
+            "hinglish", "hindi-english" -> "hi-en"
+            "english", "eng", "en-us", "en-gb", "en-in" -> "en"
+            "marathi", "mar", "mr-in" -> "mr"
+            "sanskrit", "san", "sa-in" -> "sa"
+            "pawari", "pawri", "powari", "powri", "pav", "pwr" -> "pav"
+            else -> normalized
+        }
+        return languages.firstOrNull { it.code.equals(canonical, true) }
+    }
 }
