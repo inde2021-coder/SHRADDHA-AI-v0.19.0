@@ -2,6 +2,20 @@ package `in`.shraddha.ai.future
 
 import `in`.shraddha.ai.operator.OperatorStepInputPolicy
 import `in`.shraddha.ai.operator.UniversalCommandAdapterRegistry
+import `in`.shraddha.ai.operator.learning.WorkflowStepResultVerification
+
+/**
+ * Independent evidence captured from the live UI after the adapter has returned.
+ * Fingerprints must be generated from the before/after screen snapshots; timestamps use
+ * System.nanoTime()/1_000_000 (elapsed realtime), not wall-clock time.
+ */
+data class MacroProtocolVerificationEvidence(
+    val beforeFingerprint: String,
+    val currentFingerprint: String,
+    val expectedTextAbsentBefore: Boolean,
+    val visibleText: Collection<String>,
+    val capturedAtElapsedMs: Long
+)
 
 /**
  * Approval-gated bridge between a typed macro plan and registered platform adapters.
@@ -17,6 +31,7 @@ class MacroProtocolExecutor(
     private val engine = WorkflowEngine()
     private var plan: MacroProtocolPlan? = null
     private var snapshot: WorkflowSnapshot? = null
+    private var dispatchCompletedAtElapsedMs: Long? = null
 
     @Synchronized
     fun start(macro: MacroProtocolPlan): WorkflowSnapshot {
@@ -86,19 +101,31 @@ class MacroProtocolExecutor(
             snapshot = engine.markFailed(current, result.reason)
             return snapshot!!
         }
+        dispatchCompletedAtElapsedMs = System.nanoTime() / 1_000_000L
         snapshot = engine.markExecuted(current)
         return snapshot!!
     }
 
-    /** Independent host verification is required; adapter success alone never advances a macro. */
+    /** Independent host evidence must be newer than dispatch and satisfy the shared verifier. */
     @Synchronized
-    fun verifyCurrentStep(): WorkflowSnapshot {
+    fun verifyCurrentStep(evidence: MacroProtocolVerificationEvidence): WorkflowSnapshot {
         val current = requireSnapshot()
         check(current.status == WorkflowStatus.VERIFYING) {
             "No dispatched step is awaiting verification"
         }
         val step = requireNotNull(plan).steps[current.currentStep]
-        val verified = runCatching { verifyPostcondition(step) }.getOrDefault(false)
+        val command = requireNotNull(step.command)
+        val dispatchedAt = checkNotNull(dispatchCompletedAtElapsedMs)
+        val fresh = evidence.capturedAtElapsedMs >= dispatchedAt &&
+            evidence.capturedAtElapsedMs >= 0L
+        val verified = fresh && WorkflowStepResultVerification.assess(
+            expectedText = command.expectedVisibleText,
+            expectedTextAbsentBefore = evidence.expectedTextAbsentBefore,
+            beforeFingerprint = evidence.beforeFingerprint,
+            currentFingerprint = evidence.currentFingerprint,
+            visibleText = evidence.visibleText
+        ) == WorkflowStepResultVerification.Decision.VERIFIED
+        dispatchCompletedAtElapsedMs = null
         snapshot = engine.markVerified(current, verified)
         return snapshot!!
     }
