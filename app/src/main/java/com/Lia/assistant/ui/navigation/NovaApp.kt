@@ -33,6 +33,7 @@ import com.Lia.assistant.ui.screens.projects.ProjectLabScreen
 import com.Lia.assistant.ui.screens.forge.ForgeScreen
 import com.Lia.assistant.ui.screens.history.HistoryScreen
 import com.Lia.assistant.ui.screens.home.HomeScreen
+import com.Lia.assistant.ui.screens.language.OfflineTranslationScreen
 import com.Lia.assistant.ui.screens.onboarding.OnboardingScreen
 import com.Lia.assistant.ui.screens.orb.OrbStyleScreen
 import com.Lia.assistant.ui.screens.permissions.PermissionsScreen
@@ -131,6 +132,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("visual_lens") { VisualLensScreen(navController) }
                     composable("ar_mapping") { ArMappingScreen(navController) }
                     composable("offline_model") { OfflineModelScreen(navController) }
+                    composable("offline_translation") { OfflineTranslationScreen(navController) }
                     composable("people_memory") { PeopleMemoryScreen(navController) }
                     composable("smart_home") { SmartHomeScreen(navController) }
                     composable("matter_commissioning") { MatterCommissioningScreen(navController) }
