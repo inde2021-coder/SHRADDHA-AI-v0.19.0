@@ -1,6 +1,9 @@
 package `in`.shraddha.ai.future
 
 import org.junit.Assert.assertEquals
+import `in`.shraddha.ai.operator.OperatorActionType
+import `in`.shraddha.ai.operator.OperatorStep
+import `in`.shraddha.ai.operator.UniversalCommandPlatform
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -45,6 +48,34 @@ class MacroProtocolCatalogTest {
         val secondVerifying = engine.markExecuted(secondRunning)
         val completed = engine.markVerified(secondVerifying, true)
         assertEquals(WorkflowStatus.COMPLETED, completed.status)
+    }
+
+    @Test fun typedPlanRetainsTargetValueContextAndPlatformWithoutExecuting() {
+        val command = OperatorStep(
+            action = OperatorActionType.TYPE_TEXT,
+            target = "Message field",
+            value = "नमस्ते",
+            expectedVisibleText = "नमस्ते",
+            requiredContextText = "Shraddha",
+            preferredPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        )
+        val plan = MacroProtocolCatalog.createTyped("typed_plan", "Typed plan", listOf(command))
+        val step = plan.steps.single()
+
+        assertEquals(MacroAction.TYPE_TEXT, step.action)
+        assertEquals("Message field", step.command?.target)
+        assertEquals("नमस्ते", step.command?.value)
+        assertEquals("Shraddha", step.command?.requiredContextText)
+        assertEquals(UniversalCommandPlatform.ANDROID_ACCESSIBILITY, step.command?.preferredPlatform)
+        assertEquals(WorkflowStatus.DRAFT, plan.toWorkflowSnapshot().status)
+    }
+
+    @Test fun typedPlanRejectsActionsOutsideMacroAllowlist() {
+        val unsupported = OperatorStep(action = OperatorActionType.HOME)
+        try {
+            MacroProtocolCatalog.createTyped("unsafe_typed", "Unsafe typed", listOf(unsupported))
+            fail("HOME must not be accepted by the macro allowlist")
+        } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun sensitiveActionsRemainApprovalGated() {
