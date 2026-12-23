@@ -211,6 +211,8 @@ class OfflineIndicVoiceSession(
                     .getString(MODEL_PATH_KEY, "").orEmpty()
                 if (modelPath.isBlank() || !File(modelPath).isFile) {
                     val notice = when (language) {
+                        IndicConformerRuntime.Language.ENGLISH ->
+                            "I heard you. The offline AI model is not installed yet. Please install a compatible local model in Settings, then I can prepare a full offline reply."
                         IndicConformerRuntime.Language.MARATHI ->
                             "तुमचे बोलणे मला ऐकू आले. माझे ऑफलाइन AI मॉडेल अजून स्थापित झालेले नाही. कृपया सेटिंग्जमधून मॉडेल स्थापित करा."
                         IndicConformerRuntime.Language.SANSKRIT ->

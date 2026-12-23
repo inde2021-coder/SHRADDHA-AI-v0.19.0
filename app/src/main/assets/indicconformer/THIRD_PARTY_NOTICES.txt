@@ -47,3 +47,19 @@ indicconformer-mr-tokens.txt
 SHA-256: 1fa2b1c57360011169a4c47d987b41662ab1187c11fcbfa2af2bd827560b2f65
 
 The app downloads these release artifacts only after a user request and verifies each pinned SHA-256 digest before installation or loading. Model weights are not bundled in the APK.
+
+English offline speech-recognition artifacts are downloaded on demand from:
+https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-small
+
+Model: NVIDIA NeMo stt_en_conformer_ctc_small, exported to sherpa-onnx NeMo CTC and int8-quantized.
+Pinned Hugging Face revision:
+808a1d9d688b060b008b4fb50817e0b1cb51e572
+
+Artifact: model.int8.onnx
+SHA-256: 66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2
+
+Tokenizer artifact: tokens.txt
+SHA-256: 1adce7866285e6a4aac6208b120d5b8e4302b7cae5f2ae541c343097773fd988
+
+Underlying NVIDIA model weights are attributed under Creative Commons Attribution 4.0 International (CC BY 4.0). Preserve attribution and review the upstream model card/license before redistribution. The sherpa-onnx export repository has separate notices for its conversion scripts and metadata.
+The app verifies both pinned SHA-256 digests before installing or loading the model. The model is user-downloaded and is not bundled in the APK.

@@ -21,6 +21,7 @@ class LanguageLabDialog:
         self._build_asr(tabs)
         self._build_translation(tabs)
         self._build_tts(tabs)
+        self._build_model_library(tabs)
         ttk.Label(self.window, textvariable=self.status, wraplength=710).pack(fill="x", padx=16, pady=(4, 14))
 
     def _run(self, task, success):
@@ -81,13 +82,29 @@ class LanguageLabDialog:
                 return
             import os
             model_dir = os.environ.get("SHRADDHA_TRANSLATION_MODEL_DIR", "").strip()
-            direction_envs = ("SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR", "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR", "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR")
-            if not model_dir and not all(os.environ.get(key, "").strip() for key in direction_envs):
-                self.status.set("Configure SHRADDHA_TRANSLATION_MODEL_DIR with all three direction folders, or set all three direction-specific model paths.")
-                return
             if not text_value:
                 self.status.set("Enter text to translate.")
                 return
+            resolved_source = source_code
+            if source_code in {"auto", "detect"}:
+                try:
+                    from .language_runtime import detect_language
+                except (ImportError, ValueError):
+                    from language_runtime import detect_language
+                resolved_source = detect_language(text_value)
+                if not resolved_source:
+                    self.status.set("Source language is mixed or unclear. Select Hindi, English, Marathi or Sanskrit manually.")
+                    return
+            if resolved_source != target_code and not model_dir:
+                direction = "en-indic" if resolved_source == "en" else "indic-en" if target_code == "en" else "indic-indic"
+                direction_key = {
+                    "en-indic": "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
+                    "indic-en": "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
+                    "indic-indic": "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR",
+                }[direction]
+                if not os.environ.get(direction_key, "").strip():
+                    self.status.set(f"Install and activate the local {direction} checkpoint in Model Library first.")
+                    return
             def task():
                 try:
                     from .language_runtime import IndicTrans2Runtime
@@ -96,6 +113,137 @@ class LanguageLabDialog:
                 return IndicTrans2Runtime(model_dir or None).translate(text_value, source_code, target_code)
             self._run(task, lambda value: (outgoing.delete("1.0", "end"), outgoing.insert("1.0", value)))
         ttk.Button(page, text="TRANSLATE OFFLINE", command=translate).pack(anchor="w", pady=6)
+
+    def _build_model_library(self, tabs):
+        page = ttk.Frame(tabs, padding=14)
+        tabs.add(page, text="Model Library")
+        ttk.Label(
+            page,
+            text="Import a local model-pack folder with shraddha-model-pack.json. Every declared file is SHA-256 verified before an atomic copy. No network download, code execution or automatic model loading occurs.",
+            wraplength=680
+        ).pack(anchor="w", pady=(0, 8))
+
+        columns = ("task", "language", "engine", "version", "state")
+        table = ttk.Treeview(page, columns=columns, show="tree headings", height=10, selectmode="browse")
+        table.heading("#0", text="Pack")
+        table.column("#0", width=150, stretch=True)
+        for key, width in (("task", 85), ("language", 75), ("engine", 145), ("version", 90), ("state", 95)):
+            table.heading(key, text=key.title())
+            table.column(key, width=width, stretch=True)
+        table.pack(fill="both", expand=True, pady=6)
+
+        details = tk.StringVar(value="No model pack selected.")
+        ttk.Label(page, textvariable=details, wraplength=680).pack(fill="x", pady=5)
+        installed_cache = []
+
+        def refresh():
+            def task():
+                try:
+                    from .model_library import list_installed
+                except ImportError:
+                    from model_library import list_installed
+                return list_installed()
+            def show(entries):
+                installed_cache[:] = entries
+                table.delete(*table.get_children())
+                for item in entries:
+                    state = "VERIFIED" if item.get("verified") else "BLOCKED / INVALID"
+                    table.insert("", "end", iid=item["id"], text=item.get("name", item["id"]),
+                                 values=(item.get("task", "—"), item.get("language", "—"),
+                                         item.get("engine", "—"), item.get("version", "—"), state))
+                details.set(f"{len(entries)} model pack(s) found. A VERIFIED status means declared file digests match; it does not certify model quality or license rights.")
+            self._run(task, show)
+
+        def selected_pack():
+            selection = table.selection()
+            if not selection:
+                self.status.set("Select a model pack first.")
+                return None
+            return selection[0]
+
+        def selection_changed(_event=None):
+            selection = table.selection()
+            if not selection:
+                return
+            item = next((entry for entry in installed_cache if entry.get("id") == selection[0]), None)
+            if not item:
+                return
+            digests = item.get("file_digests", {})
+            digest_summary = ", ".join(f"{name}: {digest[:12]}…" for name, digest in list(digests.items())[:5])
+            details.set(
+                f"{item.get('name', item['id'])} • {item.get('task', '—')} / {item.get('language', '—')} • "
+                f"{item.get('version', '—')} • {item.get('size_bytes', 0):,} bytes • "
+                f"license: {item.get('license', 'not declared')} • source: {item.get('source_url', 'not declared')} • "
+                f"direction: {item.get('direction') or 'n/a'} • SHA-256: {digest_summary or item.get('error', 'unavailable')}"
+            )
+
+        table.bind("<<TreeviewSelect>>", selection_changed)
+
+        def import_pack():
+            folder = filedialog.askdirectory(parent=self.window, title="Choose model-pack folder")
+            if not folder:
+                return
+            def task():
+                try:
+                    from .model_library import install_pack
+                except ImportError:
+                    from model_library import install_pack
+                return install_pack(folder)
+            def done(result):
+                details.set(
+                    f"Imported {result['name']} • {result['task']} / {result['language']} • "
+                    f"{result['size_bytes']:,} bytes • {result['files']} files • "
+                    f"license: {result['license']} • source: {result['source_url']}"
+                )
+                refresh()
+            self._run(task, done)
+
+        def activate_pack():
+            pack_id = selected_pack()
+            if not pack_id:
+                return
+            def task():
+                try:
+                    from .model_library import list_installed, runtime_environment
+                except ImportError:
+                    from model_library import list_installed, runtime_environment
+                pack = next((item for item in list_installed() if item["id"] == pack_id), None)
+                if not pack or not pack.get("verified"):
+                    raise ValueError("Selected pack is missing or failed integrity verification.")
+                return runtime_environment(pack)
+            def activate(environment):
+                import os
+                os.environ.update(environment)
+                details.set("Activated for this PC companion process only: " + ", ".join(sorted(environment)))
+                self.status.set("Selected verified model pack is active for this session. Restart is not required for the current process.")
+            self._run(task, activate)
+
+        def remove_pack():
+            pack_id = selected_pack()
+            if not pack_id:
+                return
+            if not messagebox.askyesno(
+                "Remove model pack?",
+                f"Remove the exact local model pack '{pack_id}' from this PC? This does not delete the original source folder.",
+                parent=self.window
+            ):
+                return
+            def task():
+                try:
+                    from .model_library import remove_pack
+                except ImportError:
+                    from model_library import remove_pack
+                remove_pack(pack_id, confirm=True)
+                return pack_id
+            self._run(task, lambda removed: (details.set(f"Removed {removed} from the local model library."), refresh()))
+
+        controls = ttk.Frame(page)
+        controls.pack(fill="x", pady=6)
+        ttk.Button(controls, text="Import verified pack folder", command=import_pack).pack(side="left", padx=(0, 5))
+        ttk.Button(controls, text="Refresh / verify", command=refresh).pack(side="left", padx=5)
+        ttk.Button(controls, text="Use for this session", command=activate_pack).pack(side="left", padx=5)
+        ttk.Button(controls, text="Remove selected", command=remove_pack).pack(side="left", padx=5)
+        refresh()
 
     def _build_tts(self, tabs):
         page = ttk.Frame(tabs, padding=14)

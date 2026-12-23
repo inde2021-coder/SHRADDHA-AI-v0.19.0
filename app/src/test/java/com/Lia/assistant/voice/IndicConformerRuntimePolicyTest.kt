@@ -7,8 +7,9 @@ import org.junit.Test
 import java.nio.file.Files
 
 class IndicConformerRuntimePolicyTest {
-    @Test fun HindiMarathiAndSanskritModelsAllRequirePinnedChecksums() {
+    @Test fun HindiEnglishMarathiAndSanskritModelsAllRequirePinnedChecksums() {
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.HINDI))
+        assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.ENGLISH))
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.SANSKRIT))
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.MARATHI))
     }

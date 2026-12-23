@@ -4,8 +4,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IndicConformerRuntimeConfigurationTest {
-    @Test fun hindiAndSanskritPacksRequirePinnedModelAndTokenizerDigests() {
+    @Test fun hindiEnglishAndSanskritPacksRequirePinnedModelAndTokenizerDigests() {
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.HINDI))
+        assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.ENGLISH))
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.SANSKRIT))
     }
 

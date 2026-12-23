@@ -13,6 +13,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.abs
 import kotlin.math.min
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * On-device ONNX inference for the checksum-verified downloaded models:
@@ -24,6 +25,8 @@ import kotlin.math.min
  */
 class LocalBiometricModelEngine : Closeable {
     companion object {
+        @Volatile private var activeInstances = 0
+        internal fun hasActiveInstances(): Boolean = activeInstances > 0
         /** MiniFASNet V2: BGR NCHW float32 normalized to [0,1]. */
         internal fun preprocessMiniFasNetBgr(bgr80: ByteArray): FloatArray {
             require(bgr80.size == 80 * 80 * 3) { "Expected 80x80 BGR image." }
@@ -152,7 +155,9 @@ class LocalBiometricModelEngine : Closeable {
             return data
         }
     }
+    private val closed = AtomicBoolean(false)
     private val environment = OrtEnvironment.getEnvironment()
+    init { synchronized(LocalBiometricModelEngine::class.java) { activeInstances++ } }
     private var faceSession: OrtSession? = null
     private var speakerSession: OrtSession? = null
     private var antiSpoofSession: OrtSession? = null
@@ -435,11 +440,26 @@ class LocalBiometricModelEngine : Closeable {
     }
 
     @Synchronized override fun close() {
-        faceSession?.close()
-        faceSession = null
-        speakerSession?.close()
-        speakerSession = null
-        antiSpoofSession?.close()
-        antiSpoofSession = null
+        if (!closed.compareAndSet(false, true)) return
+        val failures = mutableListOf<Throwable>()
+        faceSession?.let { session ->
+            runCatching { session.close() }.onSuccess { faceSession = null }.onFailure { failures += it }
+        }
+        speakerSession?.let { session ->
+            runCatching { session.close() }.onSuccess { speakerSession = null }.onFailure { failures += it }
+        }
+        antiSpoofSession?.let { session ->
+            runCatching { session.close() }.onSuccess { antiSpoofSession = null }.onFailure { failures += it }
+        }
+        if (failures.isEmpty()) {
+            synchronized(LocalBiometricModelEngine::class.java) {
+                activeInstances = (activeInstances - 1).coerceAtLeast(0)
+            }
+        } else {
+            // Keep the engine counted as live and permit another close attempt. Model
+            // deletion remains blocked until every native ONNX session is actually closed.
+            closed.set(false)
+            throw IllegalStateException("One or more ONNX sessions could not be closed; model removal remains blocked.", failures.first())
+        }
     }
 }

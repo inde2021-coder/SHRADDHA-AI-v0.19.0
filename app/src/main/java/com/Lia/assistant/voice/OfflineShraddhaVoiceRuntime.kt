@@ -33,7 +33,14 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object OfflineShraddhaVoiceRuntime {
     enum class Language(val folder: String) { HINDI("hi"), MARATHI("mr"), SANSKRIT("sa"), ENGLISH("en") }
-    data class Status(val ready: Boolean, val detail: String)
+    data class Status(
+        val ready: Boolean,
+        val detail: String,
+        val source: String? = null,
+        val version: String? = null,
+        val license: String? = null,
+        val attribution: String? = null
+    )
 
     @Volatile private var activeTrack: AudioTrack? = null
     @Volatile private var activeCompletion: CountDownLatch? = null
@@ -101,9 +108,40 @@ object OfflineShraddhaVoiceRuntime {
         if (!actualDigest.equals(importedDigest, ignoreCase = true)) {
             return Status(false, "Local voice pack fingerprint mismatch. Re-import the voice pack before playback.")
         }
-        return Status(true, "Local ${language.name.lowercase()} voice pack is installed and its complete fingerprint is verified. Voice identity/license still depends on the supplied model.")
+        val manifest = runCatching { JSONObject(packManifest.readText(Charsets.UTF_8)) }.getOrNull()
+        return Status(
+            true,
+            "Local ${language.name.lowercase()} voice pack is installed and its complete fingerprint is verified. Publisher identity is not independently authenticated.",
+            source = manifest?.optString("source_url")?.takeIf { it.startsWith("https://") },
+            version = manifest?.optString("model_version")?.takeIf { it.isNotBlank() },
+            license = manifest?.optString("license")?.takeIf { it.isNotBlank() },
+            attribution = manifest?.optString("attribution")?.takeIf { it.isNotBlank() }
+        )
     }
 
+    /** Removes one imported language pack and its committed local fingerprint. */
+    @Synchronized
+    fun remove(context: Context, language: Language): Result<Status> = runCatching {
+        stop()
+        val app = context.applicationContext
+        val target = directory(app, language)
+        val backup = File(target.parentFile, target.name + ".backup")
+        val staging = File(target.parentFile, target.name + ".importing")
+        val downloading = File(target.parentFile, target.name + ".downloading")
+        if (target.exists()) check(target.deleteRecursively()) {
+            "Could not remove the selected local voice pack."
+        }
+        if (backup.exists()) check(backup.deleteRecursively()) {
+            "Voice pack removed, but its recovery backup could not be cleared."
+        }
+        staging.deleteRecursively()
+        downloading.deleteRecursively()
+        val prefs = app.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+        check(prefs.edit().remove(language.folder + "_pack_sha256").commit()) {
+            "Voice pack files were removed, but its stored fingerprint could not be cleared."
+        }
+        Status(false, "Local " + language.name.lowercase() + " voice pack was removed from this device.")
+    }
     /**
      * Imports a user-selected Piper model folder into app-private storage.
      * Expected root entries: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/, voice-pack.json and LICENSE.
