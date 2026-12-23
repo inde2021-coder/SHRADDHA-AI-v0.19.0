@@ -16,6 +16,48 @@ SUPPORTED_TRANSLATION = {"hi": "hin_Deva", "en": "eng_Latn", "mr": "mar_Deva", "
 SUPPORTED_ASR = {"hi", "mr", "en"}
 SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 
+# Conservative local detector for the PC Language Lab. It deliberately returns
+# None for mixed or weakly evidenced text instead of guessing Hindi/English.
+_HI_LATIN = {"mujhe", "kaise", "kya", "kyun", "hai", "hain", "aap", "mera", "meri", "chahiye", "karna", "batao"}
+_MR_LATIN = {"mala", "majha", "majhi", "majhe", "ahe", "aahe", "aahat", "tumhi", "kuthe", "pahije", "udya", "nako", "mhanje"}
+_EN_LATIN = {"the", "is", "are", "what", "where", "when", "why", "how", "please", "thanks", "hello", "help", "need", "want", "can", "you"}
+_HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ"}
+_MR_DEV = {"मला", "माझा", "माझी", "माझे", "आहे", "आहेत", "तुम्ही", "कुठे", "पाहिजे", "उद्या", "नको", "म्हणजे"}
+_SA_DEV = {"अहम्", "त्वम्", "अस्ति", "भवति", "गच्छामि", "करोति", "कथम्", "कुत्र", "नमः"}
+
+
+def detect_language(text: str) -> str | None:
+    """Return hi/en/mr/sa only with clear evidence; mixed/unknown/Pawari => None."""
+    if not isinstance(text, str) or not text.strip() or len(text) > 5000:
+        return None
+    import re
+    value = text.strip().lower()
+    has_devanagari = bool(re.search(r"\\p{Script=Devanagari}", value)) if False else any(
+        "\\u0900" <= char <= "\\u097f" for char in value
+    )
+    has_latin = any(("a" <= char <= "z") for char in value)
+    if has_devanagari and has_latin:
+        return None
+    words = set(re.findall(r"[a-z]+|[\\u0900-\\u097f]+", value))
+    if has_devanagari:
+        scores = {
+            "sa": len(words & _SA_DEV),
+            "mr": len(words & _MR_DEV),
+            "hi": len(words & _HI_DEV),
+        }
+        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        return ranked[0][0] if ranked[0][1] > 0 and ranked[0][1] > ranked[1][1] else None
+    if has_latin:
+        scores = {
+            "mr": len(words & _MR_LATIN),
+            "hi": len(words & _HI_LATIN),
+            "en": len(words & _EN_LATIN),
+        }
+        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        return ranked[0][0] if ranked[0][1] > 0 and ranked[0][1] > ranked[1][1] else None
+    return None
+
+
 
 class LanguageRuntimeError(RuntimeError):
     pass
@@ -201,6 +243,13 @@ class IndicTrans2Runtime:
     def _translate_locked(self, text: str, source: str, target: str) -> str:
         source_key = source.strip().lower() if isinstance(source, str) else ""
         target_key = target.strip().lower() if isinstance(target, str) else ""
+        if source_key in {"auto", "detect"}:
+            detected = detect_language(text)
+            if detected is None:
+                raise LanguageRuntimeError(
+                    "Source language is mixed, ambiguous or not verified (including Powari). Choose Hindi, English, Marathi or Sanskrit manually."
+                )
+            source_key = detected
         source_code = SUPPORTED_TRANSLATION.get(source_key)
         target_code = SUPPORTED_TRANSLATION.get(target_key)
         if not source_code or not target_code:
