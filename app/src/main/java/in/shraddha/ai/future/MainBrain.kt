@@ -1059,13 +1059,25 @@ class MainBrain(
         val retryStepId: String
         if (windowsAction != null && unresolved != null) {
             if (commandJournal == null || commandPlanId == null) return null
-            val reconciled = commandJournal.reconcileForCapability(
-                capability,
-                unresolved.id,
-                `in`.shraddha.ai.operator.CommandStepState.FAILED,
-                "user_verified_not_executed_on_pc"
-            ) ?: return null
-            if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+            when (unresolved.state) {
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN -> {
+                    // A dispatched action with an unknown outcome must be reconciled
+                    // only after the user inspects the PC and confirms it did not execute.
+                    val reconciled = commandJournal.reconcileForCapability(
+                        capability,
+                        unresolved.id,
+                        `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                        "user_verified_not_executed_on_pc"
+                    ) ?: return null
+                    if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+                }
+                `in`.shraddha.ai.operator.CommandStepState.FAILED -> {
+                    // FAILED is already non-running. Preserve it as the retry source;
+                    // do not try to reconcile it as UNCERTAIN (that API correctly rejects it).
+                    if (unresolved.attempt >= 2) return null
+                }
+                else -> return null
+            }
             retryStepId = unresolved.id
         } else {
             val journal = actionJournal ?: return null
