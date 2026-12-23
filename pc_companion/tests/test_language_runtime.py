@@ -293,8 +293,8 @@ class LanguageRuntimeTests(unittest.TestCase):
     def test_pc_language_aliases_match_android_web_locale_aliases(self):
         from pc_companion.language_runtime import normalize_language
         cases = {
-            "hi": "hi", "hin": "hi", "Hindi": "hi", "hi_IN": "hi",
-            "en": "en", "eng": "en", "English": "en", "en-US": "en",
+            "hi": "hi", "hin": "hi", "Hindi": "hi", "hi_IN": "hi", "hi-Latn-IN": "hi",
+            "en": "en", "eng": "en", "English": "en", "en-US": "en", "en-AU": "en",
             "mr": "mr", "mar": "mr", "mr_MH": "mr",
             "sa": "sa", "san": "sa", "Sanskrit": "sa",
             "hindi-english": "hinglish", "hindi+english": "hinglish",
@@ -304,6 +304,13 @@ class LanguageRuntimeTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(normalize_language(raw), expected)
         self.assertIsNone(normalize_language("xx-unknown"))
+
+    def test_invalid_explicit_pc_language_preference_does_not_fall_back_to_detection(self):
+        from pc_companion.language_runtime import resolve_reply_language
+        self.assertIsNone(resolve_reply_language("hello please help", "xx"))
+        self.assertIsNone(resolve_reply_language("mala madat pahije", "unsupported"))
+        self.assertEqual(resolve_reply_language("hello please help", "auto"), "en")
+        self.assertEqual(resolve_reply_language("hello please help", "mr-IN"), "mr")
 
     def test_pc_same_language_reply_policy_preserves_language_and_mixture(self):
         from pc_companion.language_runtime import same_language_reply_instruction
