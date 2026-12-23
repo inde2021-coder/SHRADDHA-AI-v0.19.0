@@ -28,7 +28,9 @@ enum class MacroAction(val key: String, val risk: Risk) {
 data class MacroProtocolStep(
     val id: String,
     val action: MacroAction,
-    val title: String
+    val title: String,
+    /** Typed intent is retained for a permission-aware host; this catalog never executes it. */
+    val command: OperatorStep? = null
 )
 
 data class MacroProtocolPlan(
