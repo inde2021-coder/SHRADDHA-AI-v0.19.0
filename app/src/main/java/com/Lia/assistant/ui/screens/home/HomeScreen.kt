@@ -2,8 +2,7 @@ package com.Lia.assistant.ui.screens.home
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -36,9 +35,12 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,19 +84,29 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
         NovaOrbState.ERROR -> colors.error
         else -> colors.accentSecondary
     }
-    val ringTransition = rememberInfiniteTransition(label = "shraddha-home-rings")
-    val ringRotation by ringTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (reducedMotion) 0f else 360f,
-        animationSpec = infiniteRepeatable(tween(12_000, easing = LinearEasing)),
-        label = "shraddha-home-ring-rotation"
-    )
-    val reverseRotation by ringTransition.animateFloat(
-        initialValue = 360f,
-        targetValue = if (reducedMotion) 360f else 0f,
-        animationSpec = infiniteRepeatable(tween(17_000, easing = LinearEasing)),
-        label = "shraddha-home-ring-reverse"
-    )
+    val ringRotation = remember { Animatable(0f) }
+    val reverseRotation = remember { Animatable(360f) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            ringRotation.snapTo(0f)
+            reverseRotation.snapTo(360f)
+        } else {
+            coroutineScope {
+                launch {
+                    while (true) {
+                        ringRotation.animateTo(360f, tween(12_000, easing = LinearEasing))
+                        ringRotation.snapTo(0f)
+                    }
+                }
+                launch {
+                    while (true) {
+                        reverseRotation.animateTo(0f, tween(17_000, easing = LinearEasing))
+                        reverseRotation.snapTo(360f)
+                    }
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
@@ -168,14 +180,14 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         drawCircle(colors.accentSecondary.copy(alpha = 0.18f), style = Stroke(stroke))
                         drawArc(
                             color = colors.accent.copy(alpha = 0.92f),
-                            startAngle = ringRotation,
+                            startAngle = ringRotation.value,
                             sweepAngle = 235f,
                             useCenter = false,
                             style = Stroke(stroke * 1.8f)
                         )
                         drawArc(
                             color = colors.accentSecondary.copy(alpha = 0.92f),
-                            startAngle = reverseRotation,
+                            startAngle = reverseRotation.value,
                             sweepAngle = 115f,
                             useCenter = false,
                             style = Stroke(stroke * 1.7f)
