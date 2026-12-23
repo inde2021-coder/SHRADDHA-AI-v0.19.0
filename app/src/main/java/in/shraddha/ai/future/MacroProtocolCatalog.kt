@@ -117,9 +117,9 @@ data class MacroProtocolPlan(val id: String, val title: String, val steps: List<
 
 object MacroProtocolCatalog {
     private const val MAX_STEPS = 24
-    private const val MAX_TARGET = 200
-    private const val MAX_VALUE = 2_000
-    private const val MAX_POSTCONDITION = 500
+    private const val MAX_TARGET = 160
+    private const val MAX_VALUE = 1_000
+    private const val MAX_POSTCONDITION = 300
 
     fun create(id: String, title: String, actions: List<Pair<String, String>>): MacroProtocolPlan =
         createTyped(id, title, actions.map { (key, label) ->
@@ -144,7 +144,7 @@ object MacroProtocolCatalog {
             require(input.title.isNotBlank() && input.title.length <= 120) { "Invalid step title" }
             require(input.target.length <= MAX_TARGET && input.value.length <= MAX_VALUE &&
                 input.expectedVisibleText.length <= MAX_POSTCONDITION &&
-                input.requiredContextText.length <= 1_000 &&
+                input.requiredContextText.length <= 160 &&
                 input.expectedMessageText.length <= MAX_VALUE) { "Macro step input exceeds its safe limit" }
             require(input.platform in setOf(
                 UniversalCommandPlatform.ANDROID_ACCESSIBILITY,
