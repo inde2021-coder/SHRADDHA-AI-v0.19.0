@@ -39,10 +39,12 @@ Replace the example values with real upstream metadata and exact SHA-256 digests
 ## What the manager does
 
 - Imports only after validating the manifest and every declared file digest.
+- Exports a verified installed pack to a portable ZIP and imports that ZIP on another PC through the same manifest, path, size and SHA-256 checks. ZIP traversal, duplicate paths, directory entries, symlinks/special files and oversized archives are rejected.
 - Copies to a per-user application-data folder through a staging directory and atomic rename.
 - Never overwrites an installed pack ID. Remove the old pack explicitly before importing a replacement.
 - Re-verifies files on refresh and before session activation.
 - Removes only the selected exact pack ID after a local confirmation.
+- Portable ZIP transfer copies model files; it does not synchronize active runtime state, user preferences or chat data between devices. The receiving PC must explicitly import and activate the pack.
 - Activates supported model paths only in the current PC companion process environment. It does not write system/user environment variables or auto-download anything.
 - ASR, translation and TTS activations are isolated by task family: changing an ASR model does not deactivate the selected translation or TTS model. Selecting a different model within the same family replaces the prior route.
 - Removing a pack clears only session variables that still point to that exact pack; it does not clear a newer selection or another task family.
