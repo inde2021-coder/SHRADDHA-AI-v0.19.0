@@ -162,7 +162,8 @@ def install_pack(source_folder: str | Path, library_root: str | Path | None = No
         "id": manifest["id"], "name": manifest["name"], "task": manifest["task"],
         "language": manifest["language"], "engine": manifest["engine"],
         "version": manifest["version"], "license": manifest["license"],
-        "source_url": manifest["source_url"], **verification, "path": str(destination)
+        "source_url": manifest["source_url"], "direction": manifest.get("direction"),
+        "file_digests": dict(manifest["files"]), **verification, "path": str(destination)
     }
 
 
@@ -224,7 +225,7 @@ def runtime_environment(pack: dict) -> dict[str, str]:
     task = manifest.get("task")
     language = manifest.get("language")
     engine = manifest.get("engine")
-    if task == "asr" and engine == "sherpa-onnx-nemo-ctc" and language in {"hi", "mr", "en"}:
+    if task == "asr" and engine == "sherpa-onnx-nemo-ctc" and language in {"hi", "mr", "en", "sa"}:
         files = manifest["files"]
         model_key = next((key for key in files if key.endswith((".onnx", ".model")) and "token" not in key.lower()), None)
         tokens_key = next((key for key in files if "token" in key.lower() and key.endswith(".txt")), None)
