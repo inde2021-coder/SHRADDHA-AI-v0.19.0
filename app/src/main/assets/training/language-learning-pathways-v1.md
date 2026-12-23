@@ -29,14 +29,13 @@ Each lesson has: objective → explanation → worked example → learner exerci
 **Practice:** “वह स्कूल जाता है” को भूत और भविष्य काल में बदलें।  
 **Answer key:** “वह स्कूल गया।” / “वह स्कूल जाएगा।” संदर्भ के अनुसार लिंग-वचन बदलें.
 
-## English pathway
-
 ### HI-04 · संयुक्त वाक्य और लेखन · Advanced starter
 **Objectives:** सरल/संयुक्त वाक्य का अंतर समझना और स्पष्ट औपचारिक अनुच्छेद लिखना।  
 **Lesson:** “बारिश हुई, इसलिए हम घर लौटे।” दो clauses कारण-परिणाम से जुड़े हैं। विरामचिह्न अर्थ को स्पष्ट करते हैं।  
 **Practice:** “मैंने पुस्तक पढ़ी। मैंने नोट्स बनाए।” को अर्थ सुरक्षित रखते हुए एक संयुक्त वाक्य बनाइए।  
 **Answer key:** “मैंने पुस्तक पढ़ी और नोट्स बनाए।” अन्य स्वाभाविक उत्तर भी स्वीकारें।
 
+## English pathway
 
 ### EN-01 · Sounds, letters and simple words · Foundation
 **Objectives:** letter names और common sounds में अंतर समझना; short-vowel words पढ़ना।  
@@ -56,14 +55,13 @@ Each lesson has: objective → explanation → worked example → learner exerci
 **Practice:** “I visit my friend” को past और future में लिखें।  
 **Answer key:** “I visited my friend.” / “I will visit my friend.”
 
-## Marathi pathway
-
 ### EN-04 · Complex sentences and editing · Advanced starter
 **Objectives:** independent/dependent clauses पहचानना; reported speech और proofreading का अभ्यास।  
 **Lesson:** “I stayed home because it was raining.” मुख्य clause = I stayed home; dependent clause = because it was raining.  
 **Practice:** “She said, ‘I am ready.’” को reported speech में बदलें।  
 **Answer key:** “She said that she was ready.” संदर्भ और शैली के अनुसार वैकल्पिक रूप स्वीकारें।
 
+## Marathi pathway
 
 ### MR-01 · स्वर, व्यंजन आणि मात्रा · Foundation
 **Objectives:** मराठी देवनागरीतील स्वर/व्यंजन ओळखणे आणि मात्रा वाचणे।  
@@ -83,14 +81,13 @@ Each lesson has: objective → explanation → worked example → learner exerci
 **Practice:** “ती घरी जाते” याचे भूत आणि भविष्य काळातील रूप लिहा।  
 **Answer key:** “ती घरी गेली.” / “ती घरी जाईल.”
 
-## Sanskrit pathway
-
 ### MR-04 · विभक्ती, वाक्यरचना आणि लेखन · Advanced starter
 **Objectives:** विभक्तीचा परिचय, वाक्यातील संबंध ओळखणे आणि औपचारिक परिच्छेद लिहिणे।  
 **Lesson:** “रामाने पुस्तक वाचले.” येथे “रामाने” हे कर्त्याचे रूप आणि “पुस्तक” हे कर्म आहे. रूपे वाक्यरचनेनुसार बदलतात; बोलीभेद असल्यास ते नोंदवा।  
 **Practice:** “सीताने पत्र लिहिले.” मध्ये कर्ता आणि कर्म ओळखा।  
 **Answer key:** सीताने—कर्ता; पत्र—कर्म. अधिक सूक्ष्म विभक्ती-विवेचनासाठी शिक्षक/संदर्भग्रंथ तपासा।
 
+## Sanskrit pathway
 
 ### SA-01 · वर्ण और उच्चारण · Foundation
 **Objectives:** स्वर/व्यञ्जन पहचानना और संयुक्ताक्षर पढ़ना।  
@@ -110,8 +107,6 @@ Each lesson has: objective → explanation → worked example → learner exerci
 **Practice:** “सीता लिखति।” का अर्थ बताकर क्रिया पहचानें।  
 **Answer key:** सीता लिखती है; लिखति—क्रिया. पूर्ण धातुरूप-तालिका विशेषज्ञ समीक्षा के बाद ही जोड़ें.
 
-## Pawari / Powari community pathway
-
 ### SA-04 · विभक्ति, लकार और अन्वय · Advanced starter
 **Objectives:** विभक्ति-चिह्नों और क्रिया-रूपों का संबंध पहचानना; सरल अन्वय करना।  
 **Lesson:** “बालकः फलम् खादति।” बालकः प्रथमा एकवचन कर्ता; फलम् द्वितीया एकवचन कर्म; खादति क्रिया है। यह उदाहरण है, पूर्ण शब्दरूप-सारणी नहीं।  
@@ -120,6 +115,8 @@ Each lesson has: objective → explanation → worked example → learner exerci
 
 
 Pawari is not a Hindi/Marathi error category. Do not publish invented phrases, word lists, translations, grammar examples or pronunciation claims. Keep the four provisional product profiles separate: `pawari-balaghat-mp`, `pawari-seoni-mp`, `powari-gondia-mh`, `powari-bhandara-mh`.
+
+## Pawari / Powari community pathway
 
 ### PWR-00 · Community-led starter
 **Learner goals:** greetings, self-introduction, family, numbers, time, directions, home/agriculture vocabulary, everyday needs, questions and short dialogues—only as supplied and approved by fluent speakers for the selected locality.  
