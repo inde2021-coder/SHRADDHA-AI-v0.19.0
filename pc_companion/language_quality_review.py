@@ -97,7 +97,7 @@ def summarize(input_path: Path):
     totals = {language: Counter() for language in LANGUAGES}
     sample_reviewers = {language: {} for language in LANGUAGES}
     seen_reviews = set()
-    incomplete_reviews = 0
+    incomplete_reviews = {language: 0 for language in LANGUAGES}
     required = {"sample_id", "language", "reviewer_id", *RATING_FIELDS[:5]}
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -119,7 +119,7 @@ def summarize(input_path: Path):
             seen_reviews.add(review_key)
             sample_reviewers[language].setdefault(sample_id, set()).add(reviewer_id)
             if any(not row.get(field, "").strip() for field in RATING_FIELDS[:5]):
-                incomplete_reviews += 1
+                incomplete_reviews[language] += 1
             for field in RATING_FIELDS[:5]:
                 raw = row.get(field, "").strip()
                 if not raw:
@@ -142,8 +142,8 @@ def summarize(input_path: Path):
             count = totals[language][field + "_count"]
             average = totals[language][field] / count if count else None
             print(f"  {field}: {average:.2f} (n={count})" if average is not None else f"  {field}: not rated")
-        if not samples or covered != len(samples) or incomplete_reviews:
-            print(f"  GATE: pending — two reviewers per sample and complete ratings required (incomplete review rows={incomplete_reviews})")
+        if not samples or covered != len(samples) or incomplete_reviews[language]:
+            print(f"  GATE: pending — two reviewers per sample and complete ratings required (incomplete review rows={incomplete_reviews[language]})")
         else:
             print("  GATE: reviewer coverage and rating completeness met; specialist sign-off and adjudication still require human verification")
 
