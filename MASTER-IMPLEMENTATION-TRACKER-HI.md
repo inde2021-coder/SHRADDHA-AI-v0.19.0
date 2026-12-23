@@ -1105,3 +1105,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - CI for 121c217199083a9f1de70bef1793ba842b003850: Android CI run 51261132612 SUCCESS; Branch CI run 51261132669 SUCCESS; Core Tests run 51261140291 SUCCESS; Windows Companion run 51261140359 SUCCESS; Voice validation run 51261140323 SUCCESS. APK Size Audit run 51261140390 SKIPPED.
 - Later docs-only tracker commit c73a1e5ea30b202161f1ce26deecb1cb19dba64d also has Branch CI run 51261146115 SUCCESS, Core Tests 51261153076 SUCCESS, Windows Companion 51261153056 SUCCESS and Voice validation 51261153151 SUCCESS. Android CI result is from preceding source commit 121c217; APK Size Audit remains SKIPPED.
 - API 34/35 emulator matrix and APK/AAB size audit are NOT verified. Macro lifecycle review is source-level; no live device action was executed. No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Windows workflow recovery retry-path correction
+- Source commit: `842242e849b4d71b4f06b26a4b00f9e62f3c61a9`.
+- Recovery review, resume, और retry lookup अब `RUNNING` / `UNCERTAIN` के साथ `FAILED` command-step को भी पहचानते हैं। इससे user-confirmed “PC पर action नहीं हुआ” reconciliation के बाद queue failure होने पर retry record अगली recovery में गायब नहीं होगा।
+- यह change automatic replay सक्षम नहीं करता: retry के लिए user की explicit “action execute नहीं हुआ” confirmation और command-journal readiness अभी भी आवश्यक है; resume के लिए PC action की manual verification आवश्यक है।
+- Verification: source-level change recorded; इस turn में Gradle/Android/PC tests नहीं चलाए गए। API 34/35 emulator matrix और APK/AAB size audit final consolidated verification में pending हैं। इसे DONE-VERIFIED नहीं माना गया है।
