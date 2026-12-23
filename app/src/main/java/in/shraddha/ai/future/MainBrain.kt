@@ -55,7 +55,9 @@ class MainBrain(
         val title: String,
         val actions: List<PlannedOperatorAction>,
         val priority: Int = 3,
-        val dependsOn: Set<String> = emptySet()
+        val dependsOn: Set<String> = emptySet(),
+        // Keeps durable command-journal identity when recovery creates a new scheduler task ID.
+        val recoveryCapability: String = ""
     )
 
     companion object {
@@ -867,7 +869,8 @@ class MainBrain(
             .filter { it.state == SharedTaskScheduler.State.FAILED }
             .mapNotNull { snapshot ->
                 val request = decodeRequest(snapshot.task.payload)
-                val capability = "u_" + snapshot.task.id
+                val capability = request?.recoveryCapability?.takeIf { it.isNotBlank() }
+                    ?: ("u_" + snapshot.task.id)
                 val commandPlanId = commandJournal?.findPlanIdByCapability(capability)
                 val commandPlan = commandPlanId?.let { commandJournal.get(it) }
                 val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
@@ -927,7 +930,7 @@ class MainBrain(
         val commandJournal = appContext?.let { context ->
             runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
         }
-        val commandCapability = "u_" + workflowId
+        val commandCapability = request.recoveryCapability.ifBlank { "u_" + workflowId }
         val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
         val commandPlan = commandPlanId?.let { commandJournal.get(it) }
         val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
@@ -1002,7 +1005,8 @@ class MainBrain(
             id = "resume_" + UUID.randomUUID().toString().replace("-", ""),
             title = request.title.take(120) + " (resume)",
             actions = safeRemaining,
-            priority = request.priority
+            priority = request.priority,
+            recoveryCapability = commandCapability
         )
         if (commandPlanId != null && commandJournal != null) {
             universalCommandJournals[resumed.id] = commandJournal to commandPlanId
@@ -1031,7 +1035,7 @@ class MainBrain(
             runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
         }
         if (appContext != null && commandJournal == null) return null
-        val capability = "u_" + workflowId
+        val capability = request.recoveryCapability.ifBlank { "u_" + workflowId }
         val planIdResult = commandJournal?.let {
             runCatching { it.findPlanIdByCapability(capability) }
         }
@@ -1119,7 +1123,8 @@ class MainBrain(
             id = "retry_" + UUID.randomUUID().toString().replace("-", ""),
             title = request.title.take(110) + " (verified retry)",
             actions = safeRetrySteps,
-            priority = request.priority
+            priority = request.priority,
+            recoveryCapability = capability
         )
         if (commandPlanId != null && commandJournal != null) {
             universalCommandJournals[resumed.id] = commandJournal to commandPlanId
@@ -1182,6 +1187,7 @@ class MainBrain(
         }
         return JSONObject().put("id", request.id).put("title", request.title)
             .put("priority", request.priority).put("dependsOn", dependencies)
+            .put("recoveryCapability", request.recoveryCapability)
             .put("actions", actions).toString()
     }
 
@@ -1220,7 +1226,10 @@ class MainBrain(
             title = json.getString("title"),
             actions = decoded,
             priority = json.optInt("priority", 3),
-            dependsOn = (0 until dependencies.length()).map { dependencies.getString(it) }.toSet()
+            dependsOn = (0 until dependencies.length()).map { dependencies.getString(it) }.toSet(),
+            recoveryCapability = json.optString("recoveryCapability").also {
+                require(it.isBlank() || it.matches(Regex("u_[A-Za-z0-9_.-]{1,120}")))
+            }
         )
     }.getOrNull()
 
