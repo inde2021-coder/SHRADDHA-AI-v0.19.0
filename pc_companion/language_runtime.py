@@ -34,9 +34,16 @@ def detect_language(text: str) -> str | None:
     value = text.strip().lower()
     has_devanagari = any(0x0900 <= ord(char) <= 0x097F for char in value)
     has_latin = any("a" <= char <= "z" for char in value)
+    words = set(re.findall(r"[a-z]+|[ऀ-ॿ]+", value))
+    # Recognize a clear Hindi-English code-switch rather than treating it as
+    # unknown or letting the English token majority win. Mixed scripts alone
+    # are not enough: both language marker sets must provide positive evidence.
+    hindi_markers = len(words & (_HI_DEV | _HI_LATIN))
+    english_markers = len(words & _EN_LATIN)
+    if hindi_markers > 0 and english_markers > 0:
+        return "hinglish"
     if has_devanagari and has_latin:
         return None
-    words = set(re.findall(r"[a-z]+|[ऀ-ॿ]+", value))
     if has_devanagari:
         scores = {
             "sa": len(words & _SA_DEV),
