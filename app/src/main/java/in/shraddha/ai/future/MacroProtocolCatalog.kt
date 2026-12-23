@@ -60,10 +60,6 @@ object MacroProtocolCatalog {
     private const val MAX_STEPS = 24
 
     /**
-     * Builds a plan from explicit user-selected actions. Unknown action IDs fail closed.
-     * The caller must not turn free-form command text into action IDs without review.
-     */
-    /**
      * Builds a typed plan using the existing OperatorStep target/value/context/platform contract.
      * This does not dispatch actions; a host must obtain fresh approval and verify each step.
      */
@@ -89,6 +85,10 @@ object MacroProtocolCatalog {
         return MacroProtocolPlan(id, title.trim(), steps)
     }
 
+    /**
+     * Builds a plan from explicit user-selected action IDs. Unknown IDs fail closed.
+     * Free-form command text must never be converted to action IDs without review.
+     */
     fun create(
         id: String,
         title: String,
