@@ -132,9 +132,9 @@ class MainBrainTest {
             ))
         ))
         val queued = brain.queueSnapshot().single().task.payload
-        assertTrue(queued.contains("\\"target\\":\\"Notes\\""))
-        assertTrue(queued.contains("\\"value\\":\\"Draft text\\""))
-        assertTrue(queued.contains("\\"expectedVisibleText\\":\\"Draft text\\""))
+        assertTrue(queued.contains("\"target\":\"Notes\""))
+        assertTrue(queued.contains("\"value\":\"Draft text\""))
+        assertTrue(queued.contains("\"expectedVisibleText\":\"Draft text\""))
 
         val started = brain.startNextWorkflow() as MainBrainExecutionResult.Started
         assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, started.session.workflow.status)
@@ -153,7 +153,7 @@ class MainBrainTest {
         ))
 
         val payload = brain.queueSnapshot().single().task.payload
-        assertTrue(payload.contains("\\"id\\":\\"retry-workflow-2\\""))
-        assertTrue(payload.contains("\\"target\\":\\"Notepad\\""))
+        assertTrue(payload.contains("\"id\":\"retry-workflow-2\""))
+        assertTrue(payload.contains("\"target\":\"Notepad\""))
     }
 }
