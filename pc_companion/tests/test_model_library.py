@@ -180,7 +180,7 @@ class ModelLibraryTests(unittest.TestCase):
                 runtime_environment(pack, library_root=library)
 
 
-    def test_activation_replaces_stale_library_runtime_variables(self):
+    def test_activation_preserves_other_languages_and_translation_directions(self):
         environment = {
             "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR": "/models/indic-en",
             "SHRADDHA_ASR_MODEL_HI": "/models/hindi/model.onnx",
@@ -188,10 +188,19 @@ class ModelLibraryTests(unittest.TestCase):
         }
         active = {"SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR": "/models/en-indic"}
         apply_runtime_environment(active, environment)
-        self.assertNotIn("SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR", environment)
+        self.assertEqual(environment["SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR"], "/models/indic-en")
         self.assertEqual(environment["SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR"], "/models/en-indic")
         self.assertEqual(environment["SHRADDHA_ASR_MODEL_HI"], "/models/hindi/model.onnx")
         self.assertEqual(environment["SHRADDHA_INDICF5_MODEL_DIR"], "/models/tts")
+
+    def test_activation_replaces_only_the_exact_language_route(self):
+        environment = {
+            "SHRADDHA_ASR_MODEL_HI": "/models/old-hindi/model.onnx",
+            "SHRADDHA_ASR_MODEL_MR": "/models/marathi/model.onnx",
+        }
+        apply_runtime_environment({"SHRADDHA_ASR_MODEL_HI": "/models/new-hindi/model.onnx"}, environment)
+        self.assertEqual(environment["SHRADDHA_ASR_MODEL_HI"], "/models/new-hindi/model.onnx")
+        self.assertEqual(environment["SHRADDHA_ASR_MODEL_MR"], "/models/marathi/model.onnx")
 
     def test_activation_rejects_unmanaged_environment_keys(self):
         with self.assertRaisesRegex(ValueError, "unsupported key"):
