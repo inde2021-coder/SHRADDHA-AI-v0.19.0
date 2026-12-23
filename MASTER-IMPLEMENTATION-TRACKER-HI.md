@@ -959,3 +959,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Commits: `006aec7` (7 non-overlap screens), `022cff5` (4 overlap screens का safe manual merge), `e428c6d` (WhatsApp adapter tests + Hindi guide)।
 - PR #430 head `250b9a5` पर Branch CI और APK Size Audit SUCCESS थे। Active branch के नए head `022cff5` पर multilingual voice validation SUCCESS; Windows Companion और Digital Life Core Tests अभी IN_PROGRESS; Android APK Size Audit SKIPPED; API 34/35 final emulator matrix शुरू नहीं की गई।
 - कोई UI visual/device result या पूरा module DONE-VERIFIED mark नहीं किया गया। Active branch के current commits पर source/Windows checks पूरे होने के बाद ही अगला code batch लिया जाएगा; API 34/35 और final APK/AAB अभी भी consolidated अंतिम चरण में रहेंगे।
+
+### 2026-12-23 — Android personal WhatsApp no-Business-API handoff
+
+- Android Message Review में WhatsApp channel अब provider/Twilio send path पर निर्भर नहीं है। अंतिम confirmation के बाद official `https://wa.me/<E164 digits>?text=<encoded exact message>` link खुलता है।
+- नया `WhatsAppMessageLink` builder E.164 recipient, nonblank message और 4,000-character cap validate करता है; Hindi और reserved URL characters encode करता है।
+- नया `WhatsAppMessageLinkTest` valid number/link, Hindi UTF-8 encoding, reserved characters और invalid recipient/blank message regression cases रखता है।
+- Communication Hub guidance सुधारी: personal WhatsApp के लिए Business API नहीं; सही chat/message खुलने के बाद user को WhatsApp में स्वयं Send दबाना है। SMS अभी अलग provider-gateway path पर है।
+- सुरक्षा/सीमा: SHRADDHA AI WhatsApp में silently या background auto-send नहीं करता; message delivery WhatsApp app और user की अंतिम Send action पर निर्भर है।
+- Commits: `de29bcf` review-screen route, `51aafb3` URL builder, `1a400a7` tests, `62168d3` Communication Hub copy.
+- Targeted Android unit test source जोड़ा गया है; इस coding step में Gradle/APK/API 34/35 tests नहीं चलाए गए। Automatic CI result आने के बाद tracker update होगा।
