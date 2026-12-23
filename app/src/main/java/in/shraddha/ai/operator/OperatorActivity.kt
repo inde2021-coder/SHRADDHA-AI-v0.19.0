@@ -367,6 +367,15 @@ class OperatorActivity : Activity() {
         row(controls,
             "PC Workflow Cancel" to { sendWindowsWorkflowControl("cancel") },
             "PC Workflow Retry" to { sendWindowsWorkflowControl("retry") })
+        controls.addView(chip("⏹ Stop active Android Operator / Macro", true) {
+            val active = activeUniversalEngine
+            if (active == null) {
+                log.text = "कोई active Android Operator task नहीं है।"
+            } else {
+                active.cancel()
+                log.text = "Stop request भेजा गया। मौजूदा सुरक्षित boundary के बाद आगे के macro steps नहीं चलेंगे।\\n" + log.text.take(4500)
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(controls)
 
         val toolsCard = card("AUTOMATION TOOLS", "सीखे हुए ऐप, फ़ॉर्म और फ़ाइल वर्कफ़्लो")
