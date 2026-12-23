@@ -143,7 +143,7 @@ fun OfflineTranslationScreen(navController: NavController) {
                         Text("में", color = colors.textSecondary, fontSize = 12.sp)
                         TextButton(onClick = { targetExpanded = true }, enabled = !busy) { Text(target.label, color = colors.textPrimary) }
                         DropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
-                            languages.filter { it != source }.forEach { language ->
+                            languages.filter { sourceCode == "auto" || it.code != sourceCode }.forEach { language ->
                                 DropdownMenuItem(text = { Text(language.label) }, onClick = { target = language; targetExpanded = false; output = "" })
                             }
                         }
