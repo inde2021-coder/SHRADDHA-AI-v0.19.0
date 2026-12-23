@@ -37,6 +37,9 @@ export function speechSynthesisLocale(preference, text = '') {
   const words = value.match(/[a-z']+|\p{Script=Devanagari}+/gu) || [];
   const hasDevanagari = /\p{Script=Devanagari}/u.test(value);
   const hasLatin = /[a-z]/i.test(value);
+  // A single browser voice cannot faithfully render a code-switched reply.
+  // Keep mixed-script output text-only rather than speaking it in one wrong locale.
+  if (hasDevanagari && hasLatin) return null;
   if (hasDevanagari) {
     if (SANSKRIT_DEVANAGARI.some(marker => words.includes(marker))) return 'sa-IN';
     if (MARATHI_DEVANAGARI.some(marker => words.includes(marker))) return 'mr-IN';
@@ -44,9 +47,13 @@ export function speechSynthesisLocale(preference, text = '') {
     return null;
   }
   if (hasLatin) {
-    if (words.some(word => MARATHI_LATIN.has(word))) return 'mr-IN';
-    if (words.some(word => HINDI_LATIN.has(word))) return 'hi-IN';
-    if (words.some(word => ENGLISH_LATIN.has(word))) return 'en-IN';
+    const hasMarathi = words.some(word => MARATHI_LATIN.has(word));
+    const hasHindi = words.some(word => HINDI_LATIN.has(word));
+    const hasEnglish = words.some(word => ENGLISH_LATIN.has(word));
+    if ((hasMarathi || hasHindi) && hasEnglish) return null;
+    if (hasMarathi) return 'mr-IN';
+    if (hasHindi) return 'hi-IN';
+    if (hasEnglish) return 'en-IN';
     return null;
   }
   return 'hi-IN';
