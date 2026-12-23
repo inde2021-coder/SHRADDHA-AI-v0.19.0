@@ -8,7 +8,7 @@ import org.junit.Test
 
 class LanguageModelCapabilityCatalogTest {
     @Test fun catalogCoversAllFiveRequestedLanguageGroups() {
-        assertEquals(setOf("hi", "en", "sa", "mr", "pav"), LanguageModelCapabilityCatalog.languages.map { it.code }.toSet())
+        assertEquals(setOf("hi", "hi-en", "en", "sa", "mr", "pav"), LanguageModelCapabilityCatalog.languages.map { it.code }.toSet())
     }
     @Test fun hindiAndSanskritAsrAreDownloadableButNotClaimedInstalled() {
         listOf("hi", "sa").forEach { code ->
@@ -33,6 +33,13 @@ class LanguageModelCapabilityCatalogTest {
     }
     @Test fun marathiAsrIsDownloadableBecauseBothArtifactDigestsArePinned() {
         assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD, requireNotNull(LanguageModelCapabilityCatalog.get("mr")).asrState)
+    }
+    @Test fun hinglishIsTextFirstUntilBilingualSpeechModelsAreVerified() {
+        val item = requireNotNull(LanguageModelCapabilityCatalog.get("hi-en"))
+        assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.asrState)
+        assertEquals(LanguageModelCapabilityCatalog.State.NOT_AVAILABLE, item.ttsState)
+        assertTrue(item.note.contains("never substitute a Hindi-only voice"))
+        assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.translationState)
     }
     @Test fun pawariNeverClaimsSupportWithoutCommunityDatasetAndReview() {
         val item = requireNotNull(LanguageModelCapabilityCatalog.get("pav"))
