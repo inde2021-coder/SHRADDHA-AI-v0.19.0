@@ -11,7 +11,7 @@ enum class LanguagePreference(val displayName: String, val description: String) 
 
     companion object {
         fun fromString(value: String): LanguagePreference {
-            val normalized = value.trim().lowercase(java.util.Locale.ROOT)
+            val normalized = value.trim().replace('_', '-').lowercase(java.util.Locale.ROOT)
             return when (normalized) {
                 "auto", "auto-detect" -> AUTO
                 "hindi", "hi", "hi-in", "hin" -> HINDI
