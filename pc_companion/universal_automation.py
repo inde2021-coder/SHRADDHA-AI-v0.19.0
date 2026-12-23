@@ -36,9 +36,10 @@ except ImportError:
     from git_sentinel import inspect_git_workspace
 
 
-def build_default_registry(browser_page=None):
-    """Register only adapters actually supplied by the running application."""
+def build_default_registry(browser_page=None, workspace_profile="general"):
+    """Register supplied adapters and apply a local capability-narrowing profile."""
     registry = CapabilityRegistry()
+    registry.set_workspace_profile(workspace_profile)
     registry.register(GitInspectionAdapter())
     if browser_page is not None:
         registry.register(PlaywrightBrowserAdapter(browser_page))
@@ -102,11 +103,12 @@ def clear_peer_context(peer_id):
 
 
 def run_universal_command(command, request_id, idempotency_key, journal_path,
-                          browser_page=None, confirmed=False, peer_id="local-desktop"):
+                          browser_page=None, confirmed=False, peer_id="local-desktop",
+                          workspace_profile="general"):
     """Plan and execute one instruction; remember only verified follow-up recipients."""
     context = _CONTEXT_STORE.for_peer(peer_id) if peer_id is not None else None
     plan = plan_command(command, request_id, context=context)
-    registry = build_default_registry(browser_page)
+    registry = build_default_registry(browser_page, workspace_profile=workspace_profile)
     engine = UniversalWorkflowEngine(registry, Path(journal_path))
     result = engine.execute(plan, idempotency_key, confirmed=confirmed)
     if result.outcome == "VERIFIED" and context is not None:
