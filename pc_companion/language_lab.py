@@ -315,7 +315,7 @@ class LanguageLabDialog:
                 except ImportError:
                     from model_library import apply_runtime_environment
                 apply_runtime_environment(environment)
-                details.set("Activated for this PC companion process only; the previous selection for this task family was replaced: " + ", ".join(sorted(environment)))
+                details.set("Activated for this PC companion process only; matching route keys were updated and other language/direction models remain active: " + ", ".join(sorted(environment)))
                 self.status.set("Selected verified model pack is active for this session. Restart is not required for the current process.")
             self._run(task, activate)
 
