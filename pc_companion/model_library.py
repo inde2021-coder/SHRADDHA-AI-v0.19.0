@@ -206,8 +206,8 @@ def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm
     target = root / pack_id
     if target.is_symlink() or not target.is_dir() or target.parent.resolve() != root.resolve():
         raise FileNotFoundError("The exact model pack is not installed in this library.")
-    shutil.rmtree(target)
     deactivate_pack_runtime(target)
+    shutil.rmtree(target)
 
 
 
