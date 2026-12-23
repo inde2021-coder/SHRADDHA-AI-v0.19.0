@@ -46,7 +46,7 @@ fun Modifier.depthSurface(
         elevation = elevation,
         shape = shape,
         ambientColor = Color(0x99030A14),
-        spotColor = Color(0x665F4B26)
+        spotColor = Color(0x663A7180)
     )
     .border(
         width = 1.dp,
