@@ -11,6 +11,7 @@ import re
 import unicodedata
 import wave
 import threading
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -446,11 +447,18 @@ class IndicF5Runtime:
             raise LanguageRuntimeError("IndicF5 in this integration is validated only for Hindi and Marathi; it does not provide English, Sanskrit or Pawari TTS.")
         if not isinstance(text, str) or not text.strip() or len(text) > 3000:
             raise LanguageRuntimeError("TTS text must contain 1–3000 characters.")
-        reference = Path(reference_audio).expanduser().resolve()
+        reference_candidate = Path(reference_audio).expanduser()
+        if reference_candidate.is_symlink():
+            raise LanguageRuntimeError("Reference voice recording must be a regular local file, not a symbolic link.")
+        reference = reference_candidate.resolve()
         if (not reference.is_file() or reference.stat().st_size > 25 * 1024 * 1024
-                or not reference_transcript.strip() or len(reference_transcript.strip()) > 1000):
+                or not isinstance(reference_transcript, str) or not reference_transcript.strip()
+                or len(reference_transcript.strip()) > 1000):
             raise LanguageRuntimeError("A local reference clip up to 25 MB and its exact transcript (1–1000 characters) are required.")
-        target = Path(output_wav).expanduser().resolve()
+        target_candidate = Path(output_wav).expanduser()
+        if target_candidate.is_symlink():
+            raise LanguageRuntimeError("Output WAV must not be a symbolic link.")
+        target = target_candidate.resolve()
         if target.suffix.lower() != ".wav":
             raise LanguageRuntimeError("Offline voice output must use a .wav filename.")
         if target == reference:
@@ -471,9 +479,24 @@ class IndicF5Runtime:
             if audio.size == 0 or not np.isfinite(audio).all():
                 raise LanguageRuntimeError("IndicF5 returned empty or non-finite audio.")
             target.parent.mkdir(parents=True, exist_ok=True)
-            sf.write(str(target), audio, samplerate=24000)
-            if not target.is_file() or target.stat().st_size <= 44:
-                raise LanguageRuntimeError("IndicF5 produced an empty audio file.")
+            # Write to a fresh sibling and atomically replace the destination only
+            # after a complete WAV has been produced. A failed synthesis must not
+            # leave a truncated output file behind.
+            fd, temporary_name = tempfile.mkstemp(
+                prefix=f".{target.stem}.", suffix=".wav", dir=str(target.parent)
+            )
+            os.close(fd)
+            temporary = Path(temporary_name)
+            try:
+                sf.write(str(temporary), audio, samplerate=24000)
+                if not temporary.is_file() or temporary.stat().st_size <= 44:
+                    raise LanguageRuntimeError("IndicF5 produced an empty audio file.")
+                os.replace(str(temporary), str(target))
+            finally:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass
             return target
         except LanguageRuntimeError:
             raise
