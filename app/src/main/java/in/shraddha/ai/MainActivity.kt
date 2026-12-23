@@ -1535,14 +1535,14 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("$summary\n\nहर step से पहले अलग अनुमति होगी। गलत target, missing verification या unsupported platform पर execution रुक जाएगा।")
                         .setNegativeButton("CANCEL", null)
                         .setPositiveButton("OPEN OPERATOR") { _, _ ->
+                            `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
+                                .append("macro_protocol", "handoff_confirmed", "${plan.steps.size} typed steps")
                             startActivity(android.content.Intent(
                                 this@MainActivity,
                                 `in`.shraddha.ai.operator.OperatorActivity::class.java
                             ).putExtra("macro_protocol_json", plan.toJson()))
                         }
                         .show()
-                    `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
-                        .append("macro_protocol", "typed_plan_validated", "${plan.steps.size} typed steps handed to Operator after user review")
                 }.onFailure { macroOutput.text = "Typed macro rejected: ${it.message ?: "Invalid JSON or action fields"}" }
             })
             addView(actionButton("REVIEW FIRST-STEP APPROVAL GATE", "Shows the existing WorkflowEngine consent state; does not execute the step") {
