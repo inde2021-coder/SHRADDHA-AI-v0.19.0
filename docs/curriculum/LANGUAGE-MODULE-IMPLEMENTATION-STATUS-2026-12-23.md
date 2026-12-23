@@ -36,7 +36,7 @@ These are implementation changes, not a module-completion claim. The consolidate
 - Voice Studio has a persistent language preference selector for all seven modes.
 - Chat requests send the selected preference to the secure backend; the backend adds a language policy for Auto, Hindi, Hinglish, English, Marathi, Sanskrit or Powari.
 - Browser speech recognition uses the selected locale; Auto uses a supported browser/device locale, not acoustic automatic language detection. Unsupported device locales fail closed instead of silently selecting Hindi. The recognized transcript is then analysed for a conservative language hint before backend AUTO policy handles the response.
-- Browser speech synthesis chooses a locale only when the output contains recognizable configured-language markers. Ambiguous text remains text-only rather than being silently labelled English or Hindi.
+- In AUTO mode, browser speech synthesis chooses a locale only when the output contains recognizable configured-language markers; explicit language selection uses that selected locale. Ambiguous/mixed AUTO text and Hinglish/Powari remain text-only when no verified matching voice exists.
 - Powari is text-only in the browser because no verified Powari ASR/TTS model is available.
 
 ### Windows PC companion
