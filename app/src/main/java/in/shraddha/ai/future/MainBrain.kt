@@ -871,8 +871,18 @@ class MainBrain(
                 val request = decodeRequest(snapshot.task.payload)
                 val capability = request?.recoveryCapability?.takeIf { it.isNotBlank() }
                     ?: ("u_" + snapshot.task.id)
-                val commandPlanId = commandJournal?.findPlanIdByCapability(capability, request?.actions?.map { it.id }?.toSet().orEmpty())
-                val commandPlan = commandPlanId?.let { commandJournal.get(it) }
+                val planIdResult = commandJournal?.let {
+                    runCatching {
+                        it.findPlanIdByCapability(capability, request?.actions?.map { action -> action.id }?.toSet().orEmpty())
+                    }
+                }
+                if (planIdResult?.isFailure == true) return@mapNotNull null
+                val commandPlanId = planIdResult?.getOrNull()
+                val commandPlanResult = if (commandPlanId != null && commandJournal != null) {
+                    runCatching { commandJournal.get(commandPlanId) }
+                } else null
+                if (commandPlanResult?.isFailure == true) return@mapNotNull null
+                val commandPlan = commandPlanResult?.getOrNull()
                 val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
                     it.state in setOf(
                         `in`.shraddha.ai.operator.CommandStepState.RUNNING,
@@ -931,8 +941,16 @@ class MainBrain(
             runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
         }
         val commandCapability = request.recoveryCapability.ifBlank { "u_" + workflowId }
-        val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability, request.actions.map { it.id }.toSet())
-        val commandPlan = commandPlanId?.let { commandJournal.get(it) }
+        val planIdResult = commandJournal?.let {
+            runCatching { it.findPlanIdByCapability(commandCapability, request.actions.map { action -> action.id }.toSet()) }
+        }
+        if (planIdResult?.isFailure == true) return null
+        val commandPlanId = planIdResult?.getOrNull()
+        val commandPlanResult = if (commandPlanId != null && commandJournal != null) {
+            runCatching { commandJournal.get(commandPlanId) }
+        } else null
+        if (commandPlanResult?.isFailure == true) return null
+        val commandPlan = commandPlanResult?.getOrNull()
         val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
             it.state in setOf(
                 `in`.shraddha.ai.operator.CommandStepState.RUNNING,
