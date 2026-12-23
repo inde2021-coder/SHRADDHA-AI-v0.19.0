@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.future
 
 import `in`.shraddha.ai.operator.OperatorStepInputPolicy
+import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.UniversalCommandAdapterRegistry
 import `in`.shraddha.ai.operator.learning.WorkflowStepResultVerification
 
