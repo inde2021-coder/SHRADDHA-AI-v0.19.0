@@ -79,9 +79,19 @@ fun OfflineTranslationScreen(navController: NavController) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(language.label, color = colors.textPrimary)
-                            Text(if (language in installed) "डाउनलोड और तैयार" else "डाउनलोड नहीं हुआ", color = colors.textSecondary, fontSize = 12.sp)
+                            Text(
+                                when {
+                                    language == OfflineTranslationRuntime.Language.ENGLISH -> "ऐप में built-in"
+                                    language in installed -> "डाउनलोड और तैयार"
+                                    else -> "डाउनलोड नहीं हुआ"
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 12.sp
+                            )
                         }
-                        if (language in installed) {
+                        if (language == OfflineTranslationRuntime.Language.ENGLISH) {
+                            Text("तैयार", color = colors.success, modifier = Modifier.padding(12.dp))
+                        } else if (language in installed) {
                             TextButton(enabled = !busy, onClick = {
                                 busy = true
                                 scope.launch {
