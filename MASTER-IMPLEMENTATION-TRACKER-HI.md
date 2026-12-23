@@ -988,3 +988,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Voice, Device Center, Engineering Workbench, Communication Hub, Smart Home and Social Publishing source scan: main page containers use vertical scrolling; Chat and Visual Lens also have bounded inner scroll regions where needed.
 - This batch found no source-level evidence of placeholder text being injected as actual user input. This is not a screenshot/device overlap verification; actual 360 dp/short-height, keyboard-open and large-font checks remain pending.
 - No code/test changes were made in this audit batch; final Android tests remain deferred until coding completion.
+
+
+### 2026-12-23 — Responsive UI audit batch 2 + keyboard visibility fixes
+
+- Source audit: About, Offline Task Handoff, App Builder Studio, Offline Model, CAD Export, Data Vault, Debug, Forge, History, Onboarding, Orb Style, Permissions, Personality, Phone Call Agent, Plugin Manager, Privacy, Project Lab, Quick Actions, API Keys, Command Recovery, Settings, Matter Commissioning, YouTube Publishing और AR Mapping screens.
+- अधिकांश audited long-form pages में verticalScroll/LazyColumn/LazyVerticalGrid मिला। Personality screen का LazyVerticalGrid weighted height में है; यह scroll container के भीतर nested नहीं है और list खुद scroll करती है।
+- Input वाले scrollable screens में keyboard inset gap मिला। `imePadding()` जोड़ा: PhoneCallAgentScreen, PluginManagerScreen, ProjectLabScreen, ApiKeysScreen, SettingsScreen, MatterCommissioningScreen, YouTubePublishScreen.
+- ये source-level changes हैं; अभी device screenshot/keyboard-open test नहीं हुआ। Compose compile और UI regression verification pending है।
+- Latest CI trigger on latest commits: Branch CI run `51218485775` pending; Android CI run `51218485838` pending. Earlier overlapping runs cancelled by newer commits; do not interpret cancelled as pass. Android APK size audit still intentionally skipped; API 34/35 final matrix not started.
+- No feature/module marked DONE-VERIFIED.
