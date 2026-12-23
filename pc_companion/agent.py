@@ -1026,7 +1026,8 @@ class PcCompanionApp:
                     aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|library_status_request|{request_id}".encode("utf-8")
                     plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
                     payload = json.loads(plain.decode("utf-8"))
-                    if (not isinstance(payload, dict) or payload.get("schema") != "shraddha-library-status-request/v1" or
+                    if (not isinstance(payload, dict) or set(payload) != {"schema", "requestedAt"} or
+                            payload.get("schema") != "shraddha-library-status-request/v1" or
                             type(payload.get("requestedAt")) is not int or
                             abs(int(time.time() * 1000) - payload["requestedAt"]) > 120_000):
                         raise ValueError("Invalid or expired Library status request.")
