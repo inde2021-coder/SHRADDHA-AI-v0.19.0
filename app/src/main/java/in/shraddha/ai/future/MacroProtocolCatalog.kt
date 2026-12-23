@@ -7,6 +7,7 @@ import `in`.shraddha.ai.operator.UniversalVisibleStep
 import `in`.shraddha.ai.operator.UniversalCommandPlatform
 import `in`.shraddha.ai.operator.PlannedOperatorAction
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * ULTRON-inspired macro protocol planner.
@@ -162,8 +163,8 @@ object MacroProtocolCatalog {
             require(value is String && value.length <= max) { "Invalid macro field: $key" }
             return value
         }
-        val id = requiredText(root, "id", 64)
-        val title = requiredText(root, "title", 120)
+        val id = optionalText(root, "id", 64).ifBlank { "macro_${UUID.randomUUID().toString().replace("-", "")}" }
+        val title = optionalText(root, "title", 120).ifBlank { "Reviewed Android macro" }
         val steps = root.optJSONArray("steps")
             ?: throw IllegalArgumentException("Macro steps must be an array")
         require(steps.length() in 1..MAX_STEPS) { "A protocol must contain 1-$MAX_STEPS steps" }
