@@ -101,6 +101,20 @@ class LanguageQualityReviewTests(unittest.TestCase):
             with self.assertRaisesRegex(ReviewDataError, "reviewer_date must use YYYY-MM-DD"):
                 summarize(path)
 
+    def test_compact_date_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [self._row("reviewer-a", reviewer_date="20261223")])
+            with self.assertRaisesRegex(ReviewDataError, "reviewer_date must use YYYY-MM-DD"):
+                summarize(path)
+
+    def test_future_review_date_is_rejected(self):
+        from datetime import date, timedelta
+        future = (date.today() + timedelta(days=1)).isoformat()
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [self._row("reviewer-a", reviewer_date=future)])
+            with self.assertRaisesRegex(ReviewDataError, "reviewer_date cannot be in the future"):
+                summarize(path)
+
     def test_major_issue_requires_corrected_text(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self._write(directory, [
