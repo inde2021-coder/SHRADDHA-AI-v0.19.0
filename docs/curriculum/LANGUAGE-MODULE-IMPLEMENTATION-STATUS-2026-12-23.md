@@ -10,6 +10,7 @@
 - Android AUTO speech routing now maps uniquely detected Marathi and Sanskrit to their own configured voice paths. Playback still depends on a verified local voice pack or an installed offline Android TTS voice; this change does not guarantee that either voice is installed on a device.
 - Backend AUTO policy now explicitly mirrors clear configured-language code-switching without asking the user to restate the language.
 - Web speech output now refuses to use a manually selected browser voice when that voice does not match the detected/selected reply language; it chooses a matching locale voice and fails closed to text if none is installed or the reply is mixed-language (until bilingual segmented TTS exists).
+- Windows PC Language Lab now offers an Auto source option for local translation. Its conservative detector recognizes only clearly evidenced Hindi, English, Marathi or Sanskrit; mixed, unclear and Powari input requires manual source selection and never silently falls back. Regression tests cover these cases, and Windows CI now runs the root `pc_companion` Language Lab tests and compile checks as well as the packaged desktop companion checks.
 
 These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change.
 
