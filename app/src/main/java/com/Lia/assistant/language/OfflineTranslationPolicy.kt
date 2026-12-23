@@ -1,5 +1,7 @@
 package com.Lia.assistant.language
 
+import java.text.Normalizer
+
 /** Pure guards shared by the Android translation UI and runtime. */
 internal object OfflineTranslationPolicy {
     const val MAX_INPUT_CHARS = 5_000
@@ -51,8 +53,9 @@ internal object OfflineTranslationPolicy {
             source != target && source in installedCodes && target in installedCodes
 
     fun normalizeInput(value: String): String {
-        val normalized = value.trim()
+        val normalized = Normalizer.normalize(value.trim(), Normalizer.Form.NFC)
         require(normalized.isNotEmpty()) { "अनुवाद के लिए पहले टेक्स्ट लिखें।" }
+        require('\u0000' !in normalized) { "अनुवाद टेक्स्ट में अमान्य null character है।" }
         require(normalized.length <= MAX_INPUT_CHARS) {
             "एक बार में अधिकतम $MAX_INPUT_CHARS अक्षर अनुवाद किए जा सकते हैं।"
         }
@@ -61,7 +64,8 @@ internal object OfflineTranslationPolicy {
 
     fun validateOutput(value: String): String {
         require(value.isNotBlank()) { "स्थानीय अनुवाद ने खाली परिणाम दिया।" }
+        require('\u0000' !in value) { "स्थानीय अनुवाद परिणाम में अमान्य null character है।" }
         require(value.length <= MAX_OUTPUT_CHARS) { "अनुवाद परिणाम निर्धारित सीमा से बड़ा है।" }
-        return value
+        return Normalizer.normalize(value, Normalizer.Form.NFC)
     }
 }
