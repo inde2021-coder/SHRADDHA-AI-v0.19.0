@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -324,9 +325,21 @@ fun PluginManagerScreen(navController: NavController) {
             NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
         }
         visibleLibraries.forEach { library ->
+            val savedDownloadState by produceState(
+                initialValue = "डाउनलोड स्थिति जाँची जा रही है…",
+                key1 = library.name
+            ) {
+                value = withContext(Dispatchers.IO) {
+                    OfficialLibraryDownloadActivity.libraryDownloadState(
+                        context,
+                        OfficialLibraryDownloadPolicy.catalogItemId(library.name)
+                    )
+                }
+            }
             NovaGlassCard {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(library.name, color = colors.textPrimary)
+                Text("डाउनलोड स्थिति: $savedDownloadState", color = colors.textSecondary, fontSize = 12.sp)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
                 Text("कैसे जोड़ें: ${library.installNote}", color = colors.textSecondary)
