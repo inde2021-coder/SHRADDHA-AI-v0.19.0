@@ -58,6 +58,10 @@ fun OfflineTranslationScreen(navController: NavController) {
         installed = withContext(Dispatchers.IO) { OfflineTranslationRuntime.installedPacks() }
     }
     LaunchedEffect(Unit) {
+        navController.previousBackStackEntry?.savedStateHandle?.get<String>("offline_translation_input")?.let { pending ->
+            input = pending
+            navController.previousBackStackEntry?.savedStateHandle?.remove<String>("offline_translation_input")
+        }
         runCatching { refreshPacks() }
             .onFailure { status = "भाषा पैक स्थिति नहीं मिली: ${it.message ?: "अज्ञात त्रुटि"}" }
     }
@@ -172,6 +176,12 @@ fun OfflineTranslationScreen(navController: NavController) {
                     type = NovaButtonType.PRIMARY
                 )
                 if (output.isNotBlank()) {
+                    if (navController.previousBackStackEntry?.destination?.route == "chat") {
+                        TextButton(onClick = {
+                            navController.previousBackStackEntry?.savedStateHandle?.set("translated_chat_text", output)
+                            navController.popBackStack()
+                        }) { Text("अनुवादित टेक्स्ट Chat में उपयोग करें", color = colors.accent) }
+                    }
                     Text("परिणाम", color = colors.accent)
                     Text(output, color = colors.textPrimary)
                     TextButton(onClick = {
