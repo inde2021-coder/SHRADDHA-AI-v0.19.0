@@ -78,13 +78,14 @@ fun OfflineTranslationScreen(navController: NavController) {
         NovaGlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("भाषा पैक", color = colors.accent)
-                Text("हर चुनी हुई भाषा का मॉडल Wi-Fi पर डाउनलोड करें। डाउनलोड पूरा होने के बाद उस भाषा का अनुवाद डिवाइस पर चलेगा।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("English ML Kit में built-in है। Hindi और Marathi मॉडल Wi-Fi पर डाउनलोड करें; उसके बाद अनुवाद डिवाइस पर चलेगा।", color = colors.textSecondary, fontSize = 12.sp)
                 languages.forEach { language ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(language.label, color = colors.textPrimary)
                             Text(
                                 when {
+                                    language == OfflineTranslationRuntime.Language.ENGLISH -> "ऐप में built-in"
                                     language in installed -> "डाउनलोड और तैयार"
                                     else -> "डाउनलोड नहीं हुआ"
                                 },
@@ -92,7 +93,9 @@ fun OfflineTranslationScreen(navController: NavController) {
                                 fontSize = 12.sp
                             )
                         }
-                        if (language in installed) {
+                        if (language == OfflineTranslationRuntime.Language.ENGLISH) {
+                            Text("तैयार", color = colors.success, modifier = Modifier.padding(12.dp))
+                        } else if (language in installed) {
                             TextButton(enabled = !busy, onClick = {
                                 busy = true
                                 scope.launch {
