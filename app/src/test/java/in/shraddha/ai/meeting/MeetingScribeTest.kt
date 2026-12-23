@@ -23,6 +23,14 @@ class MeetingScribeTest {
         assertTrue(notes.decisions.any { it.contains("agreed") })
     }
 
+    @Test fun extractsHindiActionItemsAndDecisions() {
+        val notes = MeetingScribe.process(
+            "अमित: कार्य: रिपोर्ट शुक्रवार तक भेजनी है।\\nसीमा: निर्णय: साझा adapter का उपयोग तय किया।"
+        )
+        assertTrue(notes.actionItems.any { it.contains("कार्य") })
+        assertTrue(notes.decisions.any { it.contains("निर्णय") })
+    }
+
     @Test fun handlesPlainTranscriptWithoutSpeakerLabels() {
         val notes = MeetingScribe.process("We will proceed with the review next week.")
         assertEquals(1, notes.turns.size)
