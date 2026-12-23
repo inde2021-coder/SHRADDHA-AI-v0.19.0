@@ -55,6 +55,56 @@ def detect_language(text: str) -> str | None:
     return ranked[0][0] if ranked[0][1] > 0 and ranked[1][1] == 0 else None
 
 
+_LANGUAGE_ALIASES = {
+    "hi": "hi", "hin": "hi", "hindi": "hi", "hi-in": "hi",
+    "en": "en", "eng": "en", "english": "en", "en-in": "en", "en-us": "en", "en-gb": "en",
+    "mr": "mr", "mar": "mr", "marathi": "mr", "mr-in": "mr", "mr-mh": "mr",
+    "sa": "sa", "san": "sa", "sanskrit": "sa",
+    "hinglish": "hinglish", "hindi-english": "hinglish", "hindi english": "hinglish",
+    "hindi+english": "hinglish", "powari": "pav", "pawari": "pav", "pav": "pav",
+}
+
+
+def normalize_language(value: str) -> str | None:
+    """Normalize common display names, ISO codes and BCP-47 locale aliases."""
+    if not isinstance(value, str):
+        return None
+    key = value.strip().lower().replace("_", "-")
+    return _LANGUAGE_ALIASES.get(key)
+
+
+def resolve_reply_language(text: str, preference: str = "auto") -> str | None:
+    """Return a safe reply language; None means preserve/ask rather than guess."""
+    selected = normalize_language(preference)
+    if selected and selected != "hinglish":
+        return selected
+    if selected == "hinglish":
+        return "hinglish"
+    detected = detect_language(text)
+    return detected
+
+
+def same_language_reply_instruction(user_text: str, preference: str = "auto") -> str:
+    """Prompt policy shared by PC-side conversational integrations."""
+    language = resolve_reply_language(user_text, preference)
+    if language == "hinglish":
+        return ("Reply in natural Hinglish, preserving the user's Hindi-English mixture and script choices. "
+                "Do not translate unless requested.")
+    if language == "hi":
+        return "Reply in Hindi, matching the user's script where practical. Do not switch to English unless requested."
+    if language == "en":
+        return "Reply in English. Do not switch languages unless requested."
+    if language == "mr":
+        return "Reply in Marathi, matching the user's script where practical. Do not substitute Hindi."
+    if language == "sa":
+        return "Reply in Sanskrit only when the requested content can be expressed reliably; state uncertainty rather than inventing grammar."
+    if language == "pav":
+        return ("Preserve the user's Powari wording and locality terms. Do not normalize it into Hindi or Marathi; "
+                "ask which locality form applies only when necessary.")
+    return ("The source language is mixed or uncertain. Preserve the user's wording and evident mixture; "
+            "do not guess a single language. Ask briefly only if the reply language cannot be chosen safely.")
+
+
 
 class LanguageRuntimeError(RuntimeError):
     pass
