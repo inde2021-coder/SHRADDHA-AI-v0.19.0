@@ -3,6 +3,7 @@ package `in`.shraddha.ai.biometric
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -115,8 +116,16 @@ object BiometricModelInstaller {
             ?: throw IllegalArgumentException("Unsupported ONNX model type: $kind")
         val directory = File(context.applicationContext.filesDir, MODEL_DIRECTORY)
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create private model directory." }
+        check(!Files.isSymbolicLink(directory.toPath())) { "Biometric model directory must not be a symbolic link." }
 
         val target = File(directory, model.fileName)
+        val temporary = File(directory, model.fileName + ".part")
+        val previous = File(directory, model.fileName + ".previous")
+        check(!Files.isSymbolicLink(target.toPath()) &&
+            !Files.isSymbolicLink(temporary.toPath()) &&
+            !Files.isSymbolicLink(previous.toPath())) {
+            "Biometric model files must not be symbolic links."
+        }
         val cachedFingerprint = verifiedFiles[model.fileName]
         if (target.isFile && cachedFingerprint == (target.length() to target.lastModified())) return target
         if (target.isFile && sha256(target) == model.sha256) {
@@ -125,8 +134,6 @@ object BiometricModelInstaller {
             return target
         }
 
-        val temporary = File(directory, model.fileName + ".part")
-        val previous = File(directory, model.fileName + ".previous")
         var lastError: Exception? = null
         for (attempt in 1..3) {
             try {
@@ -190,6 +197,34 @@ object BiometricModelInstaller {
             "Could not install and verify ${model.fileName} after 3 attempts: $failure",
             lastError
         )
+    }
+
+    /** Removes one exact private model only after local confirmation and after all capture engines close. */
+    @Synchronized
+    fun removeInstalled(context: Context, kind: String, confirmed: Boolean): Boolean {
+        require(confirmed) { "Explicit confirmation is required before removing a biometric model." }
+        check(!LocalBiometricModelEngine.hasActiveInstances()) {
+            "Close the active biometric capture screen before removing its model files."
+        }
+        val model = models.singleOrNull { it.kind == kind }
+            ?: throw IllegalArgumentException("Unsupported ONNX model type: $kind")
+        val directory = File(context.applicationContext.filesDir, MODEL_DIRECTORY)
+        if (!directory.exists()) return false
+        check(!Files.isSymbolicLink(directory.toPath()) && directory.isDirectory) {
+            "Biometric model directory is not a trusted app-private folder."
+        }
+        listOf(
+            File(directory, model.fileName),
+            File(directory, model.fileName + ".part"),
+            File(directory, model.fileName + ".previous")
+        ).forEach { file ->
+            if (file.exists()) check(file.delete()) {
+                "Could not remove biometric model file: " + file.name
+            }
+        }
+        verifiedFiles = verifiedFiles - model.fileName
+        failure = null
+        return true
     }
 
     fun status(): String? = failure?.let { "ONNX model installation failed: $it. Retry is available." }
