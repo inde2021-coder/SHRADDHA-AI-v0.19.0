@@ -312,13 +312,16 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         try {
             contentResolver.takePersistableUriPermission(uri, grantedFlags and requiredGrantFlags)
-        } catch (error: SecurityException) {
-            Toast.makeText(
-                this,
-                "Storage permission सुरक्षित नहीं हो सकी। Download शुरू नहीं किया गया: ${error.message}",
-                Toast.LENGTH_LONG
-            ).show()
-            return
+        } catch (error: Exception) {
+            if (error is SecurityException || error is IllegalArgumentException) {
+                Toast.makeText(
+                    this,
+                    "Storage permission सुरक्षित नहीं हो सकी। Download शुरू नहीं किया गया: ${error.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+            throw error
         }
         val persistedGrant = contentResolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && it.isWritePermission
@@ -352,10 +355,10 @@ class OfficialLibraryDownloadActivity : Activity() {
             var finalUrl = initialUrl
             var stagedFile: java.io.File? = null
             var destinationWriteStarted = false
+            var historySaved = false
             try {
                 var current = URL(initialUrl)
                 var redirects = 0
-                var historySaved = false
                 while (true) {
                     if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(current.toString())) {
                         throw SecurityException("Redirect target official HTTPS allowlist में नहीं है।")
@@ -542,6 +545,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                 }
             } finally {
                 stagedFile?.let { runCatching { it.delete() } }
+                // A SAF grant is retained only while a successful history entry references it.
+                // Never delete or truncate the user's document during this cleanup.
+                if (!historySaved) releaseGrantIfUnreferenced(destination)
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
@@ -861,6 +867,26 @@ class OfficialLibraryDownloadActivity : Activity() {
             else "History entry नहीं हटाई जा सकी। दोबारा कोशिश करें।",
             if (result) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
         ).show()
+    }
+
+    /**
+     * Release a just-created SAF grant when the download did not produce a history entry.
+     * If history cannot be read safely, retain the grant rather than risk invalidating a
+     * document that may still be referenced by a valid saved entry.
+     */
+    private fun releaseGrantIfUnreferenced(uri: Uri) {
+        val raw = runCatching {
+            getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
+        }.getOrNull() ?: return
+        val remaining = runCatching {
+            require(raw.length <= MAX_HISTORY_JSON_CHARS)
+            org.json.JSONArray(raw)
+        }.getOrNull() ?: return
+        val uriText = uri.toString()
+        val stillReferenced = (0 until remaining.length()).any { index ->
+            remaining.optJSONObject(index)?.optString("uri") == uriText
+        }
+        if (!stillReferenced) releaseUnusedHistoryGrants(setOf(uriText), remaining)
     }
 
     /**
