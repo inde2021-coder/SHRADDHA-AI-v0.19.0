@@ -131,28 +131,29 @@ class MainBrainTest {
                 requiresApproval = true
             ))
         ))
+        val queued = brain.queueSnapshot().single().task.payload
+        assertTrue(queued.contains("\\"target\\":\\"Notes\\""))
+        assertTrue(queued.contains("\\"value\\":\\"Draft text\\""))
+        assertTrue(queued.contains("\\"expectedVisibleText\\":\\"Draft text\\""))
+
         val started = brain.startNextWorkflow() as MainBrainExecutionResult.Started
         assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, started.session.workflow.status)
-        val current = brain.currentOperatorAction()
-        assertEquals("Notes", current?.step?.target)
-        assertEquals("Draft text", current?.step?.value)
-        assertEquals("Draft text", current?.step?.expectedVisibleText)
         assertEquals(0, executions)
         brain.approveCurrentStep(false)
     }
 
-    @Test fun recoveryCapabilityIsPersistedWithTheNewWorkflowId() {
+    @Test fun workflowIdentityAndTypedActionArePersistedInQueuedPayload() {
         val brain = MainBrain(executeVerified = { _, _ -> false })
         brain.enqueueOperatorWorkflow(MainBrain.WorkflowRequest(
             id = "retry-workflow-2",
             title = "Recover original command",
             actions = listOf(PlannedOperatorAction(
                 "open_app", "Open app", OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad")
-            )),
-            recoveryCapability = "u_original-workflow"
+            ))
         ))
 
         val payload = brain.queueSnapshot().single().task.payload
-        assertTrue(payload.contains("\\"recoveryCapability\\":\\"u_original-workflow\\""))
+        assertTrue(payload.contains("\\"id\\":\\"retry-workflow-2\\""))
+        assertTrue(payload.contains("\\"target\\":\\"Notepad\\""))
     }
 }
