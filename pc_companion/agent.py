@@ -1043,6 +1043,9 @@ class PcCompanionApp:
                     if replay_key in self.seen_library_status_requests:
                         self.status_var.set("Blocked replayed Library status request.")
                         return
+                    if len(self.seen_library_status_requests) >= 128:
+                        oldest = min(self.seen_library_status_requests, key=self.seen_library_status_requests.get)
+                        self.seen_library_status_requests.pop(oldest, None)
                     self.seen_library_status_requests[replay_key] = now
 
                 def approve_library_status():
