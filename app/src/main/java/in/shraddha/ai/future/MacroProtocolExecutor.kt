@@ -115,14 +115,20 @@ class MacroProtocolExecutor(
         val step = requireNotNull(plan).steps[current.currentStep]
         val command = requireNotNull(step.command)
         val dispatchedAt = checkNotNull(dispatchCompletedAtElapsedMs)
+        // Bound externally supplied evidence before scanning it. Snapshot text is
+        // transient and must not be written to logs or persisted by this coordinator.
+        val boundedEvidence = evidence.beforeFingerprint.length <= 8_192 &&
+            evidence.currentFingerprint.length <= 8_192 &&
+            evidence.visibleText.size <= 500 &&
+            evidence.visibleText.all { it.length <= 2_000 }
         val fresh = evidence.capturedAtElapsedMs > dispatchedAt &&
             evidence.capturedAtElapsedMs >= 0L
-        val verified = fresh && WorkflowStepResultVerification.assess(
+        val verified = boundedEvidence && fresh && WorkflowStepResultVerification.assess(
             expectedText = command.expectedVisibleText,
             expectedTextAbsentBefore = evidence.expectedTextAbsentBefore,
             beforeFingerprint = evidence.beforeFingerprint,
             currentFingerprint = evidence.currentFingerprint,
-            visibleText = evidence.visibleText
+            visibleText = evidence.visibleText.toList()
         ) == WorkflowStepResultVerification.Decision.VERIFIED
         dispatchCompletedAtElapsedMs = null
         snapshot = engine.markVerified(current, verified)
