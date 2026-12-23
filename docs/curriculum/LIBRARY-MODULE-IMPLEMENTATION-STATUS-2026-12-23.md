@@ -16,6 +16,7 @@
 
 - Hindi, English, Marathi and Sanskrit offline ASR runtime and checksum-verified model download pipeline. English is NeMo Conformer-CTC small; the model and token SHA-256 pins are recorded in the runtime catalogue.
 - Piper/VITS voice-pack importer, manifest verification and local playback.
+- PC Language Lab ASR runtime remains limited to Hindi, English and Marathi; Sanskrit ASR packs can be stored as metadata but are deliberately not activated until a compatible PC runtime is integrated. PC translation supports Hindi, English, Marathi and Sanskrit with direction-specific IndicTrans2 checkpoints.
 - Hindi Priyamvada archive download flow, gated by the documented private/non-commercial attestation because the ONNX weights' independent licence status is unresolved.
 - LiteRT-LM .litertlm manual import and device preflight.
 - Official library download browser with explicit confirmation and download history.
