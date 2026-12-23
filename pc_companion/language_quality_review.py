@@ -95,18 +95,28 @@ def prepare(input_path: Path, output_path: Path):
 
 def summarize(input_path: Path):
     totals = {language: Counter() for language in LANGUAGES}
-    reviewer_ids = {language: set() for language in LANGUAGES}
+    sample_reviewers = {language: {} for language in LANGUAGES}
+    seen_reviews = set()
+    required = {"sample_id", "language", "reviewer_id", *RATING_FIELDS[:5]}
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
-        required = {"language", "reviewer_id", *RATING_FIELDS[:5]}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
-            raise ReviewDataError("scored CSV is missing required rating columns")
+            raise ReviewDataError("scored CSV is missing sample, reviewer or rating columns")
         for row_number, row in enumerate(reader, 2):
             language = row.get("language", "").strip().lower()
             if language not in LANGUAGES:
                 raise ReviewDataError(f"row {row_number}: invalid language")
-            if row.get("reviewer_id", "").strip():
-                reviewer_ids[language].add(row["reviewer_id"].strip())
+            sample_id = row.get("sample_id", "").strip()
+            reviewer_id = row.get("reviewer_id", "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}", sample_id):
+                raise ReviewDataError(f"row {row_number}: invalid sample_id")
+            if not reviewer_id or len(reviewer_id) > 120 or "\\x00" in reviewer_id:
+                raise ReviewDataError(f"row {row_number}: reviewer_id is required for every review")
+            review_key = (language, sample_id, reviewer_id)
+            if review_key in seen_reviews:
+                raise ReviewDataError(f"row {row_number}: duplicate review by the same reviewer for sample {sample_id}")
+            seen_reviews.add(review_key)
+            sample_reviewers[language].setdefault(sample_id, set()).add(reviewer_id)
             for field in RATING_FIELDS[:5]:
                 raw = row.get(field, "").strip()
                 if not raw:
@@ -119,16 +129,20 @@ def summarize(input_path: Path):
                     raise ReviewDataError(f"row {row_number}: {field} must be 1–5")
                 totals[language][field] += score
                 totals[language][field + "_count"] += 1
+    if not seen_reviews:
+        raise ReviewDataError("scored CSV contains no reviewer rows")
     for language in sorted(LANGUAGES):
-        print(f"{language}: reviewers={len(reviewer_ids[language])}")
+        samples = sample_reviewers[language]
+        covered = sum(len(reviewers) >= 2 for reviewers in samples.values())
+        print(f"{language}: samples={len(samples)}, samples_with_2_independent_reviewers={covered}")
         for field in RATING_FIELDS[:5]:
             count = totals[language][field + "_count"]
             average = totals[language][field] / count if count else None
             print(f"  {field}: {average:.2f} (n={count})" if average is not None else f"  {field}: not rated")
-        if len(reviewer_ids[language]) < 2:
-            print("  GATE: pending — at least two independent reviewers are required")
+        if not samples or covered != len(samples):
+            print("  GATE: pending — every sample needs at least two distinct reviewers")
         else:
-            print("  GATE: reviewer count met; specialist sign-off and adjudication still required")
+            print("  GATE: reviewer coverage met; specialist sign-off, rating completeness and adjudication still require human verification")
 
 
 def main(argv=None):
