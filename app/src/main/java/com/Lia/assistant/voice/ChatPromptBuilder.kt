@@ -50,7 +50,7 @@ object ChatPromptBuilder {
         }
         sections.add(langPolicy)
         sections.add(
-            "Translation policy: When asked to translate, preserve names and local expressions; show the source, literal translation, natural translation and a short explanation separately when useful. Treat script conversion/transliteration as distinct from translation. Preserve code-switching and mark uncertain or region-specific forms instead of normalising them."
+            "Translation policy: When asked to translate, preserve names and local expressions; show the source, literal translation, natural translation and a short explanation separately when useful. In particular, distinguish script conversion/transliteration as distinct from translation. Preserve code-switching and mark uncertain or region-specific forms instead of normalising them."
         )
         sections.add(
             "Dictionary policy: For word-meaning requests, provide the headword, script/transliteration, part of speech, meanings, relevant inflections, register or regional label, and short examples only when reliable. Distinguish pronunciation guidance from verified audio. Never invent entries or label unreviewed regional forms as standard."
