@@ -36,10 +36,12 @@ import com.Lia.assistant.voice.VoiceForegroundService
 import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var appState: NovaAppState
+    private var translationResponseConsumer: ((JSONObject) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity() {
         // The Compose launcher is the primary app entry point. Register the encrypted
         // translation response consumer here as well as in the legacy device screen,
         // so requests launched from the Language Lab always have a live receiver.
-        `in`.shraddha.ai.link.DeviceLinkManager.onTranslationResponse = { message ->
+        translationResponseConsumer = { message ->
             if (message.optString("type") == "translation_response") {
                 val peerId = message.optString("fromDeviceId")
                 val requestId = message.optString("requestId")
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        `in`.shraddha.ai.link.DeviceLinkManager.onTranslationResponse = translationResponseConsumer
         title = appState.assistantName
         handleIntent(intent)
 
@@ -100,6 +103,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        // Avoid retaining a destroyed Activity through the process-wide device-link callback.
+        if (`in`.shraddha.ai.link.DeviceLinkManager.onTranslationResponse === translationResponseConsumer) {
+            `in`.shraddha.ai.link.DeviceLinkManager.onTranslationResponse = null
+        }
+        translationResponseConsumer = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
