@@ -34,7 +34,7 @@ Replace the example values with real upstream metadata and exact SHA-256 digests
 - `license` must name the exact upstream license; `source_url` must be HTTPS.
 - IndicTrans2 translation packs must also declare `direction`: `en-indic`, `indic-en` or `indic-indic`; each direction is activated independently.
 - Every regular payload file must appear in `files` with its publisher-published SHA-256. Extra undeclared files, symlinks, traversal paths and executable/script formats are rejected.
-- Maximum pack size is 10 GiB and maximum declared file count is 512.
+- Maximum pack size is 10 GiB and maximum declared file count is 512. Installation also requires a 100 MiB free-space reserve; executable, script and unsafe serialized-code extensions are rejected.
 
 ## What the manager does
 
@@ -44,6 +44,9 @@ Replace the example values with real upstream metadata and exact SHA-256 digests
 - Re-verifies files on refresh and before session activation.
 - Removes only the selected exact pack ID after a local confirmation.
 - Activates supported model paths only in the current PC companion process environment. It does not write system/user environment variables or auto-download anything.
+- ASR, translation and TTS activations are isolated by task family: changing an ASR model does not deactivate the selected translation or TTS model. Selecting a different model within the same family replaces the prior route.
+- Removing a pack clears only session variables that still point to that exact pack; it does not clear a newer selection or another task family.
+- Runtime activation re-verifies the pack and requires its directory to be an immediate child of the trusted per-user Library root; a valid manifest in an arbitrary folder is not enough.
 
 ## Current runtime adapters
 
