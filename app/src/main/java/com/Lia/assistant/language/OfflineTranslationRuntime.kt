@@ -33,7 +33,7 @@ object OfflineTranslationRuntime {
 
     /** Invoked only after an explicit user action; no silent model downloads. */
     suspend fun download(language: Language) {
-        manager.download(model(language), DownloadConditions.Builder().build()).await()
+        manager.download(model(language), DownloadConditions.Builder().requireWifi().build()).await()
     }
 
     suspend fun delete(language: Language) {
@@ -42,13 +42,10 @@ object OfflineTranslationRuntime {
 
     /** Both source and target packs must be installed before translation starts. */
     suspend fun translate(text: String, source: Language, target: Language): String {
-        val input = text.trim()
-        require(input.isNotEmpty()) { "अनुवाद के लिए पहले टेक्स्ट लिखें।" }
-        require(input.length <= MAX_INPUT_CHARS) { "एक बार में अधिकतम $MAX_INPUT_CHARS अक्षर अनुवाद किए जा सकते हैं।" }
-        require(source != target) { "स्रोत और लक्ष्य भाषा अलग चुनें।" }
+        val input = OfflineTranslationPolicy.normalizeInput(text)
         val installed = installedPacks()
-        check(source in installed && target in installed) {
-            "ऑफ़लाइन अनुवाद के लिए ${source.label} और ${target.label} दोनों भाषा पैक डाउनलोड करें।"
+        check(OfflineTranslationPolicy.canTranslate(source.code, target.code, installed.map { it.code }.toSet())) {
+            "ऑफ़लाइन अनुवाद के लिए अलग-अलग ${source.label} और ${target.label} भाषा पैक डाउनलोड करें।"
         }
 
         val sourceCode = requireNotNull(TranslateLanguage.fromLanguageTag(source.code))
@@ -57,10 +54,7 @@ object OfflineTranslationRuntime {
             TranslatorOptions.Builder().setSourceLanguage(sourceCode).setTargetLanguage(targetCode).build()
         )
         return try {
-            translator.translate(input).await().also {
-                check(it.isNotBlank()) { "स्थानीय अनुवाद ने खाली परिणाम दिया।" }
-                check(it.length <= MAX_OUTPUT_CHARS) { "अनुवाद परिणाम निर्धारित सीमा से बड़ा है।" }
-            }
+            OfflineTranslationPolicy.validateOutput(translator.translate(input).await())
         } finally {
             translator.close()
         }
