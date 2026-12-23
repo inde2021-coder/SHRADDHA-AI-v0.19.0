@@ -49,6 +49,36 @@ class MainActivity : ComponentActivity() {
         `in`.shraddha.ai.link.DeviceLinkManager.onProactiveReturn = { _, prompt ->
             runOnUiThread { showProactiveReturnNotification(this, prompt) }
         }
+        // The Compose launcher is the primary app entry point. Register the encrypted
+        // translation response consumer here as well as in the legacy device screen,
+        // so requests launched from the Language Lab always have a live receiver.
+        `in`.shraddha.ai.link.DeviceLinkManager.onPeerMessage = { message ->
+            if (message.optString("type") == "translation_response") {
+                val peerId = message.optString("fromDeviceId")
+                val requestId = message.optString("requestId")
+                val ok = message.optBoolean("ok", false)
+                val translated = message.optString("translation")
+                val error = message.optString("error")
+                val source = message.optString("sourceLanguage")
+                val target = message.optString("targetLanguage")
+                val accepted = `in`.shraddha.ai.link.DeviceLinkManager.consumePcTranslationResponse(
+                    peerId, requestId, source, target, ok, translated, error
+                )
+                if (accepted) runOnUiThread {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (ok) "Offline translation received" else "Offline translation unavailable")
+                        .setMessage(if (ok) translated else error.ifBlank { "Windows PC translation पूरी नहीं कर सका।" })
+                        .setPositiveButton("Close", null)
+                        .setNeutralButton(if (ok) "Copy" else "OK") { _, _ ->
+                            if (ok && translated.isNotBlank()) {
+                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shraddha AI translation", translated))
+                            }
+                        }
+                        .show()
+                }
+            }
+        }
         title = appState.assistantName
         handleIntent(intent)
 
