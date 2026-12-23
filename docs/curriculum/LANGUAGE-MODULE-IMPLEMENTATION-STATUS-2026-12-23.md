@@ -12,6 +12,7 @@
 - Backend AUTO policy now explicitly mirrors clear configured-language code-switching without asking the user to restate the language.
 - Web speech output now refuses to use a manually selected browser voice when that voice does not match the detected/selected reply language; it chooses a matching locale voice and fails closed to text if none is installed or the reply is mixed-language (until bilingual segmented TTS exists).
 - Web Voice Studio now explains that AUTO speech input follows the browser/device locale rather than performing acoustic language identification, that Hinglish/Powari remain text-first without verified voices, and that Marathi/Sanskrit require matching installed browser voices.
+- Windows PC now has a shared language alias normalizer (ISO/BCP-47/display names), conservative reply-language resolver and same-language reply instruction policy. The paired-device encrypted translation request path uses the same alias normalization and supports Auto only when detection is unambiguous; unsupported/mixed/Powari requests fail closed. The Windows companion currently has no general-purpose LLM chat response surface, so the PC reply instruction is a reusable policy contract rather than a claim that a standalone PC chatbot is shipped.
 - Windows PC Language Lab now offers an Auto source option for local translation. Its conservative detector recognizes only clearly evidenced Hindi, English, Marathi or Sanskrit; mixed, unclear and Powari input requires manual source selection and never silently falls back. Regression tests cover these cases, and Windows CI now runs the root `pc_companion` Language Lab tests and compile checks as well as the packaged desktop companion checks.
 - PC source detection now rejects any text with evidence for more than one source language, so an English-dominant Hinglish phrase cannot be misrouted as English for translation. Common Hindi/Marathi/Sanskrit Devanagari markers were expanded, with mixed Romanised Hindi-English regression cases.
 - Web now has a conservative per-message detector for Hindi, English, Marathi and Sanskrit, reports code-switching in AUTO voice transcripts, and preserves unknown/Powari text as unresolved. Browser TTS now stays text-only for Hinglish until a bilingual voice exists instead of sending mixed output to a Hindi-only voice.
@@ -64,6 +65,12 @@ These are implementation changes, not a module-completion claim. The consolidate
 | Sanskrit | Prompt-policy support; grammar accuracy still needs specialist review | Android candidate/model path and device validation required; PC ASR disabled | Android imported pack/system voice; PC IndicF5 does not provide Sanskrit | PC local IndicTrans2; specialist evaluation required |
 | Powari / Pawari | Experimental text mode only; locality-aware prompt and reviewed/reference resources | Not available / community validation required | Not available; never substitute Hindi or Marathi | Community validation and licensed corpus required |
 
+## Human review status and required sign-off
+
+- Added `docs/language-data/MARATHI-SANSKRIT-EXPERT-REVIEW-PROTOCOL.md` with independent reviewer, register, holdout and adjudication requirements. No Marathi/Sanskrit expert approval has been received or claimed in this repository.
+- Added `docs/language-data/PAWARI-COMMUNITY-VALIDATION-PROTOCOL.md` with separate Balaghat, Seoni, Gondia and Bhandara review tracks, contributor consent, provenance and community sign-off gates. No community confirmation has been received or claimed.
+- These documents prepare the review process; they do not count as completed expert/community review.
+
 ## Powari community gate
 
 The product target is the 36-kul Parmar/Powar/Panwar community's Powari/Powari profiles across Balaghat, Seoni, Gondia and Bhandara. The four locality profiles must remain separate until speakers validate their relationship.
@@ -80,7 +87,7 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - Native-speaker validation for Marathi/Sanskrit speech quality and all Powari locality-specific content.
 - Licensed, installed and verified per-language model assets on release devices; a selector entry is not proof of model availability.
 - Android offline translation is now integrated for English, Hindi and Marathi through Google ML Kit; it requires explicit download of both language packs. It is not IndicTrans2. Sanskrit translation remains unintegrated and Pawari remains blocked pending licensed regional data and community review.
-- Unified PC conversational language preference/auto-detection if PC chat is part of the release promise.
+- A PC general-purpose conversational chat route is not currently present in the desktop companion. The shared same-language reply policy is implemented as a reusable contract; if PC chat is expected as a standalone feature, its model/provider chat surface must be identified and connected before claiming end-to-end PC same-language replies.
 - Consolidated Android, Web/backend and Windows PC tests after the final implementation commit, followed by device/native-speaker validation.
 
 **Completion rule:** the full Language Module remains incomplete until all release blockers that are part of the promised product scope are resolved. Unsupported capabilities must remain explicitly unavailable rather than silently falling back to another language.
