@@ -1154,3 +1154,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Added a pure recovery-transition policy and regression coverage: only `UNCERTAIN`/`FAILED` may become `SUCCEEDED` with the two whitelisted independent evidence codes; `PENDING`/`RUNNING` and transport-only evidence are rejected. Test commit: `d839df69de51de1034d0a01bb58e2a7f0f753d85`. This is test source, not a test-pass claim.
 
 - Journal corruption/read-error handling: Resume and review now wrap encrypted journal lookup/read operations and return a blocked/no-review result on failure instead of allowing storage exceptions to escape. Retry already used this fail-closed pattern. No fallback execution is introduced. Source commit: `8a818b969f943260015663f4ef1825ee266f3d20`.
+
+
+## CI evidence — recovery source batch (23 Dec 2026)
+- Android CI run `51272453384` for source commit `8a818b969f943260015663f4ef1825ee266f3d20`: workflow conclusion SUCCESS.
+- Windows PC companion tests/EXE packaging, backend API/policy tests, and custom voice source validation jobs: SUCCESS.
+- Android unit tests + APK/AAB build and API 34/35 emulator instrumentation: SKIPPED by the workflow's explicit `workflow_dispatch` + `run_final_emulator_matrix=true` gate. Therefore this is not an Android unit-test pass, not an emulator pass, and not an APK/AAB size result.
+- Branch CI run for that source commit was CANCELLED by workflow concurrency. No retry loop was started. Final API 34 then API 35 and APK/AAB size audit remain deferred until the complete implementation is ready.
