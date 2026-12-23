@@ -61,9 +61,9 @@ class LanguageDetectorTest {
 
     @Test
     fun mixedLanguageTurnsDoNotSelectAnUnsupportedSingleLanguageVoice() {
-        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते hello"))
-        assertEquals("UNKNOWN", LanguageDetector.detect("hello bhai"))
-        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते आप hello"))
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते hello"))
+        assertEquals("HINGLISH", LanguageDetector.detect("hello bhai"))
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते आप hello"))
     }
 
     @Test
