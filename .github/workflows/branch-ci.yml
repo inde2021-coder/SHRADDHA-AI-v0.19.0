@@ -49,3 +49,12 @@ jobs:
         run: python -m unittest discover -s pc_companion/tests -p 'test_universal_command*.py' -v
       - name: Test guarded WhatsApp Web adapter
         run: python -m unittest discover -s pc_companion/tests -p 'test_whatsapp_web_adapter.py' -v
+      - name: Test PC language runtime and model library
+        run: python -m unittest pc_companion.tests.test_language_runtime pc_companion.tests.test_model_library -v
+      - name: Set up JDK 21 for Android language unit tests
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Run Android unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
