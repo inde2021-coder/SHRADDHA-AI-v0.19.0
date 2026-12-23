@@ -20,6 +20,17 @@ object OfficialLibraryDownloadPolicy {
         "model", "bin", "pb", "pt", "safetensors", "data", "json", "txt"
     )
 
+
+    /** Stable catalog key used to associate saved downloads with their exact library item. */
+    fun catalogItemId(name: String): String {
+        val id = name.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(96)
+        require(id.isNotBlank()) { "Library catalog name must contain an ASCII letter or digit." }
+        return id
+    }
+
     fun isAllowedHttpsUrl(raw: String): Boolean = runCatching {
         if (raw.length !in 1..4_096 || raw.any {
                 it.isWhitespace() || it.isISOControl() ||
