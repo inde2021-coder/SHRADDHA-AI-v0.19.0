@@ -998,3 +998,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - ये source-level changes हैं; अभी device screenshot/keyboard-open test नहीं हुआ। Compose compile और UI regression verification pending है।
 - Latest CI trigger on latest commits: Branch CI run `51218485775` pending; Android CI run `51218485838` pending. Earlier overlapping runs cancelled by newer commits; do not interpret cancelled as pass. Android APK size audit still intentionally skipped; API 34/35 final matrix not started.
 - No feature/module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Responsive UI audit batch 3 + keyboard visibility fixes
+
+- Input-heavy scrollable screens में keyboard inset handling जोड़ा: Agent Council, Visual Lens, People Memory, Device Center, Smart Home, Social Publishing और Engineering Workbench, Communication Hub.
+- पिछले batch के साथ कुल 15 forms/screens में `imePadding()` जोड़ा गया: Phone Call Agent, Plugin Manager, Project Lab, API Keys, Settings, Matter Commissioning, YouTube Publishing, Agent Council, Visual Lens, People Memory, Device Center, Smart Home, Social Publishing, Engineering Workbench, Communication Hub.
+- Chat पहले से `imePadding()` उपयोग कर रहा था।
+- Source edits compile/device verified नहीं हैं। कई commit के बीच auto-cancel हुए Branch CI/Android CI runs को PASS नहीं माना गया। Latest stable combined run को अंतिम tracker refresh में दर्ज करना है।
+- Android API 34/35 final matrix और APK size audit अभी deferred हैं। No module marked DONE-VERIFIED.
