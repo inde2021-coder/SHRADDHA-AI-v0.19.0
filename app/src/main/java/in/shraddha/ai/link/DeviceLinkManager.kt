@@ -715,10 +715,9 @@ object DeviceLinkManager {
                                         onStatus?.invoke("Unmatched or malformed offline translation response blocked.")
                                         return
                                     }
-                                    if (expected == null || !pendingTranslations.remove(requestId, expected)) {
-                                        onStatus?.invoke("Offline translation response was already consumed or expired.")
-                                        return
-                                    }
+                                    // Keep the request pending until the UI consumer accepts it.
+                                    // Removing it here made every downstream consumer reject the
+                                    // same response as already consumed.
                                     payload.put("type", "translation_response").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
                                         .put("requestId", requestId)
