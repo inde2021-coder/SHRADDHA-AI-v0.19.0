@@ -188,6 +188,8 @@ object DeviceLinkManager {
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
     private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
     private val pendingTranslations = ConcurrentHashMap<String, PendingTranslation>()
+    private data class PendingLibraryStatus(val peerId: String, val createdAt: Long)
+    private val pendingLibraryStatus = ConcurrentHashMap<String, PendingLibraryStatus>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -314,7 +316,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "translation_request", "translation_response", "library_status_request", "library_status_response" -> msg.optString("requestId")
                                 "voice_call_signal", "voice_call_invite", "voice_call_accept", "voice_call_reject", "voice_call_busy",
                                 "voice_call_offer", "voice_call_answer", "voice_call_ice", "voice_call_end" -> msg.optString("requestId")
                                 "presence_activity" -> ""
@@ -694,6 +696,60 @@ object DeviceLinkManager {
                                     payload.put("type", "task_handoff_response").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
                                         .put("taskId", msg.optString("requestId"))
+                                    onPeerMessage?.invoke(payload)
+                                }
+                                "library_status_response" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val expected = pendingLibraryStatus[requestId] ?: run {
+                                        onStatus?.invoke("Unrequested PC Library status response blocked.")
+                                        return
+                                    }
+                                    val now = System.currentTimeMillis()
+                                    val generatedAt = payload.optLong("generatedAt", 0L)
+                                    val packs = payload.optJSONArray("packs")
+                                    val totalInstalled = payload.optInt("totalInstalled", -1)
+                                    val ok = payload.optBoolean("ok", false)
+                                    val allowedTopLevel = setOf("schema", "ok", "generatedAt", "totalInstalled", "truncated", "packs", "error")
+                                    val keys = mutableSetOf<String>()
+                                    val iterator = payload.keys()
+                                    while (iterator.hasNext()) keys += iterator.next()
+                                    var validPacks = packs != null && packs.length() <= 64
+                                    if (validPacks && packs != null) {
+                                        for (index in 0 until packs.length()) {
+                                            val pack = packs.optJSONObject(index)
+                                            if (pack == null) { validPacks = false; break }
+                                            val packKeys = mutableSetOf<String>()
+                                            val packIterator = pack.keys()
+                                            while (packIterator.hasNext()) packKeys += packIterator.next()
+                                            if (packKeys != setOf("id", "name", "task", "language", "version", "verified", "status") ||
+                                                !pack.optString("id").matches(Regex("[a-z0-9][a-z0-9._-]{1,63}")) ||
+                                                pack.optString("name").length !in 1..100 ||
+                                                pack.optString("task") !in setOf("asr", "translation", "tts", "llm", "biometric", "unknown") ||
+                                                pack.optString("language") !in setOf("hi", "en", "mr", "sa", "pav", "unknown") ||
+                                                pack.optString("version").length > 64 ||
+                                                pack.opt("verified") !is Boolean ||
+                                                pack.optString("status") !in setOf("verified", "integrity_failed")) {
+                                                validPacks = false
+                                                break
+                                            }
+                                        }
+                                    }
+                                    val valid = expected.peerId == peerId &&
+                                        now - expected.createdAt in 0..120_000L &&
+                                        payload.optString("schema") == "shraddha-library-status-response/v1" &&
+                                        keys.all { it in allowedTopLevel } &&
+                                        generatedAt > 0L && now - generatedAt in -60_000L..120_000L &&
+                                        totalInstalled in 0..100_000 &&
+                                        payload.opt("truncated") is Boolean && validPacks &&
+                                        (if (ok) !payload.has("error") else payload.optString("error").length in 1..240)
+                                    if (!valid) {
+                                        onStatus?.invoke("Malformed, expired or mismatched PC Library status response blocked.")
+                                        return
+                                    }
+                                    if (!pendingLibraryStatus.remove(requestId, expected)) return
+                                    payload.put("type", "library_status_response")
+                                        .put("fromDeviceId", peerId)
+                                        .put("requestId", requestId)
                                     onPeerMessage?.invoke(payload)
                                 }
                                 "translation_response" -> {
@@ -1485,7 +1541,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal" || kind == "remote_workflow_control" || kind == "remote_workflow_control_result" || kind.startsWith("voice_call_")) message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "library_status_request" || kind == "library_status_response" || kind == "wellbeing_settings_proposal" || kind == "remote_workflow_control" || kind == "remote_workflow_control_result" || kind.startsWith("voice_call_")) message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
@@ -1559,6 +1615,25 @@ object DeviceLinkManager {
         return sendEncryptedPeerMessage(fromDeviceId, "task_handoff_response",
             JSONObject().put("accepted", accepted).put("note", note.take(300)), taskId)
     }
+    /** Request a read-only, consent-gated PC model-library inventory over the verified E2E channel. */
+    fun requestPcLibraryStatus(targetDeviceId: String): String? {
+        if (targetDeviceId.isBlank() || !isE2ETrusted(targetDeviceId)) return null
+        val now = System.currentTimeMillis()
+        pendingLibraryStatus.entries.removeIf { now - it.value.createdAt !in 0..120_000L }
+        if (pendingLibraryStatus.size >= 10) {
+            onStatus?.invoke("Too many PC Library status requests are pending.")
+            return null
+        }
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject()
+            .put("schema", "shraddha-library-status-request/v1")
+            .put("requestedAt", now)
+        val pending = PendingLibraryStatus(targetDeviceId, now)
+        pendingLibraryStatus[requestId] = pending
+        return if (sendEncryptedPeerMessage(targetDeviceId, "library_status_request", payload, requestId)) requestId
+        else { pendingLibraryStatus.remove(requestId, pending); null }
+    }
+
     fun requestPcTranslation(targetDeviceId: String, text: String, sourceLanguage: String, targetLanguage: String): String? {
         val cleanText = text.trim()
         val source = sourceLanguage.trim().lowercase()
