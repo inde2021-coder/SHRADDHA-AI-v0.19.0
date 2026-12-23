@@ -7,6 +7,29 @@ const SANSKRIT_DEVANAGARI = ['अहम्', 'त्वम्', 'अस्ति
 const HINDI_DEVANAGARI = ['आप', 'कैसे', 'हैं', 'क्या', 'है', 'नहीं', 'मुझे', 'मैं', 'तुम', 'कहाँ', 'क्यों', 'करना', 'करो', 'बताओ', 'अभी', 'फिर', 'बहुत', 'चाहिए', 'मेरा', 'मेरी', 'और', 'लेकिन'];
 const ENGLISH_LATIN = new Set(['hello', 'hey', 'what', 'when', 'where', 'why', 'how', 'the', 'is', 'are', 'can', 'please', 'thanks', 'you', 'your', 'this', 'that', 'have', 'do', 'does', 'open', 'show', 'tell', 'help', 'need', 'want', 'weather', 'today', 'and', 'but']);
 
+/**
+ * Conservative per-message language analysis. Romanised Hindi/Marathi is
+ * distinguished from English by markers; mixed/unknown/Powari stays unknown.
+ */
+export function detectLanguage(text) {
+  const value = String(text || '').normalize('NFC').toLowerCase().trim();
+  if (!value || value.length > 5000) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
+  const words = value.match(/[a-z']+|\\p{Script=Devanagari}+/gu) || [];
+  const devanagari = /\\p{Script=Devanagari}/u.test(value);
+  const latin = /[a-z]/i.test(value);
+  if (devanagari && latin) return { language: 'UNKNOWN', languages: [], codeSwitched: true };
+  const scores = {
+    HINDI: words.filter(word => HINDI_LATIN.has(word) || HINDI_DEVANAGARI.includes(word)).length,
+    MARATHI: words.filter(word => MARATHI_LATIN.has(word) || MARATHI_DEVANAGARI.includes(word)).length,
+    ENGLISH: words.filter(word => ENGLISH_LATIN.has(word)).length,
+    SANSKRIT: words.filter(word => SANSKRIT_DEVANAGARI.includes(word)).length
+  };
+  const ranked = Object.entries(scores).filter(([, score]) => score > 0).sort((a, b) => b[1] - a[1]);
+  if (!ranked.length) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
+  const languages = ranked.map(([language]) => language);
+  if (languages.length > 1) return { language: 'UNKNOWN', languages, codeSwitched: true };
+  return { language: languages[0], languages, codeSwitched: false };
+}
 export function normalizeLanguagePreference(value) {
   const normalized = String(value || 'AUTO').trim().toUpperCase();
   return SUPPORTED.has(normalized) ? normalized : 'AUTO';
