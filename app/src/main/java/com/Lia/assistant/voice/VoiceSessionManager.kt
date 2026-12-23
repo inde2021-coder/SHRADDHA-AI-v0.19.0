@@ -225,6 +225,7 @@ object VoiceSessionManager {
         _offlineBrainResponse.value = ""
         _currentLanguage.value = when (language) {
             IndicConformerRuntime.Language.HINDI -> LanguagePreference.HINDI
+            IndicConformerRuntime.Language.ENGLISH -> LanguagePreference.ENGLISH
             IndicConformerRuntime.Language.MARATHI -> LanguagePreference.MARATHI
             IndicConformerRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
         }
