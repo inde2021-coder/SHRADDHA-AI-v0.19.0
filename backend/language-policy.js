@@ -1,9 +1,9 @@
 const ALIASES = new Map([
-  ['AUTO', 'AUTO'], ['AUTO-DETECT', 'AUTO'], ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'],
-  ['HINGLISH', 'HINGLISH'], ['HI-EN', 'HINGLISH'],
-  ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'],
-  ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'],
-  ['SANSKRIT', 'SANSKRIT'], ['SA', 'SANSKRIT'], ['SA-IN', 'SANSKRIT'],
+  ['AUTO', 'AUTO'], ['AUTO-DETECT', 'AUTO'], ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'], ['HIN', 'HINDI'],
+  ['HINGLISH', 'HINGLISH'], ['HI-EN', 'HINGLISH'], ['HINDI-ENGLISH', 'HINGLISH'], ['HINDI ENGLISH', 'HINGLISH'], ['HINDI+ENGLISH', 'HINGLISH'],
+  ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'], ['ENG', 'ENGLISH'],
+  ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'], ['MAR', 'MARATHI'],
+  ['SANSKRIT', 'SANSKRIT'], ['SA', 'SANSKRIT'], ['SA-IN', 'SANSKRIT'], ['SAN', 'SANSKRIT'],
   ['PAWARI', 'PAWARI'], ['PAWRI', 'PAWARI'], ['POWARI', 'PAWARI'], ['POWRI', 'PAWARI'], ['PAWARO', 'PAWARI'], ['POWARO', 'PAWARI'], ['PAV', 'PAWARI'], ['PWR', 'PAWARI'], ['पवारी', 'PAWARI'], ['पोवारी', 'PAWARI']
 ]);
 
