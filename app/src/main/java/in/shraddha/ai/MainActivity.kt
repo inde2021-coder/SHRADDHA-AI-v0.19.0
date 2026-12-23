@@ -1481,6 +1481,68 @@ class MainActivity : AppCompatActivity() {
                 `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("workflow_preview","created",name)
             })
         }
+        section(root, "ULTRON SAFE MACRO PROTOCOL", "Allowlisted action sequence preview. हर step पर approval gate है; इस screen से कोई app/device action execute नहीं होता।") {
+            val macroTitle = edit("Macro title", "Prepare research workspace")
+            val macroSteps = edit("Steps • action_key|human-readable title",
+                "open_app|Open the selected research app\\nscroll_forward|Review the next section\\nback|Return to the previous screen").apply {
+                isSingleLine = false
+                minLines = 4
+            }
+            val macroOutput = TextView(this@MainActivity).apply {
+                setTextColor(0xFFE4E9F5.toInt())
+                textSize = 12f
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(0xFF0C1525.toInt(), 14)
+            }
+            addView(macroTitle); addView(macroSteps); addView(macroOutput)
+            var macroSnapshot: `in`.shraddha.ai.future.WorkflowSnapshot? = null
+            val macroEngine = `in`.shraddha.ai.future.WorkflowEngine()
+            addView(actionButton("BUILD MACRO PREVIEW", "Allowlisted steps only • no action execution") {
+                runCatching {
+                    val actions = macroSteps.text.toString().lineSequence()
+                        .map { it.trim() }.filter { it.isNotBlank() }.map { line ->
+                            val split = line.split("|", limit = 2)
+                            require(split.size == 2) { "हर line में action_key|title दें।" }
+                            split[0].trim() to split[1].trim()
+                        }.toList()
+                    val plan = `in`.shraddha.ai.future.MacroProtocolCatalog.create(
+                        "macro_preview", macroTitle.text.toString().trim(), actions
+                    )
+                    val snapshot = plan.toWorkflowSnapshot()
+                    macroSnapshot = snapshot
+                    macroOutput.text = "MACRO: ${plan.title}\\n\\n" +
+                        plan.steps.mapIndexed { index, step -> "${index + 1}. ${step.action.key} — ${step.title} [${step.action.risk}]" }.joinToString("\\n") +
+                        "\\n\\nStatus: ${snapshot.status} • Preview only. No external action executed."
+                    `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity)
+                        .append("macro_protocol", "preview_created", "${plan.steps.size} allowlisted steps")
+                }.onFailure { macroOutput.text = "Macro rejected: ${it.message ?: "Invalid protocol"}" }
+            })
+            addView(actionButton("REVIEW FIRST-STEP APPROVAL GATE", "Shows the existing WorkflowEngine consent state; does not execute the step") {
+                val current = macroSnapshot
+                if (current == null) {
+                    macroOutput.text = "पहले macro preview बनाएँ।"
+                } else {
+                    runCatching { macroEngine.start(current) }
+                        .onSuccess { waiting ->
+                            macroSnapshot = waiting
+                            val step = waiting.steps[waiting.currentStep]
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Macro approval • ${step.title}")
+                                .setMessage("Action: ${step.title}\\nRisk: ${step.risk}\\n\\nयह केवल approval state record करेगा। कोई click, typing या app action execute नहीं होगा।")
+                                .setPositiveButton("APPROVE PREVIEW STEP") { _, _ ->
+                                    macroSnapshot = macroEngine.approve(waiting, true)
+                                    macroOutput.text = "Approval recorded in preview state: ${macroSnapshot?.status}.\\nExecution adapter is not connected here; no device action was executed."
+                                }
+                                .setNegativeButton("DECLINE") { _, _ ->
+                                    macroSnapshot = macroEngine.approve(waiting, false)
+                                    macroOutput.text = "Declined safely: ${macroSnapshot?.status}. No action executed."
+                                }.show()
+                            macroOutput.text = "Approval required: ${step.title} • ${waiting.status}"
+                        }
+                        .onFailure { macroOutput.text = "Approval gate unavailable: ${it.message}" }
+                }
+            })
+        }
         section(root, "AUTHORIZED SOCIAL PUBLISHING", "Telegram, Mastodon, Bluesky या LinkedIn पर user-confirmed post भेजें। पहले Settings में Shraddha AI username/password से secure backend login करें; अलग Google/Gmail login या manual gateway-token copy की जरूरत नहीं है।") {
             val platform = Spinner(this@MainActivity).apply {
                 adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("telegram", "mastodon", "bluesky", "linkedin"))
