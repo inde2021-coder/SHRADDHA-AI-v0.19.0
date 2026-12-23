@@ -25,6 +25,13 @@ class OfflineTranslationPolicyTest {
         assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("auto", "POWARI") }.isSuccess)
     }
 
+    @Test fun manualSourceSelectionIsNormalizedAndUnsupportedCodesFailClosed() {
+        assertEquals("hi", OfflineTranslationPolicy.resolveSourceCode(" HI ", "UNKNOWN"))
+        assertEquals("en", OfflineTranslationPolicy.resolveSourceCode("EN", "UNKNOWN"))
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("sa", "UNKNOWN") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("pav", "UNKNOWN") }.isSuccess)
+    }
+
     @Test fun translationRequiresBothDistinctInstalledLanguagePacks() {
         val installed = setOf("en", "hi")
         assertTrue(OfflineTranslationPolicy.canTranslate("en", "hi", installed))
