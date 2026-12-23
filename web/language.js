@@ -51,3 +51,12 @@ export function speechSynthesisLocale(preference, text = '') {
   }
   return 'hi-IN';
 }
+
+export function selectSpeechVoice(voices, selectedVoiceName, targetLocale) {
+  if (!targetLocale) return null;
+  const language = String(targetLocale).toLowerCase().split('-')[0];
+  const available = Array.isArray(voices) ? voices : [];
+  const selected = available.find(voice => voice?.name === selectedVoiceName);
+  if (selected && String(selected.lang || '').toLowerCase().startsWith(language)) return selected;
+  return available.find(voice => String(voice?.lang || '').toLowerCase().startsWith(language)) || null;
+}
