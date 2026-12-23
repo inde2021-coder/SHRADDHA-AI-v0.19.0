@@ -163,8 +163,46 @@ class OfficialLibraryDownloadActivity : Activity() {
                 return false
             }
 
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: android.webkit.WebResourceError
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame && !isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this@OfficialLibraryDownloadActivity,
+                        "Official library page लोड नहीं हुआ: ${error.description}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                response: WebResourceResponse
+            ) {
+                super.onReceivedHttpError(view, request, response)
+                if (request.isForMainFrame && response.statusCode >= 400 &&
+                    !isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this@OfficialLibraryDownloadActivity,
+                        "Official page ने HTTP ${response.statusCode} लौटाया।",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: android.net.http.SslError) {
                 handler.cancel()
+                if (!isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this@OfficialLibraryDownloadActivity,
+                        "सुरक्षित SSL connection नहीं बन पाया; page navigation रोक दी गई।",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
         browser.setDownloadListener(DownloadListener { url, _userAgent, contentDisposition, mimeType, contentLength ->
