@@ -308,9 +308,9 @@ class IndicTrans2Runtime:
         target_key = normalize_language(target) or (target.strip().lower() if isinstance(target, str) else "")
         if source_key in {"auto", "detect"}:
             detected = detect_language(text)
-            if detected is None:
+            if detected not in SUPPORTED_TRANSLATION:
                 raise LanguageRuntimeError(
-                    "Source language is mixed, ambiguous or not verified (including Powari). Choose Hindi, English, Marathi or Sanskrit manually."
+                    "Source language is mixed, ambiguous or not supported for automatic translation (including Hinglish/Powari). Choose Hindi, English, Marathi or Sanskrit manually only when it is genuinely that language."
                 )
             source_key = detected
         source_code = SUPPORTED_TRANSLATION.get(source_key)
