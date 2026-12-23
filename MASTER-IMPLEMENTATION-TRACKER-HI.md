@@ -931,3 +931,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Meeting Scribe input cap 100,000 characters और 2,000 turns; microphone/call recording, attendee identity inference और upload शामिल नहीं हैं। Marker-label parsing ठीक की ताकि `Action item:` और `Decision:` labels text extraction में न खोएँ।
 - Meeting Scribe unit tests जोड़े; tests अभी source में मौजूद हैं, final Android Gradle/unit test result pending है। Android API 34/35 और Android build इस coding phase में नहीं चलाए गए।
 - Windows PC Companion + backend tests (run 51150381086) SUCCESS; Digital Life Core Tests (run 51150396255) SUCCESS; multilingual Pawari validator (run 51150396332) SUCCESS। Android emulator/unit-test jobs run 51150381086 में SKIPPED रहे।
+
+
+### 2026-12-23 — Knowledge Graph privacy + semantic retrieval integration (coding; Android tests deferred)
+
+- PR #424 के offline semantic retrieval को active branch में selectively port किया: `KnowledgeGraphSemanticSearch.kt` और regression tests।
+- Search Unicode word features + character n-grams + relationship context से Hindi/Devanagari और English local notes match करता है। यह remote embeddings/LLM नहीं है और कोई note/query upload नहीं करता।
+- Personal Knowledge Graph UI अब पुराने plaintext SharedPreferences write path के बजाय `PersistentKnowledgeGraph` / Android Keystore encrypted slot से load/save करता है। Existing legacy `nodes` data मिलने पर class का migration path encrypted save के बाद plaintext cleanup करता है।
+- UI search semantic retrieval से results दिखाता है; empty query/no match safe empty result देता है।
+- Unit tests जोड़े: Hindi retrieval, English title ranking, relationship context, empty query/graph और limit validation। Android Gradle tests अभी नहीं चलाए गए; final consolidated Android verification बाकी है।
