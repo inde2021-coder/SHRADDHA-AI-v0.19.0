@@ -45,3 +45,18 @@ For every reviewed sample, record:
 | Sample ID | Language/register | Task | Reviewer verdict | Correction/error category | Reviewer approval reference |
 |---|---|---|---|---|---|
 | [ID] | [Marathi/Sanskrit + register] | [chat/translation/lesson/ASR/TTS] | [pending] | [details] | [pending] |
+
+
+## Reference material for reviewers (not a substitute for sign-off)
+
+### Marathi
+- University of Cambridge Language Centre, Marathi overview and learning-resource guide: https://resources.langcen.cam.ac.uk/langm/marathi.html
+- Digital Dictionaries of South Asia, Combined Marathi Dictionary (Date, Molesworth, Tulpule/Feldhaus and Berntsen materials): https://dsal.uchicago.edu/dictionaries/marathi/
+- Oxford University Press India, Oxford English-Marathi Dictionary, edited by Dr R. V. Dhongde (Marathi linguist): https://indiauat.oup.com/product/oxford-english-marathi-dictionary-9780199476275/
+
+### Sanskrit
+- Central Sanskrit University, About Sanskrit (overview of Pāṇini's Aṣṭādhyāyī and grammatical categories): https://www.sanskrit.nic.in/about_sanskrit.php
+- Stanford linguist Paul Kiparsky, *Pāṇini* (scholarly overview): https://web.stanford.edu/~kiparsky/Papers/panini_hist_of_phon_handbook.pdf
+- University of Delhi Department of Sanskrit, undergraduate syllabus including Pāṇinian grammar: https://sanskrit.du.ac.in/userfiles/downloads/Syllabus/UGSyllabusfAug2024/Compiled_B._A.__Honours__Semesters_I-VI_Final_compressed.pdf
+
+Reviewers should declare which standard, period and register they are assessing. These references do not certify model output or replace qualified native-language review.
