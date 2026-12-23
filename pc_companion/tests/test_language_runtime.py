@@ -33,6 +33,25 @@ class LanguageRuntimeTests(unittest.TestCase):
     def test_sanskrit_translation_tag_is_supported(self):
         self.assertEqual(SUPPORTED_TRANSLATION["sa"], "san_Deva")
 
+    def test_auto_source_detection_requires_clear_language_evidence(self):
+        from pc_companion.language_runtime import detect_language
+        self.assertEqual(detect_language("mujhe madad chahiye"), "hi")
+        self.assertEqual(detect_language("mala pani pahije"), "mr")
+        self.assertEqual(detect_language("hello please help me"), "en")
+        self.assertEqual(detect_language("अहम् विद्यालयं गच्छामि"), "sa")
+        self.assertEqual(detect_language("नमस्ते hello"), None)
+        self.assertEqual(detect_language("unfamiliar roman words"), None)
+        self.assertEqual(detect_language("पावरी अज्ञात वाक्य"), None)
+
+    def test_translation_auto_source_fails_closed_for_mixed_or_unknown_text(self):
+        from pc_companion.language_runtime import IndicTrans2Runtime
+        runtime = IndicTrans2Runtime()
+        with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
+            runtime.translate("नमस्ते hello", "auto", "en")
+        with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
+            runtime.translate("unfamiliar roman words", "auto", "hi")
+
+
     def test_translation_requires_direction_specific_local_checkpoints(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
