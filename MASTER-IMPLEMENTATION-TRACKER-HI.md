@@ -1035,3 +1035,18 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Status copy को ठीक किया: अब Email/WhatsApp/SMS chooser खुलने की बात बताता है और स्पष्ट करता है कि सही app चुनकर recipient/message जाँचने के बाद user स्वयं Send दबाए। इससे UI delivery/launch state को बढ़ा-चढ़ाकर नहीं बताता।
 - Commit: `1e9d196048e351f95d1cfe0fcab1d5b2ce33eb6a`। Source fetch से updated strings की पुष्टि की। Android Gradle/unit/device test अभी नहीं चला; latest code commit पर CI trigger/result pending है।
 - पिछले code+tracker head `cf2076ea199cd6b133eb8f3aebed6e880ca3a20a` पर Branch CI, Digital Life Core, Windows Companion और multilingual validation queued/in progress थे; APK Size Audit SKIPPED। इस result को नए commit का PASS न माना जाए।
+
+
+### 2026-12-23 — latest PR #423 CI recheck + Macro Protocol execution-boundary audit
+
+- PR #423 head `be7c696f0c3a6c7be3bfffdeace44105de0d3971` पर दोबारा authoritative run records जाँचे:
+  - Branch CI `51219193913`: SUCCESS
+  - Digital Life Core Tests `51219200288`: SUCCESS
+  - Windows Desktop Companion `51219200422`: SUCCESS
+  - Multilingual voice data validation `51219200463`: SUCCESS
+  - Android APK Size Audit `51219200243`: SKIPPED
+- Earlier Windows companion failure run `51115721835` में 129 tests में 2 failures + 1 error थे। बाद के Windows runs `51218652737` और `51219200422` SUCCESS हैं; इसलिए पुराने failures को current failure नहीं माना जाए। Android API 34/35 emulator matrix इस batch में नहीं चला।
+- Macro Protocol integration audit: `OperatorActivity` में पहले से live-screen observe → resolve → execute → verify वाला `OperatorEngine` path और `MainBrain` में encrypted action/command journals, typed `OperatorStep`, per-step approval तथा `UniversalCommandAdapterRegistry` मौजूद हैं। MainActivity का Macro Protocol अभी केवल preview/WorkflowEngine approval-state है; यह MainBrain/Operator path को invoke नहीं करता।
+- वर्तमान macro input `action_key|title` केवल label देता है; `type_text` जैसे action के लिए target field और value अलग-अलग संरचित रूप में उपलब्ध नहीं। इसलिए raw title को action target/value मानकर execution bridge जोड़ना unsafe होगा। कोई arbitrary macro execution या permission bypass नहीं जोड़ा गया।
+- अगला implementation gate: Macro Protocol के लिए structured, typed step schema (target/value/context), explicit Android-vs-Windows route, action-by-action fresh confirmation, live target resolution, existing MainBrain journals, postcondition verification और cancellation/stop integration; इसके बाद UI को वास्तविक execution path से जोड़ना और focused tests लिखना।
+- ये source/CI audits हैं; कोई live external action execute नहीं किया गया। APK size audit, consolidated Android Gradle/unit build, API 34 फिर API 35 sequential emulator tests और physical-device checks अभी pending हैं। No module marked DONE-VERIFIED.
