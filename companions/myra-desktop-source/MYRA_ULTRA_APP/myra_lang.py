@@ -18,7 +18,7 @@ AUTO = "auto"
 # (code, English naam, native naam)
 LANGUAGES = [
     # ── Bharat ──
-    ("hi", "Hindi", "हिन्दी"), ("en-IN", "English (India)", "English (India)"), ("bn", "Bengali", "বাংলা"),
+    ("hi", "Hindi", "हिन्दी"), ("pav", "Powari", "पोवारी"), ("en-IN", "English (India)", "English (India)"), ("bn", "Bengali", "বাংলা"),
     ("te", "Telugu", "తెలుగు"), ("mr", "Marathi", "मराठी"), ("ta", "Tamil", "தமிழ்"), ("gu", "Gujarati", "ગુજરાતી"),
     ("kn", "Kannada", "ಕನ್ನಡ"), ("ml", "Malayalam", "മലയാളം"), ("pa", "Punjabi", "ਪੰਜਾਬੀ"), ("or", "Odia", "ଓଡ଼ିଆ"),
     ("as", "Assamese", "অসমীয়া"), ("ur", "Urdu", "اردو"), ("ne", "Nepali", "नेपाली"), ("sa", "Sanskrit", "संस्कृतम्"),
@@ -117,17 +117,34 @@ def set_language(text):
 def prompt_block() -> str:
     it = current()
     if not it:
-        return ""
+        return (
+            "\\n## LANGUAGE AUTO — SAME-LANGUAGE REPLY (highest priority)\\n"
+            "- Detect the language of EACH new user message from its actual words, grammar and context; never infer a language from script alone.\\n"
+            "- If the message is clearly in one language, answer entirely in that same language. Do not add Hindi, English or Hinglish unless the user used them.\\n"
+            "- Mirror code-switching only when the user's own message genuinely mixes languages; preserve the approximate mixture and script. Romanized Hindi is Hinglish, not English.\\n"
+            "- If the language is uncertain or a phrase is unfamiliar, preserve it as written and do not silently translate it into Hindi or English. Ask briefly only when language choice materially affects the answer.\\n"
+            "- For Powari/Pawari, preserve the speaker's exact locality wording; do not claim standardized grammar, translation or dialect certainty without community-reviewed data.\\n"
+            "- For Sanskrit, use forms only when reliable; state uncertainty rather than inventing grammar. Keep names, URLs and code unchanged."
+        )
     c, e, n = it
     if c == "hi-Latn":
-        return ""                                       # default Hinglish persona pehle se hai
+        return (
+            "\\n## LANGUAGE (HIGHEST PRIORITY):\\n"
+            "- Reply in natural Hinglish only when the user genuinely uses Hindi-English mixture or Romanized Hindi. Do not force English into a Hindi-only message. Mirror script and mixture."
+        )
+    if c == "pav":
+        return (
+            "\\n## LANGUAGE (HIGHEST PRIORITY):\\n"
+            "- The user selected Powari/Pawari. Preserve the exact local wording and terms; do not replace it with Hindi or Marathi, invent standardized forms, or claim translation accuracy. Mark uncertainty and request locality clarification only when essential."
+        )
+    if c == "sa":
+        return (
+            "\\n## LANGUAGE (HIGHEST PRIORITY):\\n"
+            "- Reply in Sanskrit when the requested content can be expressed reliably. Do not invent grammatical forms; state uncertainty plainly. Preserve names, URLs and code."
+        )
     return (
-        f"\n## LANGUAGE (SABSE ZAROORI — baaki sab rules se upar):\n"
-        f"- User ne apni language **{e} ({n})** chuni hai. Ab se SIRF {e} mein bolo aur likho — har jawab, greeting, "
-        f"error, tool ke baad ka confirmation, sab kuch {e} mein.\n"
-        f"- Is prompt ke Hinglish/Hindi example-shabdon ko copy mat karo; unka matlab samajh ke {e} mein hi bolo. "
-        f"Natural, shuddh aur bol-chaal wali {e} use karo (script bhi sahi: {n}). Mushkil ya technical shabd chhod ke seedhe sahi {e} shabd lo.\n"
-        f"- User koi doosri language mein bole to bhi samajh lo, par jawab {e} mein hi do — jab tak user khud na kahe "
-        f"(jaise 'ab English mein bolo'); tab `set_language` tool se language badal do.\n"
-        f"- Naam, app ke naam (Spotify, Chrome), website/URL aur code jaisa hai waisa hi rakho (translate mat karo).\n"
+        f"\\n## LANGUAGE (HIGHEST PRIORITY):\\n"
+        f"- The user selected **{e} ({n})**. Reply only in {e}, using its natural grammar and appropriate script.\\n"
+        f"- Understand other languages if needed, but do not switch away from {e} unless the user explicitly changes the preference.\\n"
+        f"- Preserve names, app names, URLs and code unchanged."
     )
