@@ -15,6 +15,8 @@ test('normalizes configured language names and aliases', () => {
   assert.equal(normalizeLanguagePreference('hi-IN'), 'HINDI');
   assert.equal(normalizeLanguagePreference('hi-en'), 'HINGLISH');
   assert.equal(normalizeLanguagePreference('mr'), 'MARATHI');
+  assert.equal(normalizeLanguagePreference('mr_IN'), 'MARATHI');
+  assert.equal(normalizeWebLanguagePreference('hindi_english'), 'HINGLISH');
   assert.equal(normalizeLanguagePreference('sa-IN'), 'SANSKRIT');
   for (const [alias, expected] of [['hin', 'HINDI'], ['eng', 'ENGLISH'], ['mar', 'MARATHI'], ['san', 'SANSKRIT'], ['hindi-english', 'HINGLISH'], ['hindi english', 'HINGLISH'], ['hindi+english', 'HINGLISH']]) {
     assert.equal(normalizeLanguagePreference(alias), expected);
