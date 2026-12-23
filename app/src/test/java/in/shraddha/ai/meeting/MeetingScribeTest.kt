@@ -18,11 +18,12 @@ class MeetingScribeTest {
 
     @Test fun extractsExplicitActionAndDecisionMarkersWithoutTreatingThemAsSpeakers() {
         val notes = MeetingScribe.process(
-            "ACTION: send the updated build tomorrow.\nDECISION: use the shared adapter.\nQUESTION: who owns deployment?"
+            "ACTION: send the updated build tomorrow.\nDECISION: use the shared adapter.\nQUESTION: who owns deployment?\n[00:35] ACTION: verify the release build."
         )
-        assertEquals(3, notes.turns.size)
+        assertEquals(4, notes.turns.size)
         assertNull(notes.turns[0].speaker)
         assertTrue(notes.actionItems.any { it.contains("ACTION:") })
+        assertTrue(notes.actionItems.any { it.contains("verify the release build") })
         assertTrue(notes.decisions.any { it.contains("DECISION:") })
     }
 
