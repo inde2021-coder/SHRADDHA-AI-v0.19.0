@@ -931,7 +931,7 @@ class MainBrain(
             runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
         }
         val commandCapability = request.recoveryCapability.ifBlank { "u_" + workflowId }
-        val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
+        val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability, request.actions.map { it.id }.toSet())
         val commandPlan = commandPlanId?.let { commandJournal.get(it) }
         val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
             it.state in setOf(
@@ -1037,7 +1037,7 @@ class MainBrain(
         if (appContext != null && commandJournal == null) return null
         val capability = request.recoveryCapability.ifBlank { "u_" + workflowId }
         val planIdResult = commandJournal?.let {
-            runCatching { it.findPlanIdByCapability(capability) }
+            runCatching { it.findPlanIdByCapability(capability, request.actions.map { action -> action.id }.toSet()) }
         }
         if (planIdResult?.isFailure == true) return null
         val commandPlanId = planIdResult?.getOrNull()
