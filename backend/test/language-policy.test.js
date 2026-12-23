@@ -99,4 +99,6 @@ test('Web language detection preserves code-switching and avoids script-only gue
   assert.equal(detectLanguage('नमस्ते hello').language, 'UNKNOWN');
   assert.equal(detectLanguage('अस्पष्ट देवनागरी पाठ').language, 'UNKNOWN');
   assert.equal(detectLanguage('पावरी बोली').language, 'UNKNOWN');
+  assert.equal(detectLanguage('').language, 'UNKNOWN');
+  assert.equal(detectLanguage('hello '.repeat(1001)).language, 'UNKNOWN');
 });
