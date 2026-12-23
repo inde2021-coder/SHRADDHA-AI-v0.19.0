@@ -129,6 +129,28 @@ class ModelLibraryTests(unittest.TestCase):
                 self.assertEqual(Path(environment[token_key]), library / f"{language}-asr-test" / "tokens.txt")
 
 
+
+    def test_translation_packs_route_each_direction_to_its_own_runtime_key(self):
+        expected_keys = {
+            "en-indic": "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
+            "indic-en": "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
+            "indic-indic": "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR",
+        }
+        for direction, expected_key in expected_keys.items():
+            with self.subTest(direction=direction), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                source = base / "source"
+                library = base / "library"
+                manifest = self._make_pack(source, pack_id="translation-test")
+                manifest.update(task="translation", engine="indictrans2", direction=direction)
+                (source / "shraddha-model-pack.json").write_text(json.dumps(manifest), encoding="utf-8")
+                install_pack(source, library)
+                pack = list_installed(library)[0]
+                environment = runtime_environment(pack, library_root=library)
+                self.assertEqual(set(environment), {expected_key})
+                self.assertEqual(Path(environment[expected_key]), library / "translation-test")
+
+
     def test_runtime_activation_rejects_pack_outside_trusted_library_root(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
