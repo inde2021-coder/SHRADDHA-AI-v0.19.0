@@ -1161,3 +1161,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Windows PC companion tests/EXE packaging, backend API/policy tests, and custom voice source validation jobs: SUCCESS.
 - Android unit tests + APK/AAB build and API 34/35 emulator instrumentation: SKIPPED by the workflow's explicit `workflow_dispatch` + `run_final_emulator_matrix=true` gate. Therefore this is not an Android unit-test pass, not an emulator pass, and not an APK/AAB size result.
 - Branch CI run for that source commit was CANCELLED by workflow concurrency. No retry loop was started. Final API 34 then API 35 and APK/AAB size audit remain deferred until the complete implementation is ready.
+
+
+## 2026-12-23 — Home/Profile default avatar consistency
+- Source audit confirmed HomeScreen and ProfileScreen already share `appState.assistantAvatarUri`, but their fallback resources differed (`shraddha_ai_avatar` vs `shraddha_ai_hero`). This could display different default identities when no custom avatar is configured.
+- HomeScreen now uses the same `shraddha_ai_hero` fallback as ProfileScreen. Custom image/GIF/video URI behavior is unchanged.
+- Source commit: `0147f57e6304492b08c59de3d489a339ef14999e`. Visual runtime/screenshot verification remains pending; no UI module marked DONE-VERIFIED.
