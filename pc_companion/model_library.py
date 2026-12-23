@@ -287,7 +287,7 @@ def runtime_environment(pack: dict, library_root: str | Path | None = None) -> d
     task = manifest.get("task")
     language = manifest.get("language")
     engine = manifest.get("engine")
-    if task == "asr" and engine == "sherpa-onnx-nemo-ctc" and language in {"hi", "mr", "en", "sa"}:
+    if task == "asr" and engine == "sherpa-onnx-nemo-ctc" and language in {"hi", "mr", "en"}:
         files = manifest["files"]
         model_key = next((key for key in files if key.endswith((".onnx", ".model")) and "token" not in key.lower()), None)
         tokens_key = next((key for key in files if "token" in key.lower() and key.endswith(".txt")), None)
