@@ -58,6 +58,10 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language("मला please help"), None)
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
+        # Match Android: unsupported scripts keep the whole turn unresolved, even if an English token is present.
+        self.assertEqual(detect_language("こんにちは hello"), None)
+        self.assertEqual(detect_language("مرحبا please help"), None)
+        self.assertEqual(detect_language("नमस्ते hello"), "hinglish")
 
     def test_language_aliases_and_same_language_reply_policy(self):
         from pc_companion.language_runtime import (
