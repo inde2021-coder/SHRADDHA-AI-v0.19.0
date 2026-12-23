@@ -1,10 +1,10 @@
 const LANGUAGE_ALIASES = new Map([
   ['AUTO', 'AUTO'], ['AUTO-DETECT', 'AUTO'],
-  ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'],
-  ['HINGLISH', 'HINGLISH'], ['HI-EN', 'HINGLISH'],
-  ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'],
-  ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'],
-  ['SANSKRIT', 'SANSKRIT'], ['SA', 'SANSKRIT'], ['SA-IN', 'SANSKRIT'],
+  ['HINDI', 'HINDI'], ['HI', 'HINDI'], ['HI-IN', 'HINDI'], ['HIN', 'HINDI'],
+  ['HINGLISH', 'HINGLISH'], ['HI-EN', 'HINGLISH'], ['HINDI-ENGLISH', 'HINGLISH'], ['HINDI ENGLISH', 'HINGLISH'], ['HINDI+ENGLISH', 'HINGLISH'],
+  ['ENGLISH', 'ENGLISH'], ['EN', 'ENGLISH'], ['EN-IN', 'ENGLISH'], ['ENG', 'ENGLISH'],
+  ['MARATHI', 'MARATHI'], ['MR', 'MARATHI'], ['MR-IN', 'MARATHI'], ['MAR', 'MARATHI'],
+  ['SANSKRIT', 'SANSKRIT'], ['SA', 'SANSKRIT'], ['SA-IN', 'SANSKRIT'], ['SAN', 'SANSKRIT'],
   ['PAWARI', 'PAWARI'], ['PAWRI', 'PAWARI'], ['POWARI', 'PAWARI'], ['POWRI', 'PAWARI'],
   ['PAWARO', 'PAWARI'], ['POWARO', 'PAWARI'], ['PAV', 'PAWARI'], ['PWR', 'PAWARI'],
   ['पवारी', 'PAWARI'], ['पोवारी', 'PAWARI']
@@ -14,7 +14,7 @@ const HINDI_LATIN = new Set(['hai', 'hain', 'kya', 'kaise', 'kyun', 'mujhe', 'aa
 const MARATHI_LATIN = new Set(['mala', 'majha', 'majhi', 'majhe', 'ahe', 'aahe', 'aahat', 'tumhi', 'kuthe', 'pahije', 'udya', 'nako', 'mhanje']);
 const MARATHI_DEVANAGARI = ['मला', 'माझा', 'माझी', 'माझे', 'आहे', 'आहेत', 'नाही', 'तुम्ही', 'कुठे', 'पाहिजे', 'म्हणजे', 'आणि'];
 const SANSKRIT_DEVANAGARI = ['अहम्', 'त्वम्', 'अस्ति', 'भवति', 'गच्छामि', 'करोति', 'कथम्', 'कुत्र', 'नमः'];
-const HINDI_DEVANAGARI = ['आप', 'कैसे', 'हैं', 'क्या', 'है', 'नहीं', 'मुझे', 'मैं', 'तुम', 'कहाँ', 'क्यों', 'करना', 'करो', 'बताओ', 'अभी', 'फिर', 'बहुत', 'चाहिए', 'मेरा', 'मेरी', 'और', 'लेकिन'];
+const HINDI_DEVANAGARI = ['आप', 'कैसे', 'हैं', 'क्या', 'है', 'नमस्ते', 'नहीं', 'मुझे', 'मैं', 'तुम', 'कहाँ', 'क्यों', 'करना', 'करो', 'बताओ', 'अभी', 'फिर', 'बहुत', 'चाहिए', 'मेरा', 'मेरी', 'और', 'लेकिन'];
 const ENGLISH_LATIN = new Set(['hello', 'hey', 'what', 'when', 'where', 'why', 'how', 'the', 'is', 'are', 'can', 'please', 'thanks', 'you', 'your', 'this', 'that', 'have', 'do', 'does', 'open', 'show', 'tell', 'help', 'need', 'want', 'weather', 'today', 'and', 'but']);
 
 /**
@@ -25,9 +25,8 @@ export function detectLanguage(text) {
   const value = String(text || '').normalize('NFC').toLowerCase().trim();
   if (!value || value.length > 5000) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
   const words = value.match(/[a-z']+|\p{Script=Devanagari}+/gu) || [];
-  const devanagari = /\p{Script=Devanagari}/u.test(value);
+  const devanagari = /\\p{Script=Devanagari}/u.test(value);
   const latin = /[a-z]/i.test(value);
-  if (devanagari && latin) return { language: 'UNKNOWN', languages: [], codeSwitched: true };
   const scores = {
     HINDI: words.filter(word => HINDI_LATIN.has(word) || HINDI_DEVANAGARI.includes(word)).length,
     MARATHI: words.filter(word => MARATHI_LATIN.has(word) || MARATHI_DEVANAGARI.includes(word)).length,
@@ -37,12 +36,23 @@ export function detectLanguage(text) {
   const ranked = Object.entries(scores).filter(([, score]) => score > 0).sort((a, b) => b[1] - a[1]);
   if (!ranked.length) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
   const languages = ranked.map(([language]) => language);
-  if (languages.length > 1) return { language: 'UNKNOWN', languages, codeSwitched: true };
+  // Only label a mixture Hinglish when Hindi and English both have explicit
+  // markers and no third configured language is evidenced. Script mixing alone
+  // remains insufficient, and Marathi-English stays a generic mixed turn.
+  if (scores.HINDI > 0 && scores.ENGLISH > 0 && scores.MARATHI === 0 && scores.SANSKRIT === 0) {
+    return { language: 'HINGLISH', languages: ['HINDI', 'ENGLISH'], codeSwitched: true };
+  }
+  if (!devanagari && scores.HINDI > 0 && scores.ENGLISH === 0 && scores.MARATHI === 0 && scores.SANSKRIT === 0) {
+    return { language: 'HINGLISH', languages: ['HINGLISH'], codeSwitched: false };
+  }
+  if (languages.length > 1 || (devanagari && latin)) {
+    return { language: 'UNKNOWN', languages, codeSwitched: true };
+  }
   return { language: languages[0], languages, codeSwitched: false };
 }
 export function normalizeLanguagePreference(value) {
-  const normalized = String(value || 'AUTO').trim().toUpperCase();
-  return LANGUAGE_ALIASES.get(normalized) || 'AUTO';
+  const normalized = String(value || 'AUTO').trim().replaceAll('_', '-').toUpperCase();
+  return LANGUAGE_ALIASES.get(normalized) || LANGUAGE_ALIASES.get(normalized.split('-')[0]) || 'AUTO';
 }
 
 export function speechRecognitionLocale(preference, deviceLocale = 'hi-IN') {
@@ -85,7 +95,9 @@ export function speechSynthesisLocale(preference, text = '') {
     const hasEnglish = words.some(word => ENGLISH_LATIN.has(word));
     if ((hasMarathi || hasHindi) && hasEnglish) return null;
     if (hasMarathi) return 'mr-IN';
-    if (hasHindi) return 'hi-IN';
+    // Romanized Hindi is handled as the text-first Hinglish mode; a Hindi-only
+    // browser voice can distort Latin-script output, so AUTO remains text-only.
+    if (hasHindi) return null;
     if (hasEnglish) return 'en-IN';
     return null;
   }

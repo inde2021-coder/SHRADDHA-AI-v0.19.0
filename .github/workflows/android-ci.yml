@@ -22,6 +22,7 @@ on:
       - "app/**"
       - "pc_companion/**"
       - "backend/**"
+      - "web/**"
       - "firebase/**"
       - "firebase.json"
       - "voice-engine/**"
@@ -71,6 +72,7 @@ jobs:
               - 'gradle.properties'
             backend:
               - 'backend/**'
+              - 'web/**'
             firebase:
               - 'firebase/**'
               - 'firebase.json'

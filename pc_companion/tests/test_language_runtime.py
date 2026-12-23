@@ -35,17 +35,20 @@ class LanguageRuntimeTests(unittest.TestCase):
 
     def test_auto_source_detection_requires_clear_language_evidence(self):
         from pc_companion.language_runtime import detect_language
-        self.assertEqual(detect_language("mujhe madad chahiye"), "hi")
+        self.assertEqual(detect_language("mujhe madad chahiye"), "hinglish")
         self.assertEqual(detect_language("mala pani pahije"), "mr")
         self.assertEqual(detect_language("mala pani pahije nahi"), "mr")
         self.assertEqual(detect_language("hello please help me"), "en")
         self.assertEqual(detect_language("अहम् विद्यालयं गच्छामि"), "sa")
-        self.assertEqual(detect_language("नमस्ते hello"), None)
+        self.assertEqual(detect_language("नमस्ते"), "hi")
+        self.assertEqual(detect_language("नमस्ते hello"), "hinglish")
+        self.assertEqual(detect_language("मुझे please help"), "hinglish")
+        self.assertEqual(detect_language("मला please help"), None)
         self.assertEqual(detect_language("unfamiliar roman words"), None)
         self.assertEqual(detect_language("पावरी अज्ञात वाक्य"), None)
         self.assertEqual(detect_language("नमस्ते, मुझे मदद चाहिए"), "hi")
         self.assertEqual(detect_language("मला मदत पाहिजे"), "mr")
-        self.assertEqual(detect_language("hello bhai please help"), None)
+        self.assertEqual(detect_language("hello bhai please help"), "hinglish")
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
 
@@ -59,6 +62,10 @@ class LanguageRuntimeTests(unittest.TestCase):
         runtime = IndicTrans2Runtime()
         with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
             runtime.translate("नमस्ते hello", "auto", "en")
+        with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
+            runtime.translate("hello bhai please help", "auto", "mr")
+        with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
+            runtime.translate("mujhe madad chahiye", "auto", "en")
         with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
             runtime.translate("unfamiliar roman words", "auto", "hi")
 
@@ -288,6 +295,73 @@ class LanguageRuntimeTests(unittest.TestCase):
             with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": str(model)}):
                 with self.assertRaisesRegex(LanguageRuntimeError, "symbolic links"):
                     IndicF5Runtime()
+
+    def test_pc_language_aliases_match_android_web_locale_aliases(self):
+        from pc_companion.language_runtime import normalize_language
+        cases = {
+            "hi": "hi", "hin": "hi", "Hindi": "hi", "hi_IN": "hi", "hi-Latn-IN": "hi",
+            "en": "en", "eng": "en", "English": "en", "en-US": "en", "en-AU": "en",
+            "mr": "mr", "mar": "mr", "mr_MH": "mr",
+            "sa": "sa", "san": "sa", "Sanskrit": "sa",
+            "hindi-english": "hinglish", "hindi+english": "hinglish",
+            "Powari": "pav", "Pawari": "pav",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(normalize_language(raw), expected)
+        self.assertIsNone(normalize_language("xx-unknown"))
+
+    def test_invalid_explicit_pc_language_preference_does_not_fall_back_to_detection(self):
+        from pc_companion.language_runtime import resolve_reply_language
+        self.assertIsNone(resolve_reply_language("hello please help", "xx"))
+        self.assertIsNone(resolve_reply_language("mala madat pahije", "unsupported"))
+        self.assertEqual(resolve_reply_language("hello please help", "auto"), "en")
+        self.assertEqual(resolve_reply_language("hello please help", "mr-IN"), "mr")
+
+    def test_pc_conformance_vectors_match_android_web_auto_detection_contract(self):
+        from pc_companion.language_runtime import detect_language
+        vectors = [
+            ("मुझे मदद चाहिए", "hi"),
+            ("मला मदत पाहिजे", "mr"),
+            ("अहम् विद्यालयं गच्छामि", "sa"),
+            ("hello please help", "en"),
+            ("mujhe madad chahiye", "hinglish"),
+            ("नमस्ते hello", "hinglish"),
+            ("मुझे please help", "hinglish"),
+            ("मला please help", None),
+            ("hello bhai please help", "hinglish"),
+            ("mala hello", None),
+            ("अस्पष्ट देवनागरी पाठ", None),
+            ("मोर घर", None),
+            ("पावरी अज्ञात वाक्य", None),
+        ]
+        for text, expected in vectors:
+            with self.subTest(text=text):
+                self.assertEqual(detect_language(text), expected)
+
+    def test_explicit_pc_reply_preference_overrides_detected_source(self):
+        from pc_companion.language_runtime import resolve_reply_language
+        self.assertEqual(resolve_reply_language("hello please help", "mr-IN"), "mr")
+        self.assertEqual(resolve_reply_language("मुझे मदद चाहिए", "en-US"), "en")
+        self.assertEqual(resolve_reply_language("hello", "hindi-english"), "hinglish")
+
+    def test_pc_same_language_reply_policy_preserves_language_and_mixture(self):
+        from pc_companion.language_runtime import same_language_reply_instruction, resolve_reply_language
+        self.assertIn("Hindi", same_language_reply_instruction("मुझे मदद चाहिए"))
+        self.assertIn("Hinglish", same_language_reply_instruction("mujhe madad chahiye"))
+        self.assertIn("English", same_language_reply_instruction("hello please help"))
+        self.assertIn("Marathi", same_language_reply_instruction("मला मदत पाहिजे"))
+        self.assertIn("Sanskrit", same_language_reply_instruction("अहम् विद्यालयं गच्छामि"))
+        self.assertIn("Hinglish", same_language_reply_instruction("hello", "hindi-english"))
+        self.assertIn("Hinglish", same_language_reply_instruction("मुझे please help"))
+        self.assertIn("Powari", same_language_reply_instruction("मोर घर", "pav"))
+        self.assertIn("uncertain", same_language_reply_instruction("unfamiliar words only"))
+        self.assertEqual(resolve_reply_language("नमस्ते hello"), "hinglish")
+        self.assertEqual(resolve_reply_language("मुझे please help"), "hinglish")
+        self.assertEqual(resolve_reply_language("hello bhai please help"), "hinglish")
+        self.assertEqual(resolve_reply_language("मला मदत पाहिजे"), "mr")
+        self.assertEqual(resolve_reply_language("अहम् विद्यालयं गच्छामि"), "sa")
+
 
 if __name__ == "__main__":
     unittest.main()

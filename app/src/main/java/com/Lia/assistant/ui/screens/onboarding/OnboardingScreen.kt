@@ -56,7 +56,9 @@ fun OnboardingScreen(
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val orbSize = (LocalConfiguration.current.screenHeightDp.dp * 0.22f).coerceIn(128.dp, 190.dp)
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val compactLayout = screenHeightDp < 700
+    val orbSize = (screenHeightDp.dp * 0.18f).coerceIn(112.dp, 176.dp)
     val assistantName = NovaPreferences.getString(
         context,
         NovaPreferences.Keys.ASSISTANT_NAME,
@@ -103,7 +105,7 @@ fun OnboardingScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
-            .padding(24.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -131,7 +133,7 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -147,17 +149,17 @@ fun OnboardingScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height((orbSize * 0.16f).coerceIn(16.dp, 28.dp)))
+                Spacer(modifier = Modifier.height((orbSize * 0.12f).coerceIn(12.dp, 22.dp)))
 
                 Text(
                     text = page.title,
                     fontFamily = SerifFontFamily,
-                    fontSize = 26.sp,
+                    fontSize = if (compactLayout) 22.sp else 26.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 3,
-                    lineHeight = 32.sp,
+                    lineHeight = if (compactLayout) 28.sp else 32.sp,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -194,7 +196,7 @@ fun OnboardingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (compactLayout) 12.dp else 20.dp))
 
             val isLastPage = pagerState.currentPage == pages.size - 1
             NovaButton(

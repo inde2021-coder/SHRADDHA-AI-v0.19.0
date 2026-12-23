@@ -59,7 +59,7 @@ object LanguageDetector {
         "nako", "zala", "zali", "zale", "kar", "kara", "pan", "mhanje", "mhanun",
         "chhan", "bara", "kas", "ahe"
     )
-    private val HINDI_DEVANAGARI_MARKERS = setOf("आप", "कैसे", "हैं", "क्या", "है", "नहीं", "मुझे", "मैं", "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत", "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब")
+    private val HINDI_DEVANAGARI_MARKERS = setOf("आप", "कैसे", "हैं", "क्या", "है", "नमस्ते", "नहीं", "मुझे", "मैं", "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत", "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब")
     private val MARATHI_DEVANAGARI_MARKERS = setOf("आहे", "आहेत", "नाही", "मला", "तुला", "तुम्ही", "माझा", "माझी", "माझे", "काय", "कसा", "कशी", "कुठे", "पाहिजे", "पण", "म्हणजे", "आणि", "झाले", "होते", "करा", "करतो", "करते", "आहोत")
     private val SANSKRIT_DEVANAGARI_MARKERS = setOf("अस्ति", "भवति", "भवन्ति", "अहम्", "त्वम्", "भवान्", "भवती", "किम्", "कथम्", "कुत्र", "गच्छामि", "करोति", "विद्या", "धर्मः", "नमः", "अस्मि", "वदतु")
 
@@ -97,6 +97,7 @@ object LanguageDetector {
     fun analyze(text: String): Detection {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return Detection("UNKNOWN", emptyList(), emptyList(), false, "none")
+        if (trimmed.length > 5_000) return Detection("UNKNOWN", emptyList(), emptyList(), false, "low")
 
         val scriptCounts = linkedMapOf<String, Int>()
         trimmed.forEach { ch ->
@@ -151,8 +152,14 @@ object LanguageDetector {
         val supportedScriptCount = scriptCounts.keys.count { it == "LATIN" || it == "DEVANAGARI" }
         val hasMixedScripts = supportedScriptCount > 1
         val hasMultipleLanguageMarkers = markerScores.keys.size > 1
+        val hasHindiEvidence = (markerScores["HINDI"] ?: 0) > 0 || (markerScores["HINGLISH"] ?: 0) > 0
+        val hasEnglishEvidence = (markerScores["ENGLISH"] ?: 0) > 0
+        val hasThirdLanguageEvidence = (markerScores["MARATHI"] ?: 0) > 0 || (markerScores["SANSKRIT"] ?: 0) > 0
+        val clearHindiEnglishMix = hasHindiEvidence && hasEnglishEvidence && !hasThirdLanguageEvidence
         val primary = when {
-            hasUnsupportedScript || hasMixedScripts || hasMultipleLanguageMarkers -> "UNKNOWN"
+            hasUnsupportedScript -> "UNKNOWN"
+            clearHindiEnglishMix -> "HINGLISH"
+            hasMixedScripts || hasMultipleLanguageMarkers -> "UNKNOWN"
             markerPrimary != null -> markerPrimary
             latinWords.isNotEmpty() && !hasDevanagari && markerScores["ENGLISH"] != null -> "ENGLISH"
             else -> "UNKNOWN"

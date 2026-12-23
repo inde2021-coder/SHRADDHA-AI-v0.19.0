@@ -20,6 +20,10 @@ class PersistentKnowledgeGraph @JvmOverloads constructor(
         vault.saveSlot(slot, KnowledgeGraphCodec.encode(graph)).getOrThrow()
     }
 
+    /** Searches only after loading the existing Android-Keystore encrypted graph. */
+    fun search(query: String, limit: Int = 10): Result<List<KnowledgeNode>> =
+        load().map { graph -> KnowledgeGraphSemanticSearch.search(graph, query, limit) }
+
     fun load(): Result<KnowledgeGraph> = runCatching {
         val payload = vault.loadSlot(slot).getOrThrow()
         val legacyPrefs = appContext.getSharedPreferences(legacyPreferenceName, Context.MODE_PRIVATE)

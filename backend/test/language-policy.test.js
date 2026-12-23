@@ -10,10 +10,21 @@ import {
 } from '../../web/language.js';
 
 test('normalizes configured language names and aliases', () => {
+  assert.equal(normalizeLanguagePreference('auto-detect'), 'AUTO');
+  assert.equal(normalizeWebLanguagePreference('auto-detect'), 'AUTO');
   assert.equal(normalizeLanguagePreference('hi-IN'), 'HINDI');
   assert.equal(normalizeLanguagePreference('hi-en'), 'HINGLISH');
   assert.equal(normalizeLanguagePreference('mr'), 'MARATHI');
+  assert.equal(normalizeLanguagePreference('mr_IN'), 'MARATHI');
+  assert.equal(normalizeWebLanguagePreference('hindi_english'), 'HINGLISH');
+  assert.equal(normalizeLanguagePreference('en-US'), 'ENGLISH');
+  assert.equal(normalizeWebLanguagePreference('mr-MH'), 'MARATHI');
+  assert.equal(normalizeLanguagePreference('hi-Latn'), 'HINDI');
   assert.equal(normalizeLanguagePreference('sa-IN'), 'SANSKRIT');
+  for (const [alias, expected] of [['hin', 'HINDI'], ['eng', 'ENGLISH'], ['mar', 'MARATHI'], ['san', 'SANSKRIT'], ['hindi-english', 'HINGLISH'], ['hindi english', 'HINGLISH'], ['hindi+english', 'HINGLISH']]) {
+    assert.equal(normalizeLanguagePreference(alias), expected);
+    assert.equal(normalizeWebLanguagePreference(alias), expected);
+  }
   assert.equal(normalizeLanguagePreference('pwr'), 'PAWARI');
   assert.equal(normalizeLanguagePreference('pawri'), 'PAWARI');
   assert.equal(normalizeLanguagePreference('पोवारी'), 'PAWARI');
@@ -36,6 +47,8 @@ test('AUTO policy mirrors clear code-switching without unnecessary clarification
   assert.match(prompt, /do not ask which language the user meant/);
   assert.match(prompt, /distinguish transliteration or script conversion from translation/);
   assert.match(prompt, /literal translation, natural translation/);
+  assert.match(prompt, /DICTIONARY POLICY/);
+  assert.match(prompt, /Never invent an entry/);
   assert.match(prompt, /keep those words unchanged/);
 });
 
@@ -43,6 +56,7 @@ test('explicit language modes are enforced by the backend chat route policy', ()
   assert.match(buildLanguagePolicyPrompt('hello', 'MARATHI'), /Reply entirely in natural Marathi/);
   assert.match(buildLanguagePolicyPrompt('hello', 'SANSKRIT'), /Reply in Sanskrit when capable/);
   assert.match(buildLanguagePolicyPrompt('hello', 'HINGLISH'), /natural conversational Hinglish/);
+  assert.match(buildLanguagePolicyPrompt('hello', 'HINGLISH'), /do not force extra English when the user writes only Romanized Hindi/);
 });
 
 test('Web mixed-language replies do not use a single-language speech voice', () => {
@@ -67,6 +81,10 @@ test('Powari remains text-first and never silently falls back to Hindi or Marath
   assert.match(prompt, /verified Powari ASR, TTS and translation are not available/);
 });
 
+
+test('Web detector recognizes a standalone Devanagari Hindi greeting', () => {
+  assert.equal(detectLanguage('नमस्ते').language, 'HINDI');
+});
 
 test('Web language preference and speech locale helpers support configured languages only', () => {
   for (const language of ['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH', 'MARATHI', 'SANSKRIT', 'PAWARI']) {
@@ -99,9 +117,14 @@ test('Web language detection preserves code-switching and avoids script-only gue
   assert.equal(speechSynthesisLocale('AUTO', 'mala pani pahije nahi'), 'mr-IN');
   assert.equal(detectLanguage('अहम् विद्यालयं गच्छामि').language, 'SANSKRIT');
   assert.equal(detectLanguage('hello please help').language, 'ENGLISH');
+  assert.equal(detectLanguage('mujhe madad chahiye').language, 'HINGLISH');
+  assert.equal(speechSynthesisLocale('AUTO', 'mujhe madad chahiye'), null);
   assert.equal(speechSynthesisLocale('HINGLISH', 'hello bhai'), null);
   assert.equal(detectLanguage('hello bhai please help').codeSwitched, true);
-  assert.equal(detectLanguage('नमस्ते hello').language, 'UNKNOWN');
+  assert.equal(detectLanguage('नमस्ते hello').language, 'HINGLISH');
+  assert.equal(detectLanguage('मुझे please help').language, 'HINGLISH');
+  assert.equal(detectLanguage('मला please help').language, 'UNKNOWN');
+  assert.equal(detectLanguage('hello bhai please help').language, 'HINGLISH');
   assert.equal(detectLanguage('अस्पष्ट देवनागरी पाठ').language, 'UNKNOWN');
   assert.equal(detectLanguage('पावरी बोली').language, 'UNKNOWN');
   assert.equal(detectLanguage('').language, 'UNKNOWN');

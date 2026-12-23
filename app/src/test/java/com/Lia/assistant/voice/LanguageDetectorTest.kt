@@ -14,8 +14,16 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun oversizedMessagesDoNotRunLanguageDetection() {
+        val detection = LanguageDetector.analyze("hello ".repeat(900))
+        assertEquals("UNKNOWN", detection.primaryLanguage)
+        assertEquals("low", detection.confidence)
+    }
+
+    @Test
     fun testDevanagariHindi() {
         assertEquals("HINDI", LanguageDetector.detect("नमस्ते, आप कैसे हैं?"))
+        assertEquals("HINDI", LanguageDetector.detect("नमस्ते"))
         assertEquals("HINDI", LanguageDetector.detect("क्या हाल है"))
     }
 
@@ -23,6 +31,7 @@ class LanguageDetectorTest {
     fun testHinglishShortAndLong() {
         assertEquals("HINGLISH", LanguageDetector.detect("kya haal hai yaar"))
         assertEquals("HINGLISH", LanguageDetector.detect("bhai suno"))
+        assertEquals("HINGLISH", LanguageDetector.detect("mujhe madad chahiye"))
         assertEquals("HINGLISH", LanguageDetector.detect("aaj mausam kaisa hai aur baarish hogi kya"))
     }
 
@@ -53,9 +62,12 @@ class LanguageDetectorTest {
 
     @Test
     fun mixedLanguageTurnsDoNotSelectAnUnsupportedSingleLanguageVoice() {
-        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते hello"))
-        assertEquals("UNKNOWN", LanguageDetector.detect("hello bhai"))
-        assertEquals("UNKNOWN", LanguageDetector.detect("नमस्ते आप hello"))
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते hello"))
+        assertEquals("HINGLISH", LanguageDetector.detect("hello bhai"))
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते आप hello"))
+        assertNull(LanguageDetector.toVoiceModelLanguage(LanguageDetector.detect("नमस्ते hello")))
+        assertNull(LanguageDetector.toVoiceModelLanguage(LanguageDetector.detect("hello bhai")))
+        assertEquals("UNKNOWN", LanguageDetector.detect("मला please help"))
     }
 
     @Test
@@ -71,8 +83,8 @@ class LanguageDetectorTest {
         val detection = LanguageDetector.analyze("नमस्ते hello")
         val hint = detection.promptHint()
         assertTrue(detection.isCodeSwitched)
-        assertTrue(hint.lowercase().contains("mirror the user's evident language mixture"))
-        assertTrue(hint.contains("avoid requesting clarification when the mixture is clear"))
+        assertTrue(hint.contains("Mirror the user's evident language mixture"))
+        assertTrue(!hint.contains("ask which language they meant"))
     }
 
     @Test
@@ -81,7 +93,7 @@ class LanguageDetectorTest {
         val hint = detection.promptHint()
         assertTrue(detection.isCodeSwitched)
         assertTrue(detection.languages.size >= 2)
-        assertTrue(hint.lowercase().contains("mirror the user's evident language mixture"))
+        assertTrue(hint.contains("Mirror the user's evident language mixture"))
     }
 
     @Test

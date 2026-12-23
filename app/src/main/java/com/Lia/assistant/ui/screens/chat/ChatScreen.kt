@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.forge.ForgeController
@@ -108,6 +110,7 @@ fun ChatScreen(
         )
     }
 
+    val activeBackStackEntry by navController.currentBackStackEntryAsState()
     var inputText by remember { mutableStateOf("") }
     var isTyping by remember { mutableStateOf(false) }
 
@@ -313,6 +316,12 @@ fun ChatScreen(
         }
     }
 
+    // Receive text returned by the offline translation screen after navigation pops.
+    LaunchedEffect(activeBackStackEntry) {
+        val translated = activeBackStackEntry?.savedStateHandle?.remove<String>("translated_chat_text")
+        if (!translated.isNullOrBlank()) inputText = translated
+    }
+
     // Receive text entered on the home screen's "Ask me anything" field.
     LaunchedEffect(Unit) {
         val pendingPrompt = navController.previousBackStackEntry
@@ -484,6 +493,21 @@ fun ChatScreen(
                 placeholder = "${appState.assistantName} को संदेश लिखें...",
                 modifier = Modifier.weight(1f)
             )
+
+            IconButton(
+                enabled = inputText.isNotBlank() && !isTyping,
+                onClick = {
+                    navController.currentBackStackEntry?.savedStateHandle
+                        ?.set("offline_translation_input", inputText)
+                    navController.navigate("offline_translation")
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Translate,
+                    contentDescription = "ऑफ़लाइन अनुवाद",
+                    tint = if (inputText.isNotBlank() && !isTyping) colors.accent else colors.textSecondary
+                )
+            }
 
             Spacer(modifier = Modifier.width(8.dp))
 

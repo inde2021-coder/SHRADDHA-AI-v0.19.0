@@ -21,7 +21,7 @@ SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 _HI_LATIN = {"mujhe", "kaise", "kya", "kyun", "hai", "hain", "aap", "mera", "meri", "chahiye", "karna", "batao", "bhai", "yaar"}
 _MR_LATIN = {"mala", "majha", "majhi", "majhe", "ahe", "aahe", "aahat", "tumhi", "kuthe", "pahije", "udya", "nako", "mhanje"}
 _EN_LATIN = {"the", "is", "are", "what", "where", "when", "why", "how", "please", "thanks", "hello", "help", "need", "want", "can", "you", "good", "morning", "evening", "explain", "write", "translate", "make", "show", "tell", "about", "with", "from", "because", "and", "but"}
-_HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ", "मदद", "आपका", "आपकी", "कहाँ", "कब", "अभी", "फिर", "नहीं", "करो", "करना", "बताइए"}
+_HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "नमस्ते", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ", "मदद", "आपका", "आपकी", "कहाँ", "कब", "अभी", "फिर", "नहीं", "करो", "करना", "बताइए"}
 _MR_DEV = {"मला", "माझा", "माझी", "माझे", "आहे", "आहेत", "तुम्ही", "कुठे", "पाहिजे", "उद्या", "नको", "म्हणजे", "तुला", "काय", "कशी", "कसा", "इथे", "तिथे", "आता", "झाले", "झाली", "आणि", "नाही"}
 _SA_DEV = {"अहम्", "त्वम्", "अस्ति", "भवति", "गच्छामि", "करोति", "कथम्", "कुत्र", "नमः", "भवान्", "भवती", "भवन्ति", "अस्मि", "वदतु", "पठति", "रामः"}
 
@@ -34,9 +34,18 @@ def detect_language(text: str) -> str | None:
     value = text.strip().lower()
     has_devanagari = any(0x0900 <= ord(char) <= 0x097F for char in value)
     has_latin = any("a" <= char <= "z" for char in value)
+    words = set(re.findall(r"[a-z]+|[ऀ-ॿ]+", value))
+    # Recognize a clear Hindi-English code-switch rather than treating it as
+    # unknown or letting the English token majority win. Mixed scripts alone
+    # are not enough: both language marker sets must provide positive evidence.
+    hindi_markers = len(words & (_HI_DEV | _HI_LATIN))
+    english_markers = len(words & _EN_LATIN)
+    if hindi_markers > 0 and (english_markers > 0 or (has_latin and not has_devanagari)):
+        # Romanized Hindi is the configured text-first Hinglish mode; do not
+        # route it to English ASR/TTS or a single-language translation model.
+        return "hinglish"
     if has_devanagari and has_latin:
         return None
-    words = set(re.findall(r"[a-z]+|[ऀ-ॿ]+", value))
     if has_devanagari:
         scores = {
             "sa": len(words & _SA_DEV),
@@ -53,6 +62,65 @@ def detect_language(text: str) -> str | None:
         return None
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
     return ranked[0][0] if ranked[0][1] > 0 and ranked[1][1] == 0 else None
+
+
+_LANGUAGE_ALIASES = {
+    "hi": "hi", "hin": "hi", "hindi": "hi", "hi-in": "hi",
+    "en": "en", "eng": "en", "english": "en", "en-in": "en", "en-us": "en", "en-gb": "en",
+    "mr": "mr", "mar": "mr", "marathi": "mr", "mr-in": "mr", "mr-mh": "mr",
+    "sa": "sa", "san": "sa", "sanskrit": "sa",
+    "hinglish": "hinglish", "hindi-english": "hinglish", "hindi english": "hinglish",
+    "hindi+english": "hinglish", "powari": "pav", "pawari": "pav", "pav": "pav",
+}
+
+
+def normalize_language(value: str) -> str | None:
+    """Normalize supported display names, ISO codes and BCP-47 locale tags."""
+    if not isinstance(value, str):
+        return None
+    key = value.strip().lower().replace("_", "-")
+    if not key or len(key) > 64:
+        return None
+    exact = _LANGUAGE_ALIASES.get(key)
+    if exact:
+        return exact
+    # BCP-47 variants such as mr-Deva-IN, hi-Latn and en-AU share
+    # the language identity while preserving unsupported languages as unknown.
+    parts = key.split("-")
+    if len(parts) >= 2 and all(part.isalnum() and 1 <= len(part) <= 8 for part in parts):
+        base = _LANGUAGE_ALIASES.get(parts[0])
+        if base in {"hi", "en", "mr", "sa"}:
+            return base
+    return None
+
+
+def resolve_reply_language(text: str, preference: str = "auto") -> str | None:
+    """Return a safe reply language; None means preserve/ask rather than guess."""
+    raw_preference = preference.strip().lower() if isinstance(preference, str) else ""
+    if raw_preference and raw_preference != "auto":
+        return normalize_language(raw_preference)
+    return detect_language(text)
+
+
+def same_language_reply_instruction(user_text: str, preference: str = "auto") -> str:
+    """Prompt policy shared by PC-side conversational integrations."""
+    language = resolve_reply_language(user_text, preference)
+    if language == "hinglish":
+        return ("Reply in natural Hinglish, preserving the user's Hindi-English mixture and script choices. "
+                "Do not translate unless requested.")
+    if language == "hi":
+        return "Reply in Hindi, matching the user's script where practical. Do not switch to English unless requested."
+    if language == "en":
+        return "Reply in English. Do not switch languages unless requested."
+    if language == "mr":
+        return "Reply in Marathi, matching the user's script where practical. Do not substitute Hindi."
+    if language == "sa":
+        return "Reply in Sanskrit only when the requested content can be expressed reliably; state uncertainty rather than inventing grammar."
+    if language == "pav":
+        return ("Preserve the user's Powari wording and locality terms. Do not normalize it into Hindi or Marathi; "
+                "ask which locality form applies only when necessary.")
+    return ("The source language is mixed or uncertain. Preserve the user's wording and evident mixture; "
+            "do not guess a single language. Ask briefly only if the reply language cannot be chosen safely.")
 
 
 
@@ -238,13 +306,13 @@ class IndicTrans2Runtime:
             return self._translate_locked(text, source, target)
 
     def _translate_locked(self, text: str, source: str, target: str) -> str:
-        source_key = source.strip().lower() if isinstance(source, str) else ""
-        target_key = target.strip().lower() if isinstance(target, str) else ""
+        source_key = normalize_language(source) or (source.strip().lower() if isinstance(source, str) else "")
+        target_key = normalize_language(target) or (target.strip().lower() if isinstance(target, str) else "")
         if source_key in {"auto", "detect"}:
             detected = detect_language(text)
-            if detected is None:
+            if detected not in SUPPORTED_TRANSLATION:
                 raise LanguageRuntimeError(
-                    "Source language is mixed, ambiguous or not verified (including Powari). Choose Hindi, English, Marathi or Sanskrit manually."
+                    "Source language is mixed, ambiguous or not supported for automatic translation (including Hinglish/Powari). Choose Hindi, English, Marathi or Sanskrit manually only when it is genuinely that language."
                 )
             source_key = detected
         source_code = SUPPORTED_TRANSLATION.get(source_key)

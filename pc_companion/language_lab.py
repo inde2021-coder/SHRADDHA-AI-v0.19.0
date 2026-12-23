@@ -18,6 +18,7 @@ class LanguageLabDialog:
                   wraplength=710).pack(anchor="w", padx=16, pady=(0, 10))
         tabs = ttk.Notebook(self.window)
         tabs.pack(fill="both", expand=True, padx=16, pady=8)
+        self._build_policy(tabs)
         self._build_asr(tabs)
         self._build_translation(tabs)
         self._build_tts(tabs)
@@ -33,6 +34,62 @@ class LanguageLabDialog:
                 message = str(exc)[:700]
                 self.window.after(0, lambda: self.status.set("Not completed: " + message))
         threading.Thread(target=worker, daemon=True).start()
+
+    def _build_policy(self, tabs):
+        """Expose the shared PC language resolver and reply contract in the real desktop UI."""
+        page = ttk.Frame(tabs, padding=14)
+        tabs.add(page, text="Language & Reply")
+        preference = tk.StringVar(value="auto")
+        detected = tk.StringVar(value="Not analysed")
+        resolved = tk.StringVar(value="—")
+        ttk.Label(page, text="Language preference").pack(anchor="w")
+        ttk.Combobox(
+            page, textvariable=preference,
+            values=("auto", "hi", "hinglish", "en", "mr", "sa", "pav"),
+            state="readonly", width=18
+        ).pack(anchor="w", pady=(3, 8))
+        ttk.Label(
+            page,
+            text="Enter a message to preview the same-language policy used by PC-side integrations. "
+                 "Auto only selects a language when the local detector has clear evidence; mixed or "
+                 "uncertain text is preserved without guessing. Powari is preserved, not translated.",
+            wraplength=680
+        ).pack(anchor="w", pady=(0, 8))
+        sample = tk.Text(page, height=8, wrap="word")
+        sample.pack(fill="both", expand=True, pady=5)
+        ttk.Label(page, text="Detected source:").pack(anchor="w", pady=(8, 0))
+        ttk.Label(page, textvariable=detected).pack(anchor="w")
+        ttk.Label(page, text="Resolved reply language:").pack(anchor="w", pady=(5, 0))
+        ttk.Label(page, textvariable=resolved).pack(anchor="w")
+        policy = tk.Text(page, height=5, wrap="word")
+        policy.pack(fill="both", expand=True, pady=6)
+        policy.configure(state="disabled")
+
+        def analyse():
+            text_value = sample.get("1.0", "end").strip()
+            try:
+                try:
+                    from .language_runtime import detect_language, resolve_reply_language, same_language_reply_instruction
+                except (ImportError, ValueError):
+                    from language_runtime import detect_language, resolve_reply_language, same_language_reply_instruction
+                detected_code = detect_language(text_value)
+                reply_code = resolve_reply_language(text_value, preference.get())
+                labels = {
+                    "hi": "Hindi", "hinglish": "Hinglish", "en": "English",
+                    "mr": "Marathi", "sa": "Sanskrit", "pav": "Powari"
+                }
+                detected.set(labels.get(detected_code, "Mixed / ambiguous / not confidently detected"))
+                resolved.set(labels.get(reply_code, "Preserve wording; do not guess"))
+                instruction = same_language_reply_instruction(text_value, preference.get())
+                policy.configure(state="normal")
+                policy.delete("1.0", "end")
+                policy.insert("1.0", instruction)
+                policy.configure(state="disabled")
+                self.status.set("Language policy preview updated locally; no message was sent.")
+            except Exception as exc:
+                self.status.set("Language analysis unavailable: " + str(exc)[:300])
+
+        ttk.Button(page, text="ANALYSE LANGUAGE & REPLY POLICY", command=analyse).pack(anchor="w", pady=6)
 
     def _build_asr(self, tabs):
         page = ttk.Frame(tabs, padding=14)
@@ -70,7 +127,7 @@ class LanguageLabDialog:
         ttk.Combobox(row, textvariable=source, values=("auto", "hi", "en", "mr", "sa", "pav"), state="readonly", width=10).pack(side="left", padx=6)
         ttk.Label(row, text="To").pack(side="left")
         ttk.Combobox(row, textvariable=target, values=("hi", "en", "mr", "sa", "pav"), state="readonly", width=10).pack(side="left", padx=6)
-        ttk.Label(page, text="Source Auto detects only clear Hindi/English/Marathi/Sanskrit text; mixed or unclear text requires manual selection. Select pav only to see the explicit Powari-unavailable notice; no Powari translation model is integrated. IndicTrans2 checkpoints remain local-only.").pack(anchor="w", pady=4)
+        ttk.Label(page, text="Source Auto detects only clear Hindi/English/Marathi/Sanskrit text; mixed or unclear text requires manual selection. If the source is Powari, choose pav; Auto is not a Powari classifier. This displays the explicit Powari-unavailable notice; no Powari translation model is integrated. IndicTrans2 checkpoints remain local-only.").pack(anchor="w", pady=4)
         incoming = tk.Text(page, height=8, wrap="word"); incoming.pack(fill="both", expand=True, pady=6)
         outgoing = tk.Text(page, height=8, wrap="word"); outgoing.pack(fill="both", expand=True, pady=6)
         def translate():

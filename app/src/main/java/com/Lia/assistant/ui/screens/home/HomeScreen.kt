@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,7 +70,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
-    val heroHeight = (screenHeight * 0.44f).coerceIn(292.dp, 370.dp)
+    val compactHeight = screenHeight < 700.dp
+    // Keep the holographic hero proportional on short phones instead of forcing
+    // a tall minimum that pushes the useful controls below the first viewport.
+    val heroHeight = (screenHeight * if (compactHeight) 0.38f else 0.42f)
+        .coerceIn(if (compactHeight) 220.dp else 260.dp, 370.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> colors.success
@@ -245,6 +250,19 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 label = "फोन से PC चलाएँ",
                 active = false,
                 onClick = { navController.navigate("device_center") }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HomeAction(
+                modifier = Modifier.weight(1f).height(72.dp),
+                icon = Icons.Default.Translate,
+                label = "ऑफ़लाइन अनुवाद",
+                active = false,
+                onClick = { navController.navigate("offline_translation") }
             )
         }
     }

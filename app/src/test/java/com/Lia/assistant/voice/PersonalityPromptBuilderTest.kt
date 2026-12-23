@@ -111,6 +111,8 @@ class PersonalityPromptBuilderTest {
         assertTrue(prompt.contains("distinguish script conversion/transliteration as distinct from translation"))
         assertTrue(prompt.contains("literal translation, natural translation"))
         assertTrue(prompt.contains("Preserve code-switching and mark uncertain or region-specific forms"))
+        assertTrue(prompt.contains("Dictionary policy: For word-meaning requests"))
+        assertTrue(prompt.contains("Never invent entries or label unreviewed regional forms as standard"))
     }
 
     @Test
@@ -125,7 +127,7 @@ class PersonalityPromptBuilderTest {
         assertTrue(prompt.contains("genuinely contains two or more configured languages"))
         assertTrue(prompt.contains("Never introduce a language that the user did not use"))
         assertTrue(prompt.contains("do not default to Hindi or English from script alone"))
-        assertTrue(prompt.contains("Best-effort language analysis: primary=UNKNOWN"))
+        assertTrue(prompt.contains("Best-effort language analysis: primary=HINGLISH"))
         assertTrue(prompt.contains("possible languages=HINGLISH, ENGLISH"))
         assertTrue(prompt.contains("code-switched=true"))
     }
@@ -140,6 +142,17 @@ class PersonalityPromptBuilderTest {
         assertTrue(prompt.contains("mirror only the languages the user used"))
         assertTrue(prompt.contains("Never introduce a language absent from the user's turn"))
         assertTrue(prompt.contains("Do not default unresolved Devanagari to Hindi or unresolved Latin text to English"))
+    }
+
+    @Test
+    fun explicitHinglishModeMirrorsTheUsersActualMixWithoutForcingEnglish() {
+        val prompt = ChatPromptBuilder.build(
+            personality = Personality.NORMAL,
+            language = LanguagePreference.HINGLISH,
+            assistantName = "Shraddha AI"
+        )
+        assertTrue(prompt.contains("mirroring the user’s actual Hindi-English mixture and script choices"))
+        assertTrue(prompt.contains("Do not force extra English when the user writes only Romanized Hindi"))
     }
 
     @Test

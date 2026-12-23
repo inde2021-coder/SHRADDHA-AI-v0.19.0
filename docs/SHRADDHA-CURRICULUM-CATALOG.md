@@ -1,7 +1,7 @@
 # Shraddha AI — Complete Training & Learning Curriculum Catalogue
 
 Date: 2026-11-26
-Status: Curriculum scope and structured syllabus specification added to PR #141. This catalogue is content scope, not a claim that every lesson, screen, model or action is already shipped in the APK. Runtime loading, lesson authoring, review and end-to-end integration remain implementation work.
+Status: Curriculum scope and structured syllabus specification. The APK currently registers 28 bundled curriculum packs in the encrypted offline Knowledge Library, including the graded starter language-pathways pack; this catalogue is still broader than the reviewed lesson corpus, and specialist/community review plus separate speech/model integrations remain required.
 
 ## Product-wide training rules
 
