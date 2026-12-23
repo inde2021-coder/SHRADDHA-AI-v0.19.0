@@ -77,9 +77,24 @@ def validate(path: Path) -> dict:
                 if not village:
                     warnings.append({"line": line, "entry_id": entry_id or None, "field": "village", "issue": "Village not supplied; locality review must confirm partition."})
 
-            for field in ("source_text", "powari_text", "gloss_hindi", "usage_context", "source_title", "contributor_consent_id", "licence_id", "reviewer_code"):
-                if not (row.get(field) or "").strip():
+            bounded_fields = (
+                "source_text_language", "source_text", "powari_text", "gloss_hindi",
+                "usage_context", "source_title", "contributor_consent_id",
+                "licence_id", "reviewer_code",
+            )
+            for field in bounded_fields:
+                value = (row.get(field) or "").strip()
+                if not value:
                     error(field, "Required provenance/content field is blank.")
+                elif len(value) > (64 if field == "source_text_language" else 20000):
+                    error(field, "Field exceeds the permitted length.")
+                elif any(ord(char) < 32 and char not in "\t\n\r" for char in value):
+                    error(field, "Field contains a forbidden control character.")
+
+            for field in ("contributor_consent_id", "licence_id", "reviewer_code"):
+                value = (row.get(field) or "").strip()
+                if value and not SAFE_ID.fullmatch(value):
+                    error(field, "Use a stable, safe evidence/reviewer identifier.")
 
             for field in PERMISSIONS:
                 value = (row.get(field) or "").strip().casefold()
@@ -90,9 +105,14 @@ def validate(path: Path) -> dict:
                 error("review_status", "Each row must be explicitly approved by a local reviewer.")
 
             audio_id = (row.get("audio_asset_id") or "").strip()
-            if audio_id and not (row.get("audio_consent_id") or "").strip():
+            audio_consent_id = (row.get("audio_consent_id") or "").strip()
+            if audio_id and not audio_consent_id:
                 error("audio_consent_id", "Audio asset supplied without separate audio consent.")
-            if audio_id and (row.get("audio_consent_id") or "").strip() and not (row.get("pronunciation_ipa") or "").strip():
+            if audio_id and not SAFE_ID.fullmatch(audio_id):
+                error("audio_asset_id", "Use a stable, safe audio asset identifier.")
+            if audio_consent_id and not SAFE_ID.fullmatch(audio_consent_id):
+                error("audio_consent_id", "Use a stable, safe audio consent evidence identifier.")
+            if audio_id and audio_consent_id and not (row.get("pronunciation_ipa") or "").strip():
                 warnings.append({"line": line, "entry_id": entry_id or None, "field": "pronunciation_ipa", "issue": "Audio row has no IPA transcription; human review recommended."})
 
     if rows == 0:
