@@ -202,13 +202,22 @@ def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm
 
 
 def runtime_environment(pack: dict) -> dict[str, str]:
-    """Return session-only env vars for the existing PC adapters; never persists machine settings."""
-    task = pack.get("task")
-    language = pack.get("language")
-    engine = pack.get("engine")
-    root = Path(pack.get("path", "")).resolve()
+    """Return session-only env vars for verified packs; never persists machine settings."""
+    raw_root = pack.get("path")
+    if not isinstance(raw_root, str) or not raw_root.strip():
+        raise ValueError("Selected model pack has no local installation path.")
+    candidate = Path(raw_root).expanduser()
+    if candidate.is_symlink() or not candidate.is_dir():
+        raise ValueError("Selected model pack path is missing or is a symbolic link.")
+    root = candidate.resolve()
+    manifest = _load_and_validate_manifest(root)
+    if manifest["id"] != pack.get("id"):
+        raise ValueError("Selected model pack ID does not match its installed manifest.")
+    _verify_tree(root, manifest)
+    task = manifest.get("task")
+    language = manifest.get("language")
+    engine = manifest.get("engine")
     if task == "asr" and engine == "sherpa-onnx-nemo-ctc" and language in {"hi", "mr", "en"}:
-        manifest = _load_and_validate_manifest(root)
         files = manifest["files"]
         model_key = next((key for key in files if key.endswith((".onnx", ".model")) and "token" not in key.lower()), None)
         tokens_key = next((key for key in files if "token" in key.lower() and key.endswith(".txt")), None)
@@ -219,7 +228,7 @@ def runtime_environment(pack: dict) -> dict[str, str]:
             ("SHRADDHA_ASR_TOKENS_EN" if language == "en" else "SHRADDHA_ASR_TOKENS_INDIC"): str(root / tokens_key)
         }
     if task == "translation" and engine == "indictrans2":
-        direction = pack.get("direction")
+        direction = manifest.get("direction")
         env_key = {
             "en-indic": "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
             "indic-en": "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
