@@ -32,7 +32,7 @@ import { decodeCallHistoryKey, persistEncryptedCallRecord, listEncryptedCallReco
 import { readJsonBody } from './request-body.js';
 import { buildIceServerResponse } from './turn-credentials.js';
 import { verifyLoginPassword, issuePasswordSession, verifyPasswordSession } from './password-auth.js';
-import { buildLanguagePolicyPrompt, normalizeLanguagePreference } from './language-policy.js';
+import { buildLanguagePolicyPrompt, normalizeLanguagePreference, normalizePawariLocality } from './language-policy.js';
 
 // A phone's per-action approval may remain open during its five-minute control
 // grant. Keep the already-authorized correlation alive for one extra minute so
@@ -1076,7 +1076,8 @@ const server = http.createServer(async (req, res) => {
       if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 12000) return json(res, 400, { error: 'prompt must be 1-12000 characters' });
       const provider = ['auto', 'openai', 'gemini', 'anthropic', 'groq', 'perplexity'].includes(body.provider) ? body.provider : 'gemini';
       const languagePreference = normalizeLanguagePreference(body.languagePreference);
-      const prompt = buildLanguagePolicyPrompt(body.prompt.trim(), languagePreference);
+      const pawariLocality = normalizePawariLocality(body.pawariLocality);
+      const prompt = buildLanguagePolicyPrompt(body.prompt.trim(), languagePreference, pawariLocality);
       const result = await askProviderDetailed(provider, prompt);
       return json(res, 200, { provider: result.provider, requestedProvider: provider, languagePreference, answer: result.answer, usage: result.usage || null, model: result.model || null, routing: provider === 'auto' ? 'automatic_failover' : 'fixed' });
     }
