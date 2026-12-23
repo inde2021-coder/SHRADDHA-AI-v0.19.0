@@ -53,7 +53,7 @@ export function speechSynthesisLocale(preference, text = '') {
     HINDI: 'hi-IN', HINGLISH: 'hi-IN', ENGLISH: 'en-IN',
     MARATHI: 'mr-IN', SANSKRIT: 'sa-IN'
   };
-  if (selected === 'PAWARI') return null;
+  if (selected === 'PAWARI' || selected === 'HINGLISH') return null;
   if (locales[selected]) return locales[selected];
 
   const value = String(text || '').normalize('NFC').toLowerCase();
