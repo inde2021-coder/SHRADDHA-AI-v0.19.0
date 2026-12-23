@@ -28,6 +28,7 @@
 - The Home hero orbital rings respect the saved Reduced Motion preference.
 - Shared glass cards and top bars use a centered 760dp maximum content width on wide windows, while remaining full-width on phones.
 - Chat bubbles cap at 760dp and retain sender alignment on wide windows; the Voice orb caps at 360dp on tablets and split-window layouts.
+- Settings, Voice and Chat root content columns are centered and capped at 760dp on wide windows; phone layouts use the available width.
 - Home ring animation coroutines are cancelled while Reduced Motion is enabled, rather than continuing a zero-distance infinite animation.
 
 
