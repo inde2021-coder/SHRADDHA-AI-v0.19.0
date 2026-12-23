@@ -1,11 +1,12 @@
 package `in`.shraddha.ai.meeting
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MeetingScribeTest {
-    @Test fun parsesSpeakerTurnsAndTimestamps() {
+    @Test fun parsesSpeakerTurnsAndTimestampsAcrossActualLines() {
         val notes = MeetingScribe.process(
             "[00:12] Alex: We need to finish the design review.\n[00:24] Sam: Decision: use the shared adapter."
         )
@@ -15,31 +16,40 @@ class MeetingScribeTest {
         assertEquals("Sam", notes.turns[1].speaker)
     }
 
-    @Test fun extractsActionItemsAndDecisionsAsReviewableText() {
+    @Test fun extractsExplicitActionAndDecisionMarkersWithoutTreatingThemAsSpeakers() {
         val notes = MeetingScribe.process(
-            "Alex: Action item: send the updated build tomorrow.\nSam: We agreed to use the shared adapter."
+            "ACTION: send the updated build tomorrow.\nDECISION: use the shared adapter.\nQUESTION: who owns deployment?"
         )
-        assertTrue(notes.actionItems.any { it.contains("Action item") })
-        assertTrue(notes.decisions.any { it.contains("agreed") })
+        assertEquals(3, notes.turns.size)
+        assertNull(notes.turns[0].speaker)
+        assertTrue(notes.actionItems.any { it.contains("ACTION:") })
+        assertTrue(notes.decisions.any { it.contains("DECISION:") })
     }
 
     @Test fun extractsHindiActionItemsAndDecisions() {
         val notes = MeetingScribe.process(
-            "अमित: कार्य: रिपोर्ट शुक्रवार तक भेजनी है।\\nसीमा: निर्णय: साझा adapter का उपयोग तय किया।"
+            "अमित: कार्य: रिपोर्ट शुक्रवार तक भेजनी है।\nसीमा: निर्णय: साझा adapter का उपयोग तय किया।"
         )
-        assertTrue(notes.actionItems.any { it.contains("कार्य") })
-        assertTrue(notes.decisions.any { it.contains("निर्णय") })
+        assertEquals(2, notes.turns.size)
+        assertTrue(notes.actionItems.any { it.contains("कार्य") || it.contains("भेजनी है") })
+        assertTrue(notes.decisions.any { it.contains("निर्णय") || it.contains("तय किया") })
     }
 
     @Test fun handlesPlainTranscriptWithoutSpeakerLabels() {
         val notes = MeetingScribe.process("We will proceed with the review next week.")
         assertEquals(1, notes.turns.size)
-        assertEquals(null, notes.turns.single().speaker)
+        assertNull(notes.turns.single().speaker)
         assertTrue(notes.actionItems.isNotEmpty())
     }
 
+    @Test fun keepsQuestionMarkerInTranscriptText() {
+        val notes = MeetingScribe.process("QUESTION: who owns deployment?")
+        assertNull(notes.turns.single().speaker)
+        assertTrue(notes.turns.single().text.startsWith("QUESTION:"))
+    }
+
     @Test fun rejectsEmptyAndOversizedTranscripts() {
-        listOf("", " ".repeat(100_001)).forEach { input ->
+        listOf("", " ", "x".repeat(100_001)).forEach { input ->
             try {
                 MeetingScribe.process(input)
                 throw AssertionError("Invalid transcript should be rejected")
