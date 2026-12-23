@@ -195,7 +195,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         // preventing the avatar's face/body from being clipped at the edges.
                         AssistantAvatarMedia(
                             uri = appState.assistantAvatarUri,
-                            fallbackRes = R.drawable.shraddha_ai_avatar,
+                            fallbackRes = R.drawable.shraddha_ai_hero,
                             contentDescription = "$assistantName होलोग्राफिक अवतार",
                             modifier = Modifier
                                 .fillMaxSize()
