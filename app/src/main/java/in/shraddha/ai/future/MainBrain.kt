@@ -549,8 +549,47 @@ class MainBrain(
                 workflowId, parsed.error ?: "Planner returned no executable steps.", scheduler.snapshot()
             )
         }
+        // Android visible commands use the Macro Protocol as their typed allowlist and
+        // approval policy, while retaining Main Brain's durable journals and the existing
+        // Operator bridge for dispatch + independent verification. Windows remains on its
+        // dedicated PC UIA adapter; mixed-platform plans are rejected rather than rerouted.
+        val targetPlatforms = parsed.steps.map { step ->
+            step.preferredPlatform ?: `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        }.distinct()
+        if (targetPlatforms.size != 1) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, "एक workflow में Android और Windows actions mix नहीं किए जा सकते। कोई action execute नहीं हुआ.", scheduler.snapshot()
+            )
+        }
+        val androidMacroPlan = if (targetPlatforms.single() ==
+            `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        ) {
+            runCatching {
+                MacroProtocolCatalog.createFromUniversalSteps(
+                    workflowId,
+                    userCommand.trim().take(120),
+                    parsed.steps.map { step ->
+                        if (step.preferredPlatform == null) step.copy(
+                            preferredPlatform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+                        ) else step
+                    }
+                )
+            }.getOrElse { error ->
+                audit("universal_command", "macro_protocol_rejected",
+                    "workflow=$workflowId; reason=${error.javaClass.simpleName}")
+                return MainBrainExecutionResult.Failed(
+                    workflowId, error.message ?: "Macro Protocol validation failed; no action was started.", scheduler.snapshot()
+                )
+            }
+        } else null
         val actions = parsed.steps.mapIndexed { index, visibleStep ->
-            val typed = OperatorStep(
+            val expectedMessage = if (visibleStep.action == OperatorActionType.CLICK_TEXT &&
+                visibleStep.target.trim().lowercase(java.util.Locale.ROOT).let { it in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || it.contains("send") || it.contains("भेज") || it.contains("सेंड") }) {
+                parsed.steps.getOrNull(index - 1)?.takeIf { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
+            } else ""
+            val typed = androidMacroPlan?.steps?.get(index)?.command?.copy(
+                expectedMessageText = expectedMessage
+            ) ?: OperatorStep(
                 action = visibleStep.action,
                 target = visibleStep.target,
                 value = visibleStep.value,
@@ -558,10 +597,7 @@ class MainBrain(
                 explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser,
                 preferredPlatform = visibleStep.preferredPlatform,
                 requiredContextText = visibleStep.requiredContextText,
-                expectedMessageText = if (visibleStep.action == OperatorActionType.CLICK_TEXT &&
-                    visibleStep.target.trim().lowercase(java.util.Locale.ROOT).let { it in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || it.contains("send") || it.contains("भेज") || it.contains("सेंड") }) {
-                    parsed.steps.getOrNull(index - 1)?.takeIf { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
-                } else ""
+                expectedMessageText = expectedMessage
             )
             val safety = OperatorSafetyPolicy.assess(
                 typed.action.name, typed.target, typed.value,
@@ -580,8 +616,12 @@ class MainBrain(
                 title = approvalTitle.take(120),
                 step = typed,
                 priority = 2,
-                risk = if (safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) Risk.SENSITIVE else Risk.READ_ONLY,
-                requiresApproval = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM
+                risk = if (androidMacroPlan != null) {
+                    if (androidMacroPlan.steps[index].action.risk == Risk.SENSITIVE) Risk.SENSITIVE else Risk.REVERSIBLE
+                } else if (safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) Risk.SENSITIVE else Risk.READ_ONLY,
+                // Macro Protocol requires a fresh user decision for every Android step,
+                // including navigation; sensitive actions remain visibly classified.
+                requiresApproval = androidMacroPlan != null || safety.risk == OperatorSafetyPolicy.Risk.CONFIRM
             )
         }
         val commandJournal = `in`.shraddha.ai.operator.CommandExecutionJournal(appContext)
