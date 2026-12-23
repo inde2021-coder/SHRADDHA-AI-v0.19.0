@@ -290,5 +290,31 @@ class LanguageRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(LanguageRuntimeError, "symbolic links"):
                     IndicF5Runtime()
 
+    def test_pc_language_aliases_match_android_web_locale_aliases(self):
+        from pc_companion.language_runtime import normalize_language
+        cases = {
+            "hi": "hi", "hin": "hi", "Hindi": "hi", "hi_IN": "hi",
+            "en": "en", "eng": "en", "English": "en", "en-US": "en",
+            "mr": "mr", "mar": "mr", "mr_MH": "mr",
+            "sa": "sa", "san": "sa", "Sanskrit": "sa",
+            "hindi-english": "hinglish", "hindi+english": "hinglish",
+            "Powari": "pav", "Pawari": "pav",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(normalize_language(raw), expected)
+        self.assertIsNone(normalize_language("xx-unknown"))
+
+    def test_pc_same_language_reply_policy_preserves_language_and_mixture(self):
+        from pc_companion.language_runtime import same_language_reply_instruction
+        self.assertIn("Hindi", same_language_reply_instruction("मुझे मदद चाहिए"))
+        self.assertIn("English", same_language_reply_instruction("hello please help"))
+        self.assertIn("Marathi", same_language_reply_instruction("मला मदत पाहिजे"))
+        self.assertIn("Sanskrit", same_language_reply_instruction("अहम् विद्यालयं गच्छामि"))
+        self.assertIn("Hinglish", same_language_reply_instruction("hello", "hindi-english"))
+        self.assertIn("Powari", same_language_reply_instruction("मोर घर"))
+        self.assertIn("uncertain", same_language_reply_instruction("unfamiliar words only"))
+
+
 if __name__ == "__main__":
     unittest.main()
