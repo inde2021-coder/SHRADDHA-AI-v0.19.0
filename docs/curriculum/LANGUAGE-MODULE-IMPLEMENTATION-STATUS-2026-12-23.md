@@ -19,6 +19,13 @@
 
 These are implementation changes, not a module-completion claim. The consolidated Android/API 34/API 35 run and separate backend/Web/PC verification must pass before release status can change. No test suite has been run during this implementation phase, in line with the requested test-last workflow.
 
+## Additional implementation work in progress
+
+- Extended the bundled graded pathway with HI-04/HI-05, EN-04/EN-05, MR-04/MR-05 and SA-04/SA-05. Each includes objectives, explanation, worked example, exercise and answer key.
+- Bumped the existing encrypted Knowledge Library pathway pack to version `1.1.0`; the installer already includes the pack and will update its stored content by digest.
+- This is authored draft curriculum only. Marathi still requires native-speaker review, Sanskrit requires subject-specialist review, and Pawari remains a community-submitted/reviewed pathway; no Pawari phrases or answer keys have been fabricated.
+- The updated pack integration has not yet been tested. Do not mark the Language Module complete until installer, retrieval, progress tracking and platform-specific capability gaps are closed and consolidated verification passes.
+
 ## Platform implementation
 
 ### Android
