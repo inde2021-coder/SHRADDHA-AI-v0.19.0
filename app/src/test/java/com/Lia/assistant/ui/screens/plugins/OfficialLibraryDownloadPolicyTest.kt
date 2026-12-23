@@ -112,4 +112,17 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com/file.zip\u0000"))
     }
 
+    @Test fun catalogItemIdsAreStableAndDistinctForLibraryNames() {
+        assertEquals("google-ml-kit-text-recognition", OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition"))
+        assertEquals("opencv", OfficialLibraryDownloadPolicy.catalogItemId("OpenCV"))
+        assertEquals(
+            OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition"),
+            OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition")
+        )
+        assertFalse(
+            OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition") ==
+                OfficialLibraryDownloadPolicy.catalogItemId("OpenCV")
+        )
+    }
+
 }
