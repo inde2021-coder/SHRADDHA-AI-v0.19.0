@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT
 
 chmod +x ./gradlew
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
 TEST_STATUS=$?
 
 if [ "$TEST_STATUS" -eq 0 ]; then
