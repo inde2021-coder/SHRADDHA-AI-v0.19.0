@@ -17,14 +17,34 @@ class MacroProtocolCatalogTest {
         assertEquals(WorkflowStatus.DRAFT, plan.toWorkflowSnapshot().status)
     }
 
-    @Test fun everyStepRequiresFreshApprovalThroughWorkflowEngine() {
+    @Test fun everyStepRequiresFreshApprovalAndVerificationBeforeNextStep() {
+        val engine = WorkflowEngine()
         val snapshot = MacroProtocolCatalog.create(
-            "safe_macro", "Safe macro", listOf("open_app" to "Open selected app")
+            "safe_macro",
+            "Safe macro",
+            listOf(
+                "open_app" to "Open selected app",
+                "scroll_forward" to "Review next section"
+            )
         ).toWorkflowSnapshot()
-        val waiting = WorkflowEngine().start(snapshot)
-        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, waiting.status)
-        val approved = WorkflowEngine().approve(waiting, true)
-        assertEquals(WorkflowStatus.RUNNING, approved.status)
+
+        val firstApproval = engine.start(snapshot)
+        assertEquals(0, firstApproval.currentStep)
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, firstApproval.status)
+
+        val firstRunning = engine.approve(firstApproval, true)
+        assertEquals(WorkflowStatus.RUNNING, firstRunning.status)
+        val firstVerifying = engine.markExecuted(firstRunning)
+        assertEquals(WorkflowStatus.VERIFYING, firstVerifying.status)
+
+        val secondApproval = engine.markVerified(firstVerifying, true)
+        assertEquals(1, secondApproval.currentStep)
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, secondApproval.status)
+
+        val secondRunning = engine.approve(secondApproval, true)
+        val secondVerifying = engine.markExecuted(secondRunning)
+        val completed = engine.markVerified(secondVerifying, true)
+        assertEquals(WorkflowStatus.COMPLETED, completed.status)
     }
 
     @Test fun sensitiveActionsRemainApprovalGated() {
