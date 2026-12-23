@@ -52,6 +52,10 @@ class LanguageModelCapabilityCatalogTest {
     }
     @Test fun lookupIsCaseInsensitiveAndUnknownCodesStayUnknown() {
         assertNotNull(LanguageModelCapabilityCatalog.get("HI"))
+        assertNotNull(LanguageModelCapabilityCatalog.get("hindi"))
+        assertNotNull(LanguageModelCapabilityCatalog.get("hindi_english"))
+        assertNotNull(LanguageModelCapabilityCatalog.get("pwr"))
+        assertNotNull(LanguageModelCapabilityCatalog.get("mr-IN"))
         assertNull(LanguageModelCapabilityCatalog.get("xx"))
     }
 }
