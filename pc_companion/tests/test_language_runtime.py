@@ -42,6 +42,8 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language("अहम् विद्यालयं गच्छामि"), "sa")
         self.assertEqual(detect_language("नमस्ते"), "hi")
         self.assertEqual(detect_language("नमस्ते hello"), "hinglish")
+        self.assertEqual(detect_language("मुझे please help"), "hinglish")
+        self.assertEqual(detect_language("मला please help"), None)
         self.assertEqual(detect_language("unfamiliar roman words"), None)
         self.assertEqual(detect_language("पावरी अज्ञात वाक्य"), None)
         self.assertEqual(detect_language("नमस्ते, मुझे मदद चाहिए"), "hi")
@@ -320,6 +322,8 @@ class LanguageRuntimeTests(unittest.TestCase):
             ("अहम् विद्यालयं गच्छामि", "sa"),
             ("hello please help", "en"),
             ("नमस्ते hello", "hinglish"),
+            ("मुझे please help", "hinglish"),
+            ("मला please help", None),
             ("hello bhai please help", "hinglish"),
             ("mala hello", None),
             ("अस्पष्ट देवनागरी पाठ", None),
@@ -343,9 +347,11 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertIn("Marathi", same_language_reply_instruction("मला मदत पाहिजे"))
         self.assertIn("Sanskrit", same_language_reply_instruction("अहम् विद्यालयं गच्छामि"))
         self.assertIn("Hinglish", same_language_reply_instruction("hello", "hindi-english"))
+        self.assertIn("Hinglish", same_language_reply_instruction("मुझे please help"))
         self.assertIn("Powari", same_language_reply_instruction("मोर घर", "pav"))
         self.assertIn("uncertain", same_language_reply_instruction("unfamiliar words only"))
         self.assertEqual(resolve_reply_language("नमस्ते hello"), "hinglish")
+        self.assertEqual(resolve_reply_language("मुझे please help"), "hinglish")
         self.assertEqual(resolve_reply_language("hello bhai please help"), "hinglish")
         self.assertEqual(resolve_reply_language("मला मदत पाहिजे"), "mr")
         self.assertEqual(resolve_reply_language("अहम् विद्यालयं गच्छामि"), "sa")
