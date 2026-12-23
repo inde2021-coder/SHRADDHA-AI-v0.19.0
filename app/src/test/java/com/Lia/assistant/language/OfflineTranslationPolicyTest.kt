@@ -57,6 +57,12 @@ class OfflineTranslationPolicyTest {
         }.isSuccess)
     }
 
+    @Test fun inputAndOutputAreUnicodeNormalizedAndRejectNullCharacters() {
+        assertEquals("café", OfflineTranslationPolicy.normalizeInput("cafe\u0301"))
+        assertFalse(runCatching { OfflineTranslationPolicy.normalizeInput("hello\u0000world") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.validateOutput("hello\u0000world") }.isSuccess)
+    }
+
     @Test fun outputMustBeNonEmptyAndBounded() {
         assertEquals("नमस्ते", OfflineTranslationPolicy.validateOutput("नमस्ते"))
         assertFalse(runCatching { OfflineTranslationPolicy.validateOutput(" ") }.isSuccess)
