@@ -685,16 +685,27 @@ class OfficialLibraryDownloadActivity : Activity() {
             .setTitle("DOWNLOAD HISTORY • ${historyItems.size}")
             .setItems(labels) { _, which ->
                 val item = historyItems.getOrNull(which) ?: return@setItems
-                val uri = Uri.parse(item.optString("uri"))
-                runCatching {
-                    val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "*/*")
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val uriText = item.optString("uri")
+                val uri = Uri.parse(uriText)
+                AlertDialog.Builder(this)
+                    .setTitle(item.optString("name").ifBlank { "Downloaded file" })
+                    .setItems(arrayOf("Open downloaded file", "Remove from history")) { _, action ->
+                        if (action == 0) {
+                            runCatching {
+                                val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "*/*")
+                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(android.content.Intent.createChooser(open, "Open downloaded file"))
+                            }.onFailure {
+                                Toast.makeText(this, "File खोलने के लिए कोई compatible app नहीं मिला।", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            removeDownloadHistoryEntry(uriText)
+                        }
                     }
-                    startActivity(android.content.Intent.createChooser(open, "Open downloaded file"))
-                }.onFailure {
-                    Toast.makeText(this, "File खोलने के लिए कोई compatible app नहीं मिला।", Toast.LENGTH_LONG).show()
-                }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
             .setNegativeButton("Close", null)
             .setNeutralButton("Clear history") { _, _ ->
@@ -716,6 +727,41 @@ class OfficialLibraryDownloadActivity : Activity() {
                     .show()
             }
             .show()
+    }
+
+    /** Remove one history record only; never delete the user-selected document. */
+    private fun removeDownloadHistoryEntry(uriText: String) {
+        if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(uriText)) {
+            Toast.makeText(this, "History entry सुरक्षित नहीं है।", Toast.LENGTH_LONG).show()
+            return
+        }
+        val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
+        val raw = prefs.getString(HISTORY_KEY, "[]").orEmpty()
+        val result = runCatching {
+            require(raw.length <= MAX_HISTORY_JSON_CHARS)
+            val current = org.json.JSONArray(raw)
+            val updated = org.json.JSONArray()
+            var removed = false
+            for (index in 0 until current.length()) {
+                val item = current.optJSONObject(index) ?: continue
+                if (!removed && item.optString("uri") == uriText) {
+                    removed = true
+                } else {
+                    sanitizeHistoryEntry(item)?.let(updated::put)
+                }
+            }
+            require(removed) { "History entry no longer exists." }
+            check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
+                "History update could not be saved."
+            }
+            true
+        }.getOrDefault(false)
+        Toast.makeText(
+            this,
+            if (result) "Entry history से हटाई गई। Download की गई file सुरक्षित है।"
+            else "History entry नहीं हटाई जा सकी। दोबारा कोशिश करें।",
+            if (result) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+        ).show()
     }
 
     /** Independently hashes the persisted document and checks its exact byte length. */
