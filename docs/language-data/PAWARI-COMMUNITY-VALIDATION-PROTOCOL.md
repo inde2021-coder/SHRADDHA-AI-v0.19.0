@@ -53,3 +53,11 @@ Until all gates are met, preserve Powari text verbatim, do not translate it auto
 | Seoni | [pending] | 0 | [pending] | [pending] | [pending] |
 | Gondia | [pending] | 0 | [pending] | [pending] | [pending] |
 | Bhandara | [pending] | 0 | [pending] | [pending] | [pending] |
+
+
+## Existing documentary reference and its limitations
+
+- The Linguistic Survey material reproduced by the Indira Gandhi National Centre for the Arts describes historical Pōwārī material from Balaghat and Bhandara, while explicitly warning that the label and boundaries are not straightforward and describing influence from Bagheli, Marathi and western forms: https://ignca.gov.in/Asi_data/23429.pdf#page=193
+- That historical account does **not** establish that present-day Balaghat, Seoni, Gondia and Bhandara speech forms are four mutually agreed, standardized varieties. In particular, do not treat its 1891 observations as current community consensus.
+- Seoni and Gondia remain separate proposed intake tracks because the project requested those localities, not because this historical source proves a distinct standardized variety in each.
+- A 2026 release must rely on contemporary, consented speakers and locally appointed reviewers, not historical labels alone.
