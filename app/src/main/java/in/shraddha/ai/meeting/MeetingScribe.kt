@@ -25,11 +25,11 @@ object MeetingScribe {
     private const val MAX_TURNS = 2_000
     private val turnPattern = Regex("""^\s*(?:\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*)?(?:([^:\n]{1,60}):\s*)?(.+?)\s*$""")
     private val actionPattern = Regex(
-        """\b(action\s*item|todo|to-do|follow\s*up|we need to|i will|i'll|we will|let's|please)\b""",
+        """(?:\b(action\s*item|todo|to-do|follow\s*up|we need to|i will|i'll|we will|let's|please)\b|कार्य\s*:\s*|काम\s*:\s*|करना\s*है|जिम्मेदारी\s*है|अगली\s*कार्रवाई)""",
         RegexOption.IGNORE_CASE
     )
     private val decisionPattern = Regex(
-        """\b(decided|decision|agreed|approved|we will proceed|finalized)\b""",
+        """(?:\b(decided|decision|agreed|approved|we will proceed|finalized)\b|निर्णय\s*:\s*|तय\s*किया|सहमति\s*हुई|मंज़ूर\s*किया|मंजूर\s*किया)""",
         RegexOption.IGNORE_CASE
     )
 
