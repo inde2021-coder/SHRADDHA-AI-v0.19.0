@@ -74,7 +74,7 @@ fun OfflineTranslationScreen(navController: NavController) {
         NovaGlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("भाषा पैक", color = colors.accent)
-                Text("पहली बार डाउनलोड के लिए इंटरनेट चाहिए। डाउनलोड के बाद मॉडल डिवाइस पर काम करेगा।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("Hindi और Marathi मॉडल लगभग 30 MB each हो सकते हैं। डाउनलोड Wi-Fi पर होता है; डाउनलोड के बाद अनुवाद डिवाइस पर चलेगा। English पहले से built-in है।", color = colors.textSecondary, fontSize = 12.sp)
                 languages.forEach { language ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
@@ -188,7 +188,7 @@ fun OfflineTranslationScreen(navController: NavController) {
         NovaGlassCard { Text(status, color = colors.textSecondary, fontSize = 12.sp) }
         Spacer(Modifier.height(8.dp))
         Text(
-            "अनुवाद इंजन: Google ML Kit on-device translation. यह सामान्य उपयोग के लिए है; कानूनी, चिकित्सा या अत्यधिक सटीक अनुवाद के लिए विशेषज्ञ समीक्षा आवश्यक है। Sanskrit और Pawari इस इंजन में उपलब्ध नहीं हैं।",
+            "अनुवाद इंजन: Google ML Kit on-device translation. यह सामान्य उपयोग के लिए है; गैर-अंग्रेज़ी भाषा जोड़ों में English मध्यवर्ती भाषा होती है, इसलिए गुणवत्ता बदल सकती है। कानूनी/चिकित्सा अनुवाद की विशेषज्ञ समीक्षा करें। Sanskrit और Pawari इस इंजन में उपलब्ध नहीं हैं।",
             color = colors.textSecondary,
             fontSize = 11.sp
         )
