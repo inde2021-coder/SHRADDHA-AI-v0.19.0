@@ -1182,3 +1182,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Small-width UI source audit found the two lower Home quick-action cards were fixed at 82dp while their icon, spacing, vertical padding, and two-line Hindi labels could require more height. This risked clipping the “कैमरे से पूछें” and “फोन से PC चलाएँ” labels on narrow screens.
 - Increased both lower quick-action card heights to 92dp. The Home screen remains vertically scrollable, and hero sizing stays responsive to screen height.
 - Source commit: `275b508bfd656c1d15bfccc3cfde9af2535e96aa`. No screenshot/device verification was run; UI runtime verification remains pending. API 34/35 final matrix and APK/AAB size audit remain deferred until the full implementation is ready. No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Agent Council evidence text clipping correction
+- Audit found the final background-task report was capped at 12 lines and each saved specialist-stage output at 6 lines with ellipsis, without an in-screen “open full result” action. This hid part of the execution evidence from the user.
+- Removed those display truncation limits so the complete report and saved stage outputs are readable in the existing vertically scrollable screen. No execution or storage behavior changed.
+- Source commits: `972ab6f77af9c3810381d9e35615cdf364e2739e`, `5fd349cf32439fe973a023910931746855f7c42a`. Runtime/screenshot verification remains pending; no test pass is claimed. API 34/35 final matrix and APK/AAB size audit remain deferred until implementation completion. No module marked DONE-VERIFIED.
