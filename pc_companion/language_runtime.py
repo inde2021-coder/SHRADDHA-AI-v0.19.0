@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import array
 import os
+import re
+import unicodedata
 import wave
 import threading
 from pathlib import Path
@@ -16,47 +18,82 @@ SUPPORTED_TRANSLATION = {"hi": "hin_Deva", "en": "eng_Latn", "mr": "mar_Deva", "
 SUPPORTED_ASR = {"hi", "mr", "en"}
 SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 
-# Conservative local detector for the PC Language Lab. It deliberately returns
-# None for mixed or weakly evidenced text instead of guessing Hindi/English.
-_HI_LATIN = {"mujhe", "kaise", "kya", "kyun", "hai", "hain", "aap", "mera", "meri", "chahiye", "karna", "batao", "bhai", "yaar"}
-_MR_LATIN = {"mala", "majha", "majhi", "majhe", "ahe", "aahe", "aahat", "tumhi", "kuthe", "pahije", "udya", "nako", "mhanje"}
-_EN_LATIN = {"the", "is", "are", "what", "where", "when", "why", "how", "please", "thanks", "hello", "help", "need", "want", "can", "you", "good", "morning", "evening", "explain", "write", "translate", "make", "show", "tell", "about", "with", "from", "because", "and", "but"}
-_HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "नमस्ते", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ", "मदद", "आपका", "आपकी", "कहाँ", "कब", "अभी", "फिर", "नहीं", "करो", "करना", "बताइए"}
-_MR_DEV = {"मला", "माझा", "माझी", "माझे", "आहे", "आहेत", "तुम्ही", "कुठे", "पाहिजे", "उद्या", "नको", "म्हणजे", "तुला", "काय", "कशी", "कसा", "इथे", "तिथे", "आता", "झाले", "झाली", "आणि", "नाही"}
-_SA_DEV = {"अहम्", "त्वम्", "अस्ति", "भवति", "गच्छामि", "करोति", "कथम्", "कुत्र", "नमः", "भवान्", "भवती", "भवन्ति", "अस्मि", "वदतु", "पठति", "रामः"}
+# Keep these conservative marker sets aligned with Android LanguageDetector.
+# Script alone is never sufficient evidence; ambiguous and code-switched
+# Marathi/English or Sanskrit/English turns remain unresolved.
+_HI_LATIN = {
+    "hai", "hain", "ho", "kya", "kyun", "kaise", "haan", "mujhe", "tumhe",
+    "aap", "mera", "meri", "mere", "yaar", "bhai", "accha", "theek",
+    "matlab", "karna", "karo", "raha", "rahi", "rahe", "chahiye", "batao",
+    "suno", "dekho", "abhi", "phir", "lekin", "bahut", "thoda", "kuch",
+    "sab", "wala", "wali", "wale", "hoga", "hogi", "hoge", "bolo",
+    "samjha", "arre", "namaste", "dost", "kaun", "kab", "kahan", "bhi",
+    "toh", "aur", "pe", "se", "ko", "ne", "ka", "ki", "ke",
+}
+_MR_LATIN = {
+    "ahe", "aahe", "aahes", "aahat", "aahot", "mala", "tula", "tumhi",
+    "majha", "majhi", "majhe", "majhya", "tumhala", "aapan", "kay",
+    "kaay", "kasa", "kashi", "kuthe", "kiti", "ithe", "tithe", "ata",
+    "udya", "pahije", "nako", "zala", "zali", "zale", "kar", "kara",
+    "pan", "mhanje", "mhanun", "chhan", "bara", "kas",
+}
+_EN_LATIN = {
+    "hello", "hi", "hey", "what", "what's", "when", "where", "why", "how",
+    "who", "which", "the", "is", "are", "am", "was", "were", "be", "been",
+    "being", "can", "could", "would", "should", "will", "please", "thanks",
+    "thank", "you", "your", "we", "they", "he", "she", "this", "that",
+    "these", "those", "have", "has", "had", "do", "does", "did", "open",
+    "show", "tell", "find", "help", "need", "want", "like", "weather",
+    "today", "tomorrow", "yesterday", "good", "great", "bad", "time",
+    "name", "app", "for", "with", "from", "about", "because", "and", "but", "or",
+}
+_HI_DEV = {
+    "आप", "कैसे", "हैं", "क्या", "है", "नमस्ते", "नहीं", "मुझे", "मैं",
+    "तुम", "कहाँ", "क्यों", "करना", "करो", "बताओ", "अभी", "फिर", "बहुत",
+    "चाहिए", "मेरा", "मेरी", "मेरे", "और", "लेकिन", "कौन", "कब",
+}
+_MR_DEV = {
+    "आहे", "आहेत", "नाही", "मला", "तुला", "तुम्ही", "माझा", "माझी",
+    "माझे", "काय", "कसा", "कशी", "कुठे", "पाहिजे", "पण", "म्हणजे",
+    "आणि", "झाले", "होते", "करा", "करतो", "करते", "आहोत",
+}
+_SA_DEV = {
+    "अस्ति", "भवति", "भवन्ति", "अहम्", "त्वम्", "भवान्", "भवती", "किम्",
+    "कथम्", "कुत्र", "गच्छामि", "करोति", "विद्या", "धर्मः", "नमः",
+    "अस्मि", "वदतु", "पठति", "रामः",
+}
 
 
 def detect_language(text: str) -> str | None:
-    """Return hi/en/mr/sa only with clear evidence; mixed/unknown/Pawari => None."""
+    """Mirror Android's conservative identity labels; None means do not guess."""
     if not isinstance(text, str) or not text.strip() or len(text) > 5000:
         return None
-    import re
-    value = text.strip().lower()
+    value = unicodedata.normalize("NFC", text.strip()).lower()
     has_devanagari = any(0x0900 <= ord(char) <= 0x097F for char in value)
     has_latin = any("a" <= char <= "z" for char in value)
-    words = set(re.findall(r"[a-z]+|[ऀ-ॿ]+", value))
-    # Recognize a clear Hindi-English code-switch rather than treating it as
-    # unknown or letting the English token majority win. Mixed scripts alone
-    # are not enough: both language marker sets must provide positive evidence.
-    hindi_markers = len(words & (_HI_DEV | _HI_LATIN))
-    english_markers = len(words & _EN_LATIN)
-    if hindi_markers > 0 and (english_markers > 0 or (has_latin and not has_devanagari)):
-        # Romanized Hindi is the configured text-first Hinglish mode; do not
-        # route it to English ASR/TTS or a single-language translation model.
+    words = re.findall(r"[a-z']+|[ऀ-ॿ]+", value)
+
+    hindi_markers = sum(word in _HI_DEV or word in _HI_LATIN for word in words)
+    marathi_markers = sum(word in _MR_DEV or word in _MR_LATIN for word in words)
+    sanskrit_markers = sum(word in _SA_DEV for word in words)
+    english_markers = sum(word in _EN_LATIN for word in words)
+
+    # Romanized Hindi is text-first Hinglish. A clear Hindi-English mix is
+    # Hinglish only when Marathi/Sanskrit evidence does not compete.
+    if hindi_markers and not has_devanagari and has_latin and not marathi_markers and not sanskrit_markers:
+        return "hinglish"
+    if hindi_markers and english_markers and not marathi_markers and not sanskrit_markers:
         return "hinglish"
     if has_devanagari and has_latin:
         return None
+
     if has_devanagari:
-        scores = {
-            "sa": len(words & _SA_DEV),
-            "mr": len(words & _MR_DEV),
-            "hi": len(words & _HI_DEV),
-        }
+        scores = {"sa": sanskrit_markers, "mr": marathi_markers, "hi": hindi_markers}
     elif has_latin:
         scores = {
-            "mr": len(words & _MR_LATIN),
-            "hi": len(words & _HI_LATIN),
-            "en": len(words & _EN_LATIN),
+            "mr": marathi_markers,
+            "hi": hindi_markers,
+            "en": english_markers,
         }
     else:
         return None
