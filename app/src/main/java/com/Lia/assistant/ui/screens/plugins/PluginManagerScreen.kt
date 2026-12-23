@@ -56,7 +56,7 @@ private data class OfficialLibrary(
     val licenseInfo: String = "Review the exact upstream release LICENSE and any separate model/voice-data license.",
     val permissionsInfo: String = "No permission is granted by opening/downloading this page; review the runtime permissions required by the selected integration.",
     val integrityInfo: String = "Verify the publisher's SHA-256 checksum or signature when provided; no third-party binary is auto-executed.",
-    val installState: String = "Not downloaded or installed by SHRADDHA AI; user-managed."
+    val installState: String = "Opening or saving a package never installs or executes it; installation remains an explicit user-managed action."
 )
 
 
