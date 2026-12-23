@@ -1167,3 +1167,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source audit confirmed HomeScreen and ProfileScreen already share `appState.assistantAvatarUri`, but their fallback resources differed (`shraddha_ai_avatar` vs `shraddha_ai_hero`). This could display different default identities when no custom avatar is configured.
 - HomeScreen now uses the same `shraddha_ai_hero` fallback as ProfileScreen. Custom image/GIF/video URI behavior is unchanged.
 - Source commit: `0147f57e6304492b08c59de3d489a339ef14999e`. Visual runtime/screenshot verification remains pending; no UI module marked DONE-VERIFIED.
+
+- Profile keyboard-inset follow-up: full screen scan found `ProfileScreen` has editable display-name fields but was absent from the earlier keyboard-inset batch. Added `imePadding()` before its scroll container so the active field and Save action can remain reachable while the keyboard is open. Source commit: `59fadc3da4f22bcc588ecdc0125318c7c0799841`. Device visual verification is pending.
