@@ -98,7 +98,21 @@ data class MacroProtocolPlan(val id: String, val title: String, val steps: List<
 
     /** Pure conversion only; MainBrain still owns queueing, approval, journaling and execution. */
     fun toOperatorActions(): List<PlannedOperatorAction> =
-        steps.map { it.toPlannedOperatorAction() }
+        steps.mapIndexed { index, step ->
+            step.toPlannedOperatorAction().copy(
+                // A macro mutates one live screen: preserve its authored order even if the
+                // general scheduler later adds priorities or other ready workflows.
+                dependsOn = if (index == 0) emptySet() else setOf(steps[index - 1].id)
+            )
+        }
+
+    /** Build the exact typed MainBrain request without queueing or executing it. */
+    fun toMainBrainRequest(): MainBrain.WorkflowRequest = MainBrain.WorkflowRequest(
+        id = id,
+        title = title,
+        actions = toOperatorActions(),
+        priority = 2
+    )
 }
 
 object MacroProtocolCatalog {
