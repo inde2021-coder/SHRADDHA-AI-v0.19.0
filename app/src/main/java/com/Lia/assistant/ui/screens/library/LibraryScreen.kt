@@ -47,6 +47,7 @@ fun LibraryScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     var asrStatuses by remember { mutableStateOf<Map<IndicConformerRuntime.Language, IndicConformerRuntime.Status>>(emptyMap()) }
+    var asrCatalogue by remember { mutableStateOf<List<IndicConformerRuntime.PackInfo>>(emptyList()) }
     var voiceStatuses by remember { mutableStateOf<Map<OfflineShraddhaVoiceRuntime.Language, OfflineShraddhaVoiceRuntime.Status>>(emptyMap()) }
     var modelImportStatus by remember { mutableStateOf("स्थिति जाँची जा रही है…") }
     var biometricStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -87,6 +88,7 @@ fun LibraryScreen(navController: NavController) {
             }
         }
         asrStatuses = asr
+        asrCatalogue = IndicConformerRuntime.catalogue()
         voiceStatuses = voices
         biometricStatuses = biometrics
         modelImportStatus = llmStatus
@@ -123,8 +125,22 @@ fun LibraryScreen(navController: NavController) {
                     asrStatuses.values.forEach { status ->
                         Text("ASR • ${status.language.label}: ${status.availability} — ${status.detail}", color = colors.textSecondary, fontSize = 11.sp)
                     }
+                    asrCatalogue.forEach { pack ->
+                        Text(
+                            "ASR provenance • ${pack.language.label}: model ${pack.modelUrl.substringAfter("://").substringBefore("/")}, SHA-256 ${pack.modelSha256.take(12)}…; tokens SHA-256 ${pack.tokensSha256.take(12)}…",
+                            color = colors.textSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
                     voiceStatuses.forEach { (language, status) ->
                         Text("TTS • ${language.name}: ${if (status.ready) "READY" else "NOT INSTALLED"} — ${status.detail}", color = colors.textSecondary, fontSize = 11.sp)
+                        if (status.ready) {
+                            Text(
+                                "TTS provenance • license: ${status.license ?: "not declared"} • version: ${status.version ?: "not declared"} • source: ${status.source ?: "not declared"}",
+                                color = colors.textSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
                     }
                 }
                 Text("Offline LLM • $modelImportStatus", color = colors.textSecondary, fontSize = 11.sp)
