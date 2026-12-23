@@ -348,6 +348,7 @@ class LanguageRuntimeTests(unittest.TestCase):
     def test_pc_same_language_reply_policy_preserves_language_and_mixture(self):
         from pc_companion.language_runtime import same_language_reply_instruction, resolve_reply_language
         self.assertIn("Hindi", same_language_reply_instruction("मुझे मदद चाहिए"))
+        self.assertIn("Hinglish", same_language_reply_instruction("mujhe madad chahiye"))
         self.assertIn("English", same_language_reply_instruction("hello please help"))
         self.assertIn("Marathi", same_language_reply_instruction("मला मदत पाहिजे"))
         self.assertIn("Sanskrit", same_language_reply_instruction("अहम् विद्यालयं गच्छामि"))
