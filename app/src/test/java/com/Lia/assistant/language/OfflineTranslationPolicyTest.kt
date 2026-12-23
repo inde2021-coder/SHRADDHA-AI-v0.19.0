@@ -17,6 +17,7 @@ class OfflineTranslationPolicyTest {
     @Test fun translationRequiresBothDistinctInstalledLanguagePacks() {
         val installed = setOf("en", "hi")
         assertTrue(OfflineTranslationPolicy.canTranslate("en", "hi", installed))
+        assertFalse(OfflineTranslationPolicy.canTranslate("en", "hi", setOf("hi")))
         assertFalse(OfflineTranslationPolicy.canTranslate("en", "mr", installed))
         assertFalse(OfflineTranslationPolicy.canTranslate("hi", "hi", installed))
         assertFalse(OfflineTranslationPolicy.canTranslate("sa", "hi", installed))
