@@ -122,3 +122,9 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - `pc_companion/tests/test_powari_corpus_intake.py` adds deferred unit coverage for valid preflight, missing permissions, wrong locality, unreviewed rows, duplicate IDs, missing audio consent and header-only files. These tests have deliberately not been run under the current no-testing-before-complete instruction.
 - PC language normalization now accepts the Powari ISO 639-3 code `pwr` as an alias for the app's internal `pav` identifier; translation remains explicitly disabled for Powari until licensed regional data and community validation exist.
 - A passing preflight never grants production-import authority; legal documents, speaker identity/locality, rights-holder permission and community sign-off remain manual release gates.
+
+
+## Outreach execution package
+
+- Added [REVIEW-OUTREACH-REGISTER-2026-12-23.md](../language-data/REVIEW-OUTREACH-REGISTER-2026-12-23.md), containing public institutional contact routes, ready-to-send Marathi/Sanskrit and Pawari consultation requests, reviewer/community safeguards, and an evidence register.
+- This makes outreach operationally ready but does not send messages or create human approvals. The human review/community gates remain open until documented responses, qualifications, consent and sign-off are received.
