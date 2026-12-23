@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,17 +54,26 @@ import `in`.shraddha.ai.biometric.BiometricModelInstaller
 fun LibraryScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var asrStatuses by remember { mutableStateOf<Map<IndicConformerRuntime.Language, IndicConformerRuntime.Status>>(emptyMap()) }
     var asrCatalogue by remember { mutableStateOf<List<IndicConformerRuntime.PackInfo>>(emptyList()) }
     var voiceStatuses by remember { mutableStateOf<Map<OfflineShraddhaVoiceRuntime.Language, OfflineShraddhaVoiceRuntime.Status>>(emptyMap()) }
     var modelImportStatus by remember { mutableStateOf("स्थिति जाँची जा रही है…") }
     var biometricStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var biometricRefreshKey by remember { mutableStateOf(0) }
+    var libraryRefreshKey by remember { mutableStateOf(0) }
     var pendingBiometricRemoval by remember { mutableStateOf<String?>(null) }
     var biometricActionStatus by remember { mutableStateOf("") }
 
-    LaunchedEffect(context, biometricRefreshKey) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) libraryRefreshKey++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(context, libraryRefreshKey) {
         val asr = withContext(Dispatchers.IO) {
             IndicConformerRuntime.Language.entries.associateWith { language ->
                 IndicConformerRuntime.status(context.applicationContext, language)
@@ -248,7 +261,7 @@ fun LibraryScreen(navController: NavController) {
                             { if (it) "$kind model इस डिवाइस से हटा दिया गया।" else "$kind model पहले से installed नहीं है।" },
                             { it.localizedMessage ?: "$kind model नहीं हटाया जा सका।" }
                         )
-                        biometricRefreshKey++
+                        libraryRefreshKey++
                     }
                 })
             },
