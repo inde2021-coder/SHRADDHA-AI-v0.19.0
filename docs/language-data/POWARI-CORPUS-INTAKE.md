@@ -46,3 +46,15 @@ The CIIL/LDC-IL catalogue page for The Mother Tongue Parallel Text Corpus of Ind
 - Seoni dictionary and published books/audio: permission not yet obtained.
 - Production corpus import: NONE.
 - ASR/TTS: not enabled; native speech data and rights are not verified.
+
+## Automated preflight validator
+
+Use the companion's standard-library validator on a completed copy of the TSV:
+
+```powershell
+python -m pc_companion.powari_corpus_intake path\to\reviewed-powari-batch.tsv --json
+```
+
+The validator blocks rows with missing consent/licence identifiers, any non-affirmative commercial-use, model-training or offline-redistribution permission, unknown locality partitions, mismatched district labels, duplicate IDs, blank source/content fields, or a review status other than `approved`. Audio assets additionally require a separate audio-consent identifier. It reports line-level issues and returns a non-zero exit code when blocked.
+
+A passing preflight is **not** permission to import or train. It does not inspect legal documents, authenticate reviewers, prove that a contributor is a native speaker, or grant rights. The release owner must separately verify the actual signed licence/consent, locality provenance, community approval and batch sign-off. The validator always reports `production_import_authorized: false`; no automatic production import is performed.
