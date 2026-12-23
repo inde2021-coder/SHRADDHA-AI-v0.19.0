@@ -20,7 +20,13 @@ enum class LanguagePreference(val displayName: String, val description: String) 
                 "marathi", "mr", "mr-in", "mar" -> MARATHI
                 "sanskrit", "sa", "sa-in", "san" -> SANSKRIT
                 "pawari", "pawri", "powari", "powri", "pawaro", "powaro", "pav", "pwr", "पवारी", "पोवारी" -> PAWARI
-                else -> entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) } ?: AUTO
+                else -> when (normalized.substringBefore('-')) {
+                    "hi" -> HINDI
+                    "en" -> ENGLISH
+                    "mr" -> MARATHI
+                    "sa" -> SANSKRIT
+                    else -> entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) } ?: AUTO
+                }
             }
         }
     }
