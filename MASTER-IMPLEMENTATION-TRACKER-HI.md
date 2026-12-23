@@ -1050,3 +1050,16 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - वर्तमान macro input `action_key|title` केवल label देता है; `type_text` जैसे action के लिए target field और value अलग-अलग संरचित रूप में उपलब्ध नहीं। इसलिए raw title को action target/value मानकर execution bridge जोड़ना unsafe होगा। कोई arbitrary macro execution या permission bypass नहीं जोड़ा गया।
 - अगला implementation gate: Macro Protocol के लिए structured, typed step schema (target/value/context), explicit Android-vs-Windows route, action-by-action fresh confirmation, live target resolution, existing MainBrain journals, postcondition verification और cancellation/stop integration; इसके बाद UI को वास्तविक execution path से जोड़ना और focused tests लिखना।
 - ये source/CI audits हैं; कोई live external action execute नहीं किया गया। APK size audit, consolidated Android Gradle/unit build, API 34 फिर API 35 sequential emulator tests और physical-device checks अभी pending हैं। No module marked DONE-VERIFIED.
+
+
+### 2026-12-23 — Macro Protocol typed-step contract implementation
+
+- `MacroProtocolCatalog.kt` में structured `MacroProtocolStepInput` जोड़ा: action key, display title, target, value, visible postcondition, required context और explicit Android/Windows platform अलग fields हैं। Display title को target/value की तरह interpret नहीं किया जाता।
+- Legacy `action_key|title` builder अभी भी केवल preview-only plan बनाता है; इससे पुराने UI को accidental executable permissions नहीं मिलतीं।
+- Typed plan strict validation करता है: allowlisted action, target/value requirements, input size/control-character bounds और supported platform route। Browser route को Android पर silently fallback नहीं किया जाता।
+- Typed plan का pure conversion `PlannedOperatorAction` बनाता है, लेकिन हर step approval-required रहता है और `explicitlyAuthorizedByUser=false`; conversion स्वयं queue या execute नहीं करता।
+- Saved macro destructive controls (जैसे Send/Pay/Publish) को अपने-आप pre-authorize नहीं कर सकता। ऐसे actions के लिए अलग explicit user-intent flow आवश्यक है; इस macro contract से send permission नहीं मिलती।
+- Focused tests जोड़े: title/target/value separation, missing target/value rejection, unsupported platform/formatting-control rejection और destructive Send pre-authorization rejection।
+- Commits: typed contract `1a16692e22dede08b5ee9b65753bf8da52ecd497`; tests `49960e1d0f013c8fb6db87dc7740450d9e606779`; destructive-action gate `1175d500b6670b2da18e5a43dd33baf43e2ce799`.
+- Digital Life Core Tests run `51231230185` on test commit `49960e1d0f013c8fb6db87dc7740450d9e606779` was IN_PROGRESS at last check; earlier core run `51231182232` on prior source/test commit `1868d3f91ec9ebf03af036a03e8f4847fd5930a7` was SUCCESS. The final safety-gate commit `1175d500...` was newer than those runs and therefore is NOT yet verified by CI.
+- Android APK Size Audit remained SKIPPED; API 34/35 final matrix and final consolidated Android build remain deferred. Macro UI is not yet wired to MainBrain; no live app/device action was executed. No module marked DONE-VERIFIED.
