@@ -672,6 +672,17 @@ class MainBrain(
         return queued
     }
 
+    /** Exact typed payload for the currently displayed approval prompt; never executes anything. */
+    @Synchronized
+    fun currentOperatorAction(): PlannedOperatorAction? {
+        val id = activeWorkflowId ?: return null
+        val request = requests[id] ?: return null
+        val currentId = bridges[id]?.current()?.workflow?.steps
+            ?.getOrNull(bridges[id]?.current()?.workflow?.currentStep ?: -1)?.id
+            ?: return null
+        return request.actions.firstOrNull { it.id == currentId }
+    }
+
     /** Request a cooperative stop without waiting for the synchronized execution loop to finish. */
     fun requestCancellation(): Boolean {
         if (activeWorkflowId == null) return false
