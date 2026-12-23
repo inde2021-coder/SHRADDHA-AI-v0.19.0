@@ -106,7 +106,7 @@ fun LibraryScreen(navController: NavController) {
             }
             val biometricStatus = BiometricModelInstaller.supportedModels().associate { spec ->
                 val file = File(context.filesDir, "biometric-models/${spec.fileName}")
-                val verified = file.isFile &&
+                val verified = !Files.isSymbolicLink(file.toPath()) && file.isFile &&
                     (spec.expectedBytes == null || file.length() == spec.expectedBytes) &&
                     runCatching { sha256ForLibrary(file).equals(spec.sha256, ignoreCase = true) }.getOrDefault(false)
                 spec.kind to if (verified) {
