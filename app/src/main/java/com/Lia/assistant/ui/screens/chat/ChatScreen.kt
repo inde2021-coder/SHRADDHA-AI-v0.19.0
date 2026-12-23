@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.forge.ForgeController
@@ -86,6 +88,7 @@ fun ChatScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
+    val currentEntry by navController.currentBackStackEntryAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -313,6 +316,13 @@ fun ChatScreen(
         }
     }
 
+    // Receive translated text returned from the offline translation screen.
+    LaunchedEffect(currentEntry) {
+        currentEntry?.savedStateHandle?.remove<String>("translated_chat_text")?.let { translated ->
+            inputText = translated
+        }
+    }
+
     // Receive text entered on the home screen's "Ask me anything" field.
     LaunchedEffect(Unit) {
         val pendingPrompt = navController.previousBackStackEntry
@@ -375,6 +385,12 @@ fun ChatScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            IconButton(onClick = {
+                currentEntry?.savedStateHandle?.set("offline_translation_input", inputText)
+                navController.navigate("offline_translation")
+            }) {
+                Icon(Icons.Default.Translate, contentDescription = "ऑफ़लाइन अनुवाद", tint = colors.accent)
             }
         }
 
