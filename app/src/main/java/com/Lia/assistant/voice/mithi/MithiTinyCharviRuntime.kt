@@ -114,10 +114,11 @@ object MithiTinyCharviRuntime {
                 ),
                 sink
             )
+            check(playbackActive()) { "Speech was cancelled." }
             check(frames>0L) { "Charvi produced no audio samples." }
             withTimeout(95000L) {
                 while((track.playbackHeadPosition.toLong() and 0xffffffffL)<frames) {
-                    check(epoch.get()==expectedEpoch&&shouldContinue()) { "Speech was cancelled." }
+                    check(playbackActive()) { "Speech was cancelled." }
                     delay(20L)
                 }
             }
