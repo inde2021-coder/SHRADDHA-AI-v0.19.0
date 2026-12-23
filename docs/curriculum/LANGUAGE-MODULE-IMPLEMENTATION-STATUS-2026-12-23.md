@@ -128,3 +128,6 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 
 - Added [REVIEW-OUTREACH-REGISTER-2026-12-23.md](../language-data/REVIEW-OUTREACH-REGISTER-2026-12-23.md), containing public institutional contact routes, ready-to-send Marathi/Sanskrit and Pawari consultation requests, reviewer/community safeguards, and an evidence register.
 - This makes outreach operationally ready but does not send messages or create human approvals. The human review/community gates remain open until documented responses, qualifications, consent and sign-off are received.
+
+
+- Strengthened the Marathi/Sanskrit human-review CSV workflow: every scored row now requires a reviewer qualification declaration, explicit reviewer consent, a controlled verdict, review date, approval reference, and exact model/prompt versions. Added deferred tests for missing qualifications and missing consent. These fields improve auditability but do not independently verify credentials or constitute expert sign-off; tests remain unrun.
