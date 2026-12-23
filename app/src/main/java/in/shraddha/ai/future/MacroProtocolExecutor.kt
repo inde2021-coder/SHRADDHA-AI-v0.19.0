@@ -25,8 +25,7 @@ data class MacroProtocolVerificationEvidence(
  * evidence before the workflow can advance. All public transitions are serialized.
  */
 class MacroProtocolExecutor(
-    private val adapters: UniversalCommandAdapterRegistry,
-    private val verifyPostcondition: (MacroProtocolStep) -> Boolean
+    private val adapters: UniversalCommandAdapterRegistry
 ) {
     private val engine = WorkflowEngine()
     private var plan: MacroProtocolPlan? = null
