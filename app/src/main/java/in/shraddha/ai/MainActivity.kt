@@ -1489,7 +1489,8 @@ class MainActivity : AppCompatActivity() {
                 minLines = 4
             }
             val macroTypedJson = edit("Typed Macro JSON • exact target/value/postcondition",
-                """{"id":"demo_macro","title":"Demo Macro","steps":[{"actionKey":"scroll_forward","title":"Scroll down","platform":"ANDROID_ACCESSIBILITY"},{"actionKey":"back","title":"Go back","platform":"ANDROID_ACCESSIBILITY"}]}""").apply {
+                "JSON fields: actionKey, title, target, value, expectedVisibleText, platform").apply {
+                setText("""{"id":"demo_macro","title":"Demo Macro","steps":[{"actionKey":"scroll_forward","title":"Scroll down","platform":"ANDROID_ACCESSIBILITY"},{"actionKey":"back","title":"Go back","platform":"ANDROID_ACCESSIBILITY"}]}""")
                 isSingleLine = false
                 minLines = 5
                 maxLines = 10
