@@ -207,7 +207,7 @@ def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm
     if target.is_symlink() or not target.is_dir() or target.parent.resolve() != root.resolve():
         raise FileNotFoundError("The exact model pack is not installed in this library.")
     try:
-        active_environment = runtime_environment({"id": pack_id, "path": str(target)})
+        active_environment = runtime_environment({"id": pack_id, "path": str(target)}, library_root=root)
     except ValueError:
         active_environment = {}
     shutil.rmtree(target)
@@ -254,7 +254,7 @@ def deactivate_runtime_environment(environment: dict[str, str], environ=None) ->
             target.pop(key, None)
 
 
-def runtime_environment(pack: dict) -> dict[str, str]:
+def runtime_environment(pack: dict, library_root: str | Path | None = None) -> dict[str, str]:
     """Return session-only env vars for verified packs; never persists machine settings."""
     raw_root = pack.get("path")
     if not isinstance(raw_root, str) or not raw_root.strip():
@@ -263,6 +263,12 @@ def runtime_environment(pack: dict) -> dict[str, str]:
     if candidate.is_symlink() or not candidate.is_dir():
         raise ValueError("Selected model pack path is missing or is a symbolic link.")
     root = candidate.resolve()
+    trusted_library = Path(library_root) if library_root is not None else default_library_root()
+    if trusted_library.is_symlink() or not trusted_library.is_dir():
+        raise ValueError("The trusted model library root is missing or is a symbolic link.")
+    trusted_root = trusted_library.resolve()
+    if root.parent != trusted_root or root.name != pack.get("id"):
+        raise ValueError("Selected model pack must be an immediate child of the trusted Library root.")
     manifest = _load_and_validate_manifest(root)
     if manifest["id"] != pack.get("id"):
         raise ValueError("Selected model pack ID does not match its installed manifest.")
