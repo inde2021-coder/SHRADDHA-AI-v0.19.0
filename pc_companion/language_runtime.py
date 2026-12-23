@@ -18,7 +18,7 @@ SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 
 # Conservative local detector for the PC Language Lab. It deliberately returns
 # None for mixed or weakly evidenced text instead of guessing Hindi/English.
-_HI_LATIN = {"mujhe", "kaise", "kya", "kyun", "hai", "hain", "aap", "mera", "meri", "chahiye", "karna", "batao"}
+_HI_LATIN = {"mujhe", "kaise", "kya", "kyun", "hai", "hain", "aap", "mera", "meri", "chahiye", "karna", "batao", "bhai", "yaar"}
 _MR_LATIN = {"mala", "majha", "majhi", "majhe", "ahe", "aahe", "aahat", "tumhi", "kuthe", "pahije", "udya", "nako", "mhanje"}
 _EN_LATIN = {"the", "is", "are", "what", "where", "when", "why", "how", "please", "thanks", "hello", "help", "need", "want", "can", "you", "good", "morning", "evening", "explain", "write", "translate", "make", "show", "tell", "about", "with", "from", "because", "and", "but"}
 _HI_DEV = {"मुझे", "कैसे", "क्या", "क्यों", "हैं", "है", "आप", "मैं", "मेरा", "मेरी", "चाहिए", "बताओ", "मदद", "आपका", "आपकी", "कहाँ", "कब", "अभी", "फिर", "नहीं", "करो", "करना", "बताइए"}
