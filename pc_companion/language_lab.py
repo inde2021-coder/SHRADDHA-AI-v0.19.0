@@ -198,6 +198,47 @@ class LanguageLabDialog:
                 refresh()
             self._run(task, done)
 
+        def import_archive():
+            archive = filedialog.askopenfilename(
+                parent=self.window, title="Import portable model pack",
+                filetypes=[("Shraddha model pack ZIP", "*.zip")]
+            )
+            if not archive:
+                return
+            def task():
+                try:
+                    from .model_library import install_pack_archive
+                except ImportError:
+                    from model_library import install_pack_archive
+                return install_pack_archive(archive)
+            def done(result):
+                details.set(
+                    f"Transferred {result['name']} • {result['task']} / {result['language']} • "
+                    f"{result['size_bytes']:,} bytes • SHA-256 verified; publisher/license authenticity still requires independent review."
+                )
+                refresh()
+            self._run(task, done)
+
+        def export_archive():
+            pack_id = selected_pack()
+            if not pack_id:
+                return
+            destination = filedialog.asksaveasfilename(
+                parent=self.window, title="Export portable model pack",
+                initialfile=f"{pack_id}.zip",
+                defaultextension=".zip",
+                filetypes=[("Shraddha model pack ZIP", "*.zip")]
+            )
+            if not destination:
+                return
+            def task():
+                try:
+                    from .model_library import export_pack
+                except ImportError:
+                    from model_library import export_pack
+                return export_pack(pack_id, destination)
+            self._run(task, lambda path: details.set(f"Verified pack exported for transfer: {path}"))
+
         def activate_pack():
             pack_id = selected_pack()
             if not pack_id:
@@ -242,7 +283,9 @@ class LanguageLabDialog:
 
         controls = ttk.Frame(page)
         controls.pack(fill="x", pady=6)
-        ttk.Button(controls, text="Import verified pack folder", command=import_pack).pack(side="left", padx=(0, 5))
+        ttk.Button(controls, text="Import folder", command=import_pack).pack(side="left", padx=(0, 5))
+        ttk.Button(controls, text="Import ZIP", command=import_archive).pack(side="left", padx=5)
+        ttk.Button(controls, text="Export ZIP", command=export_archive).pack(side="left", padx=5)
         ttk.Button(controls, text="Refresh / verify", command=refresh).pack(side="left", padx=5)
         ttk.Button(controls, text="Use for this session", command=activate_pack).pack(side="left", padx=5)
         ttk.Button(controls, text="Remove selected", command=remove_pack).pack(side="left", padx=5)
