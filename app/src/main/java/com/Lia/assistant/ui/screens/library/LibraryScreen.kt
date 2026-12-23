@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -131,7 +132,11 @@ fun LibraryScreen(navController: NavController) {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "श्रद्धा AI लाइब्रेरी", navigationIcon = {
+        NovaTopBar(title = "श्रद्धा AI लाइब्रेरी", actions = {
+            IconButton(onClick = { libraryRefreshKey++ }) {
+                Icon(Icons.Default.Refresh, contentDescription = "स्थिति ताज़ा करें", tint = colors.accent)
+            }
+        }, navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
@@ -238,6 +243,17 @@ fun LibraryScreen(navController: NavController) {
             action = "अनुवाद मॉडल खोलें",
             onClick = { navController.navigate("offline_translation") }
         )
+
+        NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("डिवाइस स्थिति और सिंक", color = colors.accent)
+                Text(
+                    "यह सूची इस Android डिवाइस की वास्तविक इंस्टॉल स्थिति दिखाती है। PC companion की Model Library अलग रहती है; वहाँ से verified model-pack ZIP को PC पर ही import करना पड़ता है। अभी Android और PC के बीच automatic install-state sync उपलब्ध नहीं है।",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
 
         Text(
             "सुरक्षा: किसी मॉडल को तभी Ready माना जाएगा जब संबंधित runtime उसकी integrity और आवश्यक files सत्यापित करे। केवल catalog में नाम दिखना installation या quality validation का प्रमाण नहीं है।",
