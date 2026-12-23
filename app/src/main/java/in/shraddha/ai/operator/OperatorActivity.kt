@@ -417,6 +417,7 @@ class OperatorActivity : Activity() {
 
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; setPadding(0, 0, 0, dp(8)); addView(page) }
         setContentView(scroll)
+        handleMacroProtocolIntent(intent)
         handleCouncilOperatorPlan(intent)
         handleMacroProtocolIntent(intent)
     }
