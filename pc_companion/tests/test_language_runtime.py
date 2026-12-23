@@ -313,14 +313,18 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(resolve_reply_language("hello please help", "mr-IN"), "mr")
 
     def test_pc_same_language_reply_policy_preserves_language_and_mixture(self):
-        from pc_companion.language_runtime import same_language_reply_instruction
+        from pc_companion.language_runtime import same_language_reply_instruction, resolve_reply_language
         self.assertIn("Hindi", same_language_reply_instruction("मुझे मदद चाहिए"))
         self.assertIn("English", same_language_reply_instruction("hello please help"))
         self.assertIn("Marathi", same_language_reply_instruction("मला मदत पाहिजे"))
         self.assertIn("Sanskrit", same_language_reply_instruction("अहम् विद्यालयं गच्छामि"))
         self.assertIn("Hinglish", same_language_reply_instruction("hello", "hindi-english"))
-        self.assertIn("Powari", same_language_reply_instruction("मोर घर"))
+        self.assertIn("Powari", same_language_reply_instruction("मोर घर", "pav"))
         self.assertIn("uncertain", same_language_reply_instruction("unfamiliar words only"))
+        self.assertIsNone(resolve_reply_language("नमस्ते hello"))
+        self.assertIsNone(resolve_reply_language("hello bhai please help"))
+        self.assertEqual(resolve_reply_language("मला मदत पाहिजे"), "mr")
+        self.assertEqual(resolve_reply_language("अहम् विद्यालयं गच्छामि"), "sa")
 
 
 if __name__ == "__main__":
