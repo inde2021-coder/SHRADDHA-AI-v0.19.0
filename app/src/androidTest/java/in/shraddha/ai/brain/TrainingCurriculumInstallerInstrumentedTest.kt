@@ -33,9 +33,11 @@ class TrainingCurriculumInstallerInstrumentedTest {
         val babyHits = store.search("baby safe sleep firm flat surface", limit = 8).getOrThrow()
         val gitaHits = store.search("Bhagavad Gita shloka mantra Sanskrit", limit = 8).getOrThrow()
         val businessHits = store.search("cashbook receivables stock ledger business", limit = 8).getOrThrow()
+        val languageHits = store.search("Hindi Marathi Sanskrit English grammar lesson", limit = 8).getOrThrow()
         assertTrue("Baby-care lesson should be found locally", babyHits.any { it.documentId == "curriculum_baby_care_0_2_v1" })
         assertTrue("Gita corpus should be found locally", gitaHits.any { it.documentId.startsWith("curriculum_gita_chapter_") || it.documentId == "curriculum_gita_shloka_mantra_katha_v1" })
         assertTrue("Practical business lesson should be found locally", businessHits.any { it.documentId == "curriculum_advanced_practical_skills_v1" })
+        assertTrue("Graded language pathways should be found locally", languageHits.any { it.documentId == "curriculum_language_pathways_v1" })
     }
 
     @Test fun allSevenHundredGitaVersesHaveSequentialCanonicalReferences() {
