@@ -289,16 +289,10 @@ fun OfflineTranslationScreen(navController: NavController) {
                     text = "Windows PC पर Offline Translate करें",
                     onClick = {
                         runCatching {
-                            val resolvedSource = if (pcSource == "auto") {
-                                when (LanguageDetector.detect(input)) {
-                                    "HINDI" -> "hi"
-                                    "ENGLISH" -> "en"
-                                    "MARATHI" -> "mr"
-                                    "SANSKRIT" -> "sa"
-                                    else -> throw IllegalArgumentException("Auto पहचान स्पष्ट नहीं है या text मिश्रित है। स्रोत भाषा स्वयं चुनें।")
-                                }
-                            } else pcSource
-                            require(resolvedSource != pcTarget) { "स्रोत और लक्ष्य भाषा अलग-अलग चुनें।" }
+                            val resolvedSource = OfflineTranslationPolicy.resolvePcSourceCode(pcSource, LanguageDetector.detect(input))
+                            require(OfflineTranslationPolicy.canUsePcTranslation(resolvedSource, pcTarget)) {
+                                "स्रोत और लक्ष्य भाषा अलग-अलग चुनें।"
+                            }
                             val requestId = DeviceLinkManager.requestPcTranslation(selectedPcId, input, resolvedSource, pcTarget)
                                 ?: throw IllegalStateException("Encrypted PC connection तैयार नहीं है। दोनों devices पर pairing और fingerprint verification जाँचें।")
                             pcStatus = "Encrypted request भेजी गई ($requestId)। Windows PC पर अनुमति दें; परिणाम Shraddha AI में आएगा।"
