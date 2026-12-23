@@ -401,6 +401,28 @@ class IndicTrans2Runtime:
         except Exception as exc:
             raise LanguageRuntimeError(f"IndicTrans2 translation failed: {exc}") from exc
 
+def _atomic_write_wav(soundfile_module, target: Path, audio, sample_rate: int = 24000) -> Path:
+    """Create a complete WAV beside the destination, then atomically publish it."""
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.stem}.", suffix=".wav", dir=str(target.parent)
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
+    try:
+        soundfile_module.write(str(temporary), audio, samplerate=sample_rate)
+        if not temporary.is_file() or temporary.stat().st_size <= 44:
+            raise LanguageRuntimeError("Offline synthesis produced an empty WAV file.")
+        os.replace(str(temporary), str(target))
+        return target
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 class IndicF5Runtime:
     """Local IndicF5 adapter; requires a local checkpoint and a consented reference clip."""
 
@@ -478,26 +500,7 @@ class IndicF5Runtime:
                 audio = audio.astype(np.float32)
             if audio.size == 0 or not np.isfinite(audio).all():
                 raise LanguageRuntimeError("IndicF5 returned empty or non-finite audio.")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            # Write to a fresh sibling and atomically replace the destination only
-            # after a complete WAV has been produced. A failed synthesis must not
-            # leave a truncated output file behind.
-            fd, temporary_name = tempfile.mkstemp(
-                prefix=f".{target.stem}.", suffix=".wav", dir=str(target.parent)
-            )
-            os.close(fd)
-            temporary = Path(temporary_name)
-            try:
-                sf.write(str(temporary), audio, samplerate=24000)
-                if not temporary.is_file() or temporary.stat().st_size <= 44:
-                    raise LanguageRuntimeError("IndicF5 produced an empty audio file.")
-                os.replace(str(temporary), str(target))
-            finally:
-                try:
-                    temporary.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            return target
+            return _atomic_write_wav(sf, target, audio, sample_rate=24000)
         except LanguageRuntimeError:
             raise
         except Exception as exc:
