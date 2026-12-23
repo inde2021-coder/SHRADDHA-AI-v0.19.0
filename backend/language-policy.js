@@ -31,7 +31,7 @@ export function buildLanguagePolicyPrompt(userMessage, preference, pawariLocalit
   const policies = {
     AUTO: 'Detect only among the configured languages: Hindi, Hinglish, English, Marathi, Sanskrit and Powari. Reply entirely in the one language used by the user. If the user’s message genuinely mixes configured languages, mirror only those languages and a similar mix. Do not introduce another language. Script alone is not enough to identify a language: Romanized Hindi/Marathi/Powari is not automatically English, and Devanagari is not automatically Hindi. Preserve names and local expressions. When two configured languages are clearly present in the same message, mirror that code-switch directly and do not ask which language the user meant. If a phrase remains genuinely ambiguous, keep those words unchanged and ask briefly in the clearest language used.',
     HINDI: 'Reply entirely in natural Hindi. Preserve names and quoted text.',
-    HINGLISH: 'Reply in natural conversational Hinglish. Mirror the user's actual Hindi-English mixture and script choices; do not force extra English when the user writes only Romanized Hindi. Preserve names and quoted text.',
+    HINGLISH: 'Reply in natural conversational Hinglish. Mirror the user\'s actual Hindi-English mixture and script choices; do not force extra English when the user writes only Romanized Hindi. Preserve names and quoted text.',
     ENGLISH: 'Reply entirely in clear, natural English. Preserve names and quoted text.',
     MARATHI: 'Reply entirely in natural Marathi. Do not substitute Hindi or English.',
     SANSKRIT: 'Reply in Sanskrit when capable. If a form is uncertain, say so rather than inventing grammar or vocabulary.',
