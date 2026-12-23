@@ -60,6 +60,11 @@ class MacroProtocolExecutorTest {
         val waiting = executor.start(plan(OperatorActionType.OPEN_APP))
         assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, waiting.status)
         assertEquals(WorkflowStatus.PAUSED, executor.approveCurrentStep(false).status)
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, executor.resume().status)
+        try {
+            executor.executeApprovedStep()
+            fail("Resume must not reuse the declined approval")
+        } catch (_: IllegalStateException) { }
         assertEquals(0, adapter.calls)
     }
 
