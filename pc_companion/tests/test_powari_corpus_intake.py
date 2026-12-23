@@ -88,6 +88,25 @@ class PowariCorpusIntakeTests(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertTrue(any(x["field"] == "audio_consent_id" for x in report["errors"]))
 
+    def test_unsafe_consent_and_licence_references_are_blocked(self):
+        report = validate(self.write_tsv([valid_row(contributor_consent_id="../consent", licence_id="bad licence")]))
+        self.assertFalse(report["ok"])
+        fields = {item["field"] for item in report["errors"]}
+        self.assertIn("contributor_consent_id", fields)
+        self.assertIn("licence_id", fields)
+
+    def test_audio_asset_and_consent_references_must_be_safe(self):
+        report = validate(self.write_tsv([valid_row(audio_asset_id="../audio", audio_consent_id="consent/1")]))
+        self.assertFalse(report["ok"])
+        fields = {item["field"] for item in report["errors"]}
+        self.assertIn("audio_asset_id", fields)
+        self.assertIn("audio_consent_id", fields)
+
+    def test_required_text_fields_are_length_bounded(self):
+        report = validate(self.write_tsv([valid_row(powari_text="x" * 20001)]))
+        self.assertFalse(report["ok"])
+        self.assertTrue(any(item["field"] == "powari_text" and "length" in item["issue"] for item in report["errors"]))
+
     def test_header_only_template_is_not_a_corpus(self):
         report = validate(self.write_tsv([]))
         self.assertFalse(report["ok"])
