@@ -1,0 +1,49 @@
+const SUPPORTED = new Set(['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH', 'MARATHI', 'SANSKRIT', 'PAWARI']);
+
+const HINDI_LATIN = new Set(['hai', 'hain', 'kya', 'kaise', 'kyun', 'mujhe', 'aap', 'bhai', 'yaar', 'nahi', 'haan', 'mera', 'meri', 'raha', 'rahi', 'chahiye']);
+const MARATHI_LATIN = new Set(['mala', 'majha', 'majhi', 'majhe', 'ahe', 'aahe', 'aahat', 'tumhi', 'kuthe', 'pahije', 'udya', 'nako', 'mhanje']);
+const MARATHI_DEVANAGARI = ['मला', 'माझा', 'माझी', 'माझे', 'आहे', 'आहेत', 'नाही', 'तुम्ही', 'कुठे', 'पाहिजे', 'म्हणजे', 'आणि'];
+const SANSKRIT_DEVANAGARI = ['अहम्', 'त्वम्', 'अस्ति', 'भवति', 'गच्छामि', 'करोति', 'कथम्', 'कुत्र', 'नमः'];
+
+export function normalizeLanguagePreference(value) {
+  const normalized = String(value || 'AUTO').trim().toUpperCase();
+  return SUPPORTED.has(normalized) ? normalized : 'AUTO';
+}
+
+export function speechRecognitionLocale(preference, deviceLocale = 'hi-IN') {
+  const selected = normalizeLanguagePreference(preference);
+  const locales = {
+    HINDI: 'hi-IN', HINGLISH: 'hi-IN', ENGLISH: 'en-IN',
+    MARATHI: 'mr-IN', SANSKRIT: 'sa-IN'
+  };
+  if (selected === 'PAWARI') return null;
+  if (locales[selected]) return locales[selected];
+  const deviceLanguage = String(deviceLocale || '').toLowerCase().split('-')[0];
+  return ({ hi: 'hi-IN', en: 'en-IN', mr: 'mr-IN', sa: 'sa-IN' })[deviceLanguage] || 'hi-IN';
+}
+
+export function speechSynthesisLocale(preference, text = '') {
+  const selected = normalizeLanguagePreference(preference);
+  const locales = {
+    HINDI: 'hi-IN', HINGLISH: 'hi-IN', ENGLISH: 'en-IN',
+    MARATHI: 'mr-IN', SANSKRIT: 'sa-IN'
+  };
+  if (selected === 'PAWARI') return null;
+  if (locales[selected]) return locales[selected];
+
+  const value = String(text || '').normalize('NFC').toLowerCase();
+  const words = value.match(/[a-z']+|[\\u0900-\\u097f]+/gu) || [];
+  const hasDevanagari = /[\\u0900-\\u097f]/u.test(value);
+  const hasLatin = /[a-z]/i.test(value);
+  if (hasDevanagari) {
+    if (SANSKRIT_DEVANAGARI.some(marker => words.includes(marker))) return 'sa-IN';
+    if (MARATHI_DEVANAGARI.some(marker => words.includes(marker))) return 'mr-IN';
+    return 'hi-IN';
+  }
+  if (hasLatin) {
+    if (words.some(word => MARATHI_LATIN.has(word))) return 'mr-IN';
+    if (words.some(word => HINDI_LATIN.has(word))) return 'hi-IN';
+    return 'en-IN';
+  }
+  return 'hi-IN';
+}

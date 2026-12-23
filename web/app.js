@@ -1,3 +1,5 @@
+import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale } from './language.js';
+
 const RELAY_URL = 'https://shraddha-ai-secure-relay-2bvz.onrender.com';
 const SESSION_KEY = 'shraddha_password_session';
 const $ = selector => document.querySelector(selector);
@@ -11,6 +13,9 @@ const AVATAR_DB_NAME = 'shraddha-hero-media';
 const AVATAR_STORE_NAME = 'media';
 const AUTO_SPEAK_STORAGE_KEY = 'shraddha_auto_speak';
 const VOICE_STORAGE_KEY = 'shraddha_voice_name';
+const LANGUAGE_STORAGE_KEY = 'shraddha_language_preference';
+const languageSelect = $('#languagePreference');
+if (languageSelect) languageSelect.value = normalizeLanguagePreference(localStorage.getItem(LANGUAGE_STORAGE_KEY) || 'AUTO');
 let heroAvatarObjectUrl = '';
 
 function openAvatarDatabase() {
@@ -236,8 +241,9 @@ function populateVoiceOptions() {
   const voices = availableSpeechVoices();
   const previous = select.value || localStorage.getItem(VOICE_STORAGE_KEY) || '';
   select.replaceChildren();
-  const hindi = voices.filter(voice => /^hi(?:-|$)/i.test(voice.lang));
-  const choices = hindi.length ? hindi : voices;
+  const targetLocale = speechRecognitionLocale(languageSelect?.value || 'AUTO', navigator.language);
+  const matching = targetLocale ? voices.filter(voice => voice.lang.toLowerCase().startsWith(targetLocale.split('-')[0].toLowerCase())) : [];
+  const choices = matching.length ? matching : voices;
   if (!choices.length) {
     const option = document.createElement('option');
     option.value = '';
@@ -259,10 +265,18 @@ function speakText(text) {
     return false;
   }
   if (!String(text || '').trim()) return false;
+  const preference = normalizeLanguagePreference(languageSelect?.value || 'AUTO');
+  const targetLocale = speechSynthesisLocale(preference, String(text));
+  if (!targetLocale) {
+    $('#voiceStatus').textContent = 'पोवारी के लिए प्रमाणित browser voice उपलब्ध नहीं है; जवाब text में उपलब्ध है।';
+    return false;
+  }
   const utterance = new SpeechSynthesisUtterance(String(text));
-  const chosen = availableSpeechVoices().find(voice => voice.name === $('#voiceSelect').value);
-  utterance.voice = chosen || availableSpeechVoices().find(voice => /^hi(?:-|$)/i.test(voice.lang)) || null;
-  utterance.lang = chosen?.lang || 'hi-IN';
+  const voices = availableSpeechVoices();
+  const chosen = voices.find(voice => voice.name === $('#voiceSelect').value);
+  const matching = voices.find(voice => voice.lang.toLowerCase().startsWith(targetLocale.split('-')[0].toLowerCase()));
+  utterance.voice = chosen || matching || null;
+  utterance.lang = chosen?.lang || matching?.lang || targetLocale;
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
   return true;
@@ -285,6 +299,7 @@ async function send(prompt) {
   }
   addMessage(value, 'user');
   $('#prompt').value = '';
+  const languagePreference = normalizeLanguagePreference(languageSelect?.value || 'AUTO');
   busy = true;
   $('#chatForm').querySelector('[type="submit"]').disabled = true;
   const pending = document.createElement('div');
@@ -295,7 +310,7 @@ async function send(prompt) {
     const response = await fetch(RELAY_URL + '/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sessionToken },
-      body: JSON.stringify({ prompt: value, provider: 'auto' })
+      body: JSON.stringify({ prompt: value, provider: 'auto', languagePreference })
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401) { sessionStorage.removeItem(SESSION_KEY); sessionToken = ''; setAuthUi(false); }
@@ -472,9 +487,15 @@ if (SpeechRecognition) {
 }
 $('#listenBtn').addEventListener('click', () => {
   if (!recognition) return;
+  const locale = speechRecognitionLocale(languageSelect?.value || 'AUTO', navigator.language);
+  if (!locale) {
+    $('#transcript').textContent = 'पोवारी के लिए प्रमाणित speech recognition उपलब्ध नहीं है। कृपया text में लिखें।';
+    return;
+  }
+  recognition.lang = locale;
   pendingVoicePrompt = '';
   voiceReplyEnabled = true;
-  try { recognition.start(); $('#listenBtn').textContent = 'सुन रही हूँ…'; $('#transcript').textContent = 'सुन रही हूँ…'; }
+  try { recognition.start(); $('#listenBtn').textContent = 'सुन रही हूँ…'; $('#transcript').textContent = 'सुन रही हूँ… (' + locale + ')'; }
   catch { $('#transcript').textContent = 'माइक्रोफोन पहले से सक्रिय है।'; }
 });
 $('#voiceShortcut').addEventListener('click', () => { showView('voice'); $('#listenBtn').click(); });
@@ -483,6 +504,18 @@ $('#voiceSelect').addEventListener('change', () => {
   localStorage.setItem(VOICE_STORAGE_KEY, $('#voiceSelect').value);
   const voice = availableSpeechVoices().find(item => item.name === $('#voiceSelect').value);
   $('#voiceStatus').textContent = voice ? 'चुनी गई आवाज़: ' + voice.name + ' · ' + voice.lang : voiceSupportText;
+});
+
+languageSelect?.addEventListener('change', () => {
+  const preference = normalizeLanguagePreference(languageSelect.value);
+  languageSelect.value = preference;
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
+  const locale = speechRecognitionLocale(preference, navigator.language);
+  if (recognition && locale) recognition.lang = locale;
+  populateVoiceOptions();
+  $('#voiceStatus').textContent = preference === 'PAWARI'
+    ? 'पोवारी text mode सक्रिय है; प्रमाणित browser speech recognition और voice उपलब्ध नहीं हैं।'
+    : 'जवाब की भाषा: ' + preference + (locale ? ' · voice locale ' + locale : '');
 });
 const savedAutoSpeak = localStorage.getItem(AUTO_SPEAK_STORAGE_KEY) === 'true';
 $('#autoSpeakToggle').checked = savedAutoSpeak;

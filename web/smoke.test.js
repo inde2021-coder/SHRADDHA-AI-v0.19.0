@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale } from './language.js';
 import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
@@ -66,4 +67,27 @@ test('Agent Library downloads profiles and calls authenticated expert endpoint',
   assert.ok(app.includes("'/api/expert/assist'"));
   assert.ok(app.includes("'Authorization': 'Bearer ' + sessionToken"));
   assert.ok(backend.includes("if (!passwordChatSession && !gatewayAuthorized(req))"));
+});
+
+
+test('Web language selector normalizes only the configured language choices', () => {
+  for (const language of ['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH', 'MARATHI', 'SANSKRIT', 'PAWARI']) {
+    assert.equal(normalizeLanguagePreference(language.toLowerCase()), language);
+  }
+  assert.equal(normalizeLanguagePreference('unknown-language'), 'AUTO');
+});
+
+test('Web speech recognition uses the selected locale and blocks unverified Powari ASR', () => {
+  assert.equal(speechRecognitionLocale('HINDI', 'en-US'), 'hi-IN');
+  assert.equal(speechRecognitionLocale('MARATHI', 'en-US'), 'mr-IN');
+  assert.equal(speechRecognitionLocale('SANSKRIT', 'en-US'), 'sa-IN');
+  assert.equal(speechRecognitionLocale('AUTO', 'en-US'), 'en-IN');
+  assert.equal(speechRecognitionLocale('PAWARI', 'hi-IN'), null);
+});
+
+test('Web speech synthesis does not substitute another language for Powari', () => {
+  assert.equal(speechSynthesisLocale('PAWARI', 'नमस्ते'), null);
+  assert.equal(speechSynthesisLocale('MARATHI', 'मला पाणी पाहिजे'), 'mr-IN');
+  assert.equal(speechSynthesisLocale('SANSKRIT', 'अहम् विद्यालयं गच्छामि'), 'sa-IN');
+  assert.equal(speechSynthesisLocale('HINGLISH', 'kya haal hai'), 'hi-IN');
 });
