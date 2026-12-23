@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Observer
@@ -148,6 +148,7 @@ fun AgentCouncilScreen(
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
+            .imePadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -400,7 +401,7 @@ fun AgentCouncilScreen(
                 info.outputData.getString(BackgroundTaskQueue.KEY_FINAL_REPORT)?.let { report ->
                     Spacer(Modifier.height(8.dp))
                     Text("सत्यापन रिपोर्ट", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(report, color = colors.textPrimary, fontSize = 12.sp, maxLines = 12, overflow = TextOverflow.Ellipsis)
+                    Text(report, color = colors.textPrimary, fontSize = 12.sp)
                 }
                 info.outputData.getString(BackgroundTaskQueue.KEY_ERROR)?.let { error ->
                     Text(error, color = Color(0xFFFF9999), fontSize = 12.sp)
@@ -418,7 +419,7 @@ fun AgentCouncilScreen(
                         Spacer(Modifier.weight(1f))
                         Text(stage.optString("provider"), color = colors.accent, fontSize = 12.sp)
                     }
-                    Text(stage.optString("output"), color = colors.textSecondary, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(stage.optString("output"), color = colors.textSecondary, fontSize = 12.sp)
                     Text("प्रयास ${stage.optInt("attempt", 0) + 1}", color = colors.textTertiary, fontSize = 12.sp)
                 }
             }

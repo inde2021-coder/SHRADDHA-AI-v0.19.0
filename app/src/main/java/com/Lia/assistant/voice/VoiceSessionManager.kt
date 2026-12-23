@@ -12,6 +12,8 @@ import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.PawariDialectProfile
 import com.Lia.assistant.data.PawariPhrasebook
+import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
+import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import kotlinx.coroutines.CoroutineScope
@@ -227,6 +229,7 @@ object VoiceSessionManager {
             IndicConformerRuntime.Language.HINDI -> LanguagePreference.HINDI
             IndicConformerRuntime.Language.MARATHI -> LanguagePreference.MARATHI
             IndicConformerRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
+            IndicConformerRuntime.Language.ENGLISH -> LanguagePreference.ENGLISH
         }
         _state.value = NovaOrbState.CONNECTING
         _statusText.value = "Verifying offline ${language.label} model…"
@@ -798,8 +801,45 @@ object VoiceSessionManager {
         }
         _state.value = NovaOrbState.THINKING
         _statusText.value = "Preparing $assistantName's voice..."
-        ShraddhaSpeechClient.synthesize(context, text, voiceModelLanguage) { result ->
-            if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
+        scope.launch {
+            // The live online voice session speaks assistant text here (not through
+            // MobileSpeechOutput). Prefer Charvi for installed Hindi/English packs.
+            val charviLanguage = when (voiceModelLanguage) {
+                "HINDI" -> "hi"
+                "ENGLISH" -> "en"
+                else -> null
+            }
+            val charviReady = charviLanguage != null && runCatching {
+                MithiTinyAssetManager.isInstalled(context.applicationContext)
+            }.getOrDefault(false)
+            if (charviReady && sessionEpoch.get() == epoch && _isActive.value) {
+                isTurnActive = true
+                EchoGuard.notifyPlaybackStarted()
+                _state.value = NovaOrbState.SPEAKING
+                _statusText.value = assistantName + " is speaking..."
+                val charviResult = MithiTinyCharviRuntime.speak(
+                    context.applicationContext,
+                    text,
+                    charviLanguage!!
+                ) {
+                    sessionEpoch.get() == epoch && _isActive.value && !_muted.value
+                }
+                if (sessionEpoch.get() != epoch || !_isActive.value || _muted.value) return@launch
+                isTurnActive = false
+                EchoGuard.notifyPlaybackStopped()
+                if (charviResult.isSuccess) {
+                    _state.value = NovaOrbState.LISTENING
+                    _statusText.value = "Listening..."
+                    _amplitude.value = 0f
+                    return@launch
+                }
+                _lastError.value = charviResult.exceptionOrNull()?.localizedMessage
+                _state.value = NovaOrbState.THINKING
+                _statusText.value = "Charvi unavailable; using the configured local voice..."
+            }
+            if (sessionEpoch.get() != epoch || !_isActive.value) return@launch
+            ShraddhaSpeechClient.synthesize(context, text, voiceModelLanguage) { result ->
+                if (sessionEpoch.get() != epoch || !_isActive.value) return@synthesize
             result.onSuccess { pcm ->
                 scope.launch {
                     try {
@@ -848,6 +888,7 @@ object VoiceSessionManager {
                 _statusText.value = "$assistantName voice engine setup required — no Google voice fallback"
             }
         }
+    }
     }
 
     private fun retryAfterCurrentAttempt() {
@@ -911,6 +952,13 @@ object VoiceSessionManager {
         // Offline voice has its own local PCM pipeline; apply the mute there too
         // so frames and any queued speech are discarded before recognition.
         offlineVoiceSession?.setMuted(next)
+        if (next) {
+            MithiTinyCharviRuntime.stop()
+            if (isTurnActive) {
+                isTurnActive = false
+                EchoGuard.notifyPlaybackStopped()
+            }
+        }
         _muted.value = next
         _statusText.value = if (next) "Microphone muted" else "Listening..."
     }
@@ -932,6 +980,7 @@ object VoiceSessionManager {
         latestUserTranscript = null
         sessionEpoch.incrementAndGet()
         audioEpoch.incrementAndGet()
+        MithiTinyCharviRuntime.stop()
         cancelToolJobs()
         reconnectJob?.cancel()
         reconnectJob = null
