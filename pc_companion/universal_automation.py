@@ -17,6 +17,7 @@ try:
     from .universal_task_planner import plan_command
     from .universal_workflow_engine import UniversalWorkflowEngine
     from .workflow_context import WorkflowContextStore
+    from .workspace_briefing import WorkspaceBriefing
 except ImportError:
     from capability_registry import CapabilityRegistry
     from playwright_browser_adapter import PlaywrightBrowserAdapter
@@ -30,11 +31,13 @@ except ImportError:
     from universal_task_planner import plan_command
     from universal_workflow_engine import UniversalWorkflowEngine
     from workflow_context import WorkflowContextStore
+    from workspace_briefing import WorkspaceBriefing
 
 
-def build_default_registry(browser_page=None):
+def build_default_registry(browser_page=None, workspace_profile="general"):
     """Register only adapters actually supplied by the running application."""
     registry = CapabilityRegistry()
+    registry.set_workspace_profile(workspace_profile)
     if browser_page is not None:
         registry.register(PlaywrightBrowserAdapter(browser_page))
         host = urlsplit(str(getattr(browser_page, "url", ""))).hostname
@@ -97,11 +100,12 @@ def clear_peer_context(peer_id):
 
 
 def run_universal_command(command, request_id, idempotency_key, journal_path,
-                          browser_page=None, confirmed=False, peer_id="local-desktop"):
+                          browser_page=None, confirmed=False, peer_id="local-desktop",
+                          workspace_profile="general"):
     """Plan and execute one instruction; remember only verified follow-up recipients."""
     context = _CONTEXT_STORE.for_peer(peer_id) if peer_id is not None else None
     plan = plan_command(command, request_id, context=context)
-    registry = build_default_registry(browser_page)
+    registry = build_default_registry(browser_page, workspace_profile=workspace_profile)
     engine = UniversalWorkflowEngine(registry, Path(journal_path))
     result = engine.execute(plan, idempotency_key, confirmed=confirmed)
     if result.outcome == "VERIFIED" and context is not None:
@@ -109,3 +113,12 @@ def run_universal_command(command, request_id, idempotency_key, journal_path,
             if step.capability in {"whatsapp.messaging", "email.send", "instagram.profile"}:
                 context.set("recipient", step.target)
     return result
+
+
+def get_workspace_briefing(user_approved=False, profile="general", include_hardware=True):
+    """Return one user-approved, read-only workstation snapshot; never starts a watchdog."""
+    return WorkspaceBriefing().capture(
+        user_approved=user_approved,
+        profile=profile,
+        include_hardware=include_hardware,
+    )

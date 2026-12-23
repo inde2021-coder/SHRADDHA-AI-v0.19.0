@@ -1,6 +1,8 @@
 package `in`.shraddha.ai.brain
 
 import android.content.Context
+import `in`.shraddha.ai.future.KnowledgeNode
+import `in`.shraddha.ai.future.PersistentKnowledgeGraph
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +31,25 @@ class LocalKnowledgeConversationBridgeInstrumentedTest {
             assertFalse(result.text.contains("cloud", ignoreCase = true))
         } finally {
             store.delete(id)
+        }
+    }
+
+    @Test fun personalMemoryRetrievalIncludesEncryptedKnowledgeGraphInHindi() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val persistentGraph = PersistentKnowledgeGraph(context)
+        val graph = persistentGraph.load().getOrThrow()
+        val id = "bridge_hindi_" + System.currentTimeMillis()
+        graph.upsert(KnowledgeNode(id, "पसंदीदा भाषा", "preference", "मुझे हिंदी में जवाब देना", System.currentTimeMillis()))
+        try {
+            persistentGraph.save(graph).getOrThrow()
+            val result = LocalKnowledgeConversationBridge(context).retrieve("हिंदी में जवाब")
+            assertTrue(result.found)
+            assertTrue(result.text.contains("मुझे हिंदी में जवाब देना"))
+            assertTrue(result.citations.any { it.contains("पसंदीदा भाषा") })
+        } finally {
+            val latest = persistentGraph.load().getOrThrow()
+            latest.remove(id)
+            persistentGraph.save(latest).getOrThrow()
         }
     }
 
