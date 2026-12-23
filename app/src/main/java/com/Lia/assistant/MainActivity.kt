@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         // The Compose launcher is the primary app entry point. Register the encrypted
         // translation response consumer here as well as in the legacy device screen,
         // so requests launched from the Language Lab always have a live receiver.
-        `in`.shraddha.ai.link.DeviceLinkManager.onPeerMessage = { message ->
+        `in`.shraddha.ai.link.DeviceLinkManager.onTranslationResponse = { message ->
             if (message.optString("type") == "translation_response") {
                 val peerId = message.optString("fromDeviceId")
                 val requestId = message.optString("requestId")
