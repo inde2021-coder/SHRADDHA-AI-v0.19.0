@@ -9,7 +9,9 @@ from pc_companion.language_quality_review import ReviewDataError, summarize
 FIELDS = [
     "sample_id", "language", "meaning_fidelity_1_5", "grammar_1_5",
     "naturalness_1_5", "terminology_1_5", "register_region_1_5",
-    "reviewer_id",
+    "reviewer_id", "reviewer_qualification", "reviewer_consent",
+    "reviewer_verdict", "corrected_text", "reviewer_date", "approval_reference",
+    "model_version", "prompt_version",
 ]
 
 
@@ -27,7 +29,11 @@ class LanguageQualityReviewTests(unittest.TestCase):
             "sample_id": sample, "language": language, "reviewer_id": reviewer,
             "meaning_fidelity_1_5": "5", "grammar_1_5": "5",
             "naturalness_1_5": "4", "terminology_1_5": "5",
-            "register_region_1_5": "4",
+            "register_region_1_5": "4", "reviewer_qualification": "Qualified language reviewer",
+            "reviewer_consent": "yes", "reviewer_verdict": "correct",
+            "corrected_text": "", "reviewer_date": "2026-12-23",
+            "approval_reference": "approval-ref-001", "model_version": "shraddha-test-model-v1",
+            "prompt_version": "prompt-v1",
         }
         row.update(overrides)
         return row
@@ -68,6 +74,26 @@ class LanguageQualityReviewTests(unittest.TestCase):
                 summarize(path)
             self.assertIn("incomplete review rows=1", output.getvalue())
             self.assertIn("GATE: pending", output.getvalue())
+
+    def test_reviewer_qualification_is_required(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [self._row("reviewer-a", reviewer_qualification="")])
+            from contextlib import redirect_stdout
+            import io
+            output = io.StringIO()
+            with redirect_stdout(output):
+                with self.assertRaisesRegex(ReviewDataError, "reviewer_qualification is required"):
+                    summarize(path)
+
+    def test_explicit_reviewer_consent_is_required(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write(directory, [self._row("reviewer-a", reviewer_consent="no")])
+            from contextlib import redirect_stdout
+            import io
+            output = io.StringIO()
+            with redirect_stdout(output):
+                with self.assertRaisesRegex(ReviewDataError, "reviewer_consent"):
+                    summarize(path)
 
     def test_reviewer_identity_is_required(self):
         with tempfile.TemporaryDirectory() as directory:
