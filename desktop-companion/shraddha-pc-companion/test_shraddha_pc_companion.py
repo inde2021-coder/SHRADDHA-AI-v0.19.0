@@ -374,7 +374,7 @@ class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
                 base, {**unverified, "commandId": "action_other"},
                 "action_123456", "tap"
             )
-        with self.assertRaisesRegex(ValueError, "command_id_mismatch"):
+        with self.assertRaisesRegex(ValueError, "invalid_outcome"):
             merge_remote_action_protocol_response(
                 base, {**unverified, "outcome": "INVALID"},
                 "action_123456", "tap"
@@ -581,7 +581,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             "nonce": base64.b64encode(malformed_nonce).decode().rstrip("="),
             "ciphertext": base64.b64encode(malformed_ciphertext).decode().rstrip("="),
         }
-        with self.assertRaisesRegex(ValueError, "correlation or success contract mismatch"):
+        with self.assertRaisesRegex(ValueError, "invalid_outcome"):
             decrypt_e2e_message(
                 malformed_envelope,
                 {self.WINDOWS_DEVICE_ID: {"key": key, "local_confirmed": True, "remote_confirmed": True}},
