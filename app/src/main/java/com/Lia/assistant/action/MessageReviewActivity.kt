@@ -65,15 +65,23 @@ class MessageReviewActivity : Activity() {
         }
         root.addView(status)
         sendButton = Button(this).apply {
-            text = "यही संदेश भेजें"
+            text = if (channel == "whatsapp") "WhatsApp में संदेश खोलें" else "यही संदेश भेजें"
             setOnClickListener {
                 if (sending) return@setOnClickListener
                 AlertDialog.Builder(this@MessageReviewActivity)
                     .setTitle("संदेश भेजने की अंतिम पुष्टि")
                     .setMessage("$recipient" + (if (channel == "email") "\nSubject: $subject" else "") + "\n\n$body")
                     .setNegativeButton("रद्द करें", null)
-                    .setPositiveButton(if (channel == "email") "Email app खोलें" else "भेजें") { _, _ ->
-                        if (channel == "email") {
+                    .setPositiveButton(
+                        when (channel) {
+                            "email" -> "Email app खोलें"
+                            "whatsapp" -> "WhatsApp खोलें"
+                            else -> "SMS भेजें"
+                        }
+                    ) { _, _ ->
+                        // Personal WhatsApp uses official click-to-chat; no Business API.
+                        // The user checks the prefilled chat and presses WhatsApp Send.
+                        if (channel == "email" || channel == "whatsapp") {
                             openNativeComposer(channel, recipient, body, subject)
                             return@setPositiveButton
                         }
@@ -170,8 +178,7 @@ class MessageReviewActivity : Activity() {
                 putExtra("sms_body", body)
             }
             "whatsapp" -> {
-                val digits = recipient.removePrefix("+")
-                val url = "https://wa.me/$digits?text=" + Uri.encode(body)
+                val url = WhatsAppMessageLink.build(recipient, body)
                 Intent(Intent.ACTION_VIEW, Uri.parse(url))
             }
             "email" -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(recipient))).apply {
@@ -186,10 +193,10 @@ class MessageReviewActivity : Activity() {
         }
         runCatching {
             startActivity(Intent.createChooser(intent, when (channel) { "sms" -> "SMS ऐप चुनें"; "email" -> "Email ऐप चुनें"; else -> "WhatsApp में खोलें" }))
-            status.text = if (channel == "email") {
-                "Email app खुला है। To, subject और पूरा message जाँचकर स्वयं Send दबाएँ। SHRADDHA AI ने email अपने-आप नहीं भेजा।"
-            } else {
-                "संदेश ऐप खुला है। भेजने से पहले recipient और पूरा message जाँचकर स्वयं Send दबाएँ।"
+            status.text = when (channel) {
+                "email" -> "Email app चुनने का chooser खुला है। Email app चुनकर To, subject और पूरा message जाँचें और स्वयं Send दबाएँ। SHRADDHA AI ने email अपने-आप नहीं भेजा।"
+                "whatsapp" -> "WhatsApp/chat chooser खुला है। WhatsApp चुनकर सही नंबर और पूरा संदेश जाँचें, फिर स्वयं Send दबाएँ।"
+                else -> "SMS app chooser खुला है। ऐप चुनकर recipient और message जाँचें, फिर स्वयं Send दबाएँ।"
             }
         }.onFailure {
             status.text = "संदेश ऐप नहीं खुला: ${it.localizedMessage ?: "app unavailable"}"

@@ -115,6 +115,9 @@ fun AssistantAvatarMedia(
         AsyncImage(
             model = ImageRequest.Builder(context)
                 .data(selectedUri ?: fallbackRes)
+                .placeholder(fallbackRes)
+                .error(fallbackRes)
+                .fallback(fallbackRes)
                 .crossfade(true)
                 .build(),
             imageLoader = imageLoader,
