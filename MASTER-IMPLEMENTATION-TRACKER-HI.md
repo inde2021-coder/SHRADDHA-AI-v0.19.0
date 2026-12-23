@@ -969,3 +969,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - सुरक्षा/सीमा: SHRADDHA AI WhatsApp में silently या background auto-send नहीं करता; message delivery WhatsApp app और user की अंतिम Send action पर निर्भर है।
 - Commits: `de29bcf` review-screen route, `51aafb3` URL builder, `1a400a7` tests, `62168d3` Communication Hub copy.
 - Targeted Android unit test source जोड़ा गया है; इस coding step में Gradle/APK/API 34/35 tests नहीं चलाए गए। Automatic CI result आने के बाद tracker update होगा।
+
+### 2026-12-23 — Active branch CI reconciliation (8d8c015)
+
+- Active branch head: `8d8c015e40dce4b5d21eca8eb957528a631fef99`.
+- इस head पर Branch CI run `51217151792` SUCCESS; Digital Life Core Tests run `51217157940` SUCCESS; multilingual voice data validation run `51217157938` SUCCESS; Windows Desktop Companion run `51217157999` SUCCESS।
+- Android APK Size Audit run `51217157925` SKIPPED (final audit opt-in नहीं दिया गया)। इस head पर API 34/35 final matrix या नया Android Gradle build run नहीं हुआ; पुराने Android CI result को इस head का प्रमाण नहीं माना जाएगा।
+- यह CI reconciliation है, नया feature verification नहीं। Macro Protocol अभी preview/approval-state तक सीमित है; real approved-action adapter इस UI path में connected नहीं। Meeting Scribe transcript-only है।
+- Android unit/build, API 34 फिर API 35 sequential matrix और APK/AAB size audit अभी coding-complete अंतिम verification के लिए pending हैं। कोई module DONE-VERIFIED mark नहीं किया गया।
