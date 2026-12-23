@@ -19,11 +19,13 @@ object LanguageDetector {
             append("; code-switched=").append(isCodeSwitched)
             append("; confidence=").append(confidence)
             append(". Supported app languages only: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Treat this as a hint, not ground truth.")
-            if (primaryLanguage == "UNKNOWN" && scripts.contains("DEVANAGARI")) {
-                append(" Devanagari language is unresolved; it may be Hindi, Marathi, Sanskrit, or Powari. Do not assume Hindi from script alone; ask briefly if the language matters.")
+            if (isCodeSwitched && languages.size >= 2) {
+                append(" Multiple configured-language markers were detected in this message. Treat it as intentional code-switching and mirror the user's language mixture; do not ask which language they meant and do not collapse the reply into one language.")
+            } else if (primaryLanguage == "UNKNOWN" && scripts.contains("DEVANAGARI")) {
+                append(" Devanagari language is unresolved; it may be Hindi, Marathi, Sanskrit, or Powari. Do not assume Hindi from script alone; preserve uncertain wording and ask briefly only if the response language cannot otherwise be chosen.")
             }
-            if (primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
-                append(" Latin-script language is unresolved; it may be English, Hinglish, Marathi/Powari transliteration, or another language. Do not assume English from script alone; ask briefly if the language matters.")
+            if (!isCodeSwitched && primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
+                append(" Latin-script language is unresolved; it may be English, Hinglish, Marathi/Powari transliteration, or another language. Do not assume English from script alone; preserve uncertain wording and ask briefly only if the response language cannot otherwise be chosen.")
             }
             if (primaryLanguage == "UNKNOWN" && scripts.any { it != "LATIN" && it != "DEVANAGARI" }) {
                 append(" This turn contains a script outside the app's supported automatic language markers. Do not infer the whole language from a recognized fragment; ask briefly if needed.")
