@@ -116,6 +116,8 @@ test('Web language detection preserves code-switching and avoids script-only gue
   assert.equal(speechSynthesisLocale('AUTO', 'mala pani pahije nahi'), 'mr-IN');
   assert.equal(detectLanguage('अहम् विद्यालयं गच्छामि').language, 'SANSKRIT');
   assert.equal(detectLanguage('hello please help').language, 'ENGLISH');
+  assert.equal(detectLanguage('mujhe madad chahiye').language, 'HINGLISH');
+  assert.equal(speechSynthesisLocale('AUTO', 'mujhe madad chahiye'), null);
   assert.equal(speechSynthesisLocale('HINGLISH', 'hello bhai'), null);
   assert.equal(detectLanguage('hello bhai please help').codeSwitched, true);
   assert.equal(detectLanguage('नमस्ते hello').language, 'HINGLISH');
