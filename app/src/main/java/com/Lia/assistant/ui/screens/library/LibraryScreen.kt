@@ -36,6 +36,8 @@ import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
+import `in`.shraddha.ai.link.DeviceLinkManager
+import org.json.JSONObject
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.IndicConformerRuntime
 import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
@@ -65,6 +67,32 @@ fun LibraryScreen(navController: NavController) {
     var libraryRefreshKey by remember { mutableStateOf(0) }
     var pendingBiometricRemoval by remember { mutableStateOf<String?>(null) }
     var biometricActionStatus by remember { mutableStateOf("") }
+    var pcLibraryStatus by remember { mutableStateOf<JSONObject?>(null) }
+    var pcLibraryStatusMessage by remember { mutableStateOf("") }
+
+    DisposableEffect(Unit) {
+        val listener: (JSONObject) -> Unit = { response ->
+            scope.launch {
+                pcLibraryStatus = response
+                pcLibraryStatusMessage = if (response.optBoolean("ok")) {
+                    "PC की verified Library स्थिति प्राप्त हुई।"
+                } else {
+                    response.optString("error", "PC ने Library स्थिति साझा नहीं की।")
+                }
+            }
+        }
+        DeviceLinkManager.onLibraryStatusResponse = listener
+        onDispose {
+            if (DeviceLinkManager.onLibraryStatusResponse === listener) {
+                DeviceLinkManager.onLibraryStatusResponse = null
+            }
+        }
+    }
+
+    val trustedPcPeers = DeviceLinkManager.pairedDevices().filter { peer ->
+        peer.online && !peer.platform.contains("android", ignoreCase = true) &&
+            DeviceLinkManager.isE2ETrusted(peer.id)
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -245,13 +273,54 @@ fun LibraryScreen(navController: NavController) {
         )
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("डिवाइस स्थिति और सिंक", color = colors.accent)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Android ↔ PC Library स्थिति", color = colors.accent)
                 Text(
-                    "यह सूची इस Android डिवाइस की वास्तविक इंस्टॉल स्थिति दिखाती है। PC companion की Model Library अलग रहती है; वहाँ से verified model-pack ZIP को PC पर ही import करना पड़ता है। अभी Android और PC के बीच automatic install-state sync उपलब्ध नहीं है।",
+                    "Verified paired PC से केवल read-only model-pack summary माँगी जा सकती है। PC पर अनुमति देने के बाद नाम, task, भाषा, version और integrity status आएँगे। कोई file path, model binary या निजी file content साझा नहीं होगा।",
                     color = colors.textSecondary,
                     fontSize = 11.sp
                 )
+                if (trustedPcPeers.isEmpty()) {
+                    Text("अभी कोई online, mutually verified PC companion उपलब्ध नहीं है। पहले Device Link में दोनों तरफ fingerprint verify करें।", color = colors.textSecondary, fontSize = 11.sp)
+                } else {
+                    trustedPcPeers.forEach { peer ->
+                        Text("${peer.name} • ${peer.platform}", color = colors.textPrimary, fontSize = 12.sp)
+                        NovaButton(
+                            text = "इस PC की Library स्थिति माँगें",
+                            onClick = {
+                                pcLibraryStatus = null
+                                val requestId = DeviceLinkManager.requestPcLibraryStatus(peer.id)
+                                pcLibraryStatusMessage = if (requestId != null) {
+                                    "अनुरोध सुरक्षित रूप से भेजा गया। PC पर अनुमति की प्रतीक्षा है।"
+                                } else {
+                                    "अनुरोध नहीं भेजा जा सका। PC की pairing और connection जाँचें।"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            type = NovaButtonType.SECONDARY
+                        )
+                    }
+                }
+                if (pcLibraryStatusMessage.isNotBlank()) {
+                    Text(pcLibraryStatusMessage, color = colors.textSecondary, fontSize = 11.sp)
+                }
+                pcLibraryStatus?.takeIf { it.optBoolean("ok") }?.let { snapshot ->
+                    Text(
+                        "PC पर ${snapshot.optInt("totalInstalled")} pack(s) • ${if (snapshot.optBoolean("truncated")) "सूची सीमित है" else "पूरी सूची"}",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp
+                    )
+                    snapshot.optJSONArray("packs")?.let { packs ->
+                        for (index in 0 until packs.length()) {
+                            val pack = packs.optJSONObject(index) ?: continue
+                            Text(
+                                "${pack.optString("name")} • ${pack.optString("task")} • ${pack.optString("language")} • ${pack.optString("version")} • ${if (pack.optBoolean("verified")) "Verified" else "Integrity failed"}",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
             }
         }
 
