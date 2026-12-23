@@ -74,6 +74,18 @@ object MeetingScribe {
         val possibleSpeaker = match.groupValues[2].trim().ifBlank { null }
         val text = match.groupValues[3].trim()
         if (text.isBlank()) return null
-        return MeetingTurn(timestamp, possibleSpeaker, text)
+
+        // ACTION:/DECISION:/QUESTION: are transcript markers, not attendee names.
+        // Preserve them in the text so the extraction rules can recognize them.
+        val marker = possibleSpeaker?.uppercase()?.replace(' ', '_')
+        val isMarker = timestamp == null && marker in setOf(
+            "ACTION", "ACTION_ITEM", "TODO", "DECISION", "QUESTION"
+        )
+        val isHindiMarker = timestamp == null && possibleSpeaker in setOf("कार्य", "निर्णय", "प्रश्न")
+        return if (isMarker || isHindiMarker) {
+            MeetingTurn(null, null, "$possibleSpeaker: $text")
+        } else {
+            MeetingTurn(timestamp, possibleSpeaker, text)
+        }
     }
 }
