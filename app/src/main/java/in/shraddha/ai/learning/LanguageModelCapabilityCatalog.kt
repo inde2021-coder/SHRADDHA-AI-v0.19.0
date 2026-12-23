@@ -14,7 +14,7 @@ object LanguageModelCapabilityCatalog {
         LanguageCapability("hi", "Hindi", "AI4Bharat IndicConformer / sherpa-onnx", State.READY_TO_DOWNLOAD,
             "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
             "Google ML Kit on-device translation (English ↔ Hindi)", State.READY_TO_DOWNLOAD,
-            "Android now has an explicit on-device translation screen and user-managed English/Hindi language packs. Once both packs are downloaded, text translation runs locally without sending the text to an AI server. This is a general-purpose model; review important translations."),
+            "Android now has an explicit on-device translation screen and user-managed English/Hindi language packs. After the Hindi pack is downloaded (English is built in), text translation runs locally without sending the text to an AI server. This is a general-purpose model; review important translations."),
         LanguageCapability("en", "English", "sherpa-onnx NeMo FastConformer / Whisper candidate", State.CANDIDATE_NOT_INTEGRATED,
             "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
             "Google ML Kit on-device translation (English built-in; Hindi/Marathi downloadable)", State.BUILT_IN,
