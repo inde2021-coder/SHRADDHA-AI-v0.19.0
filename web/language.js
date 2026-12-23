@@ -25,9 +25,8 @@ export function detectLanguage(text) {
   const value = String(text || '').normalize('NFC').toLowerCase().trim();
   if (!value || value.length > 5000) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
   const words = value.match(/[a-z']+|\p{Script=Devanagari}+/gu) || [];
-  const devanagari = /\p{Script=Devanagari}/u.test(value);
+  const devanagari = /\\p{Script=Devanagari}/u.test(value);
   const latin = /[a-z]/i.test(value);
-  if (devanagari && latin) return { language: 'UNKNOWN', languages: [], codeSwitched: true };
   const scores = {
     HINDI: words.filter(word => HINDI_LATIN.has(word) || HINDI_DEVANAGARI.includes(word)).length,
     MARATHI: words.filter(word => MARATHI_LATIN.has(word) || MARATHI_DEVANAGARI.includes(word)).length,
@@ -37,7 +36,15 @@ export function detectLanguage(text) {
   const ranked = Object.entries(scores).filter(([, score]) => score > 0).sort((a, b) => b[1] - a[1]);
   if (!ranked.length) return { language: 'UNKNOWN', languages: [], codeSwitched: false };
   const languages = ranked.map(([language]) => language);
-  if (languages.length > 1) return { language: 'UNKNOWN', languages, codeSwitched: true };
+  // Only label a mixture Hinglish when Hindi and English both have explicit
+  // markers and no third configured language is evidenced. Script mixing alone
+  // remains insufficient, and Marathi-English stays a generic mixed turn.
+  if (scores.HINDI > 0 && scores.ENGLISH > 0 && scores.MARATHI === 0 && scores.SANSKRIT === 0) {
+    return { language: 'HINGLISH', languages: ['HINDI', 'ENGLISH'], codeSwitched: true };
+  }
+  if (languages.length > 1 || (devanagari && latin)) {
+    return { language: 'UNKNOWN', languages, codeSwitched: true };
+  }
   return { language: languages[0], languages, codeSwitched: false };
 }
 export function normalizeLanguagePreference(value) {
