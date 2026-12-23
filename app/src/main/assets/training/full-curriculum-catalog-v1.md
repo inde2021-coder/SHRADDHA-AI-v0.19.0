@@ -1,7 +1,7 @@
 # Shraddha AI — Complete Training & Learning Curriculum Catalogue
 
 Date: 2026-11-26
-Status: Curriculum scope and structured syllabus specification. Twenty-seven versioned curriculum packs (nine foundational packs plus eighteen Gita chapter packs) are bundled in the APK and indexed into the encrypted offline Knowledge Library at first Chat use. The catalogue is broader than the current lesson corpus; specialist review, additional authored lessons, and separate speech/model integrations remain required.
+Status: Curriculum scope and structured syllabus specification. Twenty-eight versioned curriculum packs (ten foundational packs plus eighteen Gita chapter packs) are bundled in the APK and indexed into the encrypted offline Knowledge Library at first Chat use. The language-pathways pack adds graded starter lessons for Hindi, English, Marathi and Sanskrit plus a community-led, non-fabricated Pawari learning workflow. The catalogue is broader than the current lesson corpus; specialist review, additional authored lessons, and separate speech/model integrations remain required.
 
 ## Product-wide training rules
 
