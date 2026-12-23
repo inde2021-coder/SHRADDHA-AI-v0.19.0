@@ -111,6 +111,8 @@ class PersonalityPromptBuilderTest {
         assertTrue(prompt.contains("distinguish script conversion/transliteration as distinct from translation"))
         assertTrue(prompt.contains("literal translation, natural translation"))
         assertTrue(prompt.contains("Preserve code-switching and mark uncertain or region-specific forms"))
+        assertTrue(prompt.contains("Dictionary policy: For word-meaning requests"))
+        assertTrue(prompt.contains("Never invent entries or label unreviewed regional forms as standard"))
     }
 
     @Test
