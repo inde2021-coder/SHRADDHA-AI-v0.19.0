@@ -977,3 +977,14 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android APK Size Audit run `51217157925` SKIPPED (final audit opt-in नहीं दिया गया)। इस head पर API 34/35 final matrix या नया Android Gradle build run नहीं हुआ; पुराने Android CI result को इस head का प्रमाण नहीं माना जाएगा।
 - यह CI reconciliation है, नया feature verification नहीं। Macro Protocol अभी preview/approval-state तक सीमित है; real approved-action adapter इस UI path में connected नहीं। Meeting Scribe transcript-only है।
 - Android unit/build, API 34 फिर API 35 sequential matrix और APK/AAB size audit अभी coding-complete अंतिम verification के लिए pending हैं। कोई module DONE-VERIFIED mark नहीं किया गया।
+
+
+### 2026-12-23 — responsive UI source audit batch 1 (source inspection only)
+
+- Chat: message list is a weighted `LazyColumn`, input is a separate bottom row, keyboard handling uses `imePadding()`; input starts as an empty string and shows placeholder.
+- Agent Council: page scrolls vertically; goal input starts empty and shows placeholder. Goal editor currently has a fixed 112 dp height; keep under review for compact-height visual verification rather than changing without screenshot evidence.
+- Visual Lens: page scrolls vertically; preview height scales to 28% of screen height and clamps to 160–240 dp; question input starts empty. Result text has bounded 72–140 dp scrollable area.
+- People Memory: page scrolls vertically; name/relationship/notes start empty and show placeholders; consent toggles start false.
+- Voice, Device Center, Engineering Workbench, Communication Hub, Smart Home and Social Publishing source scan: main page containers use vertical scrolling; Chat and Visual Lens also have bounded inner scroll regions where needed.
+- This batch found no source-level evidence of placeholder text being injected as actual user input. This is not a screenshot/device overlap verification; actual 360 dp/short-height, keyboard-open and large-font checks remain pending.
+- No code/test changes were made in this audit batch; final Android tests remain deferred until coding completion.
