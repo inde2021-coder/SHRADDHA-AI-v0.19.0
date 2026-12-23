@@ -545,9 +545,11 @@ languageSelect?.addEventListener('change', () => {
   populateVoiceOptions();
   $('#voiceStatus').textContent = preference === 'PAWARI'
     ? 'पोवारी text mode सक्रिय है; प्रमाणित browser speech recognition और voice उपलब्ध नहीं हैं।'
-    : preference === 'AUTO' && !locale
-      ? 'इस device locale के लिए browser speech recognition उपलब्ध नहीं; text input से AUTO language policy काम करेगी।'
-      : 'जवाब की भाषा: ' + preference + (locale ? ' · voice locale ' + locale : '');
+    : preference === 'HINGLISH'
+      ? 'Hinglish text mode सक्रिय है; browser input Hindi locale से best-effort है, verified bilingual speech output उपलब्ध नहीं।'
+      : preference === 'AUTO' && !locale
+        ? 'इस device locale के लिए browser speech recognition उपलब्ध नहीं; text input से AUTO language policy काम करेगी।'
+        : 'जवाब की भाषा: ' + preference + (locale ? ' · recognition locale ' + locale : '');
 });
 
 pawariLocalitySelect?.addEventListener('change', () => {
