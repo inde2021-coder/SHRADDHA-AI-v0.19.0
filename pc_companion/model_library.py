@@ -268,7 +268,7 @@ def runtime_environment(pack: dict, library_root: str | Path | None = None) -> d
         raise ValueError("The trusted model library root is missing or is a symbolic link.")
     trusted_root = trusted_library.resolve()
     if root.parent != trusted_root or root.name != pack.get("id"):
-        raise ValueError("Selected model pack must be an immediate child of the trusted Library root.")
+        raise ValueError("Selected model pack must be an immediate child of the trusted Library root; outside paths are not allowed.")
     manifest = _load_and_validate_manifest(root)
     if manifest["id"] != pack.get("id"):
         raise ValueError("Selected model pack ID does not match its installed manifest.")
