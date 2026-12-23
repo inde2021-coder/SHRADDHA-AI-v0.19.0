@@ -11,7 +11,7 @@ from pc_companion.model_library import (
     remove_pack,
     runtime_environment,
     apply_runtime_environment,
-    deactivate_runtime_environment,
+    deactivate_pack_runtime,
 )
 
 
@@ -204,8 +204,7 @@ class ModelLibraryTests(unittest.TestCase):
             active = runtime_environment(pack, library_root=library)
             environment = dict(active)
             environment["SHRADDHA_ASR_MODEL_EN"] = "/models/other/model.onnx"
-            remove_pack("hi-asr-test", library, confirm=True)
-            deactivate_runtime_environment(active, environment)
+            deactivate_pack_runtime(library / "hi-asr-test", environment)
             self.assertNotIn("SHRADDHA_ASR_MODEL_HI", environment)
             self.assertEqual(environment["SHRADDHA_ASR_MODEL_EN"], "/models/other/model.onnx")
 
