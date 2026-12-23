@@ -1119,3 +1119,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Audit में मिला कि Universal Command Planner prompt Windows के लिए CLICK_TEXT / TYPE_TEXT / SCROLL actions बताता था, जबकि registered `WindowsCompanionCommandAdapter` केवल `OPEN_APP` advertise और dispatch करता है। Registry उन्हें fail-closed रोकता था, लेकिन planner contract भ्रामक था।
 - Prompt अब Windows के लिए केवल `OPEN_APP` plan करता है; unsupported PC actions पर empty plan देता है। Android live-screen verification और Windows PC UIA evidence के बीच कोई cross-platform substitution नहीं है।
 - Verification: source contract alignment inspected and committed; इस turn में automated tests/device tests नहीं चलाए गए। API 34/35 और APK/AAB size audit final consolidated verification में pending हैं। No module marked DONE-VERIFIED.
+
+
+## 2026-12-23 — Windows FAILED-step retry reconciliation correction
+- Audit में मिला कि `retryInterruptedWorkflow` Windows branch `FAILED` command-step को भी lookup करता था, लेकिन उसे `reconcileForCapability()` में भेजता था; वह API केवल `UNCERTAIN` state से reconciliation स्वीकार करती है। इसलिए user द्वारा PC पर action न होने की पुष्टि के बाद भी पहले से `FAILED` step retry नहीं हो पाता था।
+- Fix: `UNCERTAIN` पर user-attested reconciliation पहले की तरह अनिवार्य है; पहले से `FAILED` step को उसी सुरक्षित state में retry source बनाया जाता है, बशर्ते attempt सीमा (2) पार न हुई हो। `RUNNING`/अन्य states fail-closed रहती हैं। कोई automatic retry नहीं जोड़ा गया।
+- Source commit: 3f603af2f3e483a54c60a6612abb522c07ab6670। इस बदलाव के लिए automated tests इस turn में नहीं चलाए गए; current commit का CI result pending है। API 34/35 और APK/AAB audit final consolidated verification में pending हैं। No module marked DONE-VERIFIED.
