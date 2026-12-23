@@ -24,6 +24,7 @@ class MeetingScribeTest {
         assertNull(notes.turns[0].speaker)
         assertTrue(notes.actionItems.any { it.contains("ACTION:") })
         assertTrue(notes.actionItems.any { it.contains("verify the release build") })
+        assertEquals("00:35", notes.turns.last().timestamp)
         assertTrue(notes.decisions.any { it.contains("DECISION:") })
     }
 
