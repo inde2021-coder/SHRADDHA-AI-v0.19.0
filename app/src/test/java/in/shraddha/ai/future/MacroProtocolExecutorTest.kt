@@ -221,4 +221,14 @@ class MacroProtocolExecutorTest {
         val preexisting = evidence(absentBefore = false)
         assertEquals(WorkflowStatus.FAILED, executor.verifyCurrentStep(preexisting).status)
     }
+
+    @Test fun oversizedVerificationEvidenceFailsClosed() {
+        val adapter = FakeAdapter(setOf(OperatorActionType.OPEN_APP))
+        val executor = MacroProtocolExecutor(registry(adapter))
+        executor.start(plan(OperatorActionType.OPEN_APP))
+        executor.approveCurrentStep(true)
+        executor.executeApprovedStep()
+        val oversized = evidence().copy(visibleText = listOf("x".repeat(2_001)))
+        assertEquals(WorkflowStatus.FAILED, executor.verifyCurrentStep(oversized).status)
+    }
 }
