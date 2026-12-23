@@ -4,6 +4,7 @@
 - Base: midnight navy (#070B14); layered deep-teal panels (#0C202D, #102B37, #173540).
 - Accents: luminous cyan (#68E7EA), aqua (#8CE8E7), cool mint status (#69E7C0).
 - Shared glass cards and top bars cap their content width at 760dp and center on wide windows; phone layouts continue to use the available width.
+- Settings, Voice and Chat workspaces also center their primary content column at a 760dp maximum on wide windows; narrow phone layouts remain full-width. This keeps controls, settings rows and voice controls from spreading across ultra-wide displays.
 - Chat message bubbles also cap at 760dp while preserving start/end alignment, preventing long messages from stretching across ultra-wide windows.
 - Hero: large animated orb beside concise identity and voice action.
 - Home ring animation is fully suspended (not merely frozen at a zero target) when Reduced Motion is enabled; the Voice workspace orb is capped at 360dp so tablet and split-window layouts do not scale it without bound.
