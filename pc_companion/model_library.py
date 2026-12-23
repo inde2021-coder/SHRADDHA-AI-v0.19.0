@@ -195,6 +195,37 @@ def list_installed(library_root: str | Path | None = None, verify: bool = True) 
     return entries
 
 
+
+def public_status_snapshot(library_root: str | Path | None = None, *, limit: int = 64) -> dict:
+    """Return a bounded, path-free inventory suitable for explicit paired-device status sharing."""
+    if type(limit) is not int or not 1 <= limit <= 64:
+        raise ValueError("Library status limit must be between 1 and 64.")
+    installed = list_installed(library_root, verify=True)
+    packs = []
+    for item in installed[:limit]:
+        pack_id = item.get("id")
+        if not isinstance(pack_id, str) or not PACK_ID.fullmatch(pack_id):
+            continue
+        verified = item.get("verified") is True
+        error = item.get("error")
+        packs.append({
+            "id": pack_id,
+            "name": str(item.get("name", pack_id))[:100],
+            "task": item.get("task") if item.get("task") in TASKS else "unknown",
+            "language": item.get("language") if item.get("language") in LANGUAGES else "unknown",
+            "version": str(item.get("version", ""))[:64],
+            "verified": verified,
+            "status": "verified" if verified else "integrity_failed",
+        })
+    return {
+        "schema": "shraddha-library-status/v1",
+        "generatedAt": int(__import__("time").time() * 1000),
+        "totalInstalled": len(installed),
+        "truncated": len(installed) > limit,
+        "packs": packs,
+    }
+
+
 def remove_pack(pack_id: str, library_root: str | Path | None = None, *, confirm: bool = False) -> None:
     """Remove only an exact installed pack ID after explicit caller confirmation."""
     if not confirm:
