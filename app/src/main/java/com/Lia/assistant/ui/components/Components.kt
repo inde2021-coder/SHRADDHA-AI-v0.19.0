@@ -386,6 +386,7 @@ fun NovaMessageBubble(
     ) {
         Box(
             modifier = Modifier
+                .widthIn(max = 760.dp)
                 .depthSurface(shape = shape, elevation = if (isUser) 1.dp else 3.dp)
                 .clip(shape)
                 .background(bubbleBg)
