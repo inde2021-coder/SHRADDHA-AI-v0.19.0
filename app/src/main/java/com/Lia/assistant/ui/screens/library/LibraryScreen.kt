@@ -133,6 +133,15 @@ fun LibraryScreen(navController: NavController) {
         )
 
         LibraryEntry(
+            title = "बायोमेट्रिक मॉडल",
+            detail = "Face, speaker-similarity और anti-spoofing ONNX मॉडल केवल संबंधित biometric सुविधा के समय user action से install होते हैं। ये identity का पक्का प्रमाण या अकेला authentication factor नहीं हैं।",
+            action = "People Memory / Biometric सुविधा खोलें",
+            onClick = { navController.navigate("people_memory") },
+            secondaryAction = "मॉडल लाइसेंस और सीमाएँ देखें",
+            onSecondaryClick = { navController.navigate("plugins") }
+        )
+
+        LibraryEntry(
             title = "आधिकारिक लाइब्रेरी और प्लगइन स्रोत",
             detail = "Publisher की official documentation/release pages, allowlisted downloads और download history। बाहरी APK, JAR, DEX या script अपने-आप install/execute नहीं होते।",
             action = "आधिकारिक लाइब्रेरी खोलें",
