@@ -26,6 +26,14 @@ RATING_FIELDS = (
     "issues",
     "reviewer_notes",
     "reviewer_id",
+    "reviewer_qualification",
+    "reviewer_consent",
+    "reviewer_verdict",
+    "corrected_text",
+    "reviewer_date",
+    "approval_reference",
+    "model_version",
+    "prompt_version",
 )
 
 
@@ -98,7 +106,7 @@ def summarize(input_path: Path):
     sample_reviewers = {language: {} for language in LANGUAGES}
     seen_reviews = set()
     incomplete_reviews = {language: 0 for language in LANGUAGES}
-    required = {"sample_id", "language", "reviewer_id", *RATING_FIELDS[:5]}
+    required = {"sample_id", "language", "reviewer_id", *RATING_FIELDS[:5],\n                "reviewer_qualification", "reviewer_consent", "reviewer_verdict",\n                "reviewer_date", "approval_reference", "model_version", "prompt_version"}
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
@@ -113,6 +121,20 @@ def summarize(input_path: Path):
                 raise ReviewDataError(f"row {row_number}: invalid sample_id")
             if not reviewer_id or len(reviewer_id) > 120 or "\x00" in reviewer_id:
                 raise ReviewDataError(f"row {row_number}: reviewer_id is required for every review")
+            # A reviewer must disclose relevant qualifications and explicitly consent
+            # to the handling of their review. The tool checks declarations, not truth.
+            qualification = row.get("reviewer_qualification", "").strip()
+            consent = row.get("reviewer_consent", "").strip().casefold()
+            if not qualification or len(qualification) > 1000:
+                raise ReviewDataError(f"row {row_number}: reviewer_qualification is required")
+            if consent not in {"yes", "true", "1", "consented"}:
+                raise ReviewDataError(f"row {row_number}: explicit reviewer_consent is required")
+            verdict = row.get("reviewer_verdict", "").strip().casefold()
+            if verdict not in {"correct", "minor issue", "major issue", "unsafe"}:
+                raise ReviewDataError(f"row {row_number}: reviewer_verdict must be correct/minor issue/major issue/unsafe")
+            for field in ("reviewer_date", "approval_reference", "model_version", "prompt_version"):
+                if not row.get(field, "").strip():
+                    raise ReviewDataError(f"row {row_number}: {field} is required")
             review_key = (language, sample_id, reviewer_id)
             if review_key in seen_reviews:
                 raise ReviewDataError(f"row {row_number}: duplicate review by the same reviewer for sample {sample_id}")
@@ -145,7 +167,7 @@ def summarize(input_path: Path):
         if not samples or covered != len(samples) or incomplete_reviews[language]:
             print(f"  GATE: pending — two reviewers per sample and complete ratings required (incomplete review rows={incomplete_reviews[language]})")
         else:
-            print("  GATE: reviewer coverage and rating completeness met; specialist sign-off and adjudication still require human verification")
+            print("  GATE: reviewer coverage and rating completeness met; qualification evidence, approval signatures and disagreement adjudication still require independent human verification")
 
 
 def main(argv=None):
