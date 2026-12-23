@@ -1791,17 +1791,30 @@ class MainActivity : AppCompatActivity() {
             val query=edit("Search saved memories","दुकान, project, device...")
             val graphResult=TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize=12f; setPadding(dp(12),dp(12),dp(12),dp(12)); background=rounded(0xFF0C1525.toInt(),14) }
             addView(label); addView(kind); addView(note); addView(query); addView(graphResult)
-            val memoryPrefs=getSharedPreferences("shraddha_knowledge_graph", MODE_PRIVATE)
-            fun graphArray()=runCatching { JSONArray(memoryPrefs.getString("nodes","[]")) }.getOrElse { JSONArray() }
-            addView(actionButton("Save knowledge node","Explicitly user-entered local memory") {
+            val persistentGraph = `in`.shraddha.ai.future.PersistentKnowledgeGraph(this@MainActivity)
+            addView(actionButton("Save knowledge node","Explicitly user-entered • Android Keystore encrypted local graph") {
                 if(label.text.isNullOrBlank()) { graphResult.text="Memory title जरूरी है।"; return@actionButton }
-                val arr=graphArray(); arr.put(JSONObject().put("id","n-${System.currentTimeMillis()}").put("label",label.text.toString().trim()).put("kind",kind.text.toString().trim().ifBlank { "Note" }).put("note",note.text.toString().take(1000)).put("updated",System.currentTimeMillis()))
-                memoryPrefs.edit().putString("nodes",arr.toString()).apply(); `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("knowledge_node","saved",label.text.toString()); graphResult.text="Memory locally saved. Total nodes: ${arr.length()}"
+                runCatching {
+                    val graph = persistentGraph.load().getOrThrow()
+                    val id = "n-${System.currentTimeMillis()}"
+                    graph.upsert(`in`.shraddha.ai.future.KnowledgeNode(
+                        id, label.text.toString().trim(), kind.text.toString().trim().ifBlank { "Note" },
+                        note.text.toString().take(1000), System.currentTimeMillis()
+                    ))
+                    persistentGraph.save(graph).getOrThrow()
+                    `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("knowledge_node","encrypted_saved",label.text.toString())
+                    graphResult.text="Memory encrypted and saved on this device. Total nodes: ${graph.allNodes().size}"
+                }.onFailure { graphResult.text="Encrypted memory save failed: ${it.message}" }
             })
-            addView(actionButton("Search knowledge graph","Search titles, categories and notes") {
-                val q=query.text.toString().trim(); val arr=graphArray()
-                val hits=(0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optString("label").contains(q,true) || it.optString("kind").contains(q,true) || it.optString("note").contains(q,true) }
-                graphResult.text=if(hits.isEmpty()) "कोई matching memory नहीं मिली।" else hits.joinToString("\n\n") { "${it.optString("label")} [${it.optString("kind")}]\n${it.optString("note")}" }
+            addView(actionButton("Search knowledge graph","Offline multilingual semantic search • encrypted local notes only") {
+                val q=query.text.toString().trim()
+                runCatching {
+                    val graph = persistentGraph.load().getOrThrow()
+                    val hits = `in`.shraddha.ai.future.KnowledgeGraphSemanticSearch.search(graph, q, 10)
+                    graphResult.text = if(hits.isEmpty()) "कोई matching memory नहीं मिली।" else hits.joinToString("\n\n") {
+                        "${it.label} [${it.kind}]\n${it.note}"
+                    }
+                }.onFailure { graphResult.text="Encrypted memory search failed: ${it.message}" }
             })
         }
         addAdvancedFeatureStudios(root)
