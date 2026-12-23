@@ -163,6 +163,8 @@ object DeviceLinkManager {
     @Volatile var onScreenFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
+    // Dedicated listener avoids clobbering the legacy Device Center message callback.
+    @Volatile var onTranslationResponse: ((JSONObject) -> Unit)? = null
     @Volatile var onProactiveReturn: ((String, String) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onVoiceCallSignal: ((String, String, JSONObject) -> Unit)? = null
@@ -721,7 +723,9 @@ object DeviceLinkManager {
                                     payload.put("type", "translation_response").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
                                         .put("requestId", requestId)
-                                    onPeerMessage?.invoke(payload)
+                                    val translationConsumer = onTranslationResponse
+                                    if (translationConsumer != null) translationConsumer.invoke(payload)
+                                    else onPeerMessage?.invoke(payload)
                                 }
                                 else -> onStatus?.invoke("Unsupported encrypted peer message blocked.")
                             }
