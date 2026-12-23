@@ -1016,3 +1016,14 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - PR #427 का WhatsApp path केवल MessageCompose खोलता है; recipient/message user स्वयं भरता है, SHRADDHA review करता है, फिर WhatsApp में अंतिम Send user दबाता है। Inbox reading, background auto-send और Business API integration नहीं है। PR #427 अलग open PR है; इसे #423 में merged नहीं माना जाए।
 - #424 source audit: semantic retrieval existing Android-Keystore encrypted Knowledge Graph पर wired है; `PersistentKnowledgeGraph.search()` → `KnowledgeGraphSemanticSearch.search()` → `LocalKnowledgeConversationBridge.retrieve()` flow मिला। इसे neural embedding/LLM search नहीं, deterministic Unicode word + character n-gram retrieval कहना सही है।
 - API 34/35 emulator matrix, consolidated Android Gradle/unit build, APK/AAB final audit और physical-device checks अभी pending हैं; user preference के अनुसार coding/integration पूरा होने से पहले इन्हें शुरू नहीं करना है।
+
+
+### 2026-12-23 — PC WhatsApp command-to-send flow audit
+
+- `universal_task_planner.py` में explicit one-recipient WhatsApp command (English + Hindi pattern) recipient और exact quoted message निकालकर `whatsapp.messaging/send_message` step बनाता है; message limit 1,000 chars है।
+- `WhatsAppWebAdapter` केवल official HTTPS `web.whatsapp.com` origin पर चलता है; exact unique visible chat row और active chat heading verify करता है; composer में exact message भरने के बाद unique enabled Send button क्लिक करता है।
+- Post-send verification के लिए composer empty, message count increase और sent indicator आवश्यक हैं। इनमें से कोई प्रमाण न मिले तो workflow VERIFIED नहीं होगा; adapter स्वयं retry नहीं करता।
+- यह PC Companion का visible WhatsApp Web UI automation path है; Business API नहीं। इसे Android `wa.me` handoff से अलग समझें: Android पर user स्वयं WhatsApp Send दबाता है, जबकि PC path explicit send command पर visible UI में Send click करता है।
+- सीमाएँ: recipient का exact chat label/number visible list में होना चाहिए; WhatsApp Web में पहले user sign-in करे। Chat reading/searching और bulk messaging इस adapter में implemented नहीं हैं।
+- यह source audit है; live WhatsApp account पर कोई message नहीं भेजा गया और कोई runtime send test नहीं किया गया।
+- Latest active branch head `be7c696f0c3a6c7be3bfffdeace44105de0d3971`: Branch CI `51219193913` SUCCESS, Digital Life Core `51219200288` SUCCESS, Windows Companion `51219200422` SUCCESS, multilingual voice validation `51219200463` SUCCESS; APK Size Audit `51219200243` SKIPPED।
