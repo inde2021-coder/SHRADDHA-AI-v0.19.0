@@ -924,6 +924,23 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 capturedAt = System.currentTimeMillis(), elements = found
             )
         }
+        /**
+         * Capture a fresh post-dispatch Accessibility snapshot and convert it to
+         * bounded macro evidence. The caller must capture the before snapshot
+         * immediately before dispatch and must not reuse evidence for another step.
+         */
+        fun captureMacroVerificationEvidence(
+            before: ScreenSnapshot,
+            expectedVisibleText: String
+        ): `in`.shraddha.ai.future.MacroProtocolVerificationEvidence? {
+            val after = captureVisibleScreen() ?: return null
+            return `in`.shraddha.ai.future.MacroProtocolScreenEvidence.fromSnapshots(
+                before = before,
+                after = after,
+                expectedVisibleText = expectedVisibleText
+            )
+        }
+
         fun clickVisibleText(
             label: String,
             expectedId: String? = null,
