@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLanguagePolicyPrompt, normalizeLanguagePreference } from '../language-policy.js';
+import { buildLanguagePolicyPrompt, normalizeLanguagePreference, normalizePawariLocality } from '../language-policy.js';
 import {
   normalizeLanguagePreference as normalizeWebLanguagePreference,
   speechRecognitionLocale,
@@ -101,4 +101,13 @@ test('Web language detection preserves code-switching and avoids script-only gue
   assert.equal(detectLanguage('पावरी बोली').language, 'UNKNOWN');
   assert.equal(detectLanguage('').language, 'UNKNOWN');
   assert.equal(detectLanguage('hello '.repeat(1001)).language, 'UNKNOWN');
+});
+test('Pawari locality is allowlisted and only affects selected Pawari prompts', () => {
+  assert.equal(normalizePawariLocality('pawari-balaghat-mp'), 'pawari-balaghat-mp');
+  assert.equal(normalizePawariLocality('unknown-village'), '');
+  const prompt = buildLanguagePolicyPrompt('माझे शब्द जसे आहेत तसे ठेवा', 'PAWARI', 'powari-gondia-mh');
+  assert.match(prompt, /Gondia, Maharashtra/);
+  assert.match(prompt, /Treat it only as a locality hint/);
+  const ignored = buildLanguagePolicyPrompt('hello', 'ENGLISH', 'pawari-balaghat-mp');
+  assert.doesNotMatch(ignored, /Balaghat, Madhya Pradesh/);
 });
