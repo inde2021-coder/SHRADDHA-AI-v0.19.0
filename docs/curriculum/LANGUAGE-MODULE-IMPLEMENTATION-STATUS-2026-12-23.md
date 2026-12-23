@@ -49,10 +49,10 @@ These are implementation changes, not a module-completion claim. The consolidate
 
 | Language | Text chat | ASR | TTS | Translation |
 |---|---|---|---|---|
-| Hindi | Supported by configured chat providers | Android/PC model path; installation/device validation required | Android local pack or installed offline system voice; PC IndicF5 requires consented reference voice | PC local IndicTrans2; Android native translation model not integrated |
-| English | Supported by configured chat providers | PC local model path; Android/browser support depends on installed recognizer | Android local pack/system voice; PC IndicF5 does not provide English | PC local IndicTrans2 |
+| Hindi | Supported by configured chat providers | Android/PC model path; installation/device validation required | Android local pack or installed offline system voice; PC IndicF5 requires consented reference voice | Android ML Kit Hindi pack + built-in English; PC local IndicTrans2 |
+| English | Supported by configured chat providers | PC local model path; Android/browser support depends on installed recognizer | Android local pack/system voice; PC IndicF5 does not provide English | Android built-in English pivot + downloaded Hindi/Marathi packs; PC local IndicTrans2 |
 | Hinglish | Prompt-policy support; mixed-language replies follow the user's mixture | Uses Hindi/English recognition locale; no separate verified bilingual ASR model | Text-only until a verified bilingual voice exists; no Hindi-only substitution | Translate through Hindi/English routes, not a separate Hinglish model |
-| Marathi | Supported by configured chat providers | Android/PC model path; installation/device validation required | Android imported pack/system voice; PC IndicF5 with consent | PC local IndicTrans2 |
+| Marathi | Supported by configured chat providers | Android/PC model path; installation/device validation required | Android imported pack/system voice; PC IndicF5 with consent | Android ML Kit Marathi pack + built-in English; PC local IndicTrans2 |
 | Sanskrit | Prompt-policy support; grammar accuracy still needs specialist review | Android candidate/model path and device validation required; PC ASR disabled | Android imported pack/system voice; PC IndicF5 does not provide Sanskrit | PC local IndicTrans2; specialist evaluation required |
 | Powari / Pawari | Experimental text mode only; locality-aware prompt and reviewed/reference resources | Not available / community validation required | Not available; never substitute Hindi or Marathi | Community validation and licensed corpus required |
 
@@ -71,7 +71,7 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - Expand the new graded starter lessons into comprehensive educator-reviewed packs and dictionaries; Pawari entries must remain community-reviewed and locality-tagged rather than fabricated.
 - Native-speaker validation for Marathi/Sanskrit speech quality and all Powari locality-specific content.
 - Licensed, installed and verified per-language model assets on release devices; a selector entry is not proof of model availability.
-- Native Android offline translation model remains unintegrated. Translation is available through the configured chat provider while online; local offline IndicTrans2 is available only in the optional paired-PC Language Lab when its licensed checkpoints are installed.
+- Native Android offline translation now has an explicit ML Kit screen/runtime for English, Hindi and Marathi. English is built in; Hindi/Marathi packs are explicitly downloaded over Wi-Fi and managed on-device. It does not yet replace the general chat model or add Sanskrit/Pawari translation. PC local IndicTrans2 remains a separate optional Language Lab capability.
 - Unified PC conversational language preference/auto-detection if PC chat is part of the release promise.
 - Consolidated Android, Web/backend and Windows PC tests after the final implementation commit, followed by device/native-speaker validation.
 
@@ -82,3 +82,14 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 - Bumped the registered pathway pack to version 1.1.0 and added installer assertions for its asset path and version.
 - Added a Home Screen shortcut to the existing Plugin Manager / official Library entry. This reuses the current official download browser and history instead of creating a second download store.
 - This is an implementation record, not a completion claim. No tests, APK builds, device runs or merge were performed as part of this update. The remaining release blockers above still apply.
+
+
+## 2026-12-23 Android offline translation integration (coding only)
+
+- Added the official ML Kit Android translation dependency (17.0.3) and an app-private runtime that explicitly manages downloaded translation packs.
+- Added a dedicated Offline Translation screen reachable from the Home Screen. Users can download/remove Hindi and Marathi packs, select source/target languages, translate text, and copy the result.
+- English is treated as ML Kit's built-in pivot language; it is not offered as a downloadable/deletable pack. Hindi and Marathi packs are downloaded only on explicit user action and Wi-Fi.
+- Translation requires installed language models and never silently falls back to a cloud provider. Input/output limits and supported-language allowlists are enforced.
+- Android offline translation scope is English ↔ Hindi and English ↔ Marathi, plus Hindi ↔ Marathi using English as an intermediate language. Sanskrit and Pawari remain unsupported by this Android engine.
+- The screen includes attribution and warns that translation is intended for general use; non-English pairs can lose quality through the English pivot.
+- Added pure policy unit tests for supported languages, installed-pack requirements and input/output limits. Tests have not been run, and no APK/device/API 34/API 35 tests have been started, per the test-last instruction.
