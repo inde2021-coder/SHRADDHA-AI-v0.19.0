@@ -63,6 +63,8 @@ class LanguageRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
             runtime.translate("नमस्ते hello", "auto", "en")
         with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
+            runtime.translate("hello bhai please help", "auto", "mr")
+        with self.assertRaisesRegex(LanguageRuntimeError, "mixed, ambiguous"):
             runtime.translate("unfamiliar roman words", "auto", "hi")
 
 
