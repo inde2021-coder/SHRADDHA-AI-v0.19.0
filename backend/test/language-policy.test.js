@@ -31,6 +31,8 @@ test('AUTO policy mirrors clear code-switching without unnecessary clarification
   const prompt = buildLanguagePolicyPrompt('नमस्ते hello, kaise ho?', 'AUTO');
   assert.match(prompt, /When two configured languages are clearly present/);
   assert.match(prompt, /do not ask which language the user meant/);
+  assert.match(prompt, /distinguish transliteration or script conversion from translation/);
+  assert.match(prompt, /literal translation, natural translation/);
   assert.match(prompt, /keep those words unchanged/);
 });
 
