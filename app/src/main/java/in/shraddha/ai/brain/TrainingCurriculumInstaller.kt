@@ -41,7 +41,7 @@ object TrainingCurriculumInstaller {
         Pack("curriculum_five_language_learning_v1", "Five-Language Learning", "1.0.0",
             "training/five-language-hi-en-sa-mr-pawari.md",
             setOf("Hindi", "English", "Sanskrit", "Marathi", "Pawari"), "All ages"),
-        Pack("curriculum_language_pathways_v1", "Language Learning Pathways — Graded Lessons", "1.0.0",
+        Pack("curriculum_language_pathways_v1", "Language Learning Pathways — Graded Lessons", "1.1.0",
             "training/language-learning-pathways-v1.md",
             setOf("Hindi", "English", "Sanskrit", "Marathi", "Pawari"), "All ages"),
         Pack("curriculum_full_catalog_v1", "Complete Training Curriculum Catalogue", "1.0.0",
