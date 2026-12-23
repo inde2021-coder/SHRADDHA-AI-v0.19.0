@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
@@ -219,7 +220,7 @@ def public_status_snapshot(library_root: str | Path | None = None, *, limit: int
         })
     return {
         "schema": "shraddha-library-status/v1",
-        "generatedAt": int(__import__("time").time() * 1000),
+        "generatedAt": int(time.time() * 1000),
         "totalInstalled": len(installed),
         "truncated": len(installed) > limit,
         "packs": packs,
