@@ -60,4 +60,30 @@ class CommandExecutionJournalRecoveryTest {
             selectLatestRecoveryPlan(listOf(other), "u_original", setOf("open_app"))
         )
     }
+
+    @Test fun onlyVerifiedInterruptedStatesCanBeCompleted() {
+        assertEquals(
+            CommandStepState.SUCCEEDED,
+            verifiedCompletionTargetState(CommandStepState.UNCERTAIN, "operator_screen_journal_verified")
+        )
+        assertEquals(
+            CommandStepState.SUCCEEDED,
+            verifiedCompletionTargetState(CommandStepState.FAILED, "user_manually_verified_pc")
+        )
+    }
+
+    @Test fun pendingOrRunningStepsCannotBeMarkedCompleteByRecoveryEvidence() {
+        assertNull(
+            verifiedCompletionTargetState(CommandStepState.PENDING, "operator_screen_journal_verified")
+        )
+        assertNull(
+            verifiedCompletionTargetState(CommandStepState.RUNNING, "user_manually_verified_pc")
+        )
+    }
+
+    @Test fun unapprovedEvidenceCodesCannotCompleteAnInterruptedStep() {
+        assertNull(
+            verifiedCompletionTargetState(CommandStepState.UNCERTAIN, "transport_acknowledged")
+        )
+    }
 }
