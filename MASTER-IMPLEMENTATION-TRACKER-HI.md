@@ -1169,3 +1169,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commit: `0147f57e6304492b08c59de3d489a339ef14999e`. Visual runtime/screenshot verification remains pending; no UI module marked DONE-VERIFIED.
 
 - Profile keyboard-inset follow-up: full screen scan found `ProfileScreen` has editable display-name fields but was absent from the earlier keyboard-inset batch. Added `imePadding()` before its scroll container so the active field and Save action can remain reachable while the keyboard is open. Source commit: `59fadc3da4f22bcc588ecdc0125318c7c0799841`. Device visual verification is pending.
+
+
+## 2026-12-23 — Form-heavy screens keyboard-inset audit (follow-up batch)
+- Added `imePadding()` ahead of the scroll containers on Offline Task Handoff, App Builder Studio, CAD / 3D Studio, Data Vault, Expert Studio, Conversation History search, Offline Model, and Forge screens. This keeps focused inputs and lower form actions reachable when the Android keyboard is open.
+- Source commits: `3b01a0ffe667fa0e7c1620b9e9dda9e5d4c0f9a4`, `f651d037d85e3274c657b1ebfd001a5b1ff1765a`, `e8996f4ce98b5e778a8c1396fcbbe6f141566411`, `745113870761af7c8f70beabb750d8ff871f2e37`, `e78c2cce7b0f69961be330e18fc18f1cb29376f5`, `994f41f4124c771fa17e2a7de1c8cc3a30520065`, `4442ca41cfda2465b233005ab18e77eaba5b3d4a`, `a300d1bd87a79f6afb1df347ad48a7b2c5d1e8ff`.
+- Audit cross-check: Agent Council, People Memory, Device Center, Engineering Workbench, Communication Hub, Phone Call Agent, Plugin Manager, Project Lab, API Keys, Settings, Matter Commissioning, Smart Home, Social Publishing, YouTube Publishing, and Visual Lens already have keyboard insets on their main editable layouts. Screens with no editable text input were not changed.
+- Verification is source-level only; Gradle/device visual checks have not been run for this batch. API 34/35 emulator matrix and APK/AAB size audit remain deferred until the complete implementation is ready. No module marked DONE-VERIFIED.
