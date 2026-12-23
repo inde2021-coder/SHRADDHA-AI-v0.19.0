@@ -142,6 +142,18 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun androidPcWebParityVectorsStayConservativeAcrossScripts() {
+        assertEquals("HINGLISH", LanguageDetector.detect("theek ho mujhe batao"))
+        assertEquals("HINGLISH", LanguageDetector.detect("tumhe kya chahiye"))
+        assertEquals("MARATHI", LanguageDetector.detect("आहेत आणि मला"))
+        assertEquals("SANSKRIT", LanguageDetector.detect("भवति गच्छामि"))
+        assertEquals("HINGLISH", LanguageDetector.detect("नमस्ते hello"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("मला please help"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("unfamiliar roman words"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("पावरी अज्ञात वाक्य"))
+    }
+
+    @Test
     fun detectsMarathiDevanagariUsingLanguageMarkers() {
         assertEquals("MARATHI", LanguageDetector.detect("मला पाणी पाहिजे नाही"))
         assertEquals("MARATHI", LanguageDetector.detect("तुम्ही कुठे आहात"))
