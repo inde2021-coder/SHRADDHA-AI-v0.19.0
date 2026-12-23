@@ -23,6 +23,7 @@ class LanguageDetectorTest {
     @Test
     fun testDevanagariHindi() {
         assertEquals("HINDI", LanguageDetector.detect("नमस्ते, आप कैसे हैं?"))
+        assertEquals("HINDI", LanguageDetector.detect("नमस्ते"))
         assertEquals("HINDI", LanguageDetector.detect("क्या हाल है"))
     }
 
