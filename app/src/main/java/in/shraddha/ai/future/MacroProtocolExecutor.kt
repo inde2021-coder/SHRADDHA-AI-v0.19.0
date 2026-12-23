@@ -58,6 +58,14 @@ class MacroProtocolExecutor(
         return updated
     }
 
+    /** Resume a declined/paused step; WorkflowEngine re-enters its fresh approval gate. */
+    @Synchronized
+    fun resume(): WorkflowSnapshot {
+        val current = requireSnapshot()
+        snapshot = engine.resume(current)
+        return snapshot!!
+    }
+
     /** Dispatch exactly the currently approved step. Calling twice cannot replay the action. */
     @Synchronized
     fun executeApprovedStep(): WorkflowSnapshot {
