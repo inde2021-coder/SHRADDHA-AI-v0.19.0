@@ -57,6 +57,7 @@ import androidx.navigation.NavController
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.AssistantAvatarMedia
 import com.Lia.assistant.ui.theme.LocalNovaColors
+import com.Lia.assistant.ui.theme.LocalNovaReducedMotion
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import com.Lia.assistant.voice.VoiceSessionManager
@@ -66,6 +67,7 @@ import `in`.shraddha.ai.R
 @Composable
 fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current
+    val reducedMotion = LocalNovaReducedMotion.current
     val orbState by VoiceSessionManager.state.collectAsState()
     val assistantName = appState.assistantName.ifBlank { "Shraddha AI" }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
@@ -83,13 +85,13 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val ringTransition = rememberInfiniteTransition(label = "shraddha-home-rings")
     val ringRotation by ringTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = if (reducedMotion) 0f else 360f,
         animationSpec = infiniteRepeatable(tween(12_000, easing = LinearEasing)),
         label = "shraddha-home-ring-rotation"
     )
     val reverseRotation by ringTransition.animateFloat(
         initialValue = 360f,
-        targetValue = 0f,
+        targetValue = if (reducedMotion) 360f else 0f,
         animationSpec = infiniteRepeatable(tween(17_000, easing = LinearEasing)),
         label = "shraddha-home-ring-reverse"
     )
