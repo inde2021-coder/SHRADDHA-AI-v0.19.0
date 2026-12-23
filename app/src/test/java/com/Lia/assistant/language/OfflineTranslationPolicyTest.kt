@@ -49,6 +49,11 @@ class OfflineTranslationPolicyTest {
         }.isSuccess)
     }
 
+    @Test fun inputAcceptsTheExactConfiguredCharacterLimit() {
+        val input = "x".repeat(OfflineTranslationPolicy.MAX_INPUT_CHARS)
+        assertEquals(OfflineTranslationPolicy.MAX_INPUT_CHARS, OfflineTranslationPolicy.normalizeInput(input).length)
+    }
+
     @Test fun outputMustBeNonEmptyAndBounded() {
         assertEquals("नमस्ते", OfflineTranslationPolicy.validateOutput("नमस्ते"))
         assertFalse(runCatching { OfflineTranslationPolicy.validateOutput(" ") }.isSuccess)
