@@ -43,6 +43,9 @@ These are implementation changes, not a module-completion claim. The consolidate
 
 - Added `pc_companion/language_quality_review.py`: a local-only workflow to validate required provenance/licence/consent metadata, prepare blinded Marathi/Sanskrit human-review CSV packets, and summarize 1–5 ratings from independent reviewers. It does not score language quality automatically or claim expert approval; fewer than two distinct reviewers remains explicitly pending. The script has been added but, per the requested test-last workflow, has not been executed.
 
+- Windows PC Model Library activation now updates only the exact runtime keys supplied by a verified pack. Multiple ASR language packs and all three IndicTrans2 translation directions can remain active together; activating one route no longer clears other languages/directions. Regression tests were updated/added but remain unexecuted under the test-last instruction.
+- PC IndicF5 offline speech output now rejects symbolic-link reference/output paths and writes synthesized WAV data to a temporary sibling file before atomic replacement. Deferred regression tests cover preserving an existing output on write failure and publishing only complete WAV files; tests remain unrun.
+
 ## Platform implementation
 
 ### Android
