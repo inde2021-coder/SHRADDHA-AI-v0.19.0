@@ -17,6 +17,7 @@ class TrainingCurriculumInstallerTest {
 
     @Test fun onlyManifestIdsAreRecognisedAsBundledTraining() {
         assertTrue(TrainingCurriculumInstaller.isBundledPackId("curriculum_core_life_skills_hi_en_v1"))
+        assertTrue(TrainingCurriculumInstaller.isBundledPackId("curriculum_language_pathways_v1"))
         assertTrue(!TrainingCurriculumInstaller.isBundledPackId("curriculum_user_private_document"))
         assertTrue(!TrainingCurriculumInstaller.isBundledPackId("knowledge_private_document"))
     }
