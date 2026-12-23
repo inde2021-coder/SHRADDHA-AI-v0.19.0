@@ -131,3 +131,6 @@ The repository contains locality profiles, phrasebook persistence, historical/re
 
 
 - Strengthened the Marathi/Sanskrit human-review CSV workflow: every scored row now requires a reviewer qualification declaration, explicit reviewer consent, a controlled verdict, review date, approval reference, and exact model/prompt versions. Added deferred tests for missing qualifications and missing consent. These fields improve auditability but do not independently verify credentials or constitute expert sign-off; tests remain unrun.
+
+
+- Extended human-review ingestion gates again: review dates must be ISO-formatted; non-correct verdicts require issue notes; major/unsafe verdicts require corrected text. Added deferred regression cases. This improves evidence quality but does not replace independent credential checks or signed expert approval. No tests have been run.
