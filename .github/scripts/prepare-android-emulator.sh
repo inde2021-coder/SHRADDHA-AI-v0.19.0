@@ -98,7 +98,25 @@ for executable in "$ADB" "$EMULATOR"; do
   fi
 done
 
-printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2
+# Keep AVD creation and emulator lookup on one explicit, stable directory.
+AVD_HOME="${HOME}/.android/avd"
+mkdir -p "$AVD_HOME"
+export ANDROID_AVD_HOME="$AVD_HOME"
+AVD_PATH="$AVD_HOME/$AVD_NAME.avd"
+AVD_INI="$AVD_HOME/$AVD_NAME.ini"
+AVD_CREATE_LOG="${RUNNER_TEMP:-/tmp}/android-api-$API_LEVEL-avd-create.log"
+printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2 -p "$AVD_PATH" >"$AVD_CREATE_LOG" 2>&1
+cat "$AVD_CREATE_LOG"
+if [[ ! -f "$AVD_INI" || ! -d "$AVD_PATH" ]]; then
+  echo "AVD creation did not produce the expected AVD files." >&2
+  "$AVDMANAGER" list avd || true
+  exit 1
+fi
+if ! "$EMULATOR" -list-avds | grep -Fxq "$AVD_NAME"; then
+  echo "Emulator cannot discover the newly created AVD." >&2
+  "$EMULATOR" -list-avds || true
+  exit 1
+fi
 
 EMULATOR_LOG="${RUNNER_TEMP:-/tmp}/emulator-api-$API_LEVEL.log"
 "$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
