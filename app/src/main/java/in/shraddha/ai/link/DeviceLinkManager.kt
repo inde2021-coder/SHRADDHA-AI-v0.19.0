@@ -1583,12 +1583,35 @@ object DeviceLinkManager {
         else { pendingTranslations.remove(requestId); null }
     }
 
-    fun consumePcTranslationResponse(peerDeviceId: String, requestId: String): Boolean {
+    fun consumePcTranslationResponse(
+        peerDeviceId: String,
+        requestId: String,
+        responseSource: String,
+        responseTarget: String,
+        ok: Boolean,
+        translation: String,
+        error: String
+    ): Boolean {
         if (peerDeviceId.isBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val pending = pendingTranslations[requestId] ?: return false
-        val age = System.currentTimeMillis() - pending.createdAt
-        if (pending.peerId != peerDeviceId || age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS) {
-            pendingTranslations.remove(requestId, pending)
+        val valid = TranslationResponsePolicy.isValid(
+            requestId = requestId,
+            peerId = peerDeviceId,
+            nowMillis = System.currentTimeMillis(),
+            expected = TranslationResponsePolicy.Expected(
+                peerId = pending.peerId,
+                createdAt = pending.createdAt,
+                source = pending.source,
+                target = pending.target
+            ),
+            responseSource = responseSource,
+            responseTarget = responseTarget,
+            ok = ok,
+            translation = translation,
+            error = error
+        )
+        if (!valid) {
+            // A malformed response must not consume a legitimate pending request.
             return false
         }
         return pendingTranslations.remove(requestId, pending)
