@@ -1,4 +1,4 @@
-import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale } from './language.js';
+import { normalizeLanguagePreference, speechRecognitionLocale, speechSynthesisLocale, selectSpeechVoice } from './language.js';
 
 const RELAY_URL = 'https://shraddha-ai-secure-relay-2bvz.onrender.com';
 const SESSION_KEY = 'shraddha_password_session';
@@ -273,10 +273,9 @@ function speakText(text) {
   }
   const utterance = new SpeechSynthesisUtterance(String(text));
   const voices = availableSpeechVoices();
-  const chosen = voices.find(voice => voice.name === $('#voiceSelect').value);
-  const matching = voices.find(voice => voice.lang.toLowerCase().startsWith(targetLocale.split('-')[0].toLowerCase()));
-  utterance.voice = chosen || matching || null;
-  utterance.lang = chosen?.lang || matching?.lang || targetLocale;
+  const chosen = selectSpeechVoice(voices, $('#voiceSelect').value, targetLocale);
+  utterance.voice = chosen;
+  utterance.lang = chosen?.lang || targetLocale;
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
   return true;
