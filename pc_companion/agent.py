@@ -32,6 +32,10 @@ from protocol import valid_pairing_ids, validate_remote_action, validate_remote_
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 try:
+    from .workspace_briefing import WorkspaceBriefing
+except ImportError:
+    from workspace_briefing import WorkspaceBriefing
+try:
     from .git_sentinel import inspect_git_workspace
 except ImportError:
     from git_sentinel import inspect_git_workspace
@@ -237,7 +241,8 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
         ttk.Button(buttons, text="AKKPS Website Operator", command=self._open_akkps_browser).pack(side="left", padx=6)
         ttk.Button(buttons, text="General Website Workspace", command=self._open_general_browser).pack(side="left", padx=6)
-        ttk.Button(frame, text="Read-only Git Audit", command=self._inspect_git_workspace).pack(anchor="w", pady=(0, 6))
+        ttk.Button(frame, text="Read-only Git Audit", command=self._inspect_git_workspace).pack(anchor="w", pady=(0, 4))
+        ttk.Button(frame, text="Chronos • One-time Workspace Briefing", command=self._show_workspace_briefing).pack(anchor="w", pady=(0, 6))
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -522,6 +527,31 @@ class PcCompanionApp:
                 self.events.put(("git_inspection_error", str(exc)[:300]))
 
         threading.Thread(target=inspect, name="shraddha-git-inspection", daemon=True).start()
+
+    def _show_workspace_briefing(self):
+        """Show one user-approved aggregate snapshot; never starts background monitoring."""
+        approved = messagebox.askyesno(
+            "Shraddha AI • Chronos Workspace Briefing",
+            "Create one read-only snapshot of aggregate CPU, memory, battery and hardware availability?\\n\\n"
+            "No clipboard, active-window title, process list, file paths or activity history is collected. "
+            "No background monitoring or power changes will start.",
+            parent=self.root,
+        )
+        if not approved:
+            self.status_var.set("Workspace briefing cancelled.")
+            return
+        try:
+            briefing = WorkspaceBriefing().capture(
+                user_approved=True, profile="general", include_hardware=True
+            )
+            messagebox.showinfo(
+                "Shraddha AI • Chronos Workspace Briefing",
+                json.dumps(briefing, ensure_ascii=False, indent=2)[:8000],
+                parent=self.root,
+            )
+            self.status_var.set("One-shot workspace briefing completed; no monitoring was started.")
+        except Exception as exc:
+            self.status_var.set(f"Workspace briefing unavailable: {str(exc)[:160]}")
 
     def _show_hardware_status(self):
         try:
