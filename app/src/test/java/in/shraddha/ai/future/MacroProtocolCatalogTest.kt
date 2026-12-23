@@ -147,4 +147,36 @@ class MacroProtocolCatalogTest {
         assertEquals(setOf("step_1"), request.actions[1].dependsOn)
         assertEquals(setOf("step_2"), request.actions[2].dependsOn)
     }
+
+    @Test fun typedMacroJsonRoundTripRetainsExplicitPlatformAndPostcondition() {
+        val original = MacroProtocolCatalog.createTyped(
+            "json_macro", "JSON macro",
+            listOf(MacroProtocolStepInput(
+                "type_text", "Write draft", target = "Notes",
+                value = "Draft content", expectedVisibleText = "Draft content",
+                platform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+            ))
+        )
+        val restored = MacroProtocolCatalog.fromJson(original.toJson())
+        assertEquals(original.id, restored.id)
+        assertEquals(original.title, restored.title)
+        assertEquals(original.steps.single().target, restored.steps.single().target)
+        assertEquals(original.steps.single().value, restored.steps.single().value)
+        assertEquals(original.steps.single().expectedVisibleText, restored.steps.single().expectedVisibleText)
+        assertEquals(original.steps.single().platform, restored.steps.single().platform)
+        assertTrue(restored.toOperatorActions().single().requiresApproval)
+    }
+
+    @Test fun typedMacroJsonRejectsUnknownActionsAndOversizedPayloads() {
+        val invalid = listOf(
+            """{"id":"bad","title":"Bad","steps":[{"actionKey":"shell","title":"Run shell"}]}""",
+            "x".repeat(64_001)
+        )
+        invalid.forEach { raw ->
+            try {
+                MacroProtocolCatalog.fromJson(raw)
+                fail("Invalid macro JSON must be rejected")
+            } catch (_: Exception) { }
+        }
+    }
 }
