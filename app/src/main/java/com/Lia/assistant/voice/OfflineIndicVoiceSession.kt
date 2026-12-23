@@ -67,25 +67,27 @@ class OfflineIndicVoiceSession(
         failureMessage: String
     ) {
         if (muted || !running.get() || sessionEpoch.get() != epoch) return
-        val charviLanguage = when (language) {
-            OfflineShraddhaVoiceRuntime.Language.HINDI -> "hi"
-            OfflineShraddhaVoiceRuntime.Language.ENGLISH -> "en"
-            else -> null
-        }
-        val charviReady = charviLanguage != null && runCatching {
-            MithiTinyAssetManager.isInstalled(context.applicationContext)
-        }.getOrDefault(false)
-        val result = if (charviReady) {
-            MithiTinyCharviRuntime.speak(context, text, charviLanguage!!) {
-                !muted && running.get() && sessionEpoch.get() == epoch
+        scope.launch {
+            val charviLanguage = when (language) {
+                OfflineShraddhaVoiceRuntime.Language.HINDI -> "hi"
+                OfflineShraddhaVoiceRuntime.Language.ENGLISH -> "en"
+                else -> null
             }
-        } else {
-            OfflineShraddhaVoiceRuntime.speak(context, text, language)
-        }
-        if (running.get() && sessionEpoch.get() == epoch) {
-            emitStatus(result.fold({ successMessage }, {
-                failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
-            }))
+            val charviReady = charviLanguage != null && runCatching {
+                MithiTinyAssetManager.isInstalled(context.applicationContext)
+            }.getOrDefault(false)
+            val result = if (charviReady) {
+                MithiTinyCharviRuntime.speak(context, text, charviLanguage!!) {
+                    !muted && running.get() && sessionEpoch.get() == epoch
+                }
+            } else {
+                OfflineShraddhaVoiceRuntime.speak(context, text, language)
+            }
+            if (running.get() && sessionEpoch.get() == epoch) {
+                emitStatus(result.fold({ successMessage }, {
+                    failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
+                }))
+            }
         }
     }
     private val pendingSegments = ArrayDeque<FloatArray>()
