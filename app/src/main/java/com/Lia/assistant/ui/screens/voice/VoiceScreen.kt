@@ -141,7 +141,7 @@ fun VoiceScreen(
     }
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val orbSize = screenWidth * 0.70f
+    val orbSize = (screenWidth * 0.70f).coerceIn(220.dp, 360.dp)
 
     var hasRecordAudioPermission by remember {
         mutableStateOf(
