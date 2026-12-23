@@ -42,6 +42,9 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(detect_language("नमस्ते hello"), None)
         self.assertEqual(detect_language("unfamiliar roman words"), None)
         self.assertEqual(detect_language("पावरी अज्ञात वाक्य"), None)
+        self.assertEqual(detect_language("नमस्ते, मुझे मदद चाहिए"), "hi")
+        self.assertEqual(detect_language("मला मदत पाहिजे"), "mr")
+        self.assertEqual(detect_language("hello bhai please help"), None)
         self.assertEqual(detect_language(""), None)
         self.assertEqual(detect_language("hello " * 1001), None)
 
