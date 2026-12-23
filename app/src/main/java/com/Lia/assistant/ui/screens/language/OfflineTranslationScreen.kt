@@ -130,10 +130,10 @@ fun OfflineTranslationScreen(navController: NavController) {
                     Column(Modifier.weight(1f)) {
                         Text("से", color = colors.textSecondary, fontSize = 12.sp)
                         TextButton(onClick = { sourceExpanded = true }, enabled = !busy) {
-                            Text(if (sourceCode == "auto") "Auto detect" else languages.first { it.code == sourceCode }.label, color = colors.textPrimary)
+                            Text(if (sourceCode == "auto") "स्वतः पहचानें (Auto)" else languages.first { it.code == sourceCode }.label, color = colors.textPrimary)
                         }
                         DropdownMenu(expanded = sourceExpanded, onDismissRequest = { sourceExpanded = false }) {
-                            DropdownMenuItem(text = { Text("Auto detect") }, onClick = { sourceCode = "auto"; sourceExpanded = false; output = "" })
+                            DropdownMenuItem(text = { Text("स्वतः पहचानें (Auto)") }, onClick = { sourceCode = "auto"; sourceExpanded = false; output = "" })
                             languages.filter { it != target }.forEach { language ->
                                 DropdownMenuItem(text = { Text(language.label) }, onClick = { sourceCode = language.code; sourceExpanded = false; output = "" })
                             }
