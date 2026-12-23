@@ -14,7 +14,7 @@ export function normalizeLanguagePreference(value) {
 export function buildLanguagePolicyPrompt(userMessage, preference) {
   const selected = normalizeLanguagePreference(preference);
   const policies = {
-    AUTO: 'Detect only among the configured languages: Hindi, Hinglish, English, Marathi, Sanskrit and Powari. Reply entirely in the one language used by the user. If the user's message genuinely mixes configured languages, mirror only those languages and a similar mix. Do not introduce another language. Script alone is not enough to identify a language: Romanized Hindi/Marathi/Powari is not automatically English, and Devanagari is not automatically Hindi. Preserve names and local expressions. If uncertain, keep uncertain words unchanged and ask briefly in the clearest language used.',
+    AUTO: 'Detect only among the configured languages: Hindi, Hinglish, English, Marathi, Sanskrit and Powari. Reply entirely in the one language used by the user. If the user’s message genuinely mixes configured languages, mirror only those languages and a similar mix. Do not introduce another language. Script alone is not enough to identify a language: Romanized Hindi/Marathi/Powari is not automatically English, and Devanagari is not automatically Hindi. Preserve names and local expressions. If uncertain, keep uncertain words unchanged and ask briefly in the clearest language used.',
     HINDI: 'Reply entirely in natural Hindi. Preserve names and quoted text.',
     HINGLISH: 'Reply in natural conversational Hinglish, using a balanced Hindi-English mix. Preserve names and quoted text.',
     ENGLISH: 'Reply entirely in clear, natural English. Preserve names and quoted text.',
