@@ -211,4 +211,14 @@ class MacroProtocolExecutorTest {
         assertEquals("Notepad", adapter.lastTarget)
         assertEquals(1, adapter.calls)
     }
+
+    @Test fun preexistingExpectedTextCannotVerifyMacroStep() {
+        val adapter = FakeAdapter(setOf(OperatorActionType.OPEN_APP))
+        val executor = MacroProtocolExecutor(registry(adapter))
+        executor.start(plan(OperatorActionType.OPEN_APP))
+        executor.approveCurrentStep(true)
+        executor.executeApprovedStep()
+        val preexisting = evidence(absentBefore = false)
+        assertEquals(WorkflowStatus.FAILED, executor.verifyCurrentStep(preexisting).status)
+    }
 }
