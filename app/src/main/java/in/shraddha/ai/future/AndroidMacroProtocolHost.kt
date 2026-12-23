@@ -40,6 +40,9 @@ class AndroidMacroProtocolHost(
      */
     @Synchronized
     fun executeAndVerifyApprovedStep(): WorkflowSnapshot {
+        check(executor.current().status == WorkflowStatus.RUNNING) {
+            "A fresh approval is required before capturing and dispatching a macro step"
+        }
         val before = ShraddhaAccessibilityService.captureVisibleScreen()
             ?: return failBeforeDispatch("Android Accessibility screen snapshot unavailable")
         val dispatch = executor.executeApprovedStep()
