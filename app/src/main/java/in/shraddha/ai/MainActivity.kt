@@ -3110,7 +3110,15 @@ class MainActivity : AppCompatActivity() {
                     else "Task offer was not accepted: " + msg.optString("note", "No reason supplied")
                 }
             } else if (msg.optString("type") == "translation_response" &&
-                DeviceLinkManager.consumePcTranslationResponse(msg.optString("fromDeviceId"), msg.optString("requestId")) &&
+                DeviceLinkManager.consumePcTranslationResponse(
+                    msg.optString("fromDeviceId"),
+                    msg.optString("requestId"),
+                    msg.optString("sourceLanguage"),
+                    msg.optString("targetLanguage"),
+                    msg.optBoolean("ok", false),
+                    msg.optString("translation"),
+                    msg.optString("error")
+                ) &&
                 (if (msg.optBoolean("ok", false))
                     msg.optString("translation").isNotBlank() && msg.optString("translation").length <= 20000
                 else msg.optString("error").isNotBlank() && msg.optString("error").length <= 500)) {
