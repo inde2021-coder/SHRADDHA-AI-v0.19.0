@@ -34,8 +34,8 @@ export function speechSynthesisLocale(preference, text = '') {
   if (locales[selected]) return locales[selected];
 
   const value = String(text || '').normalize('NFC').toLowerCase();
-  const words = value.match(/[a-z']+|[\\u0900-\\u097f]+/gu) || [];
-  const hasDevanagari = /[\\u0900-\\u097f]/u.test(value);
+  const words = value.match(/[a-z']+|\\p{Script=Devanagari}+/gu) || [];
+  const hasDevanagari = /\\p{Script=Devanagari}/u.test(value);
   const hasLatin = /[a-z]/i.test(value);
   if (hasDevanagari) {
     if (SANSKRIT_DEVANAGARI.some(marker => words.includes(marker))) return 'sa-IN';

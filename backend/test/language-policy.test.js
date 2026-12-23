@@ -17,6 +17,7 @@ test('auto policy mirrors only configured languages and preserves code switching
   assert.match(prompt, /Romanized Hindi\/Marathi\/Powari is not automatically English/);
   assert.match(prompt, /The following is the user message/);
   assert.ok(prompt.endsWith('नमस्ते hello, kaise ho?'));
+  assert.ok(!prompt.includes('\\\\n\\\\n'));
 });
 
 test('explicit language modes are enforced by the backend chat route policy', () => {
