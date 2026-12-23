@@ -111,22 +111,34 @@ class ModelLibraryTests(unittest.TestCase):
                 install_pack(source, base / "library")
 
 
-    def test_english_and_sanskrit_asr_packs_have_runtime_routes(self):
-        for language in ("en", "sa"):
-            with self.subTest(language=language), tempfile.TemporaryDirectory() as temp:
-                base = Path(temp)
-                source = base / "source"
-                library = base / "library"
-                self._make_pack(source, pack_id=f"{language}-asr-test", language=language)
-                install_pack(source, library)
-                pack = list_installed(library)[0]
-                environment = runtime_environment(pack, library_root=library)
-                self.assertEqual(
-                    Path(environment[f"SHRADDHA_ASR_MODEL_{language.upper()}"]),
-                    library / f"{language}-asr-test" / "model.int8.onnx",
-                )
-                token_key = "SHRADDHA_ASR_TOKENS_EN" if language == "en" else "SHRADDHA_ASR_TOKENS_INDIC"
-                self.assertEqual(Path(environment[token_key]), library / f"{language}-asr-test" / "tokens.txt")
+    def test_english_asr_pack_has_runtime_route(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library = base / "library"
+            self._make_pack(source, pack_id="en-asr-test", language="en")
+            install_pack(source, library)
+            pack = list_installed(library)[0]
+            environment = runtime_environment(pack, library_root=library)
+            self.assertEqual(
+                Path(environment["SHRADDHA_ASR_MODEL_EN"]),
+                library / "en-asr-test" / "model.int8.onnx",
+            )
+            self.assertEqual(
+                Path(environment["SHRADDHA_ASR_TOKENS_EN"]),
+                library / "en-asr-test" / "tokens.txt",
+            )
+
+    def test_sanskrit_asr_pack_is_stored_but_not_activated_on_pc(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source"
+            library = base / "library"
+            self._make_pack(source, pack_id="sa-asr-test", language="sa")
+            install_pack(source, library)
+            pack = list_installed(library)[0]
+            with self.assertRaisesRegex(ValueError, "no active PC runtime adapter"):
+                runtime_environment(pack, library_root=library)
 
 
 
