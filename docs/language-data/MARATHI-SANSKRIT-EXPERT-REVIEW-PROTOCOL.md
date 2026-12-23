@@ -59,4 +59,4 @@ For every reviewed sample, record:
 - Stanford linguist Paul Kiparsky, *Pāṇini* (scholarly overview): https://web.stanford.edu/~kiparsky/Papers/panini_hist_of_phon_handbook.pdf
 - University of Delhi Department of Sanskrit, undergraduate syllabus including Pāṇinian grammar: https://sanskrit.du.ac.in/userfiles/downloads/Syllabus/UGSyllabusfAug2024/Compiled_B._A.__Honours__Semesters_I-VI_Final_compressed.pdf
 
-Reviewers should declare which standard, period and register they are assessing. These references do not certify model output or replace qualified native-language review.
+The review CSV requires a reviewer qualification declaration, explicit reviewer consent, verdict, date, approval reference, and exact model/prompt versions. A non-empty declaration is not independent proof of qualification; project maintainers must verify credentials and retain approval evidence separately.\n\nReviewers should declare which standard, period and register they are assessing. These references do not certify model output or replace qualified native-language review.
