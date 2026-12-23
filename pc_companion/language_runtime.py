@@ -66,22 +66,31 @@ _LANGUAGE_ALIASES = {
 
 
 def normalize_language(value: str) -> str | None:
-    """Normalize common display names, ISO codes and BCP-47 locale aliases."""
+    """Normalize supported display names, ISO codes and BCP-47 locale tags."""
     if not isinstance(value, str):
         return None
     key = value.strip().lower().replace("_", "-")
-    return _LANGUAGE_ALIASES.get(key)
+    if not key or len(key) > 64:
+        return None
+    exact = _LANGUAGE_ALIASES.get(key)
+    if exact:
+        return exact
+    # BCP-47 variants such as mr-Deva-IN, hi-Latn and en-AU share
+    # the language identity while preserving unsupported languages as unknown.
+    parts = key.split("-")
+    if len(parts) >= 2 and all(part.isalnum() and 1 <= len(part) <= 8 for part in parts):
+        base = _LANGUAGE_ALIASES.get(parts[0])
+        if base in {"hi", "en", "mr", "sa"}:
+            return base
+    return None
 
 
 def resolve_reply_language(text: str, preference: str = "auto") -> str | None:
     """Return a safe reply language; None means preserve/ask rather than guess."""
-    selected = normalize_language(preference)
-    if selected and selected != "hinglish":
-        return selected
-    if selected == "hinglish":
-        return "hinglish"
-    detected = detect_language(text)
-    return detected
+    raw_preference = preference.strip().lower() if isinstance(preference, str) else ""
+    if raw_preference and raw_preference != "auto":
+        return normalize_language(raw_preference)
+    return detect_language(text)
 
 
 def same_language_reply_instruction(user_text: str, preference: str = "auto") -> str:
