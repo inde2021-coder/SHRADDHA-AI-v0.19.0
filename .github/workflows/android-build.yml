@@ -1,3 +1,4 @@
+# Feature/fix branches are validated on the same Android build workflow as main.
 name: Android build and tests
 
 env:
@@ -8,13 +9,17 @@ env:
 on:
   push:
     branches:
-      - feature/shraddha-multilingual-voice-pawari
+      - main
+      - 'feature/**'
+      - 'feat/**'
+      - 'fix/**'
       - audit-fixes-v0.19.1
       - redesign-v0.19.2
       - integration/shraddha-complete-coding-v2
       - 'optimization/**'
   pull_request:
     branches:
+      - main
       - redesign-v0.19.2
       - 'integration/**'
   workflow_dispatch:
@@ -90,7 +95,7 @@ jobs:
       - name: Validate custom voice engine schema and Python source
         run: |
           python -m pip install --disable-pip-version-check "pydantic>=2.7,<3"
-          python -m py_compile voice-engine/app.py voice-engine/request_schema.py voice-engine/test_request_schema.py
+          python -m py_compile app.py request_schema.py test_request_schema.py
           python -m unittest -v test_request_schema
         working-directory: voice-engine
       - name: Test satellite model pack manifest and download safety

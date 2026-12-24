@@ -336,10 +336,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             key: payload.get(key) for key in
             ("protocolVersion", "commandId", "outcome", "reason", "evidence")
         }
-        try:
-            response = CommandResponse.from_wire(response_wire)
-        except (TypeError, ValueError, KeyError):
-            raise ValueError("Shared command response correlation or success contract mismatch")
+        response = CommandResponse.from_wire(response_wire)
         action_kind = message.get("actionKind")
         result_text = payload.get("result")
         if (response is None or response.commandId != action_id or
@@ -832,12 +829,7 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
             not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
             not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS):
         raise ValueError("invalid_remote_action_result_binding")
-    if isinstance(protocol_response, dict) and protocol_response.get("commandId") != action_id:
-        raise ValueError("remote_action_result_command_id_mismatch")
-    try:
-        response = CommandResponse.from_wire(protocol_response)
-    except (TypeError, ValueError, KeyError):
-        raise ValueError("remote_action_result_command_id_mismatch_or_invalid_response")
+    response = CommandResponse.from_wire(protocol_response)
     if response is None or response.commandId != action_id:
         raise ValueError("remote_action_result_command_id_mismatch")
     if response.outcome == "VERIFIED" and not response.may_report_success():
@@ -1366,25 +1358,24 @@ def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: st
             not isinstance(local_device_id, str) or not E2E_DEVICE_ID.fullmatch(local_device_id)):
         raise ValueError("Invalid visual-frame session or receiver identity")
     if (not isinstance(packet, (bytes, bytearray)) or
-            len(packet) < 2 + 24 + 8 + 12 + 16 or
-            len(packet) > 2 + 24 + 8 + 12 + 2_500_016):
+            len(packet) < 1 + 24 + 1 + 8 + 12 + 16 or
+            len(packet) > 1 + 24 + 1 + 8 + 12 + 2_500_016):
         raise ValueError("Invalid, truncated or oversized encrypted visual frame")
     if not isinstance(peer_keys, dict) or not isinstance(seen_sequences, dict):
         raise ValueError("Invalid visual-frame peer or replay state")
-    # Sender wire format: [encrypted frame type][source ID byte length][source ID]
-    # [sequence][nonce][AES-GCM ciphertext]. Keep this aligned with the encoder.
-    encoded_type = packet[0]
+    source_length = packet[0]
+    if source_length != 24 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
+        raise ValueError("Invalid visual-frame source ID length")
+    try:
+        source_id = bytes(packet[1:1 + source_length]).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Visual-frame source ID is invalid") from exc
+    type_offset = 1 + source_length
+    encoded_type = packet[type_offset]
     if encoded_type not in (0x81, 0x82):
         raise ValueError("Plaintext or unsupported visual frame type")
     frame_type = encoded_type & 0x7f
-    source_length = packet[1]
-    if source_length != 24 or len(packet) < 2 + source_length + 8 + 12 + 16:
-        raise ValueError("Invalid visual-frame source ID length")
-    try:
-        source_id = bytes(packet[2:2 + source_length]).decode("ascii")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Visual-frame source ID is invalid") from exc
-    sequence_offset = 2 + source_length
+    sequence_offset = type_offset + 1
     sequence = struct.unpack_from(">Q", packet, sequence_offset)[0]
     if sequence < 1 or sequence > 0xffffffffffffffff:
         raise ValueError("Invalid visual-frame sequence")
@@ -1438,7 +1429,7 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     """Create the relay's encrypted sender packet; the server only forwards opaque ciphertext."""
     import secrets
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    source = sender_device_id.encode("ascii") if isinstance(sender_device_id, str) else b""
+    target = target_device_id.encode("utf-8") if isinstance(target_device_id, str) else b""
     if (not isinstance(jpeg, (bytes, bytearray)) or not jpeg or len(jpeg) > 2_500_000 or
             jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
             not isinstance(target_device_id, str) or not E2E_DEVICE_ID.fullmatch(target_device_id) or
@@ -1455,7 +1446,8 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     if len(aad) > 1_024 or not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
         raise ValueError("Invalid visual-frame AAD or peer key")
     ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
-    return bytes((0x80 | frame_type, len(source))) + source + sequence.to_bytes(8, "big") + nonce + ciphertext
+    source = sender_device_id.encode("ascii")
+    return bytes((len(source),)) + source + bytes((0x80 | frame_type,)) + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
 def _is_windows_host() -> bool:

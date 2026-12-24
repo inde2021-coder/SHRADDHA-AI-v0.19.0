@@ -71,7 +71,7 @@ echo "Installing app and instrumentation APKs with direct ADB install..."
 
 echo "Running the focused biometric ONNX instrumentation smoke test..."
 # Keep hosted CI fast and deterministic; the full Android instrumentation suite is reserved for Android Studio/device validation.
-if instrumentation_output="$(timeout --signal=TERM --kill-after=30s 30m "$ADB" -s "$SERIAL" shell am instrument -w -r -e class in.shraddha.ai.biometric.BiometricModelSmokeTest in.shraddha.ai.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tr -d "\r")"; then
+if instrumentation_output="$(timeout --signal=TERM --kill-after=30s 30m "$ADB" -s "$SERIAL" shell am instrument -w -r -e class in.shraddha.ai.biometric.BiometricModelSmokeTest in.shraddha.ai.test/in.shraddha.ai.test.SandboxOnlyAndroidJUnitRunner 2>&1 | tr -d "\r")"; then
   instrumentation_status=0
 else
   instrumentation_status=$?
