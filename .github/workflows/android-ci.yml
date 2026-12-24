@@ -250,6 +250,8 @@ jobs:
               timeout 10s adb logcat -d -b all -v threadtime > build/android-ui-capture/instrumentation-logcat-tail.txt 2>&1 || true
             fi
 
+            fi
+
             kill "$LOGCAT_PID" 2>/dev/null || true
             wait "$LOGCAT_PID" 2>/dev/null || true
             exit "$TEST_STATUS"
