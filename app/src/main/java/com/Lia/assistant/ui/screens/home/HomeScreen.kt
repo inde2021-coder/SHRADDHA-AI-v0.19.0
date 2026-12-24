@@ -71,10 +71,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
     val compactHeight = screenHeight < 700.dp
-    // Keep the holographic hero proportional on short phones instead of forcing
-    // a tall minimum that pushes the useful controls below the first viewport.
-    val heroHeight = (screenHeight * if (compactHeight) 0.38f else 0.42f)
-        .coerceIn(if (compactHeight) 220.dp else 260.dp, 370.dp)
+    // Keep the primary actions visible above the persistent bottom navigation.
+    // The previous 0.42 ratio made the hero consume too much vertical space on
+    // standard phones, leaving the final Home action partially behind the nav.
+    val heroHeight = (screenHeight * if (compactHeight) 0.34f else 0.35f)
+        .coerceIn(if (compactHeight) 220.dp else 250.dp, 320.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> colors.success
