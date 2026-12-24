@@ -71,10 +71,8 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
     val compactHeight = screenHeight < 700.dp
-    // Reserve enough vertical room for every Home action above the persistent
-    // bottom navigation. API 35 reports a taller available configuration on
-    // some emulator profiles, so cap the hero instead of letting it crowd the
-    // final action below the initial viewport.
+    // Keep the hero compact so the quick actions remain close to the first
+    // viewport; the scroll container remains available on shorter devices.
     val heroHeight = (screenHeight * 0.30f)
         .coerceIn(if (compactHeight) 210.dp else 220.dp, 260.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
@@ -247,7 +245,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 onClick = { navController.navigate("visual_lens") }
             )
             HomeAction(
-                modifier = Modifier.weight(1f).height(82.dp),
+                modifier = Modifier.weight(1f).height(74.dp),
                 icon = Icons.Default.Devices,
                 label = "फोन से PC चलाएँ",
                 active = false,
