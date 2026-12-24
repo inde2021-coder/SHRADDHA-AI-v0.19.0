@@ -336,7 +336,10 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             key: payload.get(key) for key in
             ("protocolVersion", "commandId", "outcome", "reason", "evidence")
         }
-        response = CommandResponse.from_wire(response_wire)
+        try:
+            response = CommandResponse.from_wire(response_wire)
+        except ValueError as exc:
+            raise ValueError("Shared command response correlation or success contract mismatch") from exc
         action_kind = message.get("actionKind")
         result_text = payload.get("result")
         if (response is None or response.commandId != action_id or
@@ -829,6 +832,10 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
             not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
             not isinstance(action_kind, str) or action_kind not in SUPPORTED_ACTIONS):
         raise ValueError("invalid_remote_action_result_binding")
+    if (not isinstance(protocol_response, dict) or
+            protocol_response.get("commandId") != action_id or
+            protocol_response.get("outcome") not in {"ACCEPTED", "EXECUTED_UNVERIFIED", "VERIFIED", "REJECTED", "UNKNOWN"}):
+        raise ValueError("remote_action_result_command_id_mismatch")
     response = CommandResponse.from_wire(protocol_response)
     if response is None or response.commandId != action_id:
         raise ValueError("remote_action_result_command_id_mismatch")
@@ -1446,7 +1453,10 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     if len(aad) > 1_024 or not isinstance(state.get("key"), (bytes, bytearray)) or len(state["key"]) != 32:
         raise ValueError("Invalid visual-frame AAD or peer key")
     ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
-    return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
+    # Relay v2 frame wire format: source-id length, source id, typed-frame
+    # marker, sequence, nonce, ciphertext. The receiver authenticates source.
+    source = sender_device_id.encode("utf-8")
+    return bytes((len(source),)) + source + bytes((0x80 | frame_type,)) + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
 def _is_windows_host() -> bool:
