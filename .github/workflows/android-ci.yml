@@ -31,6 +31,7 @@ on:
       - "scripts/create_reference_storyboard.py"
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
+      - ".github/scripts/android-emulator-validation.sh"
       - ".github/workflows/pc-hardware-agent-ci.yml"
       - ".github/scripts/android-ci-smoke.sh"
   # Main pull requests receive the consolidated verification in master-integration-merge.yml.
@@ -64,6 +65,7 @@ jobs:
           filters: |
             android:
               - '.github/workflows/android-ci.yml'
+              - '.github/scripts/android-emulator-validation.sh'
               - 'app/**'
               - 'gradle/**'
               - 'gradlew'
