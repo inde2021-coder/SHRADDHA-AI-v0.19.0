@@ -1455,7 +1455,7 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
     # Relay v2 frame wire format: source-id length, source id, typed-frame
     # marker, sequence, nonce, ciphertext. The receiver authenticates source.
-    source = target_device_id.encode("utf-8")
+    source = sender_device_id.encode("utf-8")
     return bytes((len(source),)) + source + bytes((0x80 | frame_type,)) + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
