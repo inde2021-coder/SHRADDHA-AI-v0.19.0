@@ -71,11 +71,12 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
     val compactHeight = screenHeight < 700.dp
-    // Keep the primary actions visible above the persistent bottom navigation.
-    // The previous 0.42 ratio made the hero consume too much vertical space on
-    // standard phones, leaving the final Home action partially behind the nav.
-    val heroHeight = (screenHeight * if (compactHeight) 0.34f else 0.35f)
-        .coerceIn(if (compactHeight) 220.dp else 250.dp, 320.dp)
+    // Reserve enough vertical room for every Home action above the persistent
+    // bottom navigation. API 35 reports a taller available configuration on
+    // some emulator profiles, so cap the hero instead of letting it crowd the
+    // final action below the initial viewport.
+    val heroHeight = (screenHeight * 0.30f)
+        .coerceIn(if (compactHeight) 210.dp else 220.dp, 260.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> colors.success
@@ -104,10 +105,10 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             .padding(bottom = 10.dp)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
@@ -239,7 +240,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HomeAction(
-                modifier = Modifier.weight(1f).height(82.dp),
+                modifier = Modifier.weight(1f).height(74.dp),
                 icon = Icons.Default.CameraAlt,
                 label = "कैमरे से पूछें",
                 active = false,
@@ -259,7 +260,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HomeAction(
-                modifier = Modifier.weight(1f).height(72.dp),
+                modifier = Modifier.weight(1f).height(64.dp),
                 icon = Icons.Default.Translate,
                 label = "ऑफ़लाइन अनुवाद",
                 active = false,
