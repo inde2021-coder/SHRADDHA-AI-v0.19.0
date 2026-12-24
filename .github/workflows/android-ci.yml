@@ -99,7 +99,7 @@ jobs:
 
   android:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.android == 'true'
+    if: needs.changes.result == 'success'
     name: Android unit tests and APK/AAB build
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -142,7 +142,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation (API ${{ matrix.api-level }})
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true'
+    if: needs.changes.result == 'success'
     needs: changes
     strategy:
       fail-fast: false
@@ -406,7 +406,7 @@ jobs:
 
   voice-engine-check:
     needs: changes
-    if: needs.changes.outputs.voice == 'true' || needs.changes.outputs.validation == 'true'
+    if: needs.changes.result == 'success'
     name: Custom voice engine source validation
     runs-on: ubuntu-24.04
     steps:
