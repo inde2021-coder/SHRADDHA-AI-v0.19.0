@@ -98,21 +98,28 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text("निर्माता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .height(320.dp)
+                val developerPainter = painterResource(R.drawable.shraddha_developer)
+                val sourceSize = developerPainter.intrinsicSize
+                val sourceAspectRatio = if (
+                    sourceSize.width.isFinite() && sourceSize.height.isFinite() &&
+                    sourceSize.width > 0f && sourceSize.height > 0f
+                ) {
+                    sourceSize.width / sourceSize.height
+                } else {
+                    0.75f
+                }
+                Image(
+                    painter = developerPainter,
+                    contentDescription = "श्रद्धा AI डेवलपर का पूरा चित्र",
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .aspectRatio(sourceAspectRatio)
                         .clip(RoundedCornerShape(22.dp))
                         .shadow(8.dp, RoundedCornerShape(22.dp))
-                        .padding(4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.shraddha_developer),
-                        contentDescription = "श्रद्धा AI डेवलपर का पूरा चित्र",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                )
                 Spacer(Modifier.height(14.dp))
                 Text(DEVELOPER_NAME, color = colors.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                 Text("संस्थापक और डेवलपर • श्रद्धा AI", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
