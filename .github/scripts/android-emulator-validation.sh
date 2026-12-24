@@ -57,13 +57,16 @@ fi
 
 permission_status=""
 for attempt in $(seq 1 5); do
-  permission_status="$(adb shell pm check-permission --user 0 in.shraddha.ai android.permission.CAMERA 2>&1 | tr -d '\r' || true)"
-  echo "Camera permission check (attempt ${attempt}/5): ${permission_status}"
-  if [[ "${permission_status}" == "granted" ]]; then
+  permission_status="$(adb shell dumpsys package in.shraddha.ai 2>&1 | tr -d '\r' | grep -F 'android.permission.CAMERA' || true)"
+  echo "Camera permission check (attempt ${attempt}/5): ${permission_status:-not reported}"
+  if grep -q 'granted=true' <<< "${permission_status}"; then
     break
   fi
   sleep 2
 done
-test "${permission_status}" = "granted"
+if ! grep -q 'granted=true' <<< "${permission_status}"; then
+  echo "CAMERA permission is not reported as granted by PackageManager." >&2
+  exit 1
+fi
 ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 bash .github/scripts/android-ci-smoke.sh
