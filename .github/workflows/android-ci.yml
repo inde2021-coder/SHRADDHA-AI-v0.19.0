@@ -288,7 +288,7 @@ jobs:
 
   backend-tests:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.backend == 'true'
+    if: needs.changes.result == 'success'
     name: Backend API and policy tests
     runs-on: ubuntu-24.04
     steps:
@@ -321,7 +321,7 @@ jobs:
 
   firebase-rules-tests:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.firebase == 'true'
+    if: needs.changes.result == 'success'
     name: Firebase Firestore, Storage and RTDB rules tests
     runs-on: ubuntu-24.04
     steps:
@@ -342,7 +342,7 @@ jobs:
 
   windows-companion-tests:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.windows == 'true'
+    if: needs.changes.result == 'success'
     name: Windows PC companion tests and EXE packaging
     runs-on: windows-latest
     steps:
@@ -374,7 +374,7 @@ jobs:
 
   lia-reference-storyboard:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.storyboard == 'true'
+    if: needs.changes.result == 'success'
     name: Build visual storyboard from main-branch LIA reference video
     runs-on: ubuntu-24.04
     steps:
