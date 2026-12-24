@@ -21,6 +21,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb wait-for-device
 adb shell pm grant in.shraddha.ai android.permission.CAMERA
-adb shell pm check-permission --user 0 android.permission.CAMERA in.shraddha.ai | grep -q granted
+permission_status="$(adb shell pm check-permission --user 0 android.permission.CAMERA in.shraddha.ai)"
+echo "Camera permission status: ${permission_status}"
+test "${permission_status}" = "granted"
 ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 bash .github/scripts/android-ci-smoke.sh
