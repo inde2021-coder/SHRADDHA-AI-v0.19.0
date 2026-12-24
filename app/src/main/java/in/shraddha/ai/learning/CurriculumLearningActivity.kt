@@ -101,6 +101,7 @@ class CurriculumLearningActivity : Activity() {
             LanguageModelCapabilityCatalog.State.CHECKSUM_BLOCKED -> "सुरक्षा जाँच ने model रोक दिया"
             LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED -> "अभी इस runtime में उपलब्ध नहीं"
             LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED -> "स्थानीय समुदाय के सत्यापित data की जरूरत"
+            LanguageModelCapabilityCatalog.State.NOT_AVAILABLE -> "इस भाषा के लिए मॉडल उपलब्ध नहीं"
         }
         root.addView(TextView(this).apply {
             text = "भाषा मॉडल स्थिति\n" + LanguageModelCapabilityCatalog.languages.joinToString("\n\n") {
