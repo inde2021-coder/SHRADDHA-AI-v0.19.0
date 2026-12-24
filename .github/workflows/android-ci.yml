@@ -18,6 +18,8 @@ on:
       - feature/universal-command-journal-v1
       - sandbox/qa-2026-12-10-integration
       - feat/shraddha-web-frontend
+      - 'feat/**'
+      - 'fix/**'
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -33,7 +35,8 @@ on:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
       - ".github/scripts/android-ci-smoke.sh"
-  # Main pull requests receive the consolidated verification in master-integration-merge.yml.
+      - ".github/scripts/android-emulator-instrumentation.sh"
+  # Main pull requests receive consolidated verification; feature/fix branches run the full Android matrix.
   workflow_dispatch:
 
 permissions:
@@ -96,6 +99,7 @@ jobs:
               - 'gradle.properties'
               - '.github/workflows/android-ci.yml'
               - '.github/scripts/android-ci-smoke.sh'
+              - '.github/scripts/android-emulator-instrumentation.sh'
 
   android:
     needs: changes
@@ -184,7 +188,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front none -memory 3072 -cores 2 -partition-size 4096
           pre-emulator-launch-script: adb start-server
           script: |
-            bash -c 'mkdir -p build/android-ui-capture; adb logcat -c || true; adb logcat -b all -v threadtime "*:E" "AndroidRuntime:V" "libc:V" "DEBUG:V" "LiveFrameIntelligence:V" > build/android-ui-capture/instrumentation-live-logcat.txt 2>&1 & LOGCAT_PID=$!; chmod +x ./gradlew; ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace; TEST_STATUS=$?; if [ "$TEST_STATUS" -eq 0 ]; then adb install -r app/build/outputs/apk/debug/app-debug.apk && adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk && adb wait-for-device && adb shell pm grant in.shraddha.ai android.permission.CAMERA && adb shell pm check-permission android.permission.CAMERA in.shraddha.ai 0 | grep -q granted || { echo 'ERROR: camera runtime permission setup/check failed'; adb shell dumpsys package in.shraddha.ai | grep -A8 -B4 'android.permission.CAMERA' || true; TEST_STATUS=1; }; fi; if [ "$TEST_STATUS" -eq 0 ]; then ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace; TEST_STATUS=$?; fi; if [ "$TEST_STATUS" -eq 0 ]; then bash .github/scripts/android-ci-smoke.sh; TEST_STATUS=$?; fi; if [ "$TEST_STATUS" -ne 0 ]; then { echo "===== adb devices ====="; timeout 15s adb devices -l || true; echo "===== crash buffer ====="; timeout 20s adb logcat -d -b crash -v threadtime || true; echo "===== full logcat tail ====="; timeout 30s adb logcat -d -b all -v threadtime || true; echo "===== app process list ====="; timeout 15s adb shell ps -A || true; echo "===== app memory ====="; timeout 20s adb shell dumpsys meminfo in.shraddha.ai || true; echo "===== activity exit info ====="; timeout 20s adb shell dumpsys activity exit-info in.shraddha.ai || true; echo "===== camera service ====="; timeout 20s adb shell dumpsys media.camera || true; echo "===== guest memory ====="; timeout 15s adb shell cat /proc/meminfo || true; } > build/android-ui-capture/failure-diagnostics.txt 2>&1; timeout 10s adb logcat -d -b all -v threadtime > build/android-ui-capture/instrumentation-logcat-tail.txt 2>&1 || true; fi; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; exit "$TEST_STATUS"'
+            bash .github/scripts/android-emulator-instrumentation.sh
       - name: Capture emulator diagnostics
         if: ${{ always() }}
         shell: bash

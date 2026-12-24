@@ -111,4 +111,49 @@ class MainBrainTest {
         val second = brain.startNextWorkflow() as MainBrainExecutionResult.Started
         assertEquals("child", second.workflowId)
     }
+
+    @Test fun approvalReviewExposesExactCurrentTargetAndValueWithoutExecuting() {
+        var executions = 0
+        val brain = MainBrain(executeVerified = { _, _ -> executions++; true })
+        brain.enqueueOperatorWorkflow(MainBrain.WorkflowRequest(
+            id = "review-typed", title = "Review typed action",
+            actions = listOf(PlannedOperatorAction(
+                id = "type_note",
+                title = "Enter reviewed note",
+                step = OperatorStep(
+                    action = OperatorActionType.TYPE_TEXT,
+                    target = "Notes",
+                    value = "Draft text",
+                    expectedVisibleText = "Draft text",
+                    requiresConfirmation = true
+                ),
+                risk = Risk.SENSITIVE,
+                requiresApproval = true
+            ))
+        ))
+        val queued = brain.queueSnapshot().single().task.payload
+        assertTrue(queued.contains("\"target\":\"Notes\""))
+        assertTrue(queued.contains("\"value\":\"Draft text\""))
+        assertTrue(queued.contains("\"expectedVisibleText\":\"Draft text\""))
+
+        val started = brain.startNextWorkflow() as MainBrainExecutionResult.Started
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, started.session.workflow.status)
+        assertEquals(0, executions)
+        brain.approveCurrentStep(false)
+    }
+
+    @Test fun workflowIdentityAndTypedActionArePersistedInQueuedPayload() {
+        val brain = MainBrain(executeVerified = { _, _ -> false })
+        brain.enqueueOperatorWorkflow(MainBrain.WorkflowRequest(
+            id = "retry-workflow-2",
+            title = "Recover original command",
+            actions = listOf(PlannedOperatorAction(
+                "open_app", "Open app", OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad")
+            ))
+        ))
+
+        val payload = brain.queueSnapshot().single().task.payload
+        assertTrue(payload.contains("\"id\":\"retry-workflow-2\""))
+        assertTrue(payload.contains("\"target\":\"Notepad\""))
+    }
 }

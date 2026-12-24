@@ -5,6 +5,9 @@ import `in`.shraddha.ai.operator.OperatorStep
 import `in`.shraddha.ai.operator.OperatorStepInputPolicy
 import `in`.shraddha.ai.operator.UniversalVisibleStep
 import `in`.shraddha.ai.operator.UniversalCommandPlatform
+import `in`.shraddha.ai.operator.PlannedOperatorAction
+import org.json.JSONObject
+import java.util.UUID
 
 /**
  * ULTRON-inspired macro protocol planner.
@@ -144,4 +147,77 @@ object MacroProtocolCatalog {
         }
         return MacroProtocolPlan(id, title.trim(), steps)
     }
+    /** Parse a bounded, typed Android-only macro payload. Unknown actions/platforms fail closed. */
+    fun fromJson(raw: String): MacroProtocolPlan {
+        require(raw.length in 1..32_768) { "Macro payload is empty or too large" }
+        val root = JSONObject(raw)
+        fun requiredText(source: JSONObject, key: String, max: Int): String {
+            val value = source.opt(key)
+            require(value is String && value.isNotBlank() && value.length <= max) {
+                "Invalid macro field: $key"
+            }
+            return value
+        }
+        fun optionalText(source: JSONObject, key: String, max: Int): String {
+            val value = source.opt(key) ?: return ""
+            require(value is String && value.length <= max) { "Invalid macro field: $key" }
+            return value
+        }
+        val id = optionalText(root, "id", 64).ifBlank { "macro_${UUID.randomUUID().toString().replace("-", "")}" }
+        val title = optionalText(root, "title", 120).ifBlank { "Reviewed Android macro" }
+        val steps = root.optJSONArray("steps")
+            ?: throw IllegalArgumentException("Macro steps must be an array")
+        require(steps.length() in 1..MAX_STEPS) { "A protocol must contain 1-$MAX_STEPS steps" }
+        val commands = (0 until steps.length()).map { index ->
+            val item = steps.optJSONObject(index)
+                ?: throw IllegalArgumentException("Invalid macro step at index $index")
+            val action = MacroAction.fromKey(requiredText(item, "action", 32).lowercase())
+                ?: throw IllegalArgumentException("Action is not allowlisted at step ${index + 1}")
+            val platform = optionalText(item, "platform", 48)
+                .ifBlank { UniversalCommandPlatform.ANDROID_ACCESSIBILITY.name }
+            require(platform == UniversalCommandPlatform.ANDROID_ACCESSIBILITY.name) {
+                "Only Android Accessibility macros are supported by this host"
+            }
+            val commandType = when (action) {
+                MacroAction.OPEN_APP -> OperatorActionType.OPEN_APP
+                MacroAction.BACK -> OperatorActionType.BACK
+                MacroAction.SCROLL_FORWARD -> OperatorActionType.SCROLL_FORWARD
+                MacroAction.SCROLL_BACKWARD -> OperatorActionType.SCROLL_BACKWARD
+                MacroAction.CLICK_TEXT -> OperatorActionType.CLICK_TEXT
+                MacroAction.TYPE_TEXT -> OperatorActionType.TYPE_TEXT
+            }
+            val explicit = item.opt("explicitlyAuthorizedByUser")?.let {
+                require(it is Boolean) { "Invalid macro authorization flag" }
+                it
+            } ?: false
+            OperatorStep(
+                action = commandType,
+                target = optionalText(item, "target", 200),
+                value = optionalText(item, "value", 2_000),
+                expectedVisibleText = requiredText(item, "expectedVisibleText", 500),
+                requiresConfirmation = action.risk == Risk.SENSITIVE,
+                explicitlyAuthorizedByUser = explicit,
+                preferredPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+            )
+        }
+        return createTyped(id, title, commands)
+    }
+
 }
+
+/** Convert a validated macro to MainBrain's existing approval/journal workflow contract. */
+fun MacroProtocolPlan.toMainBrainRequest(): MainBrain.WorkflowRequest =
+    MainBrain.WorkflowRequest(
+        id = id,
+        title = title,
+        actions = steps.map { step ->
+            val command = requireNotNull(step.command) { "Macro step has no typed command" }
+            PlannedOperatorAction(
+                id = step.id,
+                title = step.title,
+                step = command.copy(),
+                risk = step.action.risk,
+                requiresApproval = true
+            )
+        }
+    )

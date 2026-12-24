@@ -9,7 +9,7 @@ on:
       - "docs/curriculum/PAWARI-*.csv"
       - ".github/workflows/multilingual-voice-validation.yml"
   push:
-    branches: [feature/shraddha-multilingual-voice-pawari]
+    branches: [feature/shraddha-multilingual-voice-pawari, feat/charvi-main-integration]
     paths:
       - "tools/pawari_dataset_validator.py"
       - "tests/test_pawari_dataset_validator.py"

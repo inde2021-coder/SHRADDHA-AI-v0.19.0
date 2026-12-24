@@ -14,6 +14,18 @@ sealed class ContactLookupResult {
 }
 
 object ContactResolver {
+    fun normalizeContactQuery(query: String): String = query.trim()
+        .replace(
+            Regex("(?i)\\b(shraddha|please|call|phone|dial|karo|kar do|karna|lagao|laga do|milao|ko|se|number)\\b"),
+            " "
+        )
+        .replace(
+            Regex("(श्रद्धा|प्लीज|कृपया|फोन लगाओ|फोन लगा दो|फोन करो|कॉल करो|कॉल लगाओ|कॉल मिला दो|डायल करो|करो|लगाओ|लगा दो|मिलाओ|को फोन|को कॉल|को|से)"),
+            " "
+        )
+        .replace(Regex("[\\s,;:]+"), " ")
+        .trim { it.isWhitespace() || it in charArrayOf('.', '!', '?', '"', '“', '”', '।') }
+
     fun isDirectPhoneNumber(query: String): Boolean {
         val trimmed = query.trim()
         val digitsOnly = trimmed.filter { it.isDigit() }
@@ -24,7 +36,7 @@ object ContactResolver {
 
     /** Pure candidate resolver, separately testable without Android Contacts. */
     fun resolveCandidates(query: String, candidates: List<Pair<String, String>>): ContactLookupResult {
-        val normalized = query.trim().lowercase()
+        val normalized = normalizeContactQuery(query).lowercase()
         if (normalized.isBlank()) return ContactLookupResult.NotFound
         val distinct = candidates.filter { it.first.isNotBlank() && it.second.isNotBlank() }.distinctBy { it.second }
         val exact = distinct.filter { it.first.trim().lowercase() == normalized }
@@ -44,9 +56,11 @@ object ContactResolver {
     }
 
     fun lookup(context: Context, query: String): ContactLookupResult {
-        val q = query.trim()
-        if (q.isEmpty()) return ContactLookupResult.NotFound
-        if (isDirectPhoneNumber(q)) return ContactLookupResult.Found(q, q)
+        val rawQuery = query.trim()
+        if (rawQuery.isEmpty()) return ContactLookupResult.NotFound
+        if (isDirectPhoneNumber(rawQuery)) return ContactLookupResult.Found(rawQuery, rawQuery)
+        val q = normalizeContactQuery(rawQuery)
+        if (q.isBlank()) return ContactLookupResult.NotFound
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return ContactLookupResult.NoPermission
         }

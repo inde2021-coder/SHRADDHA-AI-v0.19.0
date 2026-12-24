@@ -9,6 +9,10 @@ class IndicConformerRuntimeConfigurationTest {
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.SANSKRIT))
     }
 
+    @Test fun EnglishParakeetPackIsAvailableThroughSharedOfflineLanguageSelector() {
+        assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.ENGLISH))
+    }
+
     @Test fun MarathiModelAndTokenizerHavePinnedDigests() {
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.MARATHI))
     }

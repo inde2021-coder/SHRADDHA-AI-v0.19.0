@@ -166,4 +166,36 @@ class MacroProtocolCatalogTest {
             } catch (_: IllegalArgumentException) { }
         }
     }
+    @Test fun fromJsonBuildsTypedAndroidOnlyMacroAndMainBrainRequest() {
+        val plan = MacroProtocolCatalog.fromJson(
+            """{"steps":[{"action":"TYPE_TEXT","target":"Message field","value":"hello","expectedVisibleText":"hello","explicitlyAuthorizedByUser":true}]}"""
+        )
+        val step = plan.steps.single()
+        assertEquals(MacroAction.TYPE_TEXT, step.action)
+        assertEquals("Message field", step.command?.target)
+        assertEquals("hello", step.command?.value)
+        assertEquals(UniversalCommandPlatform.ANDROID_ACCESSIBILITY, step.command?.preferredPlatform)
+        assertTrue(step.command?.requiresConfirmation == true)
+        assertTrue(step.command?.explicitlyAuthorizedByUser == true)
+
+        val request = plan.toMainBrainRequest()
+        assertEquals(plan.id, request.id)
+        assertEquals(plan.title, request.title)
+        assertEquals(step.command, request.actions.single().step)
+        assertTrue(request.actions.single().requiresApproval)
+    }
+
+    @Test fun fromJsonRejectsUnknownActionsAndNonAndroidPlatforms() {
+        val invalid = listOf(
+            """{"steps":[{"action":"SHELL","target":"terminal","expectedVisibleText":"done"}]}""",
+            """{"steps":[{"action":"CLICK_TEXT","target":"Save","expectedVisibleText":"Saved","platform":"WINDOWS_COMPANION"}]}"""
+        )
+        invalid.forEach { raw ->
+            try {
+                MacroProtocolCatalog.fromJson(raw)
+                fail("Unsupported macro payload must be rejected")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
 }
