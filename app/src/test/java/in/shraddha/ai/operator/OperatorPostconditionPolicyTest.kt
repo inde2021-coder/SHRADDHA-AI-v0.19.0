@@ -335,22 +335,25 @@ class OperatorPostconditionPolicyTest {
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Post",
-            expectedVisibleText = "Great work",
+            expectedVisibleText = "Comment posted",
             requiredContextText = "Target post: sunset",
             expectedMessageText = "Great work",
             explicitlyAuthorizedByUser = true
         )
         val composerOnly = snapshot(
+            element("Comment posted", Rect(0, 80, 300, 105)),
             element("Great work", Rect(0, 110, 300, 160), editable = true),
             element("Target post: sunset", Rect(0, 50, 300, 100))
         )
         val posted = snapshot(
+            element("Comment posted", Rect(0, 80, 300, 105)),
             element("Great work", Rect(0, 200, 300, 250)),
             element("Target post: sunset", Rect(0, 50, 300, 100))
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
         assertTrue(OperatorPostconditionPolicy.verify(step, before, posted))
         val wrongPost = snapshot(
+            element("Comment posted", Rect(0, 80, 300, 105)),
             element("Great work", Rect(0, 200, 300, 250)),
             element("Target post: different", Rect(0, 50, 300, 100))
         )
