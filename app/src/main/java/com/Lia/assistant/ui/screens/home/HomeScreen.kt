@@ -120,7 +120,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 color = colors.textPrimary,
                 fontSize = if (compactLayout) 19.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 10.dp)
             )
