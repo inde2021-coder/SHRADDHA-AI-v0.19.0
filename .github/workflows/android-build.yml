@@ -12,6 +12,7 @@ on:
       - audit-fixes-v0.19.1
       - redesign-v0.19.2
       - integration/shraddha-complete-coding-v2
+      - feat/shraddha-web-frontend
       - 'optimization/**'
   pull_request:
     branches:
