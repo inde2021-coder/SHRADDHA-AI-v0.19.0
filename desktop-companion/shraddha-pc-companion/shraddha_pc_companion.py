@@ -30,7 +30,7 @@ if str(_REPO_ROOT) not in sys.path:
 from pc_companion.universal_command_endpoint import (
     UniversalCommandEndpoint, legacy_pc_action_to_request,
 )
-from pc_companion.protocol import remote_action_approval_is_fresh
+from pc_companion.protocol import remote_action_approval_is_fresh, remote_action_requires_local_approval
 from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -2429,7 +2429,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             target = resolve_unique_text_target(candidates, label, str(action.get("requiredContextText", "")))
             if target is None:
                 return "blocked_missing_or_ambiguous_text"
-            if not await asyncio.to_thread(confirm, f"Click the unique PC control labelled {label!r} in {title!r}?"):
+            if not preapproved and not await asyncio.to_thread(confirm, f"Click the unique PC control labelled {label!r} in {title!r}?"):
                 return "text_click_rejected_by_pc_user"
             # Re-resolve immediately before acting so a changed UI cannot redirect the click.
             fresh = root.descendants()
@@ -2973,12 +2973,23 @@ async def run_once(args) -> None:
                         continue
                     action_kind = str(action.get("kind", "unknown"))[:32]
                     approval_summary = remote_action_approval_summary(action)
-                    approval_started_at = time.monotonic()
-                    locally_confirmed = await asyncio.to_thread(
-                        confirm,
-                        f"Review this exact remote action from paired device {sender_id}:\\n\\n{approval_summary}\\n\\nApprove only this one action?"
+                    shared_request = message.get("universalCommandRequest")
+                    requested_confirmation = (
+                        bool(shared_request.get("requiresUserConfirmation", True))
+                        if isinstance(shared_request, dict) else True
                     )
-                    approval_fresh = remote_action_approval_is_fresh(approval_started_at)
+                    approval_required = remote_action_requires_local_approval(
+                        action, requested_confirmation=requested_confirmation
+                    )
+                    approval_started_at = time.monotonic()
+                    locally_confirmed = (
+                        await asyncio.to_thread(
+                            confirm,
+                            f"Review this exact remote action from paired device {sender_id}:\\n\\n{approval_summary}\\n\\nApprove only this one action?"
+                        )
+                        if approval_required else False
+                    )
+                    approval_fresh = remote_action_approval_is_fresh(approval_started_at) if approval_required else False
                     approval_expired = locally_confirmed and not approval_fresh
                     grant_still_valid = control_grant_allows(
                         allow_control, approved_until, time.time(), approved_device_id, sender_id
@@ -2986,7 +2997,6 @@ async def run_once(args) -> None:
                     grant_expired = locally_confirmed and approval_fresh and not grant_still_valid
                     if approval_expired or grant_expired:
                         locally_confirmed = False
-                    shared_request = message.get("universalCommandRequest")
                     protocol_response = None
                     if isinstance(shared_request, dict):
                         result_holder = {}
