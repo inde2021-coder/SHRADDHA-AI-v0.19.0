@@ -281,7 +281,7 @@ fun VoiceScreen(
                         NovaButton(text = "ऑनलाइन आवाज़ इस्तेमाल करें", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("माइक्रोफोन से बिना इंटरनेट आवाज़ पहचानें", color = colors.textSecondary, fontSize = 12.sp)
+                    Text("माइक्रोफोन से बिना इंटरनेट आवाज़ पहचानें", color = colors.textSecondary, fontSize = 14.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         IndicConformerRuntime.Language.entries.forEach { language ->
                             Text(
@@ -300,7 +300,7 @@ fun VoiceScreen(
                     val selectedStatus = selectedModelStatus
                     NovaGlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("हिंदी ऑफ़लाइन आवाज़ डाउनलोड", color = colors.accent, fontSize = 13.sp)
+                            Text("हिंदी ऑफ़लाइन आवाज़ डाउनलोड", color = colors.accent, fontSize = 14.sp)
                             Text(
                                 "Priyamvada Hindi Piper voice pack • लगभग 67 MB डाउनलोड। यह अलग offline बोलने वाला model है; Gemini API या speech recognition model से अलग है।",
                                 color = colors.textSecondary,
