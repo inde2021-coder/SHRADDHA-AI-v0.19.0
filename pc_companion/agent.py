@@ -702,6 +702,9 @@ class PcCompanionApp:
             self._schedule_reconnect()
 
     def connect_saved(self):
+        if self.workflow_recovery_error:
+            self.status_var.set("Connect blocked: repair the unreadable workflow journal before reconnecting.")
+            return
         self.auto_reconnect_enabled = True
         try:
             if not self.config.get("sessionId") or not self.config.get("deviceId"):
