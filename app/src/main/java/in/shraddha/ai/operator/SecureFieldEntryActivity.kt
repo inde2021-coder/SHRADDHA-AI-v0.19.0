@@ -37,7 +37,7 @@ class SecureFieldEntryActivity : Activity() {
         )
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dpUi(24), dpUi(24), dpUi(24), dpUi(24))
         }
         root.addView(TextView(this).apply {
             text = "ONE-TIME SECURE FIELD ENTRY"
@@ -185,4 +185,7 @@ class SecureFieldEntryActivity : Activity() {
     companion object {
         const val EXTRA_PACKAGE = "target_package_name"
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
