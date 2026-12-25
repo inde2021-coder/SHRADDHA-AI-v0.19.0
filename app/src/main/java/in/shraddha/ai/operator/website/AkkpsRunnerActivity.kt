@@ -2787,10 +2787,17 @@ Return exact JSON only. Do not include prose or markdown."""
             })(__VALUES__)
         """.trimIndent().replace("__EVENT_START__", eventStart.toString()).replace("__VALUES__", expected.toString())
         web.evaluateJavascript(js) { raw ->
+            if (!submitVerificationPending) return@evaluateJavascript
             val o = runCatching { JSONObject(decode(raw)) }.getOrNull()
+            val serverVerified = o?.optBoolean("serverSuccess") == true &&
+                o.optString("recordId").isNotBlank()
+            // Every completed verification releases the in-flight lock. Any result
+            // without a confirmed server record ID requires an explicit list review
+            // before retry, including API errors and inconclusive UI evidence.
+            submitVerificationPending = false
             status.text = when {
                 o?.optBoolean("serverFailure") == true || o?.optBoolean("failed") == true -> "AKKPS API/UI ने error दिया। Record saved नहीं माना गया।"
-                o?.optBoolean("serverSuccess") == true -> {
+                serverVerified -> {
                     // Save only district/block/tehsil after the server confirms a record ID.
                     val defaultsSaved = AkkpsLocalCommonFieldMemory.rememberVerified(
                         this,
@@ -2810,6 +2817,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     "AKKPS ने पेज बदला, लेकिन स्पष्ट record confirmation नहीं मिला। Submit verified नहीं है।"
                 else -> "स्पष्ट Save/Submit पुष्टि नहीं मिली। दोबारा Submit न करें; पहले सूची में record खोजें।"
             }
+            if (!serverVerified) requireManualSubmitReview()
         }
     }
 
