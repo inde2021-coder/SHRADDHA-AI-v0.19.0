@@ -430,6 +430,12 @@ def verify_windows_command_postcondition(request, active_window_title: str = "",
         )
         return (evidence,) if evidence.valid() else ()
 
+    expected_request_actions = {
+        "click_text": "CLICK", "type": "TYPE", "scroll": "SCROLL",
+        "back": "BACK", "home": "HOME",
+    }
+    if kind not in expected_request_actions or getattr(request, "action", None) != expected_request_actions[kind]:
+        return ()
     if not isinstance(before_state, dict) or not isinstance(after_state, dict):
         return ()
     if (before_state.get("window_handle") != after_state.get("window_handle") and kind != "home"):
@@ -2964,7 +2970,7 @@ async def run_once(args) -> None:
                                 "blocked", "denied", "action_error:", "failed", "error:",
                                 "unsupported", "unavailable", "invalid", "refused", "cancelled",
                                 "no_match", "ambiguous", "permission_denied", "not_executed",
-                                "typing_rejected", "typing_unverified", "typing_unavailable"
+                                "typing_rejected", "typing_blocked", "typing_unverified", "typing_unavailable"
                             ))
                             return not failed
                         async def verify_shared(_request):
