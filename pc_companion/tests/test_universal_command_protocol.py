@@ -1,5 +1,6 @@
 import unittest
 import json
+import sqlite3
 import tempfile
 import time
 from pathlib import Path
@@ -248,6 +249,29 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(first.outcome, "VERIFIED")
         self.assertEqual(second.outcome, "VERIFIED")
         self.assertEqual(calls, ["dispatch"])
+
+    def test_corrupt_persisted_receipt_is_downgraded_to_unknown_and_never_replayed(self):
+        client = self.client()
+        first = client.execute(
+            self.request(), lambda req: True, lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        self.assertEqual(first.outcome, "VERIFIED")
+        with sqlite3.connect(self.journal) as db:
+            db.execute(
+                "UPDATE browser_command_receipts SET outcome = ? WHERE idempotency_key = ?",
+                ("SUCCESS", "browser_idem_0001"),
+            )
+        replay_calls = []
+        replay = client.execute(
+            self.request(),
+            lambda req: replay_calls.append("dispatch") or True,
+            lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        self.assertEqual(replay.outcome, "UNKNOWN")
+        self.assertEqual(replay.reason, "journal_receipt_corrupt")
+        self.assertEqual(replay_calls, [])
 
     def test_response_wire_round_trip_and_strict_decoder(self):
         response = CommandResponse(

@@ -82,7 +82,10 @@ def windows_accessibility_command_response(command_id: str, action_ok: bool,
     elif action_ok:
         response = CommandResponse(command_id, "EXECUTED_UNVERIFIED", "windows_action_postcondition_not_verified")
     else:
-        response = CommandResponse(command_id, "REJECTED", "windows_action_rejected")
+        # A false return does not prove the OS/UI action had no side effect.
+        # The adapter may fail after issuing a click, keystroke, or navigation.
+        response = CommandResponse(command_id, "UNKNOWN",
+                                   "windows_action_result_uncertain_do_not_retry")
     return response.to_wire()
 
 
@@ -129,6 +132,8 @@ class UniversalCommandEndpoint:
                                            "idempotency_key_command_id_mismatch")
             elif prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
                 response = prior
+            elif prior is not None and prior.reason == "journal_receipt_corrupt":
+                response = CommandResponse(request.commandId, "UNKNOWN", "journal_receipt_corrupt")
             else:
                 response = CommandResponse(request.commandId, "UNKNOWN",
                                            "uncertain_prior_attempt_do_not_retry")
@@ -147,8 +152,9 @@ class UniversalCommandEndpoint:
                 if inspect.isawaitable(dispatched):
                     dispatched = await dispatched
                 if dispatched is not True:
-                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
-                                               "dispatch_not_confirmed")
+                    # A false acknowledgement may follow a side effect; never replay it.
+                    response = CommandResponse(request.commandId, "UNKNOWN",
+                                               "dispatch_result_uncertain_do_not_retry")
                 else:
                     evidence = verify(request)
                     if inspect.isawaitable(evidence):
