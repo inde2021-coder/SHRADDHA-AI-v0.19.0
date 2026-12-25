@@ -79,6 +79,8 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingInspectOnLoad = false
     private var submitVerificationPending = false
     private var submitNeedsManualReview = false
+    private val submitGuardPrefs by lazy { getSharedPreferences("akkps_submit_guard", MODE_PRIVATE) }
+    private var submitBeforeUrl: String? = null
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (!gpsWalkActive || !location.hasAccuracy()) return
@@ -256,6 +258,7 @@ class AkkpsRunnerActivity : Activity() {
             setTextColor(0xFFBBD8E2.toInt()); setPadding(dp(7), dp(7), dp(7), dp(7))
         }
         root.addView(status, LinearLayout.LayoutParams(-1, dp(68)))
+        restoreSubmitGuard()
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -277,6 +280,9 @@ class AkkpsRunnerActivity : Activity() {
                     return false
                 }
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (submitVerificationPending && !submitBeforeUrl.isNullOrBlank() && url != submitBeforeUrl) {
+                        markSubmitOutcomeUncertain("AKKPS Submit के बाद page navigation हुआ। Record list जाँचें; दोबारा Submit न करें।")
+                    }
                     if (pendingDocumentFieldLabel != null && web.url.orEmpty() != url) {
                         pendingDocumentFieldLabel = null
                         uploadCallback?.onReceiveValue(null)
@@ -295,6 +301,25 @@ class AkkpsRunnerActivity : Activity() {
                         pendingAwdRepeaterSignature = null
                     }
                     super.onPageStarted(view, url, favicon)
+                }
+                override fun onReceivedError(
+                    view: WebView, request: WebResourceRequest,
+                    error: android.webkit.WebResourceError
+                ) {
+                    if (request.isForMainFrame && submitVerificationPending) {
+                        markSubmitOutcomeUncertain("AKKPS Submit के दौरान page/network error आया। Record list जाँचें; दोबारा Submit न करें।")
+                    }
+                    super.onReceivedError(view, request, error)
+                }
+                override fun onRenderProcessGone(
+                    view: WebView, detail: android.webkit.RenderProcessGoneDetail
+                ): Boolean {
+                    if (submitVerificationPending) {
+                        markSubmitOutcomeUncertain("AKKPS page process बंद हुआ। Submit का परिणाम अनिश्चित है; record list जाँचें।")
+                    } else {
+                        status.text = "AKKPS page process बंद हुआ। Page reload करके login जाँचें।"
+                    }
+                    return true
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     if (pendingAwdRepeaterUrl != null && pendingAwdRepeaterUrl != url) {
@@ -649,9 +674,8 @@ class AkkpsRunnerActivity : Activity() {
             pendingAwdRepeaterUrl = web.url.orEmpty()
             pendingAwdRepeaterBaseline = result.optInt("baseline", -1)
             pendingAwdRepeaterSignature = result.optJSONArray("signature")?.toString()
-            web.postDelayed({
-                if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return@postDelayed
-                val verify = """
+            if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return@evaluateJavascript
+            val verify = """
                     (() => {
                       const aliases = {
                         "drying event dates":["drying event dates","drying events","drying date","सूखने की तारीखें","सूखने की घटना"],
@@ -676,15 +700,19 @@ class AkkpsRunnerActivity : Activity() {
                       const prefix=JSON.stringify(signature.slice(0,baseline))===JSON.stringify(expected);
                       return JSON.stringify({added:prefix && fields.length>baseline,after:fields.length});
                     })()
-                """.trimIndent()
-                    .replace("__SECTION__", JSONObject.quote(sectionLabel))
-                    .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
-                    .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
+            """.trimIndent()
+                .replace("__SECTION__", JSONObject.quote(sectionLabel))
+                .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
+                .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
+            fun verifyAddedRow(attempt: Int) {
+                if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return
                 web.evaluateJavascript(verify) { checkRaw ->
                     val check = runCatching { JSONObject(decode(checkRaw)) }.getOrNull()
                     if (check?.optBoolean("added") == true) {
                         pendingAwdRepeaterExpectedCount = check.optInt("after", -1)
                         status.text = "AWD में $sectionLabel की एक नई खाली row जुड़ी। अब इसी नई row के values voice command से दें; अभी कोई record submit नहीं हुआ।"
+                    } else if (attempt < 9) {
+                        web.postDelayed({ verifyAddedRow(attempt + 1) }, 350)
                     } else {
                         pendingAwdRepeaterSection = null
                         pendingAwdRepeaterUrl = null
@@ -694,7 +722,8 @@ class AkkpsRunnerActivity : Activity() {
                         status.text = "AWD row addition verify नहीं हुई। कोई values नहीं भरी गईं; page जाँचें।"
                     }
                 }
-            }, 350)
+            }
+            verifyAddedRow(0)
         }
     }
 
@@ -924,8 +953,11 @@ class AkkpsRunnerActivity : Activity() {
                       ]).filter(e=>e.getClientRects().length && getComputedStyle(e).display!=="none" &&
                         getComputedStyle(e).visibility!=="hidden" && norm(e.innerText||e.getAttribute("aria-label"))===key);
                       if(options.length!==1) return JSON.stringify({status:"option_ambiguous",count:options.length});
-                      options[0].click();
-                      return JSON.stringify({status:"clicked"});
+                      const option=options[0];
+                      const optionId=option.id||"";
+                      option.click();
+                      window.__akkpsLastChosenOption={id:optionId,text:String(option.innerText||option.getAttribute("aria-label")||"").trim()};
+                      return JSON.stringify({status:"clicked",optionId});
                     })()
                 """.trimIndent().replace("__QUERY__", JSONObject.quote(query))
                     .replace("__LABEL__", JSONObject.quote(fieldLabel))
@@ -949,7 +981,18 @@ class AkkpsRunnerActivity : Activity() {
                                   });
                                   if(matches.length!==1) return JSON.stringify({status:"field_changed"});
                                   const value=String(matches[0].value||"").trim();
-                                  return JSON.stringify({status:norm(value)===key?"selected":"selection_unverified",value});
+                                  const chosen=window.__akkpsLastChosenOption;
+                                  const activeId=matches[0].getAttribute("aria-activedescendant")||"";
+                                  const selectedOption=chosen?.id?document.getElementById(chosen.id):null;
+                                  const semanticSelection=!!chosen && (
+                                    (!!chosen.id && activeId===chosen.id) ||
+                                    (!!selectedOption && (
+                                      selectedOption.getAttribute("aria-selected")==="true" ||
+                                      selectedOption.getAttribute("aria-checked")==="true"
+                                    ))
+                                  );
+                                  window.__akkpsLastChosenOption=null;
+                                  return JSON.stringify({status:norm(value)===key && semanticSelection?"selected":"selection_unverified",value,semanticSelection});
                                 })()
                             """.trimIndent().replace("__QUERY__", JSONObject.quote(query))
                                 .replace("__LABEL__", JSONObject.quote(fieldLabel))
@@ -2402,9 +2445,13 @@ class AkkpsRunnerActivity : Activity() {
                     }
                     const checkbox=checkboxMatches[0];
                     if(used.has(checkbox)){out.push({key:item.key,status:'duplicate_target'});continue;}
-                    checkbox.checked=item.booleanValue===true; used.add(checkbox);
+                    checkbox.checked=item.booleanValue===true;
                     checkbox.dispatchEvent(new Event('input',{bubbles:true}));
                     checkbox.dispatchEvent(new Event('change',{bubbles:true}));
+                    if(checkbox.checked!==(item.booleanValue===true)){
+                      out.push({key:item.key,status:'write_not_reflected'});continue;
+                    }
+                    used.add(checkbox);
                     out.push({key:item.key,status:'filled'}); continue;
                   }
                   const switchMatches=[...form.querySelectorAll('[role=switch],[role=checkbox]')]
@@ -2419,6 +2466,10 @@ class AkkpsRunnerActivity : Activity() {
                       out.push({key:item.key,status:'toggle_state_unknown'});continue;
                     }
                     if((state==='true')!==(item.booleanValue===true)) control.click();
+                    const after=control.getAttribute('aria-checked')??control.getAttribute('aria-pressed');
+                    if(after!==(item.booleanValue===true?'true':'false')){
+                      out.push({key:item.key,status:'write_not_reflected'});continue;
+                    }
                     out.push({key:item.key,status:'filled'});continue;
                   }
                   const groups=radioGroups(form).filter(g=>{
@@ -2432,9 +2483,12 @@ class AkkpsRunnerActivity : Activity() {
                   const options=group.filter(r=>norm(r.value)===wanted||optionLabel(r)===wanted);
                   if(options.length!==1){out.push({key:item.key,status:options.length?'option_ambiguous':'option_not_found'});continue;}
                   options[0].checked=true;
-                  group.forEach(r=>used.add(r));
                   options[0].dispatchEvent(new Event('input',{bubbles:true}));
                   options[0].dispatchEvent(new Event('change',{bubbles:true}));
+                  if(!options[0].checked||group.filter(r=>r.checked).length!==1){
+                    out.push({key:item.key,status:'write_not_reflected'});continue;
+                  }
+                  group.forEach(r=>used.add(r));
                   out.push({key:item.key,status:'filled'});
                   continue;
                 }
@@ -2450,8 +2504,16 @@ class AkkpsRunnerActivity : Activity() {
                 }else{
                   e.value=item.value;
                 }
+                e.dispatchEvent(new Event('input',{bubbles:true}));
+                e.dispatchEvent(new Event('change',{bubbles:true}));
+                const reflected = e.tagName==='SELECT'
+                  ? e.value===String(item.value)||norm(e.selectedOptions[0]?.textContent)===norm(item.value)
+                  : String(e.value)===String(item.value) ||
+                    (String(e.type||'').toLowerCase()==='number' &&
+                     Number.isFinite(Number(e.value)) && Number.isFinite(Number(item.value)) &&
+                     Number(e.value)===Number(item.value));
+                if(!reflected){out.push({key:item.key,status:'write_not_reflected'});continue;}
                 used.add(e);
-                e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));
                 out.push({key:item.key,status:'filled'});
               }
               const missing=[...form.querySelectorAll('input[required],textarea[required],select[required]')]
@@ -2632,6 +2694,11 @@ Return exact JSON only. Do not include prose or markdown."""
             return
         }
         submitVerificationPending = true
+        if (!persistSubmitGuard()) {
+            submitVerificationPending = false
+            status.text = "Submit safety lock save नहीं हुआ। सुरक्षा के लिए Submit रोक दिया गया।"
+            return
+        }
         val payload = JSONArray().apply { expectedValues.forEach { put(JSONObject().put("key", it.first).put("value", it.second).put("booleanValue", AkkpsRunnerFieldPolicy.parseExplicitBoolean(it.second) ?: JSONObject.NULL)) } }
         val js = """
             (function(expected){
@@ -2739,11 +2806,14 @@ Return exact JSON only. Do not include prose or markdown."""
             .replace("__ALLOWED_TYPES__", JSONArray(AkkpsRunnerFieldPolicy.allowedInputTypes.toList()).toString())
             .replace("__SUBMIT_LABELS__", JSONArray(AkkpsSubmitTargetPolicy.explicitSubmitLabels.toList()).toString())
         val before = web.url.orEmpty()
+        submitBeforeUrl = before
         web.evaluateJavascript(js) { raw ->
+            if (!submitVerificationPending) return@evaluateJavascript
             val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
             val code = result?.optString("status").orEmpty()
             if (code != "dispatched") {
                 submitVerificationPending = false
+                submitBeforeUrl = null
                 status.text = when (code) {
                     "invalid" -> "AKKPS validation अधूरी है।"
                     "field_changed" -> "Submit से पहले field बदल गई; दोबारा जाँचें।"
@@ -2760,6 +2830,7 @@ Return exact JSON only. Do not include prose or markdown."""
             web.postDelayed({
                 if (submitVerificationPending) {
                     submitVerificationPending = false
+                    submitBeforeUrl = null
                     status.text = "AKKPS verification timeout। दोबारा Submit न करें; पहले record list में जाँचें।"
                     requireManualSubmitReview()
                 }
@@ -2787,10 +2858,18 @@ Return exact JSON only. Do not include prose or markdown."""
             })(__VALUES__)
         """.trimIndent().replace("__EVENT_START__", eventStart.toString()).replace("__VALUES__", expected.toString())
         web.evaluateJavascript(js) { raw ->
+            if (!submitVerificationPending) return@evaluateJavascript
             val o = runCatching { JSONObject(decode(raw)) }.getOrNull()
+            val serverVerified = o?.optBoolean("serverSuccess") == true &&
+                o.optString("recordId").isNotBlank()
+            // Every completed verification releases the in-flight lock. Any result
+            // without a confirmed server record ID requires an explicit list review
+            // before retry, including API errors and inconclusive UI evidence.
+            submitVerificationPending = false
+            submitBeforeUrl = null
             status.text = when {
                 o?.optBoolean("serverFailure") == true || o?.optBoolean("failed") == true -> "AKKPS API/UI ने error दिया। Record saved नहीं माना गया।"
-                o?.optBoolean("serverSuccess") == true -> {
+                serverVerified -> {
                     // Save only district/block/tehsil after the server confirms a record ID.
                     val defaultsSaved = AkkpsLocalCommonFieldMemory.rememberVerified(
                         this,
@@ -2810,11 +2889,47 @@ Return exact JSON only. Do not include prose or markdown."""
                     "AKKPS ने पेज बदला, लेकिन स्पष्ट record confirmation नहीं मिला। Submit verified नहीं है।"
                 else -> "स्पष्ट Save/Submit पुष्टि नहीं मिली। दोबारा Submit न करें; पहले सूची में record खोजें।"
             }
+            if (!serverVerified) requireManualSubmitReview() else clearSubmitGuard()
+        }
+    }
+
+    private fun markSubmitOutcomeUncertain(message: String) {
+        if (!submitVerificationPending) return
+        submitVerificationPending = false
+        submitBeforeUrl = null
+        persistSubmitGuard()
+        status.text = message
+        requireManualSubmitReview()
+    }
+
+    private fun persistSubmitGuard(): Boolean = submitGuardPrefs.edit()
+        .putBoolean("pending", submitVerificationPending)
+        .putBoolean("manual_review", submitNeedsManualReview)
+        .commit()
+
+    private fun clearSubmitGuard() {
+        submitVerificationPending = false
+        submitNeedsManualReview = false
+        submitBeforeUrl = null
+        submitGuardPrefs.edit().clear().commit()
+    }
+
+    private fun restoreSubmitGuard() {
+        val wasPending = submitGuardPrefs.getBoolean("pending", false)
+        val needsReview = submitGuardPrefs.getBoolean("manual_review", false)
+        if (wasPending || needsReview) {
+            // A server commit may have happened before process death. Never replay it.
+            submitVerificationPending = false
+            submitNeedsManualReview = true
+            persistSubmitGuard()
+            status.text = "पिछले AKKPS Submit का परिणाम process बंद होने से अनिश्चित है। Record list जाँचें; दोबारा Submit न करें।"
+            status.post { requireManualSubmitReview() }
         }
     }
 
     private fun requireManualSubmitReview() {
         submitNeedsManualReview = true
+        persistSubmitGuard()
         AlertDialog.Builder(this)
             .setTitle("AKKPS Record की जाँच जरूरी")
             .setMessage(
@@ -2823,7 +2938,7 @@ Return exact JSON only. Do not include prose or markdown."""
             )
             .setNegativeButton("अभी नहीं", null)
             .setPositiveButton("Record जाँच लिया; retry unlock करें") { _, _ ->
-                submitNeedsManualReview = false
+                clearSubmitGuard()
                 status.text = "Retry unlock हुआ। Submit से पहले सभी fields फिर से जाँचें।"
             }
             .show()
