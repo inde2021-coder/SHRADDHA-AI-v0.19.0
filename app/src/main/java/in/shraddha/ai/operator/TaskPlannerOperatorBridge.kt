@@ -121,8 +121,8 @@ class TaskPlannerOperatorBridge(
             step.target.trim().lowercase(java.util.Locale.ROOT) in setOf("post", "post button", "पोस्ट", "पोस्ट बटन") &&
             step.expectedMessageText.isNotBlank()) {
             require(step.explicitlyAuthorizedByUser && step.requiredContextText.isNotBlank() &&
-                step.expectedVisibleText == step.expectedMessageText) {
-                "Comment submission requires explicit intent, exact post context and the exact typed comment"
+                step.expectedVisibleText.isNotBlank()) {
+                "Comment submission requires explicit intent, exact post context and a visible postcondition"
             }
         }
         if (step.action == OperatorActionType.LONG_CLICK) {
