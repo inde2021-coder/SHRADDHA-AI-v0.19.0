@@ -72,6 +72,22 @@ class WindowsCompanionCommandAdapterTest {
         assertEquals("Hello Rahul", click.optString("expectedMessageText"))
         assertTrue(click.optBoolean("explicitlyAuthorizedByUser"))
 
+        val post = WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Post",
+            expectedVisibleText = "Comment posted",
+            requiredContextText = "Target post: sunset",
+            expectedMessageText = "Great work",
+            explicitlyAuthorizedByUser = true
+        ))!!
+        assertEquals("Comment posted", post.optString("expectedVisibleText"))
+        assertEquals("Great work", post.optString("expectedMessageText"))
+        assertNull(WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Post",
+            expectedVisibleText = "Comment posted",
+            expectedMessageText = "Great work",
+            explicitlyAuthorizedByUser = true
+        )))
+
         val type = WindowsCompanionActionPayload.fromStep(OperatorStep(
             OperatorActionType.TYPE_TEXT, target = "Search", value = "weather"
         ))!!
