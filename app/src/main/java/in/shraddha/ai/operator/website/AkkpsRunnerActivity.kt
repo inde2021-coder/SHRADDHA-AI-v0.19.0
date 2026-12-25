@@ -46,6 +46,7 @@ class AkkpsRunnerActivity : Activity() {
     private val liveScreenHandler = Handler(Looper.getMainLooper())
     private var liveScreenPolling = false
     private var lastLiveScreenRevision = -1L
+    private var latestSafePageInventory: JSONObject? = null
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
@@ -2060,12 +2061,16 @@ class AkkpsRunnerActivity : Activity() {
                             .distinct()
                             .take(22)
                             .toList()
-                        status.text = if (lines.isEmpty()) {
-                            "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
-                        } else {
-                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
-                                lines.joinToString("\n").take(1800) +
-                                "\n\nयह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
+                        inspectPage { inventory ->
+                            val matches = crossCheckVisibleTextWithDom(lines, inventory)
+                            status.text = if (lines.isEmpty()) {
+                                "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
+                            } else {
+                                "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
+                                    lines.joinToString("\n").take(1200) +
+                                    "\n\nDOM से मिलान: " + (matches.ifEmpty { listOf("कोई भरोसेमंद control match नहीं") }.joinToString(" • ")) +
+                                    "\n\nयह केवल screen/DOM cross-check है; कोई control स्वतः click या submit नहीं हुआ।"
+                            }
                         }
                     }
                     .addOnFailureListener { error ->
@@ -2207,6 +2212,7 @@ class AkkpsRunnerActivity : Activity() {
                         put(JSONObject().put("label", currentModule.label).put("path", currentModule.basePath).put("active", true))
                     }
                 })
+            latestSafePageInventory = safeInventory
             if (route != null) runCatching {
                 AkkpsPageInventory.save(this, safeInventory)
                 AkkpsObservedModuleInventoryStore(this).registerObserved(observedRoutes)
@@ -2249,6 +2255,30 @@ class AkkpsRunnerActivity : Activity() {
         }
     }
 
+    /** Match on-device OCR labels against the current sanitized DOM inventory; never clicks. */
+    private fun crossCheckVisibleTextWithDom(ocrLines: List<String>, inventory: JSONObject): List<String> {
+        fun norm(value: String): String = value.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
+        val visible = ocrLines.map(::norm).filter { it.length >= 2 }
+        val candidates = mutableListOf<String>()
+        val fields = inventory.optJSONArray("fields") ?: JSONArray()
+        for (i in 0 until fields.length()) {
+            val item = fields.optJSONObject(i) ?: continue
+            item.optString("label").takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        val actions = inventory.optJSONArray("actions") ?: JSONArray()
+        for (i in 0 until actions.length()) {
+            actions.optJSONObject(i)?.optString("label")?.takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        val modules = inventory.optJSONArray("modules") ?: JSONArray()
+        for (i in 0 until modules.length()) {
+            modules.optJSONObject(i)?.optString("label")?.takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        return candidates.distinct().filter { candidate ->
+            val key = norm(candidate)
+            key.length >= 2 && visible.any { line -> line == key || line.contains(key) || key.contains(line) && line.length >= 4 }
+        }.take(10)
+    }
     private fun executeCommand() {
         val raw = command.text.toString().trim()
         if (raw.isBlank() || !AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
