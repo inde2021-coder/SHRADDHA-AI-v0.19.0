@@ -900,7 +900,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             queue.add(root)
             var count = 0
             try {
-                while (queue.isNotEmpty() && count < 500) {
+                while (queue.isNotEmpty() && count < 1000) {
                     val node = queue.removeFirst()
                     count++
                     try {
