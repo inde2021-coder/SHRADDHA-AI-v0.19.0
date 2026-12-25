@@ -90,6 +90,7 @@ class TaskPlannerOperatorBridge(
         actions.clear()
         normalized.forEach { actions[it.id] = it }
         verified.clear()
+        cancellationRequested = false
         audit("task_plan", "created", "workflow=${workflowId}; steps=${planned.size}")
         return session
     }
