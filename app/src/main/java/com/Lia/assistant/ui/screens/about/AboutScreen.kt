@@ -99,15 +99,6 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 Text("निर्माता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.height(12.dp))
                 val developerPainter = painterResource(R.drawable.shraddha_developer)
-                val sourceSize = developerPainter.intrinsicSize
-                val sourceAspectRatio = if (
-                    sourceSize.width.isFinite() && sourceSize.height.isFinite() &&
-                    sourceSize.width > 0f && sourceSize.height > 0f
-                ) {
-                    sourceSize.width / sourceSize.height
-                } else {
-                    0.75f
-                }
                 Image(
                     painter = developerPainter,
                     contentDescription = "श्रद्धा AI डेवलपर का पूरा चित्र",
