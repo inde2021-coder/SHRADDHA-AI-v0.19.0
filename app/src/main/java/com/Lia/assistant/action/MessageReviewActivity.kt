@@ -40,7 +40,7 @@ class MessageReviewActivity : Activity() {
         val requestId = MessageRequestId.forExactMessage(channel, recipient, body)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 32, 28, 24)
+            setPadding(dpUi(28), dpUi(32), dpUi(28), dpUi(24))
             setBackgroundColor(Color.rgb(5, 13, 23))
         }
         root.addView(TextView(this).apply {
@@ -51,17 +51,17 @@ class MessageReviewActivity : Activity() {
             text = "Channel: ${channel.uppercase()}\nRecipient: $recipient" +
                 if (channel == "email") "\nSubject: $subject" else ""
             textSize = 15f; setTextColor(0xFF8DE4E5.toInt())
-            setPadding(0, 24, 0, 12)
+            setPadding(0, dpUi(24), 0, dpUi(12))
         })
         root.addView(TextView(this).apply {
             text = body; textSize = 16f; setTextColor(Color.WHITE)
-            setPadding(16, 18, 16, 18)
+            setPadding(dpUi(16), dpUi(18), dpUi(16), dpUi(18))
             setBackgroundColor(0xFF142536.toInt())
         })
         status = TextView(this).apply {
             text = "भेजने से पहले प्राप्तकर्ता और पूरा संदेश जाँचें।"
             textSize = 13f; setTextColor(0xFFBBD8E2.toInt())
-            setPadding(0, 18, 0, 12)
+            setPadding(0, dpUi(18), 0, dpUi(12))
         }
         root.addView(status)
         sendButton = Button(this).apply {
@@ -209,4 +209,7 @@ class MessageReviewActivity : Activity() {
         const val EXTRA_BODY = "messageExactBody"
         const val EXTRA_SUBJECT = "messageEmailSubject"
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
