@@ -43,8 +43,8 @@
         android:name="com.Lia.assistant.LiaApplication"
         android:allowBackup="false"
         android:label="Shraddha AI"
-        android:icon="@drawable/ic_shraddha"
-        android:roundIcon="@drawable/ic_shraddha"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.ShraddhaAI"
         android:supportsRtl="true">
         <service
