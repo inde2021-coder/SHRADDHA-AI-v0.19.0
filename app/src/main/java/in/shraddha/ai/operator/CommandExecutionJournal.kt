@@ -351,12 +351,20 @@ object CommandExecutionJournalStartup {
     @Volatile private var recovered = false
 
     fun recover(context: Context): Boolean {
-        val success = runCatching {
-            CommandExecutionJournal(context.applicationContext).recoverInterruptedSteps()
+        val safeToStart = runCatching {
+            val journal = CommandExecutionJournal(context.applicationContext)
+            val persistedRecovery = journal.recoverInterruptedSteps()
+            // RUNNING steps become UNCERTAIN after process death. A successful write
+            // is not enough: unresolved external side effects must keep adapters gated
+            // until the user or an adapter independently reconciles them.
+            isSafeToStart(persistedRecovery, journal.hasUnresolvedSideEffects())
         }.getOrDefault(false)
-        recovered = success
-        return success
+        recovered = safeToStart
+        return safeToStart
     }
+
+    internal fun isSafeToStart(recoveryPersisted: Boolean, hasUnresolvedSideEffects: Boolean): Boolean =
+        recoveryPersisted && !hasUnresolvedSideEffects
 
     fun isReady(): Boolean = recovered
 }
