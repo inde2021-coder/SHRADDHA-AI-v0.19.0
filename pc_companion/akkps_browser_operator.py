@@ -1808,6 +1808,8 @@ class AkkpsBrowserOperator:
             if not href:
                 raise RuntimeError("Observed download link has no href.")
             target_url = urljoin(page.url, href)
+            if target_url.startswith("blob:"):
+                target_url = target_url[5:]
             parsed_target = urlparse(validate_akkps_url(target_url))
             if (parsed_target.scheme, parsed_target.hostname, parsed_target.port or 443) != (
                 page_origin.scheme, page_origin.hostname, page_origin.port or 443
@@ -1831,7 +1833,7 @@ class AkkpsBrowserOperator:
         if not parent.is_dir() or target.exists() or target.is_symlink():
             raise ValueError("Download destination must be a new file in an existing folder; overwrite is disabled.")
         allowed_extensions = {".pdf", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".kml", ".zip", ".png", ".jpg", ".jpeg"}
-        if target.suffix.lower() not in allowed_extensions:
+        if target.suffix and target.suffix.lower() not in allowed_extensions:
             raise ValueError("Choose a supported document/report extension.")
         if len(target.name) > 180 or any(ord(ch) < 32 or ord(ch) == 127 for ch in target.name):
             raise ValueError("Download filename is invalid.")
@@ -1853,9 +1855,16 @@ class AkkpsBrowserOperator:
                 raise PermissionError("The resulting download did not remain on the approved AKKPS origin.")
             suggested = Path(str(download.suggested_filename or "")).name
             suggested_suffix = Path(suggested).suffix.lower()
-            if suggested_suffix and (suggested_suffix not in allowed_extensions or suggested_suffix != target.suffix.lower()):
+            if not suggested_suffix or suggested_suffix not in allowed_extensions or (
+                target.suffix and suggested_suffix != target.suffix.lower()
+            ):
                 download.cancel()
-                raise ValueError("The server file type does not match the selected destination extension.")
+                raise ValueError("The server file type is missing or does not match a supported destination extension.")
+            if not target.suffix:
+                target = target.with_suffix(suggested_suffix)
+            if target.exists() or target.is_symlink():
+                download.cancel()
+                raise FileExistsError("The final download destination already exists; overwrite is disabled.")
             download.save_as(str(target))
             saved = True
             failure = download.failure()
@@ -1864,11 +1873,12 @@ class AkkpsBrowserOperator:
             size = target.stat().st_size if target.is_file() else 0
             if size <= 0 or size > 50 * 1024 * 1024:
                 raise RuntimeError("Downloaded file is empty or exceeds the 50 MB safety limit.")
+            safe_source_page, _ = _safe_runner_location(page.url)
             return {
                 "operation": operation,
                 "file_name": target.name,
                 "bytes": size,
-                "source_page": _safe_runner_location(page.url),
+                "source_page": safe_source_page,
                 "download_origin": f"{parsed_download.scheme}://{parsed_download.netloc}",
                 "verified": True,
                 "record_submitted": False,
