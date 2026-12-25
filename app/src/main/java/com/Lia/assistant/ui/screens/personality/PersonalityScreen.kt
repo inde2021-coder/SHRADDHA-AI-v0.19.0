@@ -67,7 +67,7 @@ fun PersonalityScreen(
                 text = "व्यक्तित्व चुनें",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
