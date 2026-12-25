@@ -234,7 +234,10 @@ class TaskPlannerOperatorBridge(
         // Once an action is dispatched, let its independent verification finish. The
         // next step is cancelled at the safe boundary; the in-flight side effect is
         // never erased from history or mistaken for an undispatched cancellation.
-        if (current.workflow.status == WorkflowStatus.VERIFYING) current else hub.cancel()
+        if (current.workflow.status in setOf(
+                WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED,
+                WorkflowStatus.VERIFYING
+            )) current else hub.cancel()
     }
 
     private fun dispatchReadySteps(initial: ShraddhaIntegrationHub.Session): ShraddhaIntegrationHub.Session {
@@ -260,7 +263,7 @@ class TaskPlannerOperatorBridge(
         var lastCapturedAt: Long = initialSnapshot?.capturedAt ?: 0L
         while (session.workflow.status == WorkflowStatus.RUNNING) {
             if (runCatching { shouldCancel() }.getOrDefault(true)) {
-                session = hub.cancel()
+                session = cancel()
                 audit("task_plan", "cancelled", "workflow=${session.workflow.id}; next_step_not_dispatched")
                 return session
             }
