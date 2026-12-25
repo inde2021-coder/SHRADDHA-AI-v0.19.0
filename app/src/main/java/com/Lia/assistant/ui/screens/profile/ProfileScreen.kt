@@ -83,7 +83,7 @@ fun ProfileScreen(
             Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
 
-        Spacer(modifier = Modifier.height(16.dp)
+        Spacer(modifier = Modifier.height(16.dp))
 
         Box(
             modifier = Modifier.align(Alignment.CenterHorizontally).size(avatarSize)
