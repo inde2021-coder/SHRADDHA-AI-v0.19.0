@@ -480,13 +480,13 @@ def verify_windows_command_postcondition(request, active_window_title: str = "",
         def matching(fields):
             wanted = norm(target)
             return [item for item in fields if isinstance(item, dict) and
-                    wanted in {norm(item.get("name")), norm(item.get("help_text")), norm(item.get("automation_id"))}]
+                    wanted in {norm(item.get("name")), norm(item.get("help_text")), norm(item.get("automation_id")), norm(item.get("context"))}]
         before_matches, after_matches = matching(before_fields), matching(after_fields)
         if len(before_matches) != 1 or len(after_matches) != 1:
             return ()
         before_field, after_field = before_matches[0], after_matches[0]
-        before_identity = before_field.get("automation_id") or before_field.get("name")
-        after_identity = after_field.get("automation_id") or after_field.get("name")
+        before_identity = before_field.get("automation_id") or before_field.get("name") or before_field.get("help_text") or before_field.get("context")
+        after_identity = after_field.get("automation_id") or after_field.get("name") or after_field.get("help_text") or after_field.get("context")
         if (before_identity != after_identity or
                 str(before_field.get("value", "")) == text_value or
                 str(after_field.get("value", "")) != text_value):
@@ -555,7 +555,12 @@ def capture_windows_accessibility_state(action: dict | None = None) -> dict | No
                 name = str(info.name or "").strip()
                 help_text = str(getattr(info, "help_text", "") or "").strip()
                 automation_id = str(getattr(info, "automation_id", "") or "").strip()
-                metadata = " ".join((name, help_text, automation_id))
+                parent_name = ""
+                try:
+                    parent_name = str(control.parent().element_info.name or "").strip()
+                except Exception:
+                    pass
+                metadata = " ".join((name, help_text, automation_id, parent_name))
                 if SENSITIVE_INPUT.search(metadata) or bool(getattr(info, "is_password", False)):
                     continue
                 if name:
@@ -563,7 +568,7 @@ def capture_windows_accessibility_state(action: dict | None = None) -> dict | No
                 if not read_edit_values or control_type != "Edit":
                     continue
                 if kind == "type":
-                    names = [" ".join(value.casefold().split()) for value in (name, help_text, automation_id) if value]
+                    names = [" ".join(value.casefold().split()) for value in (name, help_text, automation_id, parent_name) if value]
                     if not target or target not in names:
                         continue
                 try:
@@ -574,6 +579,7 @@ def capture_windows_accessibility_state(action: dict | None = None) -> dict | No
                     "name": name[:160],
                     "help_text": help_text[:160],
                     "automation_id": automation_id[:160],
+                    "context": parent_name[:160],
                     "control_type": control_type,
                     "value": str(value or "")[:2000],
                 })
