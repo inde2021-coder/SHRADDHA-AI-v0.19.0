@@ -11,11 +11,6 @@ data class AkkpsRunnerCommand(
  * It never guesses field values, silently overwrites duplicate keys or infers missing data.
  */
 object AkkpsRunnerCommandParser {
-    private val submitAliases = setOf(
-        "submit", "save", "send", "जमा", "जमा करें", "जमा करो", "सबमिट", "सबमिट करें",
-        "भेजो", "भेज दें", "भेजें", "सहेजें", "सेव", "सेव करें"
-    )
-
     fun parse(raw: String): AkkpsRunnerCommand {
         if (raw.isBlank()) return AkkpsRunnerCommand(emptyList(), false, listOf("कमांड खाली है।"))
         if (raw.length > MAX_COMMAND_CHARS) {
@@ -43,11 +38,9 @@ object AkkpsRunnerCommandParser {
         }
 
         body.split(';', '\n').map { it.trim() }.filter { it.isNotBlank() }.forEach { part ->
-            val normalized = AkkpsFieldAliasCatalog.normalizeLabel(part)
-            if (normalized in submitAliases) {
-                submit = true
-                return@forEach
-            }
+            // Submit intent is accepted only by AkkpsRunnerSubmitIntentPolicy when it is
+            // the final standalone command segment. A mid-command "submit" must never
+            // trigger a form submission.
             val splitAt = part.indexOf('=').takeIf { it >= 0 } ?: part.indexOf(':')
             if (splitAt <= 0) {
                 issues += "यह हिस्सा समझ नहीं आया: ${part.take(60)}"
