@@ -113,10 +113,9 @@ fun ShraddhaBottomNavigation(
         Box(
             modifier = Modifier.offset(y = (-17).dp).size(64.dp)
                 .clip(CircleShape)
-                .clickable { navController.navigate("voice") }
+                .clickable(role = Role.Button) { navController.navigate("voice") }
                 .semantics {
                     contentDescription = "Open Shraddha AI voice assistant"
-                    role = Role.Button
                 },
             contentAlignment = Alignment.Center
         ) {
