@@ -171,9 +171,9 @@ PY
           return 0
         fi
         if [[ "$direction" == "down" ]]; then
-          "$ADB" -s "$SERIAL" shell input swipe 540 1450 540 650 450
+          "$ADB" -s "$SERIAL" shell input swipe 540 1350 540 700 450
         else
-          "$ADB" -s "$SERIAL" shell input swipe 540 650 540 1450 450
+          "$ADB" -s "$SERIAL" shell input swipe 540 700 540 1350 450
         fi
         capture_page "settings-current"
       done
@@ -185,7 +185,7 @@ PY
     capture_page "settings-privacy-expanded"
     # Expanded Settings content continues below the viewport. Scroll the
     # Settings container before looking for the nested Privacy Center action.
-    "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 650 450
+    "$ADB" -s "$SERIAL" shell input swipe 540 1350 540 700 450
     capture_page "settings-privacy-expanded"
     tap_accessible_node "$CAPTURE_DIR/settings-privacy-expanded-hierarchy.xml" "गोपनीयता केंद्र"
     capture_page "privacy"
@@ -197,7 +197,7 @@ PY
     capture_page "settings-about-expanded"
     # The About entry is nested inside the expanded Settings card and can
     # sit below the viewport on smaller devices. Scroll before resolving it.
-    "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 650 450
+    "$ADB" -s "$SERIAL" shell input swipe 540 1350 540 700 450
     capture_page "settings-about-expanded"
     tap_accessible_node "$CAPTURE_DIR/settings-about-expanded-hierarchy.xml" "Shraddha AI के बारे में"
     capture_page "about"
@@ -219,7 +219,7 @@ PY
       if [[ "$direction" == "down" ]]; then
         "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 620 450
       else
-        "$ADB" -s "$SERIAL" shell input swipe 540 620 540 1480 450
+        "$ADB" -s "$SERIAL" shell input swipe 540 700 540 1350 450
       fi
       sleep 1
     }
