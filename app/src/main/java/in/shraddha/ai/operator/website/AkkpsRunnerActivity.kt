@@ -79,6 +79,7 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingInspectOnLoad = false
     private var submitVerificationPending = false
     private var submitNeedsManualReview = false
+    private var submitBeforeUrl: String? = null
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (!gpsWalkActive || !location.hasAccuracy()) return
@@ -277,6 +278,9 @@ class AkkpsRunnerActivity : Activity() {
                     return false
                 }
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (submitVerificationPending && !submitBeforeUrl.isNullOrBlank() && url != submitBeforeUrl) {
+                        markSubmitOutcomeUncertain("AKKPS Submit के बाद page navigation हुआ। Record list जाँचें; दोबारा Submit न करें।")
+                    }
                     if (pendingDocumentFieldLabel != null && web.url.orEmpty() != url) {
                         pendingDocumentFieldLabel = null
                         uploadCallback?.onReceiveValue(null)
@@ -295,6 +299,25 @@ class AkkpsRunnerActivity : Activity() {
                         pendingAwdRepeaterSignature = null
                     }
                     super.onPageStarted(view, url, favicon)
+                }
+                override fun onReceivedError(
+                    view: WebView, request: WebResourceRequest,
+                    error: android.webkit.WebResourceError
+                ) {
+                    if (request.isForMainFrame && submitVerificationPending) {
+                        markSubmitOutcomeUncertain("AKKPS Submit के दौरान page/network error आया। Record list जाँचें; दोबारा Submit न करें।")
+                    }
+                    super.onReceivedError(view, request, error)
+                }
+                override fun onRenderProcessGone(
+                    view: WebView, detail: android.webkit.RenderProcessGoneDetail
+                ): Boolean {
+                    if (submitVerificationPending) {
+                        markSubmitOutcomeUncertain("AKKPS page process बंद हुआ। Submit का परिणाम अनिश्चित है; record list जाँचें।")
+                    } else {
+                        status.text = "AKKPS page process बंद हुआ। Page reload करके login जाँचें।"
+                    }
+                    return true
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     if (pendingAwdRepeaterUrl != null && pendingAwdRepeaterUrl != url) {
@@ -2776,11 +2799,14 @@ Return exact JSON only. Do not include prose or markdown."""
             .replace("__ALLOWED_TYPES__", JSONArray(AkkpsRunnerFieldPolicy.allowedInputTypes.toList()).toString())
             .replace("__SUBMIT_LABELS__", JSONArray(AkkpsSubmitTargetPolicy.explicitSubmitLabels.toList()).toString())
         val before = web.url.orEmpty()
+        submitBeforeUrl = before
         web.evaluateJavascript(js) { raw ->
+            if (!submitVerificationPending) return@evaluateJavascript
             val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
             val code = result?.optString("status").orEmpty()
             if (code != "dispatched") {
                 submitVerificationPending = false
+                submitBeforeUrl = null
                 status.text = when (code) {
                     "invalid" -> "AKKPS validation अधूरी है।"
                     "field_changed" -> "Submit से पहले field बदल गई; दोबारा जाँचें।"
@@ -2797,6 +2823,7 @@ Return exact JSON only. Do not include prose or markdown."""
             web.postDelayed({
                 if (submitVerificationPending) {
                     submitVerificationPending = false
+                    submitBeforeUrl = null
                     status.text = "AKKPS verification timeout। दोबारा Submit न करें; पहले record list में जाँचें।"
                     requireManualSubmitReview()
                 }
@@ -2832,6 +2859,7 @@ Return exact JSON only. Do not include prose or markdown."""
             // without a confirmed server record ID requires an explicit list review
             // before retry, including API errors and inconclusive UI evidence.
             submitVerificationPending = false
+            submitBeforeUrl = null
             status.text = when {
                 o?.optBoolean("serverFailure") == true || o?.optBoolean("failed") == true -> "AKKPS API/UI ने error दिया। Record saved नहीं माना गया।"
                 serverVerified -> {
@@ -2856,6 +2884,14 @@ Return exact JSON only. Do not include prose or markdown."""
             }
             if (!serverVerified) requireManualSubmitReview()
         }
+    }
+
+    private fun markSubmitOutcomeUncertain(message: String) {
+        if (!submitVerificationPending) return
+        submitVerificationPending = false
+        submitBeforeUrl = null
+        status.text = message
+        requireManualSubmitReview()
     }
 
     private fun requireManualSubmitReview() {
