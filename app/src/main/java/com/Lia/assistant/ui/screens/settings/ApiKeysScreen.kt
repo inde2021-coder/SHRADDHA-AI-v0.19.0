@@ -248,13 +248,13 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     var savedGateway by remember { mutableStateOf(VoiceGatewaySettings.get(context)) }
     var gatewayBaseUrl by remember { mutableStateOf("") }
     val effectiveGatewayBaseUrl = gatewayBaseUrl.trim().ifBlank { savedGateway.baseUrl.ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL } }
-    var gatewayToken by remember { mutableStateOf("") }
-    val effectiveGatewayToken = gatewayToken.ifBlank { savedGateway.gatewayToken }
+    var gatewayUsername by remember { mutableStateOf("") }
+    var gatewayPassword by remember { mutableStateOf("") }
     var gatewayStatus by remember {
         mutableStateOf(savedGateway.readError ?: if (savedGateway.gatewayToken.isBlank()) {
-            "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
+            "Backend URL ready. Apne backend account se secure login karein."
         } else {
-            "Saved gateway settings ready. Test Connection chalayein."
+            "Secure backend session saved. Connection check karein."
         })
     }
     var gatewayTesting by remember { mutableStateOf(false) }
@@ -428,7 +428,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("श्रद्धा सुरक्षित बैकएंड गेटवे", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Text(
-                    "Android और Web इसी साझा केंद्रीय बैकएंड का उपयोग करते हैं। HTTPS URL पहले से भरा है। Render से मिला निजी GATEWAY_TOKEN केवल इस एन्क्रिप्टेड फ़ोन सेटिंग में सेव करें; इसे APK सोर्स या स्क्रीनशॉट में न रखें।",
+                    "Android और Web इसी साझा HTTPS backend का उपयोग करते हैं। URL पहले से सेट है। निजी GATEWAY_TOKEN APK में नहीं रखा जाएगा—आप backend username/password से लॉगिन करेंगे और server short-lived session देगा, जो Android Keystore से encrypted रहेगा।",
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
@@ -437,62 +437,62 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     onValueChange = { gatewayBaseUrl = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    label = { Text("Backend HTTPS URL") },
                     placeholder = { Text(VoiceGatewaySettings.DEFAULT_BASE_URL) }
                 )
                 OutlinedTextField(
-                    value = gatewayToken,
-                    onValueChange = { gatewayToken = it },
+                    value = gatewayUsername,
+                    onValueChange = { gatewayUsername = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Render से मिला निजी टोकन पेस्ट करें") },
+                    label = { Text("Backend username") },
+                    placeholder = { Text("Render WEB_LOGIN_USERNAME") }
+                )
+                OutlinedTextField(
+                    value = gatewayPassword,
+                    onValueChange = { gatewayPassword = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Backend password") },
                     visualTransformation = PasswordVisualTransformation()
                 )
-                Text(gatewayStatus, color = if (gatewayStatus.startsWith("कनेक्शन सफल") || gatewayStatus.startsWith("बैकएंड जुड़ गया")) colors.success else colors.textSecondary, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NovaButton(
-                        text = "गेटवे सेव करें",
-                        onClick = {
-                            VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
-                                .onSuccess { savedGateway = VoiceGatewaySettings.get(context); gatewayBaseUrl = ""; gatewayToken = ""; gatewayStatus = "गेटवे सेटिंग्स इस फ़ोन पर एन्क्रिप्ट करके सेव हुईं।" }
-                                .onFailure { gatewayStatus = "सेव विफल: " + (it.localizedMessage ?: "Invalid gateway settings") }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    NovaButton(
-                        text = if (gatewayTesting) "जाँच हो रही है…" else "कनेक्शन जाँचें",
-                        type = NovaButtonType.SECONDARY,
-                        onClick = {
-                            if (!gatewayTesting) {
-                                gatewayTesting = true
-                                gatewayStatus = "HTTPS स्थिति, गेटवे टोकन और प्रदाता कॉन्फ़िगरेशन जाँचे जा रहे हैं…"
-                                scope.launch {
-                                    val saved = withContext(Dispatchers.IO) {
-                                        VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
+                Text(gatewayStatus, color = if (gatewayStatus.startsWith("कनेक्शन सफल") || gatewayStatus.startsWith("Backend connected")) colors.success else colors.textSecondary, fontSize = 12.sp)
+                NovaButton(
+                    text = if (gatewayTesting) "लॉगिन और जाँच हो रही है…" else "सुरक्षित लॉगिन और कनेक्शन जाँचें",
+                    type = NovaButtonType.SECONDARY,
+                    enabled = !gatewayTesting && gatewayUsername.isNotBlank() && gatewayPassword.isNotBlank(),
+                    onClick = {
+                        if (!gatewayTesting) {
+                            gatewayTesting = true
+                            gatewayStatus = "HTTPS backend पर लॉगिन और provider status जाँचा जा रहा है…"
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        VoiceGatewaySettings.login(
+                                            context,
+                                            effectiveGatewayBaseUrl,
+                                            gatewayUsername,
+                                            gatewayPassword
+                                        ).getOrThrow()
+                                        VoiceGatewaySettings.testConnection(context)
                                     }
-                                    val result = saved.fold(
-                                        onSuccess = {
-                                            withContext(Dispatchers.IO) {
-                                                runCatching { VoiceGatewaySettings.testConnection(context) }
-                                            }
-                                        },
-                                        onFailure = { Result.failure(it) }
-                                    )
-                                    if (result.isSuccess) {
-                                        savedGateway = VoiceGatewaySettings.get(context)
-                                        gatewayBaseUrl = ""
-                                        gatewayToken = ""
-                                    }
-                                    gatewayStatus = result.fold(
-                                        { "कनेक्शन सफल: " + it },
-                                        { "कनेक्शन विफल: " + (it.localizedMessage ?: "बैकएंड अनुरोध विफल") }
-                                    )
-                                    gatewayTesting = false
                                 }
+                                gatewayPassword = ""
+                                if (result.isSuccess) {
+                                    savedGateway = VoiceGatewaySettings.get(context)
+                                    gatewayBaseUrl = ""
+                                    gatewayUsername = ""
+                                }
+                                gatewayStatus = result.fold(
+                                    { "कनेक्शन सफल: " + it },
+                                    { "कनेक्शन विफल: " + (it.localizedMessage ?: "Backend login/request failed") }
+                                )
+                                gatewayTesting = false
                             }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
         Spacer(Modifier.height(14.dp))
