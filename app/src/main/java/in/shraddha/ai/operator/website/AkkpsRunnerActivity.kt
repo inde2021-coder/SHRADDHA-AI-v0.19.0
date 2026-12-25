@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -198,6 +200,7 @@ class AkkpsRunnerActivity : Activity() {
         pendingAiCommand?.let { command.setText(it) }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(action("Inspect") { inspectPage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(action("Read Screen") { inspectVisibleScreen() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(action("Farmer Card OCR") { chooseFarmerCardImage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(action("Fill + Submit") { executeCommand() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(actions)
@@ -1923,6 +1926,92 @@ class AkkpsRunnerActivity : Activity() {
                 status.text = "OCR नहीं चल पाया: " + (error.localizedMessage ?: "OCR error") + ". कोई data submit नहीं हुआ।"
             }
         }
+    }
+
+    /**
+     * Read the currently visible AKKPS WebView pixels, not a saved/reference image.
+     * OCR runs locally on-device; recognized screen text is never sent to AI or logged.
+     */
+    private fun inspectVisibleScreen() {
+        if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+            status.text = "AKKPS के सुरक्षित Runner पेज पर जाएँ; कोई screen capture नहीं हुआ।"
+            return
+        }
+        val viewWidth = web.width
+        val viewHeight = web.height
+        if (viewWidth <= 0 || viewHeight <= 0) {
+            status.text = "Runner screen अभी render नहीं हुई। दोबारा Screen Read करें।"
+            return
+        }
+        status.text = "वर्तमान live screen पढ़ी जा रही है…"
+        val scale = minOf(1f, 1800f / maxOf(viewWidth, viewHeight).toFloat())
+        val bitmap = runCatching {
+            Bitmap.createBitmap(
+                (viewWidth * scale).toInt().coerceAtLeast(1),
+                (viewHeight * scale).toInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888
+            ).also { image ->
+                val canvas = Canvas(image)
+                canvas.scale(scale, scale)
+                web.draw(canvas)
+            }
+        }.getOrElse {
+            status.text = "Live screen capture नहीं हो पाया: ${it.localizedMessage ?: "capture error"}"
+            return
+        }
+        val input = InputImage.fromBitmap(bitmap, 0)
+        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun finish() {
+            if (closed.compareAndSet(false, true)) {
+                latin.close()
+                devanagari.close()
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
+        latin.process(input)
+            .addOnSuccessListener { latinResult ->
+                if (isFinishing || isDestroyed) {
+                    finish()
+                    return@addOnSuccessListener
+                }
+                devanagari.process(input)
+                    .addOnSuccessListener { hindiResult ->
+                        finish()
+                        if (isFinishing || isDestroyed) return@addOnSuccessListener
+                        val credentialPattern = Regex(
+                            "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
+                        )
+                        val lines = (latinResult.text + "\n" + hindiResult.text)
+                            .lineSequence()
+                            .map { it.replace(Regex("\\s+"), " ").trim() }
+                            .filter { it.length >= 2 }
+                            .filterNot { credentialPattern.containsMatchIn(it) }
+                            .distinct()
+                            .take(22)
+                            .toList()
+                        status.text = if (lines.isEmpty()) {
+                            "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
+                        } else {
+                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
+                                lines.joinToString("\n").take(1800) +
+                                "\n\nयह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
+                        }
+                    }
+                    .addOnFailureListener { error ->
+                        finish()
+                        if (!isFinishing && !isDestroyed) {
+                            status.text = "Hindi/English screen reading पूरी नहीं हुई: ${error.localizedMessage ?: "OCR error"}"
+                        }
+                    }
+            }
+            .addOnFailureListener { error ->
+                finish()
+                if (!isFinishing && !isDestroyed) {
+                    status.text = "Live screen OCR नहीं चल पाया: ${error.localizedMessage ?: "OCR error"}"
+                }
+            }
     }
 
     private fun inspectPage(onReady: ((JSONObject) -> Unit)? = null) {
