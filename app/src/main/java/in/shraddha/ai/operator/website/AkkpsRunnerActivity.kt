@@ -1954,6 +1954,8 @@ class AkkpsRunnerActivity : Activity() {
                   if (records.some(r => !(r.target instanceof Element) || !r.target.closest('[aria-live]'))) bump();
                 });
                 observer.observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-expanded','aria-hidden','open','disabled']});
+                document.addEventListener('click', bump, true);
+                document.addEventListener('focusin', bump, true);
                 document.addEventListener('change', bump, true);
                 document.addEventListener('toggle', bump, true);
                 window.__akkpsLiveScreenObserver = observer;
