@@ -4,21 +4,37 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Premium orbital halo -->
     <path
-        android:strokeColor="#8B5CF6"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
         android:fillColor="#00000000"
-        android:pathData="M23,54a31,31 0,1 0,62 0a31,31 0,1 0,-62 0" />
+        android:strokeColor="#6D4AE8"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M13,54a41,31 0,1 0,82 0a41,31 0,1 0,-82 0" />
     <path
+        android:fillColor="#00000000"
         android:strokeColor="#22D3EE"
-        android:strokeWidth="2"
+        android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M30,31 C42,20 66,18 80,32" />
-    <path android:fillColor="#22D3EE" android:pathData="M80,25a5,5 0,1 0,0.1 0z" />
+        android:pathData="M17,65 C31,83 70,87 91,49" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M68,37 C64,32 57,30 49,32 C39,34 34,41 36,49 C38,57 46,59 55,61 C62,63 66,65 65,70 C64,75 58,78 51,77 C44,76 40,73 37,69 L31,75 C36,82 44,86 53,86 C65,86 74,79 75,69 C76,59 68,55 57,52 C49,50 44,48 45,44 C46,40 51,38 57,39 C62,40 65,42 67,45 Z" />
-    <path android:fillColor="#A78BFA" android:pathData="M29,77a4,4 0,1 0,0.1 0z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#A78BFA"
+        android:strokeWidth="1.5"
+        android:pathData="M18,42 C35,19 72,17 90,39" />
+    <!-- Gold monogram -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M68,29 C62,23 53,21 44,24 C32,27 26,36 29,46 C31,55 41,58 53,62 C63,65 68,68 66,74 C64,80 57,83 49,82 C41,81 35,77 31,72 L24,79 C30,88 40,92 51,92 C66,92 78,83 79,70 C80,58 70,52 56,47 C47,44 40,42 41,37 C42,32 48,30 54,31 C61,32 65,35 68,40 L75,33 C73,31 71,30 68,29 Z" />
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M68,29 C62,23 53,21 44,24 C36,26 31,31 29,38 C36,30 45,27 54,29 C61,30 66,34 69,39 L75,33 C73,31 71,30 68,29 Z" />
+    <!-- Lotus accent -->
+    <path android:fillColor="#C084FC" android:pathData="M54,96 C45,87 46,79 54,72 C62,79 63,87 54,96 Z" />
+    <path android:fillColor="#A855F7" android:pathData="M50,96 C37,94 31,88 30,80 C41,80 49,86 50,96 Z" />
+    <path android:fillColor="#A855F7" android:pathData="M58,96 C71,94 77,88 78,80 C67,80 59,86 58,96 Z" />
+    <path android:fillColor="#FDE68A" android:pathData="M54,89 C52,84 52,80 54,76 C56,80 56,84 54,89 Z" />
+    <!-- Orbital sparkles -->
+    <path android:fillColor="#67E8F9" android:pathData="M87,34a4,4 0,1 0,0.1 0z" />
+    <path android:fillColor="#FDE68A" android:pathData="M20,58a2.5,2.5 0,1 0,0.1 0z" />
 </vector>
