@@ -83,6 +83,14 @@ If PC Companion reports interrupted actions, do not repeat the original command.
 
 The stored SHA-256 proves only that the selected evidence file's bytes can be identified later. It does not independently prove the screenshot is authentic, current, or correctly interpreted. This command records a local operator attestation; it never retries or executes the original action. If the observation is ambiguous, preserve the uncertain journal and seek manual support instead.
 
+## AKKPS duplicate-submit recovery
+
+- [ ] Confirm the first Submit creates a content-free route lock before the click.
+- [ ] Simulate a timeout, page navigation, network failure, WebView renderer loss, and PC process restart; confirm the same route stays locked and no second Submit is sent.
+- [ ] Verify a response without an approved-origin successful write and record ID remains uncertain.
+- [ ] Open the AKKPS record list and inspect the previous record manually. Only then use the explicit “Unlock after record review” control / exact operator acknowledgement to unlock that route.
+- [ ] Confirm a verified response is also locked against accidental duplicate creation until manual review acknowledges the previous record.
+
 ## App and website profiles
 - [ ] Save an app-scoped workflow profile, switch foreground apps, and verify only the exact matching package profile is considered.
 - [ ] Save named website profiles from the visible browser workspace and switch between two HTTPS origins.
@@ -117,6 +125,7 @@ The stored SHA-256 proves only that the selected evidence file's bytes can be id
 | Browser — click/type/postcondition | NOT RUN — physical account/browser required | | |
 | Windows PC — app launch, UIA click/type/scroll | NOT RUN — physical PC required | | |
 | Cancellation, recovery, duplicate protection | NOT RUN — physical paired-device test required | | |
+| AKKPS submit lock / manual review | SOURCE IMPLEMENTED — CI pending; live portal acceptance NOT RUN | | Content-free route journal; explicit manual unlock required |
 
 ## Current evidence boundary
 
