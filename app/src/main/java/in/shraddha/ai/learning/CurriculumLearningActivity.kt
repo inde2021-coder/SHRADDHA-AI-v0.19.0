@@ -70,7 +70,7 @@ class CurriculumLearningActivity : Activity() {
     private fun buildHome() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 24, 22, 28)
+            setPadding(dp(22), dp(24), dp(22), dp(28))
             setBackgroundColor(0xFF07111C.toInt())
         }
         root.addView(TextView(this).apply {
@@ -78,19 +78,19 @@ class CurriculumLearningActivity : Activity() {
             textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(0xFFF4F8FF.toInt())
-            setPadding(0, 4, 0, 8)
+            setPadding(0, dp(4), 0, dp(8))
         })
         root.addView(TextView(this).apply {
             text = "ऑफलाइन पाठ • अध्याय-दर-अध्याय अध्ययन • आपकी प्रगति इसी फोन में सुरक्षित"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(0xFF9FB5C8.toInt())
-            setPadding(0, 0, 0, 16)
+            setPadding(0, 0, 0, dp(16))
         })
         dashboard = TextView(this).apply {
             textSize = 13f
             setTextColor(0xFFE7F4FF.toInt())
-            setPadding(14, 14, 14, 14)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
             setBackgroundColor(0xFF142638.toInt())
         }
         root.addView(dashboard, matchWrap())
@@ -112,7 +112,7 @@ class CurriculumLearningActivity : Activity() {
             }
             textSize = 11f
             setTextColor(0xFFB8C9D8.toInt())
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFF102131.toInt())
         })
         root.addView(sectionTitle("श्रीमद्भगवद्गीता  •  18 अध्याय"))
@@ -120,7 +120,7 @@ class CurriculumLearningActivity : Activity() {
             text = "700 श्लोकों का स्रोत/संरचना सत्यापन किया गया है। संस्कृत विद्वान की पंक्ति-दर-पंक्ति समीक्षा अभी लंबित है।"
             textSize = 11f
             setTextColor(0xFFFFD38A.toInt())
-            setPadding(8, 4, 8, 10)
+            setPadding(dp(8), dp(4), dp(8), dp(10))
         })
         val chapterCounts = listOf(47, 72, 43, 42, 29, 47, 30, 28, 34, 42, 55, 20, 34, 27, 20, 24, 28, 78)
         val chapterNames = listOf(
@@ -188,7 +188,7 @@ class CurriculumLearningActivity : Activity() {
             assets.open(path).bufferedReader().use { JSONObject(it.readText()) }
         }.getOrElse { return showMessage("अध्याय नहीं खुला", it.message ?: "Asset error") }
         val verses = json.getJSONArray("verses")
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 8, 12, 8) }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         for (i in 0 until verses.length()) {
             val verse = verses.getJSONObject(i)
             val ref = verse.getString("ref")
@@ -199,7 +199,7 @@ class CurriculumLearningActivity : Activity() {
                 preview
             ) { showVerse(verse) })
         }
-        if (chapter == 13) list.addView(TextView(this).apply { text = "कुछ संस्करण अर्जुन के प्रश्न को अलग 13.1 गिनते हैं। यहाँ सामान्य 700-श्लोक क्रम रखा गया है; वैकल्पिक पाठ metadata में सुरक्षित है।"; setTextColor(0xFFFFD38A.toInt()); setPadding(12, 10, 12, 10) }, 0)
+        if (chapter == 13) list.addView(TextView(this).apply { text = "कुछ संस्करण अर्जुन के प्रश्न को अलग 13.1 गिनते हैं। यहाँ सामान्य 700-श्लोक क्रम रखा गया है; वैकल्पिक पाठ metadata में सुरक्षित है।"; setTextColor(0xFFFFD38A.toInt()); setPadding(dp(12), dp(10), dp(12), dp(10)) }, 0)
         val scroll = ScrollView(this).apply { addView(list) }
         AlertDialog.Builder(this)
             .setTitle("अध्याय $chapter  •  ${verses.length()} श्लोक")
@@ -240,7 +240,7 @@ class CurriculumLearningActivity : Activity() {
             this.text = content
             textSize = 13f
             setTextColor(0xFFE8F2FB.toInt())
-            setPadding(18, 14, 18, 14)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
         }
         val scroll = ScrollView(this).apply { addView(text) }
         AlertDialog.Builder(this)
@@ -370,7 +370,7 @@ class CurriculumLearningActivity : Activity() {
         text = value
         textSize = 15f
         setTextColor(0xFF77DDE8.toInt())
-        setPadding(4, 18, 4, 8)
+        setPadding(dp(4), dp(18), dp(4), dp(8))
     }
 
     private fun actionButton(title: String, subtitle: String, click: () -> Unit) = Button(this).apply {
@@ -380,7 +380,7 @@ class CurriculumLearningActivity : Activity() {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setTextColor(0xFFEAF7FF.toInt())
         setBackgroundColor(0xFF183247.toInt())
-        setPadding(16, 12, 16, 12)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
         elevation = 3f
         setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
@@ -396,4 +396,7 @@ class CurriculumLearningActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Curriculum error").setMessage(message)
             .setPositiveButton("बंद करें") { _, _ -> finish() }.show()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
