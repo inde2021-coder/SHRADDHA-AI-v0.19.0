@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Person
@@ -57,7 +57,8 @@ fun ProfileScreen(
     val colors = LocalNovaColors.current
     val context = LocalContext.current
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val avatarSize = (screenWidth * 0.34f).coerceIn(104.dp, 132.dp)
+    val avatarWidth = (screenWidth * 0.48f).coerceIn(156.dp, 190.dp)
+    val avatarHeight = avatarWidth * 1.25f
     val assistantName = appState.assistantName.ifBlank { AssistantBrand.FULL_NAME }
     var nameInput by remember { mutableStateOf("") }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -86,15 +87,15 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Box(
-            modifier = Modifier.align(Alignment.CenterHorizontally).size(avatarSize)
-                .clip(CircleShape).background(colors.accentGlow),
+            modifier = Modifier.align(Alignment.CenterHorizontally).size(width = avatarWidth, height = avatarHeight)
+                .clip(RoundedCornerShape(24.dp)).background(colors.accentGlow),
             contentAlignment = Alignment.Center
         ) {
             AssistantAvatarMedia(
                 uri = appState.assistantAvatarUri,
                 fallbackRes = R.drawable.shraddha_ai_hero,
                 contentDescription = "$assistantName अवतार",
-                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
