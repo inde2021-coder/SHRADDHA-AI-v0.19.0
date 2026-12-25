@@ -1983,7 +1983,7 @@ class AkkpsRunnerActivity : Activity() {
                         val credentialPattern = Regex(
                             "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
                         )
-                        val lines = (latinResult.text + "\\n" + hindiResult.text)
+                        val lines = (latinResult.text + "\n" + hindiResult.text)
                             .lineSequence()
                             .map { it.replace(Regex("\\s+"), " ").trim() }
                             .filter { it.length >= 2 }
@@ -1994,9 +1994,9 @@ class AkkpsRunnerActivity : Activity() {
                         status.text = if (lines.isEmpty()) {
                             "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
                         } else {
-                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\\n" +
-                                lines.joinToString("\\n").take(1800) +
-                                "\\n\\nयह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
+                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
+                                lines.joinToString("\n").take(1800) +
+                                "\n\nयह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
                         }
                     }
                     .addOnFailureListener { error ->
