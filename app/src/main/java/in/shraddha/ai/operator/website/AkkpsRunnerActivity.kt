@@ -26,6 +26,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.FileProvider
+import `in`.shraddha.ai.accessibility.ScreenOcrEngine
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
