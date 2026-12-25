@@ -2257,11 +2257,12 @@ class AkkpsRunnerActivity : Activity() {
 
     /** Match on-device OCR labels against the current sanitized DOM inventory; never clicks. */
     private fun crossCheckVisibleTextWithDom(ocrLines: List<String>, inventory: JSONObject): List<String> {
+        val currentInventory = latestSafePageInventory ?: inventory
         fun norm(value: String): String = value.lowercase(java.util.Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
         val visible = ocrLines.map(::norm).filter { it.length >= 2 }
         val candidates = mutableListOf<String>()
-        val fields = inventory.optJSONArray("fields") ?: JSONArray()
+        val fields = currentInventory.optJSONArray("fields") ?: JSONArray()
         for (i in 0 until fields.length()) {
             val item = fields.optJSONObject(i) ?: continue
             item.optString("label").takeIf { it.isNotBlank() }?.let(candidates::add)
