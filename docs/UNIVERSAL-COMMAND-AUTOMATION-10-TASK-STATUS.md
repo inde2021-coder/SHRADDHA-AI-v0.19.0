@@ -1,7 +1,8 @@
 # Universal Command Automation — 10-task implementation tracker
 
 Repository: `inde2021-coder/SHRADDHA-AI-v0.19.0`  
-Target branch: `main`
+Working branch: `feat/shraddha-web-frontend`  
+Merge target: `main` (only after final validation and review)
 
 This tracker separates source implementation from physical-device and live-account acceptance. A source feature is not considered production-accepted until the consolidated verification and required manual evidence are recorded.
 
@@ -15,8 +16,17 @@ This tracker separates source implementation from physical-device and live-accou
 | 6 | Adapter Registry connected to Android/Windows actions | `UniversalCommandAdapterRegistry`, Android Accessibility adapter and Windows companion adapter | Implemented; physical paired-device acceptance remains |
 | 7 | Confirmation and safety integration | `OperatorSafetyPolicy`, target/context checks, explicit send rules, independent postconditions, voice side-effect verification gate | Implemented; manual policy acceptance remains |
 | 8 | Workflow save/replay | Encrypted command journal, scheduler store, checkpoint/recovery and idempotency controls | Implemented; recovery instrumentation added |
-| 9 | Failure recovery/retry | Command + voice journal reconciliation, Operator recovery controls, bounded retries, cancel/skip and Android/Windows rate limits | Implemented in source; device acceptance remains |
-| 10 | Android UI/E2E coverage | JVM policy tests, Android instrumented journal tests, recovery screen UI instrumentation test | Test source added; not yet executed in this coding pass |
+| 9 | Failure recovery/retry | Command + voice journal reconciliation, Operator recovery controls, bounded retries, cancel/skip and Android/Windows rate limits | Implemented in source; PC uncertain-action startup gate, operator-only reconciliation, fail-closed journal I/O, conservative outcome mapping and evidence-path checks added; device acceptance remains |
+| 10 | Android UI/E2E coverage | JVM policy tests, Android instrumented journal tests, recovery screen UI instrumentation test | Test source exists; consolidated run and screenshot review remain pending |
+
+## Latest source-audit additions (2026-12-25)
+
+- PC action journal I/O failure blocks dispatch or leaves the action uncertain.
+- Only a verified successful postcondition or explicit no-dispatch rejection is terminal in the PC journal.
+- Generic execution errors/timeouts are not treated as proof that no side effect occurred.
+- Interrupted PC actions can be listed and reconciled only after a local operator inspects the target; the evidence hash identifies file bytes but is not independent proof.
+- Recovery evidence rejects symbolic-link path components.
+- Regression tests were added for outcome mapping, uncertain side effects, and recovery evidence handling. They have not yet been executed.
 
 ## Verification gates still required
 
