@@ -592,8 +592,13 @@ class MainBrain(
             }
         } else null
         val actions = parsed.steps.mapIndexed { index, visibleStep ->
+            val clickTarget = visibleStep.target.trim().lowercase(java.util.Locale.ROOT)
+            val isSendButton = clickTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड") ||
+                clickTarget.contains("send") || clickTarget.contains("भेज") || clickTarget.contains("सेंड")
+            val isCommentPostButton = clickTarget in setOf("post", "post button", "पोस्ट", "पोस्ट बटन") &&
+                listOf("comment", "कमेंट", "टिप्पणी").any { userCommand.contains(it, ignoreCase = true) }
             val expectedMessage = if (visibleStep.action == OperatorActionType.CLICK_TEXT &&
-                visibleStep.target.trim().lowercase(java.util.Locale.ROOT).let { it in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || it.contains("send") || it.contains("भेज") || it.contains("सेंड") }) {
+                (isSendButton || isCommentPostButton)) {
                 parsed.steps.getOrNull(index - 1)?.takeIf { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
             } else ""
             val typed = androidMacroPlan?.steps?.get(index)?.command?.copy(
