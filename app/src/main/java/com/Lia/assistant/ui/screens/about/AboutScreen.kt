@@ -115,8 +115,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                     alignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 520.dp)
-                        .aspectRatio(sourceAspectRatio)
+                        .height(320.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .shadow(8.dp, RoundedCornerShape(22.dp))
                 )
