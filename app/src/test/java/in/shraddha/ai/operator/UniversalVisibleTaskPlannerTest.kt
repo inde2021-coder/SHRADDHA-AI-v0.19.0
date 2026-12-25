@@ -150,7 +150,7 @@ class UniversalVisibleTaskPlannerTest {
         ).error)
     }
 
-    @Test fun windowsSwipeRequiresAnExplicitDirectionAndPcPostcondition() {
+    @Test fun windowsSwipeIsRejectedUntilAWindowsGestureVerifierExists() {
         val windowsScreen = ScreenSnapshot(
             packageName = "windows.desktop",
             activityName = "WindowsCompanion",
@@ -158,16 +158,8 @@ class UniversalVisibleTaskPlannerTest {
             elements = emptyList()
         )
         val plan = """{"steps":[{"action":"SWIPE_LEFT","expectedVisibleText":"Next page"}]}"""
-        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
-            plan, "Swipe left on my Windows PC", windowsScreen
-        )
-        assertNull(accepted.error)
-        assertEquals(OperatorActionType.SWIPE_LEFT, accepted.steps.single().action)
-        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
-
-        val missingProof = """{"steps":[{"action":"SWIPE_LEFT"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
-            missingProof, "Swipe left on my Windows PC", windowsScreen
+            plan, "Swipe left on my Windows PC", windowsScreen
         ).error)
     }
 
