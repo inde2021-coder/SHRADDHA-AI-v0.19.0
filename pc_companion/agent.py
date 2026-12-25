@@ -142,7 +142,15 @@ class PcCompanionApp:
         self.universal_command_endpoint = UniversalCommandEndpoint(
             CONFIG_PATH.parent / "universal-command-endpoint.sqlite3"
         )
-        self.recovered_remote_workflows = self.remote_workflow_journal.recover()
+        self.workflow_recovery_error = None
+        try:
+            self.recovered_remote_workflows = self.remote_workflow_journal.recover()
+        except Exception as exc:
+            # Keep the local UI available for diagnosis, but fail closed for
+            # every remote workflow until the durable journal is repaired.
+            self.workflow_recovery_error = str(exc)[:240]
+            self.recovered_remote_workflows = {}
+            self.auto_reconnect_enabled = False
         self.seen_translation_requests = {}
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
@@ -199,7 +207,12 @@ class PcCompanionApp:
         self.screen_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Not connected")
         self._build_ui()
-        if any(item.get("state") in {"interrupted", "uncertain"} for item in self.recovered_remote_workflows.values()):
+        if self.workflow_recovery_error:
+            self.status_var.set(
+                "REMOTE WORKFLOWS DISABLED: recovery journal is unreadable. "
+                "Repair/restore the journal before reconnecting or sending workflows."
+            )
+        elif any(item.get("state") in {"interrupted", "uncertain"} for item in self.recovered_remote_workflows.values()):
             self.status_var.set("Previous PC workflow needs review. Open Workflow Recovery; uncertain actions are never replayed automatically.")
 
         self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True)
@@ -273,7 +286,16 @@ class PcCompanionApp:
 
     def open_workflow_recovery(self):
         """Show persisted workflow metadata and require explicit human reconciliation."""
-        records = self.remote_workflow_journal.recover()
+        try:
+            records = self.remote_workflow_journal.recover()
+        except Exception as exc:
+            messagebox.showerror(
+                "Workflow recovery unavailable",
+                "The saved workflow journal is unreadable. No workflow can be resumed. "
+                "Restore or repair the journal file before continuing.\n\n" + str(exc)[:240],
+                parent=self.root,
+            )
+            return
         self.recovered_remote_workflows = records
         window = tk.Toplevel(self.root)
         window.title("Shraddha AI • Workflow Recovery")
@@ -646,6 +668,8 @@ class PcCompanionApp:
             self.status_var.set(f"Pairing failed: {str(exc)[:180]}")
 
     def _auto_connect_saved_pair(self):
+        if self.workflow_recovery_error:
+            return
         if not self.auto_reconnect_enabled:
             return
         if self.config.get("sessionId") and self.config.get("deviceId") and self._token_for_saved_device():
@@ -1259,6 +1283,9 @@ class PcCompanionApp:
         validate_android_remote_plan(actions)
 
     def send_remote_action_to_phone(self):
+        if self.workflow_recovery_error:
+            self.status_var.set("Workflow dispatch blocked: the recovery journal must be repaired and reviewed first.")
+            return
         peer_id = self.remote_target_var.get().strip()
         if not control_grant_is_valid(peer_id, self.phone_control_peer, self.phone_control_grant_until, time.time()):
             self.status_var.set("First request Phone Control and approve the session on Android.")
@@ -1424,6 +1451,9 @@ class PcCompanionApp:
 
     def _send_next_remote_plan_step(self, plan_state):
         """Send one step and wait for its authenticated result before continuing."""
+        if self.workflow_recovery_error:
+            self.status_var.set("Workflow dispatch blocked: recovery journal integrity has not been restored.")
+            return
         import secrets
         peer_id = plan_state["peer_id"]
         if plan_state.get("cancelled") or plan_state.get("paused") or plan_state.get("pause_requested"):
