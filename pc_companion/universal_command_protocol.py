@@ -408,10 +408,20 @@ class BrowserProtocolClient:
         command_id, outcome, reason, raw_evidence = row
         try:
             evidence_data = json.loads(raw_evidence)
-            evidence = tuple(CommandEvidence(**item) for item in evidence_data)
+            # Validate persisted receipts through the strict remote-response decoder.
+            # Journal contents may be truncated, edited, or incompatible with a schema change.
+            response = CommandResponse.from_wire({
+                "protocolVersion": PROTOCOL_VERSION,
+                "commandId": command_id,
+                "outcome": outcome,
+                "reason": reason,
+                "evidence": evidence_data,
+            })
+            if response.outcome == "VERIFIED" and not response.may_report_success():
+                raise ValueError("verified_receipt_missing_valid_evidence")
+            return response
         except (TypeError, ValueError, json.JSONDecodeError):
             return CommandResponse(command_id, "UNKNOWN", "journal_receipt_corrupt")
-        return CommandResponse(command_id, outcome, reason, evidence)
 
     def _claim(self, request):
         with closing(self._connect()) as db, db:
@@ -468,6 +478,8 @@ class BrowserProtocolClient:
                                        "idempotency_key_command_id_mismatch")
             if prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
                 return prior
+            if prior is not None and prior.reason == "journal_receipt_corrupt":
+                return CommandResponse(request.commandId, "UNKNOWN", "journal_receipt_corrupt")
             return CommandResponse(request.commandId, "UNKNOWN",
                                    "uncertain_prior_attempt_do_not_retry")
 
@@ -482,8 +494,10 @@ class BrowserProtocolClient:
                 dispatched_at_ms = time.time_ns() // 1_000_000
                 acknowledged = dispatch(request)
                 if acknowledged is not True:
-                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
-                                               "dispatch_not_confirmed")
+                    # A false acknowledgement may arrive after an external side effect.
+                    # Keep the idempotency claim uncertain and prohibit automatic replay.
+                    response = CommandResponse(request.commandId, "UNKNOWN",
+                                               "dispatch_result_uncertain_do_not_retry")
                 else:
                     evidence = verify(request)
                     if isinstance(evidence, CommandEvidence):
