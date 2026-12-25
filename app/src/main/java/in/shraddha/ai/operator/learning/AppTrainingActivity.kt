@@ -39,15 +39,15 @@ class AppTrainingActivity : Activity() {
         val assistantName = NovaPreferences.getString(
             this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME
         ).trim().ifBlank { AssistantBrand.NAME }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24); setBackgroundColor(0xFF07131D.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpUi(24), dpUi(24), dpUi(24), dpUi(24)); setBackgroundColor(0xFF07131D.toInt()) }
         root.addView(TextView(this).apply { text = "$assistantName • APP LEARNING LAB"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE) })
-        root.addView(TextView(this).apply { text = "हर ऐप का अलग प्रोफ़ाइल • Hindi/English voice steps • सुरक्षित Workflow"; gravity = Gravity.CENTER; setTextColor(0xFF73DDE7.toInt()); setPadding(0, 8, 0, 16) })
+        root.addView(TextView(this).apply { text = "हर ऐप का अलग प्रोफ़ाइल • Hindi/English voice steps • सुरक्षित Workflow"; gravity = Gravity.CENTER; setTextColor(0xFF73DDE7.toInt()); setPadding(0, dpUi(8), 0, dpUi(16)) })
         appLabel = field("ऐप का नाम (पहले स्क्रीन देखें)"); root.addView(appLabel)
         root.addView(button("वर्तमान ऐप/स्क्रीन पहचानें") { captureApp() })
         target = field("स्क्रीन पर दिखने वाला सटीक बटन/फ़ील्ड नाम"); root.addView(target)
         role = spinner(listOf("button", "field", "label", "menu", "tab", "upload")); root.addView(role)
         root.addView(button("इस UI लक्ष्य को सीखकर सहेजें") { saveAnchor() })
-        root.addView(TextView(this).apply { text = "वर्कफ़्लो ट्रेनिंग"; setTextColor(Color.WHITE); textSize = 17f; setPadding(0, 18, 0, 6) })
+        root.addView(TextView(this).apply { text = "वर्कफ़्लो ट्रेनिंग"; setTextColor(Color.WHITE); textSize = 17f; setPadding(0, dpUi(18), 0, dpUi(6)) })
         workflow = field("वर्कफ़्लो नाम (जैसे नया ग्राहक जोड़ना)"); root.addView(workflow)
         action = spinner(listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL", "SWIPE")); root.addView(action)
         scrollDirection = spinner(listOf("DOWN", "UP")); root.addView(scrollDirection)
@@ -59,7 +59,7 @@ class AppTrainingActivity : Activity() {
         root.addView(button("वर्तमान लक्ष्य के लिए Workflow Step जोड़ें") { addStep() })
         root.addView(button("पूरा Workflow इस ऐप में सहेजें") { saveWorkflow() })
         root.addView(button("सहेजे गए ऐप प्रोफ़ाइल देखें") { showProfiles() })
-        status = TextView(this).apply { setTextColor(0xFFE6F5F7.toInt()); textSize = 13f; setPadding(12, 18, 12, 18); text = "पहले ऐप खोलें और Accessibility अनुमति चालू करें।" }
+        status = TextView(this).apply { setTextColor(0xFFE6F5F7.toInt()); textSize = 13f; setPadding(dpUi(12), dpUi(18), dpUi(12), dpUi(18)); text = "पहले ऐप खोलें और Accessibility अनुमति चालू करें।" }
         root.addView(status)
         root.addView(button("वापस") { finish() })
         intent.getStringExtra("training_app_name")?.trim()?.takeIf { it.isNotBlank() }?.let { appLabel.setText(it) }
@@ -297,7 +297,7 @@ class AppTrainingActivity : Activity() {
     private fun report(text: String) { status.text = text }
     private fun field(hintText: String) = EditText(this).apply {
         hint = hintText; setHintTextColor(0xFF8BAFB8.toInt()); setTextColor(Color.WHITE); textSize = 14f
-        setPadding(16, 12, 16, 12)
+        setPadding(dpUi(16), dpUi(12), dpUi(16), dpUi(12))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF102A36.toInt()); cornerRadius = 18f; setStroke(1, 0xFF2D8490.toInt())
         }
@@ -308,7 +308,7 @@ class AppTrainingActivity : Activity() {
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF102A36.toInt()); cornerRadius = 16f; setStroke(1, 0xFF2D8490.toInt())
         }
-        setPadding(14, 8, 14, 8)
+        setPadding(dpUi(14), dpUi(8), dpUi(14), dpUi(8))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
     }
     private fun button(label: String, click: () -> Unit) = Button(this).apply {
@@ -316,7 +316,7 @@ class AppTrainingActivity : Activity() {
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF38C7D2.toInt()); cornerRadius = 18f; setStroke(1, 0xFF8AF1F1.toInt())
         }
-        elevation = 7f; setPadding(18, 12, 18, 12)
+        elevation = 7f; setPadding(dpUi(18), dpUi(12), dpUi(18), dpUi(12))
         setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
     }
@@ -337,4 +337,7 @@ class AppTrainingActivity : Activity() {
         private const val STATE_VOICE_DRAFTS = "training_voice_drafts"
         private const val STATE_VOICE_DRAFT_INDEX = "training_voice_draft_index"
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
