@@ -374,7 +374,7 @@ fun ChatScreen(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
