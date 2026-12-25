@@ -106,8 +106,8 @@ fun OrbStyleScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Text("आज: ${dailyTheme.dayName.uppercase()} • ${dailyTheme.style.displayName.uppercase()}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Text("होम ऑर्ब आपके फ़ोन के स्थानीय कैलेंडर के अनुसार हर दिन अपने आप बदलता है।", color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+        Text("आज: ${dailyTheme.dayName.uppercase()} • ${dailyTheme.style.displayName.uppercase()}", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text("होम ऑर्ब आपके फ़ोन के स्थानीय कैलेंडर के अनुसार हर दिन अपने आप बदलता है।", color = colors.textPrimary, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -143,7 +143,7 @@ fun OrbStyleScreen(
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (isToday) colors.surfaceRaised else colors.surfaceGlass)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
