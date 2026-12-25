@@ -137,7 +137,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                     Icon(Icons.Default.Email, contentDescription = null, tint = colors.accent)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text("डेवलपर से संपर्क", color = colors.textSecondary, fontSize = 12.sp)
-                        Text(DEVELOPER_EMAIL, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(DEVELOPER_EMAIL, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true)
                     }
                     Icon(Icons.Default.ContentCopy, contentDescription = "ईमेल कॉपी करें", tint = colors.accent)
                 }
@@ -162,7 +162,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
             AboutBullet("Accessibility अनुमति से फोन और ऐप नियंत्रित करें")
             AboutBullet("सहायता प्राप्त PC सुविधाओं के लिए Windows companion जोड़ें")
             AboutBullet("सहायक का नाम, अवतार, आवाज़ और orb शैली बदलें")
-            Text("कुछ सुविधाओं के लिए अनुमति, सेटअप, इंटरनेट या अनुकूल डिवाइस आवश्यक है।", color = colors.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
+            Text("कुछ सुविधाओं के लिए अनुमति, सेटअप, इंटरनेट या अनुकूल डिवाइस आवश्यक है।", color = colors.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -200,7 +200,7 @@ private fun AboutBullet(text: String) {
     val colors = LocalNovaColors.current
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
         Text("✦", color = colors.accent, fontSize = 12.sp)
-        Text(text, color = colors.textPrimary, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 8.dp))
+        Text(text, color = colors.textPrimary, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
