@@ -2085,9 +2085,9 @@ class AkkpsRunnerActivity : Activity() {
                         "Live screen capture हुआ, लेकिन पढ़ने योग्य non-sensitive labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
                     } else {
                         "LIVE SCREEN • स्थानीय OCR • ${safeLines.size} सुरक्षित text lines पढ़ीं" +
-                            "\\nDOM से exact मिलान: " +
+                            "\nDOM से exact मिलान: " +
                             (matches.ifEmpty { listOf("कोई भरोसेमंद control match नहीं") }.joinToString(" • ")) +
-                            "\\nकोई OCR text/value AI को नहीं भेजा गया; कोई control स्वतः click या submit नहीं हुआ।"
+                            "\nकोई OCR text/value AI को नहीं भेजा गया; कोई control स्वतः click या submit नहीं हुआ।"
                     }
                 })
             }
