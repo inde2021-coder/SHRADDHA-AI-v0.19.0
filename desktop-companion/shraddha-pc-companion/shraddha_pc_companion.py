@@ -450,7 +450,8 @@ def verify_windows_command_postcondition(request, active_window_title: str = "",
         needle = norm(wanted)
         return sum(1 for label in state_labels if needle and needle in norm(label))
     def context_is_unique(state_labels, context):
-        return bool(context) and count_label(state_labels, context) == 1
+        needle = norm(context)
+        return bool(needle) and sum(1 for label in state_labels if norm(label) == needle) == 1
     postcondition = ""
     if kind == "click_text":
         expected = str(action.get("expectedVisibleText", "")).strip()
