@@ -2345,17 +2345,22 @@ class AkkpsRunnerActivity : Activity() {
               if(u.hash || u.searchParams.has('_method'))
                 return JSON.stringify({status:'unsupported_route'});
               const target=u.href;
-              e.click();
-              return JSON.stringify({status:'dispatched',target});
+              return JSON.stringify({status:'candidate',target});
             })()
         """.trimIndent().replace("__LABEL__", JSONObject.quote(label))
         web.evaluateJavascript(js) { raw ->
             val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
-            if (result?.optString("status") != "dispatched") {
+            if (result?.optString("status") != "candidate") {
                 status.text = "Unique safe navigation control नहीं मिला; कोई click नहीं हुआ।"
                 return@evaluateJavascript
             }
-            val target = result.optString("target")
+            val candidate = result.optString("target")
+            val target = AkkpsRunnerReadOnlyNavigationPolicy.resolve(candidate, startUrl)
+            if (target == null) {
+                status.text = "यह route read-only allowlist में नहीं है; कोई navigation नहीं हुआ।"
+                return@evaluateJavascript
+            }
+            web.loadUrl(target)
             web.postDelayed({
                 if (!isFinishing && !isDestroyed) {
                     if (web.url == target && target != startUrl) {
