@@ -96,7 +96,6 @@ object UniversalVisibleTaskPlanner {
             val explicitCommentFlow = isCommentPostControl && typedCommentBeforeAction.isNotBlank() &&
                 userCommand.contains(typedCommentBeforeAction, ignoreCase = true) &&
                 listOf("comment", "कमेंट", "टिप्पणी").any { userCommand.contains(it, ignoreCase = true) }
-            if (explicitCommentFlow) expected = typedCommentBeforeAction
             if (target.length > 120 || value.length > 1000 || expected.length > 120 || requestedContext.length > 160) {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
