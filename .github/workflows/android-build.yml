@@ -211,6 +211,8 @@ jobs:
       - name: Run Windows companion policy tests
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m unittest -v
+      - name: Run AKKPS browser operator policy and workflow tests
+        run: python -m unittest pc_companion.tests.test_akkps_browser_operator -v
 
       - name: Compile Windows companion
         working-directory: desktop-companion/shraddha-pc-companion
