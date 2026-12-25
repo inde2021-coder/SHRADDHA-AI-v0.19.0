@@ -123,3 +123,15 @@ KML attachment is bound to the active Plot ID and exact visible field. The KML f
 - Malformed/corrupt replay state and wall-clock rollback fail closed. Expired claims are pruned only when their age is non-negative and exceeds the TTL.
 - This protects the Android receive boundary against replayed authenticated ciphertext across app process restarts. It does not make a Windows companion result independent proof of the target application's state; evidence-required remote mutations remain review-required until an independent verifier exists.
 - Android's action-ID wait API now returns an explicit `UNCERTAIN_TIMEOUT` result when a dispatched Windows command has no authenticated reply before the deadline or the wait is interrupted. It sets `automaticRetry=false` and instructs the caller to inspect the target application before any manual retry.
+
+## Observed document downloads and report exports — Windows
+
+The optional Windows AKKPS Browser Operator now inventories exact visible same-origin download links and explicit Export/Generate Report controls. It does not enumerate farmer rows, read report contents, or persist query strings. A control is offered only when it was observed on the current authenticated page; guessed labels and ambiguous matches are rejected.
+
+- The user selects the exact observed control and a local destination, then confirms the separate Download or Export action.
+- Links and resulting download URLs must remain on the current approved AKKPS origin; same-origin blob downloads are allowed. External/CDN redirects are blocked until separately reviewed.
+- Form Submit/Reset buttons are never treated as download/export controls.
+- Files are saved only under the signed-in Windows user's home folder, to a new path with overwrite disabled; supported file types are bounded and files above 50 MB are rejected.
+- The operation reports file name/size and record_submitted=false; it never submits an AKKPS form or automatically retries.
+
+The Android Runner continues to fail closed for DOWNLOAD_DOCUMENT and EXPORT_REPORT because its on-device WebView download adapter has not yet been implemented. These Windows controls do not imply that the same capability is available on Android. Private dashboard module/role coverage still requires a fresh, user-authorized post-login inspection.
