@@ -56,6 +56,18 @@ class ExternalActionEvidencePolicyTest {
             whatsappBefore, after, "Hello Rahul", ""
         ))
     }
+    @Test fun messageBodyCannotForgeOutgoingDeliveryMarker() {
+        val before = screen("com.whatsapp", element("Rahul"))
+        val forgedBody = screen(
+            "com.whatsapp",
+            element("Rahul"),
+            element("I sent it: Hello Rahul")
+        )
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
+            before, forgedBody, "Hello Rahul", "Rahul"
+        ))
+    }
+
     @Test fun incomingMessageWithMatchingBodyIsNotReportedAsOutgoingDelivery() {
         val before = screen("com.whatsapp", element("Rahul"))
         val incoming = screen("com.whatsapp", element("Rahul"), element("Hello Rahul", description = "Rahul • Received"))
