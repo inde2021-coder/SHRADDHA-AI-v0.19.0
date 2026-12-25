@@ -1037,6 +1037,19 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
     return merged
 
 
+def pc_dispatch_result_is_definite_rejection(result: object) -> bool:
+    """Recognize explicit pre-effect blocks and local-user rejections only."""
+    lowered = str(result).strip().casefold()
+    if lowered.endswith("_rejected_by_pc_user"):
+        return True
+    return lowered.startswith((
+        "blocked", "denied", "action_error:", "failed", "error:", "unsupported",
+        "unavailable", "invalid", "refused", "cancelled", "no_match", "ambiguous",
+        "permission_denied", "not_executed", "typing_rejected", "typing_blocked",
+        "typing_unavailable",
+    ))
+
+
 def pc_action_journal_outcome(protocol_outcome: object, result_ok: object) -> str:
     """Map protocol outcomes to durable local terminal/recovery states."""
     if protocol_outcome == "VERIFIED" and result_ok is True:
@@ -3062,14 +3075,9 @@ async def run_once(args) -> None:
                             except Exception as exc:
                                 dispatched_result = "action_error:" + type(exc).__name__
                             result_holder["value"] = dispatched_result
-                            lowered_result = str(dispatched_result).strip().casefold()
-                            failed = lowered_result.startswith((
-                                "blocked", "denied", "action_error:", "failed", "error:",
-                                "unsupported", "unavailable", "invalid", "refused", "cancelled",
-                                "no_match", "ambiguous", "permission_denied", "not_executed",
-                                "typing_rejected", "typing_blocked", "typing_unverified", "typing_unavailable"
-                            ))
-                            return not failed
+                            # A user-declined action is a definitive no-dispatch
+                            # result; ambiguous post-effect failures remain unverified.
+                            return not pc_dispatch_result_is_definite_rejection(dispatched_result)
                         async def verify_shared(_request):
                             if action_kind == "open_app":
                                 # App launch is asynchronous. Re-observe the foreground window
