@@ -155,10 +155,11 @@ fun NovaOrb(
         }
 
         // 4. ARCHER Style golden spiral particles
+        val orbRotation = if (reducedMotion) 0f else rotationProgress
         if (style == NovaOrbStyle.SATURN) {
-            drawSaturnSphere(center, currentRadius, rotationProgress, amplitude, colors)
+            drawSaturnSphere(center, currentRadius, orbRotation, amplitude, colors)
         } else if (style == NovaOrbStyle.ARCHER) {
-            drawArcherSphere(center, currentRadius, rotationProgress, amplitude, colors)
+            drawArcherSphere(center, currentRadius, orbRotation, amplitude, colors)
         } else if (style in setOf(NovaOrbStyle.SUN, NovaOrbStyle.MOON, NovaOrbStyle.MARS, NovaOrbStyle.MERCURY, NovaOrbStyle.JUPITER, NovaOrbStyle.VENUS)) {
             drawPlanetSphere(center, currentRadius, rotationProgress, amplitude, style, reducedMotion)
         } else {
