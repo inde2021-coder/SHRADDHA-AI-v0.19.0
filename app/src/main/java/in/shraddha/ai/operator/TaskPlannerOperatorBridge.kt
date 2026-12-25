@@ -117,6 +117,14 @@ class TaskPlannerOperatorBridge(
                 "Send requires the exact typed message as its independent postcondition"
             }
         }
+        if (step.action == OperatorActionType.CLICK_TEXT &&
+            step.target.trim().lowercase(java.util.Locale.ROOT) in setOf("post", "post button", "पोस्ट", "पोस्ट बटन") &&
+            step.expectedMessageText.isNotBlank()) {
+            require(step.explicitlyAuthorizedByUser && step.requiredContextText.isNotBlank() &&
+                step.expectedVisibleText == step.expectedMessageText) {
+                "Comment submission requires explicit intent, exact post context and the exact typed comment"
+            }
+        }
         if (step.action == OperatorActionType.LONG_CLICK) {
             require(step.value.isBlank()) { "LONG_CLICK does not accept a typed value" }
         }
