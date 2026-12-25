@@ -21,7 +21,7 @@ class MessageComposeActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
+            setPadding(dpUi(24), dpUi(28), dpUi(24), dpUi(24))
             setBackgroundColor(Color.rgb(5, 13, 23))
         }
         root.addView(TextView(this).apply {
@@ -143,4 +143,7 @@ class MessageComposeActivity : Activity() {
         private const val REQUEST_SPEECH = 7320
         private const val REQUEST_EMAIL_CONTACT = 7321
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
