@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlparse, urljoin
 import json
+import os
 import re
 import hashlib
 import sqlite3
