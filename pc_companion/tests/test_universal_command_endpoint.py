@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import asyncio
 import time
+import sqlite3
 from pathlib import Path
 
 from pc_companion.universal_command_endpoint import (
@@ -80,7 +81,25 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         failed = windows_accessibility_command_response(
             "windows_action_0004", False, fresh | {"action_id": "windows_action_0004"}, dispatched, dispatched + 3, "open_app"
         )
-        self.assertEqual(failed["outcome"], "REJECTED")
+        self.assertEqual(failed["outcome"], "UNKNOWN")
+        self.assertEqual(failed["reason"], "windows_action_result_uncertain_do_not_retry")
+
+    def test_failed_windows_action_with_success_looking_evidence_stays_uncertain(self):
+        dispatched = time.time_ns() // 1_000_000
+        evidence = {
+            "source": "windows_accessibility",
+            "action_id": "windows_action_0005",
+            "action_kind": "open_app",
+            "target_application": "windows.desktop",
+            "observed_at_epoch_ms": dispatched + 2,
+            "target_window": "Notepad",
+            "kind": "APP_LAUNCH_CONFIRMED",
+        }
+        response = windows_accessibility_command_response(
+            "windows_action_0005", False, evidence, dispatched, dispatched + 3, "open_app"
+        )
+        self.assertEqual(response["outcome"], "UNKNOWN")
+        self.assertEqual(response["evidence"], [])
 
     def test_back_action_requires_fresh_action_bound_postcondition(self):
         dispatched = time.time_ns() // 1_000_000
@@ -169,6 +188,39 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             self.request(), lambda req: True, lambda req: None, user_confirmed=True,
         )
         self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+
+    def test_false_dispatch_result_is_uncertain_and_never_replayed(self):
+        calls = []
+        first = self.endpoint.handle(
+            self.request(), lambda req: calls.append("dispatch") or False,
+            lambda req: None, user_confirmed=True,
+        )
+        second = self.endpoint.handle(
+            self.request(), lambda req: calls.append("retry") or True,
+            lambda req: None, user_confirmed=True,
+        )
+        self.assertEqual(first["outcome"], "UNKNOWN")
+        self.assertEqual(first["reason"], "dispatch_result_uncertain_do_not_retry")
+        self.assertEqual(second["outcome"], "UNKNOWN")
+        self.assertEqual(calls, ["dispatch"])
+
+    def test_verified_receipt_without_matched_evidence_is_treated_as_corrupt(self):
+        request = self.request()
+        with sqlite3.connect(self.endpoint._client.journal_path) as db:
+            db.execute(
+                "INSERT INTO browser_command_receipts "
+                "(idempotency_key, command_id, outcome, reason, evidence_json) "
+                "VALUES (?, ?, 'VERIFIED', 'tampered', '[]')",
+                (request["idempotencyKey"], request["commandId"]),
+            )
+        calls = []
+        response = self.endpoint.handle(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: None, user_confirmed=True,
+        )
+        self.assertEqual(response["outcome"], "UNKNOWN")
+        self.assertEqual(response["reason"], "journal_receipt_corrupt")
+        self.assertEqual(calls, [])
 
     def test_duplicate_uncertain_action_is_not_dispatched_twice(self):
         calls = []
@@ -563,6 +615,23 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 self.request(), dispatch, lambda req: stale, user_confirmed=True,
             )
             self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+        asyncio.run(scenario())
+
+    def test_async_false_dispatch_result_is_uncertain_and_never_replayed(self):
+        async def scenario():
+            calls = []
+            first = await self.endpoint.handle_async(
+                self.request(), lambda req: calls.append("dispatch") or asyncio.sleep(0, result=False),
+                lambda req: None, user_confirmed=True,
+            )
+            second = await self.endpoint.handle_async(
+                self.request(), lambda req: calls.append("retry") or asyncio.sleep(0, result=True),
+                lambda req: None, user_confirmed=True,
+            )
+            self.assertEqual(first["outcome"], "UNKNOWN")
+            self.assertEqual(first["reason"], "dispatch_result_uncertain_do_not_retry")
+            self.assertEqual(second["outcome"], "UNKNOWN")
+            self.assertEqual(calls, ["dispatch"])
         asyncio.run(scenario())
 
     def test_async_endpoint_does_not_report_success_on_transport_ack(self):
