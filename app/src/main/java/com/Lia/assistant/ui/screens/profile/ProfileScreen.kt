@@ -93,7 +93,7 @@ fun ProfileScreen(
         ) {
             AssistantAvatarMedia(
                 uri = appState.assistantAvatarUri,
-                fallbackRes = R.drawable.shraddha_ai_hero,
+                fallbackRes = R.drawable.shraddha_ai_avatar,
                 contentDescription = "$assistantName अवतार",
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
             )
