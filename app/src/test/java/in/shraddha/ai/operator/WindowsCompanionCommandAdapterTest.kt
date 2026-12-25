@@ -130,6 +130,30 @@ class WindowsCompanionCommandAdapterTest {
         )))
     }
 
+    @Test fun explicitOneToOneSendAvoidsDuplicatePcConfirmationButGroupOrAmbiguousSendDoesNot() {
+        val exactSend = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Send",
+            expectedVisibleText = "I am on my way",
+            requiredContextText = "Rahul Sharma",
+            expectedMessageText = "I am on my way",
+            explicitlyAuthorizedByUser = true
+        )
+        assertFalse(WindowsCompanionActionPayload.requiresPcConfirmation(exactSend))
+        assertTrue(WindowsCompanionActionPayload.requiresPcConfirmation(exactSend.copy(
+            explicitlyAuthorizedByUser = false
+        )))
+        assertTrue(WindowsCompanionActionPayload.requiresPcConfirmation(exactSend.copy(
+            requiredContextText = "Rahul and family group"
+        )))
+        assertTrue(WindowsCompanionActionPayload.requiresPcConfirmation(exactSend.copy(
+            expectedVisibleText = "Message sent"
+        )))
+        assertTrue(WindowsCompanionActionPayload.requiresPcConfirmation(exactSend.copy(
+            target = "Post"
+        )))
+    }
+
     @Test fun forwardsWhetherTheUniversalPlannerRequiredConfirmation() {
         var confirmationRequired: Boolean? = null
         val adapter = WindowsCompanionCommandAdapter { _, confirmed ->
