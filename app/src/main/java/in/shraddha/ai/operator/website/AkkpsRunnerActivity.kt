@@ -2277,9 +2277,65 @@ class AkkpsRunnerActivity : Activity() {
         }
         return candidates.distinct().filter { candidate ->
             val key = norm(candidate)
-            key.length >= 2 && visible.any { line -> line == key || line.contains(key) || key.contains(line) && line.length >= 4 }
+            key.length >= 2 && visible.any { line -> line == key }
         }.take(10)
     }
+    /**
+     * Explicit, DOM-only read/navigation action. Never selects write controls, never uses OCR
+     * coordinates and re-resolves the unique visible control immediately before dispatch.
+     */
+    private fun openUniqueReadOnlyControl(label: String) {
+        if (label.isBlank() || label.length > 80 ||
+            !AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+            status.text = "एक स्पष्ट AKKPS control label दें।"
+            return
+        }
+        val startUrl = web.url.orEmpty()
+        val js = """
+            (() => {
+              const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\\s+/g,' ').trim();
+              const key=norm(__LABEL__);
+              const visible=e=>!!e.getClientRects().length &&
+                getComputedStyle(e).visibility==='visible' &&
+                getComputedStyle(e).display!=='none' &&
+                !e.closest('[hidden],[aria-hidden="true"]');
+              const blocked=/\\b(save|submit|delete|remove|update|edit|upload|sync|approve|reject|confirm|pay|logout|sign out)\\b|जमा|सहेज|हटाएं|मिटाएं|अपलोड|स्वीकृत|अस्वीकृत/i;
+              if(!key || blocked.test(key)) return JSON.stringify({status:'blocked'});
+              const matches=[...document.querySelectorAll('a[href],button,[role=button]')]
+                .filter(visible)
+                .filter(e=>!e.matches(':disabled,[aria-disabled="true"]'))
+                .filter(e=>norm(e.innerText||e.getAttribute('aria-label'))===key);
+              if(matches.length!==1) return JSON.stringify({status:'ambiguous',count:matches.length});
+              const e=matches[0];
+              if(e.tagName!=='A') return JSON.stringify({status:'unsupported_button'});
+              const u=new URL(e.href,location.href);
+              if(u.protocol!=='https:' || u.origin!==location.origin || !u.pathname.startsWith('/runner/'))
+                return JSON.stringify({status:'unsafe_route'});
+              const target=u.href;
+              e.click();
+              return JSON.stringify({status:'dispatched',target});
+            })()
+        """.trimIndent().replace("__LABEL__", JSONObject.quote(label))
+        web.evaluateJavascript(js) { raw ->
+            val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
+            if (result?.optString("status") != "dispatched") {
+                status.text = "Unique safe navigation control नहीं मिला; कोई click नहीं हुआ।"
+                return@evaluateJavascript
+            }
+            val target = result.optString("target")
+            web.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    if (web.url == target && target != startUrl) {
+                        status.text = "AKKPS navigation verified: नया page खुला।"
+                        inspectPage()
+                    } else {
+                        status.text = "Navigation result स्पष्ट नहीं है। दोबारा click न करें; वर्तमान page जाँचें।"
+                    }
+                }
+            }, 1500L)
+        }
+    }
+
     private fun executeCommand() {
         val raw = command.text.toString().trim()
         if (raw.isBlank() || !AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
@@ -2287,6 +2343,11 @@ class AkkpsRunnerActivity : Activity() {
         }
         if (Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|recovery phrase|secret key)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड").containsMatchIn(raw)) {
             status.text = "Password, OTP, PIN या CAPTCHA को command में न लिखें। वेबसाइट के login/form में स्वयं दर्ज करें।"; return
+        }
+        val visibleControl = Regex("(?i)^(?:open control|control खोलें)\\s*:\\s*(.+)$").matchEntire(raw)
+        if (visibleControl != null) {
+            openUniqueReadOnlyControl(visibleControl.groupValues[1].trim())
+            return
         }
         AkkpsRunnerPageWorkflowPolicy.plotId(raw)?.let { plotId ->
             plotIdInput.setText(plotId)
