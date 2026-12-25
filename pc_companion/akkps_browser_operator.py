@@ -937,22 +937,28 @@ class AkkpsBrowserOperator:
             with page.expect_response(
                 lambda item: (
                     item.request.method.upper() in {"POST", "PUT", "PATCH"} and
-                    urlparse(item.url).hostname in ALLOWED_HOSTS and
+                    _is_approved_akkps_api_url(item.url) and
                     bool(re.search(r"(farmer|plot|awd|report|record|boundary)",
                                    urlparse(item.url).path, re.I))
                 ),
                 timeout=15000
             ) as response_info:
+                click_attempted = True
                 button.click()
                 clicked = True
             response = response_info.value
         except Exception:
-            # The click may have reached the server even if the browser did not
-            # expose a matching response. Never retry a potentially accepted write.
-            return {"clicked": clicked, "click_attempted": True, "before_url": before_url,
+            # Once a click is attempted, the server may have accepted the write
+            # even if Playwright raises before returning from button.click().
+            if click_attempted:
+                self._submit_journal.finish(route_key, "uncertain")
+            else:
+                self._submit_journal.release_before_dispatch(route_key)
+            return {"clicked": clicked, "click_attempted": click_attempted, "before_url": before_url,
                     "after_url": page.url if not page.is_closed() else before_url,
                     "server_record_verified": False, "record_id": None,
-                    "outcome": "uncertain", "automatic_retry": False}
+                    "outcome": "uncertain" if click_attempted else "not_dispatched",
+                    "automatic_retry": False}
         record_id = None
         try:
             payload = response.json()
