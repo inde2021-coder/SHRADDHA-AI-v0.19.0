@@ -53,6 +53,8 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 - [ ] Verify the Android Operator allows at most five external click/long-press actions per app in a rolling 60-second monotonic window, blocks the next one before dispatch, does not count navigation/typing/read-only actions, and does not rate-limit ordinary text such as “Would you like to continue?”.
 - [ ] Verify the Windows companion caps action throughput at 30 actions per capability per rolling minute.
 
+- [ ] Regression coverage: a Windows adapter failure after dispatch is reported as UNKNOWN (not a definitive rejection), and corrupt persisted browser receipts are downgraded to UNKNOWN without replay. Source/tests added; execution pending.
+
 ## Windows PC — companion acceptance
 
 Source routing for an explicitly named PC command does not require the phone's Android Accessibility snapshot. The paired PC must still independently resolve each exact target through fresh UI Automation evidence and verify the postcondition.
