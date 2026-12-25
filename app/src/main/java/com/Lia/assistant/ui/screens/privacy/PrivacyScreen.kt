@@ -85,8 +85,8 @@ fun PrivacyScreen(
                 Text(
                     "बातचीत की मेमोरी ऐप के एन्क्रिप्टेड स्टोरेज में स्थानीय रूप से रखी जा सकती है। वैकल्पिक क्लाउड मेमोरी सिंक के लिए कॉन्फ़िगर किया गया Firebase प्रोजेक्ट, अकाउंट/रूल्स सेटअप और आपकी अनुमति आवश्यक है। Gemini key, Android Keystore AES-GCM से एन्क्रिप्ट होती है; अन्य प्रदाताओं की key storage अलग से जाँची जानी चाहिए। API keys, बायोमेट्रिक टेम्पलेट और pairing secrets सामान्य बैकअप में शामिल नहीं होते।",
                     color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp
                 )
             }
         }
@@ -130,7 +130,7 @@ fun PrivacyScreen(
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
-                if (actionStatus.isNotBlank()) Text(actionStatus, color = colors.textSecondary, fontSize = 12.sp)
+                if (actionStatus.isNotBlank()) Text(actionStatus, color = colors.textSecondary, fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(4.dp))
