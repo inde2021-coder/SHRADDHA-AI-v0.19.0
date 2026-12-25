@@ -15,7 +15,7 @@ def _closed_sqlite_connection(path):
         connection.close()
 
 
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, has_valid_desktop_action_shape, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, _validated_window_rect, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, merge_remote_action_protocol_response, PcActionJournal, pc_action_journal_outcome, hash_operator_evidence_file, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, has_valid_desktop_action_shape, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, _validated_window_rect, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, merge_remote_action_protocol_response, PcActionJournal, pc_action_journal_outcome, pc_dispatch_result_is_definite_rejection, hash_operator_evidence_file, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
 
 
 class DesktopActionSchemaTests(unittest.TestCase):
@@ -1496,6 +1496,27 @@ class PcWorkspaceRecursiveSearchPrivacyTests(unittest.TestCase):
 
 
 class PcActionJournalTests(unittest.TestCase):
+    def test_pc_dispatch_classifier_distinguishes_explicit_rejection_from_uncertainty(self):
+        definite_rejections = [
+            "window_close_rejected_by_pc_user",
+            "browser_choice_rejected_by_pc_user",
+            "file_write_rejected_by_pc_user",
+            "blocked_ui_changed_or_ambiguous",
+            "action_error:RuntimeError",
+        ]
+        uncertain_after_possible_effect = [
+            "typing_unverified_value_readback_mismatch",
+            "browser_choice_unverified_dropdown_selection",
+            "offline_inference_failed:TimeoutError",
+            "browser_open_failed:OSError",
+        ]
+        for result in definite_rejections:
+            with self.subTest(result=result):
+                self.assertTrue(pc_dispatch_result_is_definite_rejection(result))
+        for result in uncertain_after_possible_effect:
+            with self.subTest(result=result):
+                self.assertFalse(pc_dispatch_result_is_definite_rejection(result))
+
     def test_protocol_outcome_mapping_never_clears_unverified_actions(self):
         cases = [
             ("VERIFIED", True, "verified"),
