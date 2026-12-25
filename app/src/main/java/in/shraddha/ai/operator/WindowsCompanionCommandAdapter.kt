@@ -61,13 +61,15 @@ class WindowsCompanionCommandAdapter(
                 `in`.shraddha.ai.link.DeviceLinkManager.isE2ETrusted(it.id)
         }
         if (eligible.size != 1) false else {
-            val action = WindowsCompanionActionPayload.fromStep(step) ?: return@this false
-            val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
-                eligible.single().id, action, timeoutMs = 45_000L,
-                // Windows still requires its own local approval for every remote action.
-                requiresUserConfirmation = true
-            )
-            result?.ok == true && result.outcome == "VERIFIED"
+            val action = WindowsCompanionActionPayload.fromStep(step)
+            if (action == null) false else {
+                val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
+                    eligible.single().id, action, timeoutMs = 45_000L,
+                    // Windows still requires its own local approval for every remote action.
+                    requiresUserConfirmation = true
+                )
+                result?.ok == true && result.outcome == "VERIFIED"
+            }
         }
     })
 
