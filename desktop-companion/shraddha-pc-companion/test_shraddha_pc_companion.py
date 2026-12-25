@@ -277,6 +277,118 @@ class WindowsPostconditionVerificationTests(unittest.TestCase):
         request = SimpleNamespace(action="OPEN", commandId="open-3", payload="{")
         self.assertEqual(verify_windows_command_postcondition(request, "Notepad"), ())
 
+    def test_click_text_requires_a_new_visible_state_in_the_same_window_and_context(self):
+        request = SimpleNamespace(
+            action="CLICK", commandId="click-1234567890",
+            payload='{"kind":"click_text","text":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by Alice","expectedMessageText":"","explicitlyAuthorizedByUser":false}'
+        )
+        before = {"window_title": "Instagram", "window_handle": 10,
+                  "labels": ["Reel by Alice", "Like"], "edit_fields": [],
+                  "observed_at_epoch_ms": 100}
+        after = {"window_title": "Instagram", "window_handle": 10,
+                 "labels": ["Reel by Alice", "Unlike"], "edit_fields": [],
+                 "observed_at_epoch_ms": 200}
+        evidence = verify_windows_command_postcondition(
+            request, before_state=before, after_state=after
+        )
+        self.assertEqual(len(evidence), 1)
+        self.assertEqual(evidence[0].source, "windows_accessibility")
+        self.assertEqual(evidence[0].postcondition,
+                         "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT")
+        self.assertEqual(verify_windows_command_postcondition(
+            request, before_state=before,
+            after_state={**after, "labels": ["Reel by Alice", "Like"]}
+        ), ())
+        self.assertEqual(verify_windows_command_postcondition(
+            request, before_state=before,
+            after_state={**after, "labels": ["Different reel", "Unlike"]}
+        ), ())
+
+    def test_send_click_requires_recipient_message_and_cleared_composer(self):
+        request = SimpleNamespace(
+            action="CLICK", commandId="send-1234567890",
+            payload='{"kind":"click_text","text":"Send","expectedVisibleText":"Hello Rahul","requiredContextText":"Rahul","expectedMessageText":"Hello Rahul","explicitlyAuthorizedByUser":true}'
+        )
+        before = {"window_title": "WhatsApp", "window_handle": 20,
+                  "labels": ["Rahul"], "edit_fields": [
+                      {"name": "Message", "automation_id": "composer", "value": "Hello Rahul"}
+                  ], "observed_at_epoch_ms": 100}
+        sent = {"window_title": "WhatsApp", "window_handle": 20,
+                "labels": ["Rahul", "Hello Rahul"], "edit_fields": [
+                    {"name": "Message", "automation_id": "composer", "value": ""}
+                ], "observed_at_epoch_ms": 200}
+        self.assertEqual(len(verify_windows_command_postcondition(
+            request, before_state=before, after_state=sent
+        )), 1)
+        still_composing = {**sent, "edit_fields": [
+            {"name": "Message", "automation_id": "composer", "value": "Hello Rahul"}
+        ]}
+        self.assertEqual(verify_windows_command_postcondition(
+            request, before_state=before, after_state=still_composing
+        ), ())
+
+    def test_type_requires_exact_non_sensitive_field_readback(self):
+        request = SimpleNamespace(
+            action="TYPE", commandId="type-1234567890",
+            payload='{"kind":"type","target":"Search","text":"weather"}'
+        )
+        before = {"window_title": "Chrome", "window_handle": 30,
+                  "labels": ["Search"], "edit_fields": [
+                      {"name": "Search", "automation_id": "search-box",
+                       "control_type": "Edit", "value": ""}
+                  ], "observed_at_epoch_ms": 100}
+        after = {"window_title": "Chrome", "window_handle": 30,
+                 "labels": ["Search"], "edit_fields": [
+                     {"name": "Search", "automation_id": "search-box",
+                      "control_type": "Edit", "value": "weather"}
+                 ], "observed_at_epoch_ms": 200}
+        evidence = verify_windows_command_postcondition(
+            request, before_state=before, after_state=after
+        )
+        self.assertEqual(len(evidence), 1)
+        self.assertEqual(evidence[0].postcondition,
+                         "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD")
+        self.assertEqual(verify_windows_command_postcondition(
+            request, before_state=before,
+            after_state={**after, "edit_fields": [
+                {"name": "Search", "automation_id": "search-box",
+                 "control_type": "Edit", "value": "weather forecast"}
+            ]}
+        ), ())
+
+    def test_scroll_back_and_home_need_new_visible_postconditions(self):
+        scroll = SimpleNamespace(
+            action="SCROLL", commandId="scroll-1234567890",
+            payload='{"kind":"scroll","amount":-3,"expectedVisibleText":"Next results"}'
+        )
+        before = {"window_title": "Chrome", "window_handle": 40,
+                  "labels": ["Older results"], "edit_fields": [],
+                  "observed_at_epoch_ms": 100}
+        after = {"window_title": "Chrome", "window_handle": 40,
+                 "labels": ["Older results", "Next results"], "edit_fields": [],
+                 "observed_at_epoch_ms": 200}
+        self.assertEqual(len(verify_windows_command_postcondition(
+            scroll, before_state=before, after_state=after
+        )), 1)
+        back = SimpleNamespace(
+            action="BACK", commandId="back-1234567890",
+            payload='{"kind":"back","expectedVisibleText":"Previous page"}'
+        )
+        back_after = {**after, "labels": ["Previous page"]}
+        self.assertEqual(len(verify_windows_command_postcondition(
+            back, before_state=before, after_state=back_after
+        )), 1)
+        home = SimpleNamespace(
+            action="HOME", commandId="home-1234567890",
+            payload='{"kind":"home","expectedVisibleText":"Desktop"}'
+        )
+        desktop = {"window_title": "Program Manager", "window_handle": 41,
+                   "labels": ["Desktop"], "edit_fields": [],
+                   "observed_at_epoch_ms": 200}
+        self.assertEqual(len(verify_windows_command_postcondition(
+            home, before_state=before, after_state=desktop
+        )), 1)
+
 
 class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
     def test_remote_pointer_and_keyboard_input_fails_closed_for_unknown_or_sensitive_windows(self):
