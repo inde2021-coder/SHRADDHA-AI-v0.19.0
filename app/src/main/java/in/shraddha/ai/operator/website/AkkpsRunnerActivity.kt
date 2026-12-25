@@ -2402,9 +2402,13 @@ class AkkpsRunnerActivity : Activity() {
                     }
                     const checkbox=checkboxMatches[0];
                     if(used.has(checkbox)){out.push({key:item.key,status:'duplicate_target'});continue;}
-                    checkbox.checked=item.booleanValue===true; used.add(checkbox);
+                    checkbox.checked=item.booleanValue===true;
                     checkbox.dispatchEvent(new Event('input',{bubbles:true}));
                     checkbox.dispatchEvent(new Event('change',{bubbles:true}));
+                    if(checkbox.checked!==(item.booleanValue===true)){
+                      out.push({key:item.key,status:'write_not_reflected'});continue;
+                    }
+                    used.add(checkbox);
                     out.push({key:item.key,status:'filled'}); continue;
                   }
                   const switchMatches=[...form.querySelectorAll('[role=switch],[role=checkbox]')]
@@ -2419,6 +2423,10 @@ class AkkpsRunnerActivity : Activity() {
                       out.push({key:item.key,status:'toggle_state_unknown'});continue;
                     }
                     if((state==='true')!==(item.booleanValue===true)) control.click();
+                    const after=control.getAttribute('aria-checked')??control.getAttribute('aria-pressed');
+                    if(after!==(item.booleanValue===true?'true':'false')){
+                      out.push({key:item.key,status:'write_not_reflected'});continue;
+                    }
                     out.push({key:item.key,status:'filled'});continue;
                   }
                   const groups=radioGroups(form).filter(g=>{
@@ -2432,9 +2440,12 @@ class AkkpsRunnerActivity : Activity() {
                   const options=group.filter(r=>norm(r.value)===wanted||optionLabel(r)===wanted);
                   if(options.length!==1){out.push({key:item.key,status:options.length?'option_ambiguous':'option_not_found'});continue;}
                   options[0].checked=true;
-                  group.forEach(r=>used.add(r));
                   options[0].dispatchEvent(new Event('input',{bubbles:true}));
                   options[0].dispatchEvent(new Event('change',{bubbles:true}));
+                  if(!options[0].checked||group.filter(r=>r.checked).length!==1){
+                    out.push({key:item.key,status:'write_not_reflected'});continue;
+                  }
+                  group.forEach(r=>used.add(r));
                   out.push({key:item.key,status:'filled'});
                   continue;
                 }
@@ -2450,8 +2461,16 @@ class AkkpsRunnerActivity : Activity() {
                 }else{
                   e.value=item.value;
                 }
+                e.dispatchEvent(new Event('input',{bubbles:true}));
+                e.dispatchEvent(new Event('change',{bubbles:true}));
+                const reflected = e.tagName==='SELECT'
+                  ? e.value===String(item.value)||norm(e.selectedOptions[0]?.textContent)===norm(item.value)
+                  : String(e.value)===String(item.value) ||
+                    (String(e.type||'').toLowerCase()==='number' &&
+                     Number.isFinite(Number(e.value)) && Number.isFinite(Number(item.value)) &&
+                     Number(e.value)===Number(item.value));
+                if(!reflected){out.push({key:item.key,status:'write_not_reflected'});continue;}
                 used.add(e);
-                e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));
                 out.push({key:item.key,status:'filled'});
               }
               const missing=[...form.querySelectorAll('input[required],textarea[required],select[required]')]
