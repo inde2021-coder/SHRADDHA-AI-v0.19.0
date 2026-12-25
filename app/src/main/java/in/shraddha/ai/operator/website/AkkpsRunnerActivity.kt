@@ -30,10 +30,6 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
 import java.net.URI
@@ -2067,67 +2063,35 @@ class AkkpsRunnerActivity : Activity() {
             status.text = "Live screen capture नहीं हो पाया: ${it.localizedMessage ?: "capture error"}"
             return
         }
-        val input = InputImage.fromBitmap(bitmap, 0)
-        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun finish() {
-            if (closed.compareAndSet(false, true)) {
-                latin.close()
-                devanagari.close()
-                if (!bitmap.isRecycled) bitmap.recycle()
+
+        // Reuse the shared on-device OCR privacy policy: redact private identifiers and
+        // short verification codes before any recognized text reaches this screen.
+        ScreenOcrEngine.recognize(bitmap) { result ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (web.url.orEmpty() != captureUrl) {
+                    status.text = "Screen बदल गई; पुराना OCR परिणाम अस्वीकार किया।"
+                    return@runOnUiThread
+                }
+                val safeLines = result.getOrElse { error ->
+                    status.text = "Live screen OCR नहीं चल पाया: ${error.localizedMessage ?: "OCR error"}"
+                    return@runOnUiThread
+                }.filterNot { it.sensitive }.map { it.text }.filter { it.isNotBlank() }
+
+                inspectPage(onLocalInventory = { inventory ->
+                    val matches = crossCheckVisibleTextWithDom(safeLines, inventory)
+                    status.text = if (safeLines.isEmpty()) {
+                        "Live screen capture हुआ, लेकिन पढ़ने योग्य non-sensitive labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
+                    } else {
+                        "LIVE SCREEN • स्थानीय OCR • ${safeLines.size} सुरक्षित text lines पढ़ीं" +
+                            "\\nDOM से exact मिलान: " +
+                            (matches.ifEmpty { listOf("कोई भरोसेमंद control match नहीं") }.joinToString(" • ")) +
+                            "\\nकोई OCR text/value AI को नहीं भेजा गया; कोई control स्वतः click या submit नहीं हुआ।"
+                    }
+                })
             }
         }
-        latin.process(input)
-            .addOnSuccessListener { latinResult ->
-                if (isFinishing || isDestroyed) {
-                    finish()
-                    return@addOnSuccessListener
-                }
-                devanagari.process(input)
-                    .addOnSuccessListener { hindiResult ->
-                        finish()
-                        if (isFinishing || isDestroyed) return@addOnSuccessListener
-                        if (web.url.orEmpty() != captureUrl) {
-                            status.text = "Screen बदल गई; पुराना OCR परिणाम अस्वीकार किया।"
-                            return@addOnSuccessListener
-                        }
-                        val credentialPattern = Regex(
-                            "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
-                        )
-                        val lines = (latinResult.text + "\n" + hindiResult.text)
-                            .lineSequence()
-                            .map { it.replace(Regex("\\s+"), " ").trim() }
-                            .filter { it.length >= 2 }
-                            .filterNot { credentialPattern.containsMatchIn(it) }
-                            .distinct()
-                            .take(22)
-                            .toList()
-                        inspectPage(onLocalInventory = { inventory ->
-                            val matches = crossCheckVisibleTextWithDom(lines, inventory)
-                            status.text = if (lines.isEmpty()) {
-                                "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
-                            } else {
-                                "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
-                                    lines.joinToString("\n").take(1200) +
-                                    "\n\nDOM से मिलान: " + (matches.ifEmpty { listOf("कोई भरोसेमंद control match नहीं") }.joinToString(" • ")) +
-                                    "\n\nयह केवल screen/DOM cross-check है; कोई control स्वतः click या submit नहीं हुआ।"
-                            }
-                        })
-                    }
-                    .addOnFailureListener { error ->
-                        finish()
-                        if (!isFinishing && !isDestroyed) {
-                            status.text = "Hindi/English screen reading पूरी नहीं हुई: ${error.localizedMessage ?: "OCR error"}"
-                        }
-                    }
-            }
-            .addOnFailureListener { error ->
-                finish()
-                if (!isFinishing && !isDestroyed) {
-                    status.text = "Live screen OCR नहीं चल पाया: ${error.localizedMessage ?: "OCR error"}"
-                }
-            }
     }
 
     private fun inspectPage(onLocalInventory: ((JSONObject) -> Unit)? = null, onReady: ((JSONObject) -> Unit)? = null) {
