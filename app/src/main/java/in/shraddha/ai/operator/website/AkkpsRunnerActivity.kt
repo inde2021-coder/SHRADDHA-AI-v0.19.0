@@ -679,10 +679,6 @@ class AkkpsRunnerActivity : Activity() {
                 .replace("__SECTION__", JSONObject.quote(sectionLabel))
                 .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
                 .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
-            """.trimIndent()
-                .replace("__SECTION__", JSONObject.quote(sectionLabel))
-                .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
-                .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
             fun verifyAddedRow(attempt: Int) {
                 if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return
                 web.evaluateJavascript(verify) { checkRaw ->
