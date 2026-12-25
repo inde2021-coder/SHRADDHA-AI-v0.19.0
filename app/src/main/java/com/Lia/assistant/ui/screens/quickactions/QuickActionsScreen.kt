@@ -138,7 +138,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                     Text(
                         "काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।",
                         color = colors.textSecondary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
@@ -157,7 +157,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             ) {
                 Text(if (showMore) "कम उपयोग होने वाले टूल छिपाएँ  ▲" else "अन्य सुविधाएँ  ▼",
                     color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 12.sp)
+                Text("ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 13.sp)
                 AnimatedVisibility(showMore) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
                         moreActions.forEach { ActionCard(it) }
@@ -175,7 +175,7 @@ private fun ActionCard(item: ActionItem) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceRaised)
             .border(1.dp, colors.surfaceBorder, RoundedCornerShape(18.dp))
-            .clickable(onClick = item.action).padding(horizontal = 12.dp, vertical = 10.dp),
+            .clickable(onClick = item.action).padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(item.icon, contentDescription = null, tint = colors.accent)
