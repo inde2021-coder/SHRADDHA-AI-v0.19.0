@@ -2322,7 +2322,7 @@ class AkkpsRunnerActivity : Activity() {
                 status.text = "Unique safe navigation control नहीं मिला; कोई click नहीं हुआ।"
                 return@evaluateJavascript
             }
-            val target = result.optString("target")
+            val target = result?.optString("target").orEmpty()
             web.postDelayed({
                 if (!isFinishing && !isDestroyed) {
                     if (web.url == target && target != startUrl) {
