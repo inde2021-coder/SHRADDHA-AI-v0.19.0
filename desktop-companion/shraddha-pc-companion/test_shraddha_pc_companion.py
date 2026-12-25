@@ -1591,7 +1591,7 @@ class PcActionJournalTests(unittest.TestCase):
                 columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)")}
             self.assertIn("evidence_sha256", columns)
 
-    def test_startup_health_reports_interrupted_actions_without_blocking_other_capabilities(self):
+    def test_startup_health_reports_interrupted_actions_as_recovery_required(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pc-actions.sqlite3"
             first = PcActionJournal(path)
