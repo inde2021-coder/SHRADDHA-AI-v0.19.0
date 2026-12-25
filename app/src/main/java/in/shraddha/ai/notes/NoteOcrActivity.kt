@@ -45,7 +45,7 @@ class NoteOcrActivity : Activity() {
         ).trim().ifBlank { AssistantBrand.NAME }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.rgb(7, 19, 29))
         }
         root.addView(TextView(this).apply {
@@ -53,13 +53,13 @@ class NoteOcrActivity : Activity() {
             textSize = 19f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 18)
+            setPadding(0, dp(8), 0, dp(18))
         })
         status = TextView(this).apply {
             text = "OCR इस डिवाइस पर होगा। आपकी image या note इस screen से cloud पर upload नहीं होगी।"
             textSize = 13f
             setTextColor(0xFF73DDE7.toInt())
-            setPadding(0, 0, 0, 12)
+            setPadding(0, 0, 0, dp(12))
         }
         root.addView(status)
         root.addView(action("चित्र चुनें") { openImagePicker() })
@@ -71,7 +71,7 @@ class NoteOcrActivity : Activity() {
             setTextSize(16f)
             minLines = 9
             gravity = Gravity.TOP
-            setPadding(14, 14, 14, 14)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF102A36.toInt()); cornerRadius = 18f; setStroke(1, 0xFF2D8490.toInt())
             }
@@ -95,7 +95,7 @@ class NoteOcrActivity : Activity() {
             setColor(0xFF38C7D2.toInt()); cornerRadius = 18f; setStroke(1, 0xFF8AF1F1.toInt())
         }
         elevation = 7f
-        setPadding(18, 12, 18, 12)
+        setPadding(dp(18), dp(12), dp(18), dp(12))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
         setOnClickListener { run() }
     }
@@ -197,4 +197,7 @@ class NoteOcrActivity : Activity() {
         worker.shutdown()
         super.onDestroy()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
