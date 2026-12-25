@@ -41,7 +41,7 @@ class FormAutofillActivity : Activity() {
         ).trim().ifBlank { AssistantBrand.NAME }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.rgb(7, 19, 29))
         }
         root.addView(label("$assistantName • FORM ASSISTANT", 20f, Color.WHITE))
@@ -52,7 +52,7 @@ class FormAutofillActivity : Activity() {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF102A36.toInt()); cornerRadius = 16f; setStroke(1, 0xFF2D8490.toInt())
             }
-            setPadding(14, 8, 14, 8)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
         }
         root.addView(formType)
         cloudConsent = CheckBox(this).apply {
@@ -128,7 +128,7 @@ class FormAutofillActivity : Activity() {
         result.fields.forEach { item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(12, 12, 12, 12)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFF102A36.toInt()); cornerRadius = 16f; setStroke(1, 0xFF2D8490.toInt())
                 }
@@ -191,7 +191,7 @@ class FormAutofillActivity : Activity() {
     }
 
     private fun label(value: String, size: Float, color: Int) = TextView(this).apply {
-        text = value; textSize = size; setTextColor(color); setPadding(0, 10, 0, 10)
+        text = value; textSize = size; setTextColor(color); setPadding(0, dp(10), 0, dp(10))
     }
 
     private fun action(value: String, click: () -> Unit) = Button(this).apply {
@@ -199,7 +199,7 @@ class FormAutofillActivity : Activity() {
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF38C7D2.toInt()); cornerRadius = 18f; setStroke(1, 0xFF8AF1F1.toInt())
         }
-        elevation = 7f; setPadding(18, 12, 18, 12)
+        elevation = 7f; setPadding(dp(18), dp(12), dp(18), dp(12))
         setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
     }
@@ -210,4 +210,7 @@ class FormAutofillActivity : Activity() {
     }
 
     companion object { private const val REQUEST_IMAGE = 7041 }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
