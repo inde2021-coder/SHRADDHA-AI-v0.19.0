@@ -376,7 +376,11 @@ class TaskPlannerOperatorBridge(
             if (cancellationRequested && session.workflow.status !in setOf(
                     WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED
                 )) {
-                session = hub.cancel()
+                session = hub.current()?.let { latest ->
+                    if (latest.workflow.status in setOf(
+                            WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED
+                        )) latest else hub.cancel()
+                } ?: return session
                 audit("task_plan", "cancelled", "workflow=${session.workflow.id}; current_dispatched_step_verified")
                 return session
             }
