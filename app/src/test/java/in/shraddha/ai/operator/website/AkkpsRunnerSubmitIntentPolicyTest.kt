@@ -22,6 +22,12 @@ class AkkpsRunnerSubmitIntentPolicyTest {
         }
     }
 
+    @Test fun acceptsHindiSentenceTerminatorsAfterExplicitSubmitCommand() {
+        listOf("किसान विवरण भरें; जमा करें।", "खेत विवरण; सबमिट करें॥", "नाम राम，ｓｕｂｍｉｔ").forEach {
+            assertTrue(it, AkkpsRunnerSubmitIntentPolicy.isExplicit(it))
+        }
+    }
+
     @Test fun normalizesFullWidthAndRejectsBlankOrOversizedInput() {
         assertTrue(AkkpsRunnerSubmitIntentPolicy.isExplicit("नाम RAM，ｓｕｂｍｉｔ"))
         assertFalse(AkkpsRunnerSubmitIntentPolicy.isExplicit(" "))

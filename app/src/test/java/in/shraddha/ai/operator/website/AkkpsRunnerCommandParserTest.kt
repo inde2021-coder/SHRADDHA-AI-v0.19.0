@@ -149,4 +149,22 @@ class AkkpsRunnerCommandParserTest {
         assertEquals("Female", parsed.assignments.single().second)
     }
 
+    @Test fun submitCommandInMiddleOfAssignmentsNeverTriggersSubmission() {
+        val parsed = AkkpsRunnerCommandParser.parse(
+            "Farmer Name=Ram; submit; Village=Rampur"
+        )
+        assertFalse(parsed.submit)
+        assertTrue(parsed.assignments.isEmpty())
+        assertTrue(parsed.issues.isNotEmpty())
+    }
+
+    @Test fun finalStandaloneSubmitStillTriggersSubmission() {
+        val parsed = AkkpsRunnerCommandParser.parse(
+            "Farmer Name=Ram; Village=Rampur; submit"
+        )
+        assertTrue(parsed.issues.toString(), parsed.issues.isEmpty())
+        assertTrue(parsed.submit)
+        assertEquals(listOf("Ram", "Rampur"), parsed.assignments.map { it.second })
+    }
+
 }
