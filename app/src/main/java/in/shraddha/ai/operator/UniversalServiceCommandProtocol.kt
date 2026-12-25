@@ -69,8 +69,9 @@ object UniversalServiceRoutes {
     private fun isSocialMutation(target: String): Boolean =
         containsAnyToken(target, setOf(
             "like", "liked", "liking", "follow", "following", "unfollow",
-            "comment", "reply", "share", "लाइक", "पसंद", "फॉलो", "अनुसरण",
-            "कमेंट", "टिप्पणी", "जवाब", "शेयर", "साझा"
+            "comment", "reply", "share", "post", "posted", "publish", "published",
+            "लाइक", "पसंद", "फॉलो", "अनुसरण", "कमेंट", "टिप्पणी", "जवाब",
+            "शेयर", "साझा", "पोस्ट", "प्रकाशित"
         ))
 
     private fun isSendTarget(target: String): Boolean =
