@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from pc_companion.akkps_browser_operator import _validate_reviewed_field_payload, AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_file_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
+from pc_companion.akkps_browser_operator import _validate_reviewed_field_payload, AkkpsBrowserOperator, AkkpsSubmitAttemptJournal, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_file_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -428,6 +428,29 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             )
             with self.assertRaises(RuntimeError):
                 operator.preview({"Remarks": "Ambiguous"})
+
+    def test_submit_journal_persists_uncertain_and_verified_locks_until_manual_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal_path = Path(folder) / "submit.sqlite3"
+            journal = AkkpsSubmitAttemptJournal(journal_path)
+            route = "www.akkps.ngo/runner/farmers/new"
+            self.assertTrue(journal.claim(route))
+            self.assertTrue(journal.finish(route, "uncertain"))
+            reopened = AkkpsSubmitAttemptJournal(journal_path)
+            self.assertFalse(reopened.claim(route))
+            self.assertTrue(reopened.acknowledge_manual_review(route))
+            self.assertTrue(reopened.claim(route))
+            self.assertTrue(reopened.finish(route, "verified"))
+            self.assertFalse(journal.claim(route))
+            self.assertTrue(journal.acknowledge_manual_review(route))
+            self.assertTrue(journal.claim(route))
+
+    def test_submit_journal_requires_valid_terminal_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = AkkpsSubmitAttemptJournal(Path(folder) / "submit.sqlite3")
+            self.assertTrue(journal.claim("www.akkps.ngo/runner/plots/new"))
+            with self.assertRaises(ValueError):
+                journal.finish("www.akkps.ngo/runner/plots/new", "rejected")
 
     def test_submit_requires_exact_confirmation_before_browser_access(self):
         with tempfile.TemporaryDirectory() as folder:
