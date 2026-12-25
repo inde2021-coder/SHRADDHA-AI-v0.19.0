@@ -327,6 +327,28 @@ class WindowsPostconditionVerificationTests(unittest.TestCase):
             request, before_state=before, after_state=still_composing
         ), ())
 
+    def test_post_comment_requires_new_success_state_and_exact_noneditable_body(self):
+        request = SimpleNamespace(
+            action="CLICK", commandId="post-1234567890",
+            payload='{"kind":"click_text","text":"Post","expectedVisibleText":"Comment posted","requiredContextText":"Target post: sunset","expectedMessageText":"Great work","explicitlyAuthorizedByUser":true}'
+        )
+        before = {"window_title": "Instagram", "window_handle": 25,
+                  "labels": ["Target post: sunset"], "edit_fields": [
+                      {"name": "Comment field", "automation_id": "comment", "value": "Great work"}
+                  ], "observed_at_epoch_ms": 100}
+        posted = {"window_title": "Instagram", "window_handle": 25,
+                  "labels": ["Target post: sunset", "Comment posted", "Great work"],
+                  "edit_fields": [
+                      {"name": "Comment field", "automation_id": "comment", "value": ""}
+                  ], "observed_at_epoch_ms": 200}
+        self.assertEqual(len(verify_windows_command_postcondition(
+            request, before_state=before, after_state=posted
+        )), 1)
+        toast_only = {**posted, "labels": ["Target post: sunset", "Comment posted"]}
+        self.assertEqual(verify_windows_command_postcondition(
+            request, before_state=before, after_state=toast_only
+        ), ())
+
     def test_type_requires_exact_non_sensitive_field_readback(self):
         request = SimpleNamespace(
             action="TYPE", commandId="type-1234567890",
