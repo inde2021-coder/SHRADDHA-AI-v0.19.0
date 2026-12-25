@@ -46,6 +46,7 @@ class AkkpsRunnerActivity : Activity() {
     private val liveScreenHandler = Handler(Looper.getMainLooper())
     private var liveScreenPolling = false
     private var lastLiveScreenRevision = -1L
+    private var liveScreenRefreshPending = false
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
@@ -1986,6 +1987,7 @@ class AkkpsRunnerActivity : Activity() {
         if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) return
         liveScreenPolling = true
         lastLiveScreenRevision = -1L
+        liveScreenRefreshPending = false
         liveScreenHandler.removeCallbacksAndMessages(null)
         liveScreenHandler.postDelayed(object : Runnable {
             override fun run() {
@@ -1995,8 +1997,10 @@ class AkkpsRunnerActivity : Activity() {
                     if (revision != null) {
                         val changed = lastLiveScreenRevision >= 0L && revision != lastLiveScreenRevision
                         lastLiveScreenRevision = revision
+                        if (changed) liveScreenRefreshPending = true
                         val idle = !fieldFillInProgress && !submitConfirmationPending && !submitVerificationPending && !submitNeedsManualReview && !aiCommandDispatchScheduled && pendingAiCommand == null
-                        if (changed && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+                        if (liveScreenRefreshPending && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+                            liveScreenRefreshPending = false
                             status.text = "Runner screen बदली है; controls और fields फिर से पढ़े जा रहे हैं…"
                             inspectPage()
                         }
