@@ -2694,7 +2694,11 @@ Return exact JSON only. Do not include prose or markdown."""
             return
         }
         submitVerificationPending = true
-        persistSubmitGuard()
+        if (!persistSubmitGuard()) {
+            submitVerificationPending = false
+            status.text = "Submit safety lock save नहीं हुआ। सुरक्षा के लिए Submit रोक दिया गया।"
+            return
+        }
         val payload = JSONArray().apply { expectedValues.forEach { put(JSONObject().put("key", it.first).put("value", it.second).put("booleanValue", AkkpsRunnerFieldPolicy.parseExplicitBoolean(it.second) ?: JSONObject.NULL)) } }
         val js = """
             (function(expected){
@@ -2898,18 +2902,16 @@ Return exact JSON only. Do not include prose or markdown."""
         requireManualSubmitReview()
     }
 
-    private fun persistSubmitGuard() {
-        submitGuardPrefs.edit()
-            .putBoolean("pending", submitVerificationPending)
-            .putBoolean("manual_review", submitNeedsManualReview)
-            .apply()
-    }
+    private fun persistSubmitGuard(): Boolean = submitGuardPrefs.edit()
+        .putBoolean("pending", submitVerificationPending)
+        .putBoolean("manual_review", submitNeedsManualReview)
+        .commit()
 
     private fun clearSubmitGuard() {
         submitVerificationPending = false
         submitNeedsManualReview = false
         submitBeforeUrl = null
-        submitGuardPrefs.edit().clear().apply()
+        submitGuardPrefs.edit().clear().commit()
     }
 
     private fun restoreSubmitGuard() {
@@ -2921,6 +2923,7 @@ Return exact JSON only. Do not include prose or markdown."""
             submitNeedsManualReview = true
             persistSubmitGuard()
             status.text = "पिछले AKKPS Submit का परिणाम process बंद होने से अनिश्चित है। Record list जाँचें; दोबारा Submit न करें।"
+            status.post { requireManualSubmitReview() }
         }
     }
 
