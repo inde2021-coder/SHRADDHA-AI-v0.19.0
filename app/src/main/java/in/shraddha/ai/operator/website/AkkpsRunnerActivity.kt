@@ -79,6 +79,7 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingInspectOnLoad = false
     private var submitVerificationPending = false
     private var submitNeedsManualReview = false
+    private val submitGuardPrefs by lazy { getSharedPreferences("akkps_submit_guard", MODE_PRIVATE) }
     private var submitBeforeUrl: String? = null
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -257,6 +258,7 @@ class AkkpsRunnerActivity : Activity() {
             setTextColor(0xFFBBD8E2.toInt()); setPadding(dp(7), dp(7), dp(7), dp(7))
         }
         root.addView(status, LinearLayout.LayoutParams(-1, dp(68)))
+        restoreSubmitGuard()
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -2692,6 +2694,7 @@ Return exact JSON only. Do not include prose or markdown."""
             return
         }
         submitVerificationPending = true
+        persistSubmitGuard()
         val payload = JSONArray().apply { expectedValues.forEach { put(JSONObject().put("key", it.first).put("value", it.second).put("booleanValue", AkkpsRunnerFieldPolicy.parseExplicitBoolean(it.second) ?: JSONObject.NULL)) } }
         val js = """
             (function(expected){
@@ -2882,7 +2885,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     "AKKPS ने पेज बदला, लेकिन स्पष्ट record confirmation नहीं मिला। Submit verified नहीं है।"
                 else -> "स्पष्ट Save/Submit पुष्टि नहीं मिली। दोबारा Submit न करें; पहले सूची में record खोजें।"
             }
-            if (!serverVerified) requireManualSubmitReview()
+            if (!serverVerified) requireManualSubmitReview() else clearSubmitGuard()
         }
     }
 
@@ -2890,12 +2893,40 @@ Return exact JSON only. Do not include prose or markdown."""
         if (!submitVerificationPending) return
         submitVerificationPending = false
         submitBeforeUrl = null
+        persistSubmitGuard()
         status.text = message
         requireManualSubmitReview()
     }
 
+    private fun persistSubmitGuard() {
+        submitGuardPrefs.edit()
+            .putBoolean("pending", submitVerificationPending)
+            .putBoolean("manual_review", submitNeedsManualReview)
+            .apply()
+    }
+
+    private fun clearSubmitGuard() {
+        submitVerificationPending = false
+        submitNeedsManualReview = false
+        submitBeforeUrl = null
+        submitGuardPrefs.edit().clear().apply()
+    }
+
+    private fun restoreSubmitGuard() {
+        val wasPending = submitGuardPrefs.getBoolean("pending", false)
+        val needsReview = submitGuardPrefs.getBoolean("manual_review", false)
+        if (wasPending || needsReview) {
+            // A server commit may have happened before process death. Never replay it.
+            submitVerificationPending = false
+            submitNeedsManualReview = true
+            persistSubmitGuard()
+            status.text = "पिछले AKKPS Submit का परिणाम process बंद होने से अनिश्चित है। Record list जाँचें; दोबारा Submit न करें।"
+        }
+    }
+
     private fun requireManualSubmitReview() {
         submitNeedsManualReview = true
+        persistSubmitGuard()
         AlertDialog.Builder(this)
             .setTitle("AKKPS Record की जाँच जरूरी")
             .setMessage(
@@ -2904,7 +2935,7 @@ Return exact JSON only. Do not include prose or markdown."""
             )
             .setNegativeButton("अभी नहीं", null)
             .setPositiveButton("Record जाँच लिया; retry unlock करें") { _, _ ->
-                submitNeedsManualReview = false
+                clearSubmitGuard()
                 status.text = "Retry unlock हुआ। Submit से पहले सभी fields फिर से जाँचें।"
             }
             .show()
