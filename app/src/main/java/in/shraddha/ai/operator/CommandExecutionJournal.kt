@@ -105,7 +105,13 @@ class CommandExecutionJournal(context: Context) {
     @Synchronized
     fun findPlanIdByCapability(capability: String): String? {
         if (!safeCapability(capability)) return null
-        val matches = loadAll().filter { plan -> plan.steps.any { it.capability == capability } }
+        // Historical completed plans may reuse a capability. Recovery must resolve
+        // the unique plan that still has an interrupted step, not fail because history
+        // contains earlier completed uses of the same capability.
+        val matches = loadAll().filter { plan -> plan.steps.any { step ->
+            step.capability == capability &&
+                step.state in setOf(CommandStepState.RUNNING, CommandStepState.UNCERTAIN)
+        } }
         return matches.singleOrNull()?.id
     }
 
