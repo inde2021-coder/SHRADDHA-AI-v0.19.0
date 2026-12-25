@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.projects
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -168,7 +169,7 @@ fun ProjectLabScreen(navController: NavController) {
 
     Column(
         modifier = Modifier.fillMaxSize().nightSky()
-            .navigationBarsPadding().verticalScroll(rememberScrollState())
+            .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
