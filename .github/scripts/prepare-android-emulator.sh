@@ -22,6 +22,13 @@ fi
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 export ANDROID_HOME="$SDK_ROOT"
 export ANDROID_SDK_ROOT="$SDK_ROOT"
+# Pin AVD storage to the same location for avdmanager and emulator.
+# Hosted runners may provide ANDROID_AVD_HOME/ANDROID_SDK_HOME values that
+# otherwise make the created AVD invisible to the emulator process.
+AVD_HOME="${HOME}/.android/avd"
+mkdir -p "$AVD_HOME"
+export ANDROID_AVD_HOME="$AVD_HOME"
+unset ANDROID_SDK_HOME
 SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
 if [[ ! -x "$SDKMANAGER" ]]; then
   SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -n 1)"
@@ -98,7 +105,9 @@ for executable in "$ADB" "$EMULATOR"; do
   fi
 done
 
-printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2
+printf 'no\n' | "$AVDMANAGER" create avd --force -n "$AVD_NAME" -k "$IMAGE" -d pixel_2 -p "$AVD_HOME/$AVD_NAME.avd"
+test -f "$AVD_HOME/$AVD_NAME.ini"
+test -f "$AVD_HOME/$AVD_NAME.avd/config.ini"
 
 EMULATOR_LOG="${RUNNER_TEMP:-/tmp}/emulator-api-$API_LEVEL.log"
 "$EMULATOR" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
