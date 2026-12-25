@@ -1037,6 +1037,19 @@ def merge_remote_action_protocol_response(result_payload: dict, protocol_respons
     return merged
 
 
+def pc_action_journal_outcome(protocol_outcome: object, result_ok: object) -> str:
+    """Map protocol outcomes to durable local terminal/recovery states."""
+    if protocol_outcome == "VERIFIED" and result_ok is True:
+        return "verified"
+    if protocol_outcome == "REJECTED":
+        return "rejected"
+    if protocol_outcome == "UNKNOWN":
+        return "unknown"
+    if protocol_outcome == "EXECUTED_UNVERIFIED":
+        return "accepted_unverified"
+    return "not_verified"
+
+
 def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
     """Match Android's authenticated result contract; acceptance is not target verification."""
     safe_result = str(result)[:14000]
@@ -2988,8 +3001,15 @@ async def run_once(args) -> None:
                     if not isinstance(action, dict):
                         print("Blocked remote action: malformed action payload.")
                         continue
-                    if (message.get("requiresPerActionApproval") is not True or
-                            not action_journal.claim(sender_id, action_id, str(action.get("kind", "unknown"))[:32])):
+                    try:
+                        action_claimed = (
+                            message.get("requiresPerActionApproval") is True and
+                            action_journal.claim(sender_id, action_id, str(action.get("kind", "unknown"))[:32])
+                        )
+                    except Exception as exc:
+                        print("Blocked remote action: PC action journal unavailable; no desktop action was dispatched:", type(exc).__name__)
+                        continue
+                    if not action_claimed:
                         print("Blocked remote action: invalid or durably replayed action ID, or missing per-action approval requirement.")
                         continue
                     if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
@@ -3103,16 +3123,16 @@ async def run_once(args) -> None:
                     )
                     # Persist only a bounded outcome code; never persist message contents.
                     protocol_outcome = result_payload.get("outcome", "")
-                    outcome_code = (
-                        "verified" if protocol_outcome == "VERIFIED" and result_payload.get("ok") is True else
-                        "unknown" if protocol_outcome == "UNKNOWN" else
-                        "rejected" if protocol_outcome == "REJECTED" else
-                        "accepted_unverified" if protocol_outcome == "EXECUTED_UNVERIFIED" else
-                        "not_verified"
+                    outcome_code = pc_action_journal_outcome(
+                        protocol_outcome, result_payload.get("ok")
                     )
-                    journal_finished = await asyncio.to_thread(
-                        action_journal.finish, sender_id, action_id, outcome_code
-                    )
+                    try:
+                        journal_finished = await asyncio.to_thread(
+                            action_journal.finish, sender_id, action_id, outcome_code
+                        )
+                    except Exception as exc:
+                        journal_finished = False
+                        print("PC action journal completion failed; outcome remains uncertain:", type(exc).__name__)
                     if not journal_finished:
                         # The external action may have happened, but durable completion
                         # could not be recorded. Report uncertainty, never success.
