@@ -1918,7 +1918,7 @@ class AkkpsRunnerActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 result.onSuccess { safeLines ->
                     val parsed = AkkpsFarmerCardOcrParser.parse(
-                        safeLines.joinToString("\n") { it.text }
+                        safeLines.filterNot { it.sensitive }.joinToString("\n") { it.text }
                     )
                     if (!parsed.readyForUserReview) {
                         status.text = "कार्ड से स्पष्ट सुरक्षित labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
