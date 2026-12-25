@@ -70,9 +70,11 @@ object OperatorPostconditionPolicy {
             }
             isCommentTarget(target) ->
                 visible.any { !it.editable && containsExpected(it, expected) }
-            isPostTarget(target) && step.expectedMessageText.isNotBlank() ->
-                expected == step.expectedMessageText &&
-                    visible.any { !it.editable && containsExpected(it, expected) }
+            isPostTarget(target) && step.expectedMessageText.isNotBlank() -> {
+                val exactComment = step.expectedMessageText
+                !before.elements.any { !it.password && !it.editable && containsExpected(it, exactComment) } &&
+                    visible.any { !it.editable && containsExpected(it, exactComment) }
+            }
             else -> visible.any { containsExpected(it, expected) }
         }
     }
