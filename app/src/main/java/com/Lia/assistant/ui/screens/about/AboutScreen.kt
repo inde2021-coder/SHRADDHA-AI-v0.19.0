@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -113,9 +114,10 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                     contentDescription = "श्रद्धा AI डेवलपर का पूरा चित्र",
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.Center,
+                    filterQuality = FilterQuality.High,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 420.dp)
+                        .heightIn(max = 520.dp)
                         .aspectRatio(sourceAspectRatio)
                         .clip(RoundedCornerShape(22.dp))
                         .shadow(8.dp, RoundedCornerShape(22.dp))
