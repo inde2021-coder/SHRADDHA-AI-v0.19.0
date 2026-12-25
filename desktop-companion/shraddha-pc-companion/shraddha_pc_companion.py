@@ -897,6 +897,17 @@ class PcActionJournal:
             row = db.execute("SELECT COUNT(*) FROM pc_actions WHERE state='uncertain'").fetchone()
         return int(row[0])
 
+    def list_uncertain(self):
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            rows = db.execute(
+                "SELECT sender_id,action_id,action_kind,created_at FROM pc_actions "
+                "WHERE state='uncertain' ORDER BY created_at ASC LIMIT 500"
+            ).fetchall()
+        return [
+            {"sender_id": row[0], "action_id": row[1], "action_kind": row[2], "created_at": row[3]}
+            for row in rows
+        ]
+
     def get(self, sender_id: str, action_id: str):
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             row = db.execute(
@@ -3493,8 +3504,39 @@ async def proactive_presence_monitor(args, ws, peer_keys, session_id: str, devic
         await asyncio.sleep(args.presence_poll_seconds)
 
 
+def hash_operator_evidence_file(path_value: str) -> str:
+    """Hash a bounded, regular local evidence file selected by the PC operator."""
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise ValueError("An evidence file path is required.")
+    path = Path(path_value).expanduser()
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Evidence must be an existing regular file, not a symbolic link.")
+    size = path.stat().st_size
+    if size <= 0 or size > 5 * 1024 * 1024:
+        raise ValueError("Evidence file must be between 1 byte and 5 MiB.")
+    digest = hashlib.sha256()
+    total = 0
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 5 * 1024 * 1024:
+                raise ValueError("Evidence file exceeds the 5 MiB limit.")
+            digest.update(chunk)
+    if total != size:
+        raise ValueError("Evidence file changed while being read; retry with a stable file.")
+    return digest.hexdigest()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Consent-gated Shraddha AI Windows PC companion")
+    parser.add_argument("--list-pc-action-recovery", action="store_true", help="List interrupted PC actions requiring local operator review, then exit")
+    parser.add_argument("--reconcile-pc-action", nargs=2, metavar=("SENDER_ID", "ACTION_ID"), help="Record the operator-observed result for one interrupted action; never replays it")
+    parser.add_argument("--pc-action-outcome", choices=["observed_completed", "observed_failed"], help="Observed outcome required with --reconcile-pc-action")
+    parser.add_argument("--pc-action-evidence", default="", help="Path to a local screenshot or other evidence file (max 5 MiB)")
+    parser.add_argument("--operator-confirmed-target-inspected", action="store_true", help="Confirm you personally inspected the target app/device and evidence matches this exact action")
     parser.add_argument("--base-url", default="", help="HTTPS URL of your Shraddha relay (saved after pairing)")
     parser.add_argument("--pairing-code", default=os.environ.get("SHRADDHA_PAIRING_CODE", ""), help="Six-digit code shown by the Android owner device (first run or re-pair); environment is supported for MYRA handoff")
     parser.add_argument("--scan-pairing-qr", action="store_true", help="Use the PC camera to scan a Shraddha pairing QR; requires requirements-qr.txt")
@@ -3539,6 +3581,43 @@ def main() -> int:
     parser.add_argument("--presence-quiet-end", default="08:00", help="Local quiet-hours end in 24-hour HH:MM format")
     parser.add_argument("--presence-focus-suppressed", action="store_true", help="Suppress all proactive reminders for this run (manual focus mode)")
     args = parser.parse_args()
+    if args.list_pc_action_recovery or args.reconcile_pc_action:
+        try:
+            journal = PcActionJournal(default_pc_action_journal_path())
+            if args.list_pc_action_recovery:
+                pending = journal.list_uncertain()
+                if not pending:
+                    print("No interrupted PC actions require review.")
+                else:
+                    print("Interrupted actions (inspect the target app/device manually; do not retry them):")
+                    for item in pending:
+                        print(
+                            f"sender={item['sender_id']} action_id={item['action_id']} "
+                            f"kind={item['action_kind']} created_at={item['created_at']}"
+                        )
+                return 0
+            if not args.pc_action_outcome or not args.pc_action_evidence:
+                parser.error("--reconcile-pc-action requires --pc-action-outcome and --pc-action-evidence")
+            if not args.operator_confirmed_target_inspected:
+                parser.error("Before reconciliation, inspect the real target and pass --operator-confirmed-target-inspected")
+            sender_id, action_id = args.reconcile_pc_action
+            record = journal.get(sender_id, action_id)
+            if record is None or record["state"] != "uncertain":
+                print("Refused: action is missing or is not in uncertain state.", file=sys.stderr)
+                return 2
+            evidence_hash = hash_operator_evidence_file(args.pc_action_evidence)
+            if not journal.reconcile(sender_id, action_id, args.pc_action_outcome, evidence_hash):
+                print("Reconciliation was not recorded; preserve the journal and investigate.", file=sys.stderr)
+                return 2
+            print(
+                f"Recorded {args.pc_action_outcome} for {action_id}. "
+                f"Evidence SHA-256: {evidence_hash}. No action was executed or replayed."
+            )
+            print("This records operator attestation and file integrity, not independent proof that the observation is truthful.")
+            return 0
+        except Exception as exc:
+            print("PC action recovery failed:", str(exc)[:240], file=sys.stderr)
+            return 1
     from proactive_presence import PresenceStore, default_state_path
     args.share_presence_activity = PresenceStore(default_state_path()).get_settings()["share_activity"]
     if args.presence_settings:
