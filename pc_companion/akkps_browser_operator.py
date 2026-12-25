@@ -434,9 +434,13 @@ class AkkpsSubmitAttemptJournal:
                 CREATE TABLE IF NOT EXISTS submit_attempts (
                     route_key TEXT PRIMARY KEY,
                     state TEXT NOT NULL CHECK(state IN ('in_progress','uncertain','verified')),
-                    updated_at INTEGER NOT NULL
+                    updated_at INTEGER NOT NULL,
+                    owner_pid INTEGER NOT NULL DEFAULT 0
                 )
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(submit_attempts)")}
+            if "owner_pid" not in columns:
+                db.execute("ALTER TABLE submit_attempts ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0")
 
     def claim(self, route_key: str) -> bool:
         if not isinstance(route_key, str) or not route_key or len(route_key) > 512:
@@ -449,8 +453,8 @@ class AkkpsSubmitAttemptJournal:
             ).fetchone():
                 return False
             db.execute(
-                "INSERT INTO submit_attempts(route_key,state,updated_at) VALUES(?,?,?)",
-                (route_key, "in_progress", int(time.time())),
+                "INSERT INTO submit_attempts(route_key,state,updated_at,owner_pid) VALUES(?,?,?,?)",
+                (route_key, "in_progress", int(time.time()), os.getpid()),
             )
         return True
 
@@ -475,6 +479,16 @@ class AkkpsSubmitAttemptJournal:
 
     def acknowledge_manual_review(self, route_key: str) -> bool:
         with sqlite3.connect(self.path, timeout=5) as db:
+            row = db.execute(
+                "SELECT state,owner_pid FROM submit_attempts WHERE route_key=?",
+                (route_key,),
+            ).fetchone()
+            if row is None:
+                return False
+            # An active submit in this process cannot be unlocked from the UI.
+            # A prior-process in_progress row is crash recovery and needs manual review.
+            if row[0] == "in_progress" and row[1] == os.getpid():
+                return False
             cursor = db.execute(
                 "DELETE FROM submit_attempts WHERE route_key=?",
                 (route_key,),
@@ -968,7 +982,11 @@ class AkkpsBrowserOperator:
         except Exception:
             record_id = None
         terminal_state = "verified" if record_id else "uncertain"
-        if not self._submit_journal.finish(route_key, terminal_state):
+        try:
+            journal_finished = self._submit_journal.finish(route_key, terminal_state)
+        except (OSError, sqlite3.Error):
+            journal_finished = False
+        if not journal_finished:
             return {
                 "clicked": True, "before_url": before_url,
                 "after_url": page.url if not page.is_closed() else before_url,
