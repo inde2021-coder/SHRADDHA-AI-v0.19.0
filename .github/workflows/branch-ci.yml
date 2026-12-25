@@ -47,6 +47,10 @@ jobs:
         run: python -m unittest discover -s pc_companion/tests -p 'test_satellite_model_pack.py' -v
       - name: Test universal Windows and browser command protocol
         run: python -m unittest discover -s pc_companion/tests -p 'test_universal_command*.py' -v
+      - name: Test AKKPS browser connector and download/export safety
+        run: python -m unittest discover -s pc_companion/tests -p 'test_akkps_browser_operator.py' -v
+      - name: Compile AKKPS browser operator and UI
+        run: python -m py_compile pc_companion/akkps_browser_operator.py pc_companion/akkps_browser_ui.py
       - name: Test ULTRON-adapted workspace profiles and Chronos briefing
         run: python -m unittest discover -s pc_companion/tests -p 'test_workspace_*.py' -v
       - name: Test read-only ULTRON Git Sentinel
