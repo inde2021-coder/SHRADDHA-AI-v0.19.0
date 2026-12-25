@@ -47,6 +47,7 @@ class AkkpsRunnerActivity : Activity() {
     private var liveScreenPolling = false
     private var lastLiveScreenRevision = -1L
     private var liveScreenRefreshPending = false
+    private var liveScreenVisualRefreshPending = false
     private var lastLiveScreenUrl = ""
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
@@ -1989,6 +1990,7 @@ class AkkpsRunnerActivity : Activity() {
         liveScreenPolling = true
         lastLiveScreenRevision = -1L
         liveScreenRefreshPending = false
+        liveScreenVisualRefreshPending = false
         lastLiveScreenUrl = ""
         liveScreenHandler.removeCallbacksAndMessages(null)
         liveScreenHandler.postDelayed(object : Runnable {
@@ -2002,15 +2004,22 @@ class AkkpsRunnerActivity : Activity() {
                         lastLiveScreenUrl = currentUrl
                         lastLiveScreenRevision = -1L
                         liveScreenRefreshPending = true
+                        // A route transition requires a fresh visual read as well as DOM inventory.
+                        liveScreenVisualRefreshPending = true
                     }
                     if (revision != null) {
                         val changed = lastLiveScreenRevision >= 0L && revision != lastLiveScreenRevision
                         lastLiveScreenRevision = revision
                         if (changed) liveScreenRefreshPending = true
-                        val idle = !fieldFillInProgress && !submitConfirmationPending && !submitVerificationPending && !submitNeedsManualReview && !aiCommandDispatchScheduled && pendingAiCommand == null
-                        if (liveScreenRefreshPending && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
-                            liveScreenRefreshPending = false
-                            status.text = "Runner screen बदली है; controls और fields फिर से पढ़े जा रहे हैं…"
+                    }
+                    val idle = !fieldFillInProgress && !submitConfirmationPending && !submitVerificationPending && !submitNeedsManualReview && !aiCommandDispatchScheduled && pendingAiCommand == null
+                    if (liveScreenRefreshPending && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+                        liveScreenRefreshPending = false
+                        status.text = "Runner screen बदली है; live screen और controls फिर से पढ़े जा रहे हैं…"
+                        if (liveScreenVisualRefreshPending) {
+                            liveScreenVisualRefreshPending = false
+                            inspectVisibleScreen()
+                        } else {
                             inspectPage()
                         }
                     }
