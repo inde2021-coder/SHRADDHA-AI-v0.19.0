@@ -114,19 +114,19 @@ ACCEL_ARGS=()
 if [[ -e /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
   echo "KVM acceleration is available; using hardware acceleration."
 else
-  # Some hosted/virtualized runners expose no usable KVM device. Explicitly
-  # select software CPU emulation instead of waiting for an unusable default.
-  echo "KVM acceleration is unavailable; using software CPU emulation (slower boot expected)."
+  # Recent Android Emulator releases gate explicit TCG fallback behind this opt-in.
+  # Keep the override scoped to the emulator launch, not Gradle or other jobs.
+  echo "KVM acceleration is unavailable; opting in to TCG software emulation (slower boot expected)."
   ACCEL_ARGS=(-accel off)
 fi
 
-"$EMULATOR" -avd "$AVD_NAME" "${ACCEL_ARGS[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
+ANDROID_I_WANT_MY_TCG=yes "$EMULATOR" -avd "$AVD_NAME" "${ACCEL_ARGS[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
 echo "Started Android API $API_LEVEL emulator ($AVD_NAME, ${MEMORY_MB} MB RAM)."
 
 "$ADB" start-server
 if ! timeout 600s "$ADB" wait-for-device; then
   cat "$EMULATOR_LOG"
-  echo "ADB did not detect Android API $API_LEVEL within 2 minutes" >&2
+  echo "ADB did not detect Android API $API_LEVEL within 10 minutes" >&2
   exit 1
 fi
 
