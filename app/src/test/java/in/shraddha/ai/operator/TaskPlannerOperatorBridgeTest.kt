@@ -263,7 +263,7 @@ class TaskPlannerOperatorBridgeTest {
                 executed += step.action.name
                 // Simulate a user pressing Cancel while the platform action is in flight.
                 assertEquals(WorkflowStatus.VERIFYING, bridge.current()?.workflow?.status)
-                bridge.cancel()
+                if (executed.size == 1) bridge.cancel()
                 true
             },
             afterExecute = { _, _, verified -> durableResults += verified; verified }
@@ -278,6 +278,14 @@ class TaskPlannerOperatorBridgeTest {
         assertEquals(listOf(true), durableResults)
         assertEquals(WorkflowStatus.CANCELLED, result.workflow.status)
         assertEquals(1, result.workflow.currentStep)
+
+        // Reusing the bridge for a fresh plan must not inherit the previous cancel flag.
+        bridge.createPlan("cancel-reuse", "Fresh plan after cancellation", listOf(
+            PlannedOperatorAction("fresh", "Fresh action", OperatorStep(OperatorActionType.BACK))
+        ))
+        val fresh = bridge.start()
+        assertEquals(WorkflowStatus.COMPLETED, fresh.workflow.status)
+        assertEquals(2, executed.size)
     }
 
     @Test fun actionIsNeverDispatchedWhenWriteAheadJournalCannotCommit() {
