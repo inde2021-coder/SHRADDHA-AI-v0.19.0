@@ -152,8 +152,9 @@ class UniversalCommandEndpoint:
                 if inspect.isawaitable(dispatched):
                     dispatched = await dispatched
                 if dispatched is not True:
-                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
-                                               "dispatch_not_confirmed")
+                    # A false acknowledgement may follow a side effect; never replay it.
+                    response = CommandResponse(request.commandId, "UNKNOWN",
+                                               "dispatch_result_uncertain_do_not_retry")
                 else:
                     evidence = verify(request)
                     if inspect.isawaitable(evidence):
