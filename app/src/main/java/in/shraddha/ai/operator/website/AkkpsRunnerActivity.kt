@@ -2331,6 +2331,14 @@ class AkkpsRunnerActivity : Activity() {
                 return JSON.stringify({status:'unsafe_route'});
               if(u.username || u.password || e.target && e.target!=='_self' || e.hasAttribute('download'))
                 return JSON.stringify({status:'unsafe_navigation_mode'});
+              // Generic control opening is deliberately limited to read-only list/detail routes.
+              // Creation and edit workflows have their own explicit handlers.
+              const path=u.pathname.replace(/\/$/,'');
+              const readRoute=/^\/runner(?:\/(?:farmers|plots|awd-reports)(?:\/[^/]+)?)?$/.test(path);
+              if(!readRoute || /\/(?:new|create|edit|delete|upload|settings|logout)(?:\/|$)/i.test(path))
+                return JSON.stringify({status:'route_not_read_only'});
+              if(u.hash || u.searchParams.has('_method'))
+                return JSON.stringify({status:'unsupported_route'});
               const target=u.href;
               e.click();
               return JSON.stringify({status:'dispatched',target});
@@ -2342,7 +2350,7 @@ class AkkpsRunnerActivity : Activity() {
                 status.text = "Unique safe navigation control नहीं मिला; कोई click नहीं हुआ।"
                 return@evaluateJavascript
             }
-            val target = result?.optString("target").orEmpty()
+            val target = result.optString("target")
             web.postDelayed({
                 if (!isFinishing && !isDestroyed) {
                     if (web.url == target && target != startUrl) {
