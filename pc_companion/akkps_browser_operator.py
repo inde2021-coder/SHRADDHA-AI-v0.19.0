@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlparse, urljoin
 import json
 import re
 import hashlib
@@ -347,6 +347,18 @@ class PageInventory:
     sections: tuple[str, ...] = ()
     forms: tuple[tuple[str, ...], ...] = ()
     navigation: tuple[tuple[str, str], ...] = ()
+    downloads: tuple[str, ...] = ()
+    exports: tuple[str, ...] = ()
+
+
+def _safe_file_action_label(value: str) -> str | None:
+    """Keep only a bounded, non-sensitive exact label for a same-origin file control."""
+    text = " ".join(str(value or "").split())
+    if not text or len(text) > 120 or SENSITIVE_LABEL.search(text):
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        return None
+    return text
 
 
 def _safe_action_label(value: str) -> str | None:
@@ -560,7 +572,22 @@ class AkkpsBrowserOperator:
               submitLabels: [...f.querySelectorAll('button[type=submit],input[type=submit]')]
                 .filter(visible).map(e => clean(e.innerText || e.value || e.getAttribute('aria-label'))).filter(Boolean)
             }));
-          return {url: location.href, title: document.title, navItems, fields, buttons, tables, sections, forms};
+          const fileControls = [...document.querySelectorAll('a[href],button,[role=button],input[type=button]')]
+            .filter(visible).map(e => ({
+              label: clean(e.innerText || e.value || e.getAttribute('aria-label') || e.title),
+              href: e.tagName === 'A' ? e.href : '',
+              type: clean(e.getAttribute('type') || '').toLowerCase(),
+              download: e.hasAttribute('download'),
+              fileLike: /\.(pdf|csv|xlsx?|docx?|kml|zip)(?:$|[?#])/i.test(e.href || '')
+            })).filter(x => x.label && x.type !== 'submit' && x.type !== 'reset' &&
+              (!x.href || new URL(x.href, location.href).origin === location.origin));
+          const downloads = fileControls.filter(x =>
+            /download|डाउनलोड/i.test(x.label) || x.download || x.fileLike
+          ).map(x => x.label).slice(0, 50);
+          const exports = fileControls.filter(x =>
+            /export|generate report|download report|निर्यात/i.test(x.label)
+          ).map(x => x.label).slice(0, 50);
+          return {url: location.href, title: document.title, navItems, fields, buttons, tables, sections, forms, downloads, exports};
         }""")
         validate_runner_url(data["url"])
         safe_fields = []
@@ -616,12 +643,19 @@ class AkkpsBrowserOperator:
             for index, form in enumerate(data.get("forms", ())[:20])
             if isinstance(form, dict)
         )
+        safe_downloads = tuple(dict.fromkeys(
+            label for label in (_safe_file_action_label(x) for x in data.get("downloads", ())[:50]) if label
+        ))
+        safe_exports = tuple(dict.fromkeys(
+            label for label in (_safe_file_action_label(x) for x in data.get("exports", ())[:50]) if label
+        ))
         return PageInventory(
             url=safe_url, title=safe_title,
             links=tuple(safe_links), fields=tuple(safe_fields),
             buttons=safe_buttons, table_headers=tuple(tuple(x) for x in data["tables"]),
             sections=safe_sections, forms=safe_forms,
             navigation=tuple(safe_navigation),
+            downloads=safe_downloads, exports=safe_exports,
         )
 
     def fill_exact_label(self, label: str, value: str):
@@ -1745,6 +1779,120 @@ class AkkpsBrowserOperator:
             "polygon_persistence_verified": False,
             "note": "Visible layer evidence is not proof of server persistence. Use the portal Save/Upload action separately, then reopen the Plot and inspect again."
         }
+
+    def _download_observed_control(self, label: str, destination: str | Path, operation: str,
+                                   confirmation: str):
+        expected_confirmation = {
+            "document_download": "DOWNLOAD AKKPS DOCUMENT",
+            "report_export": "EXPORT AKKPS REPORT",
+        }.get(operation)
+        if expected_confirmation is None or confirmation != expected_confirmation:
+            raise PermissionError("An exact, separate confirmation phrase is required for this AKKPS file action.")
+        inventory = self.inventory()
+        observed_labels = inventory.downloads if operation == "document_download" else inventory.exports
+        label = " ".join(str(label or "").split())
+        if not label or label not in observed_labels:
+            raise ValueError("The exact file control was not observed on the current AKKPS page.")
+        if SENSITIVE_LABEL.search(label):
+            raise PermissionError("Sensitive or credential-related controls cannot be downloaded or exported.")
+        page = self.page
+        page_origin = urlparse(validate_akkps_url(page.url))
+        links = page.get_by_role("link", name=label, exact=True)
+        buttons = page.get_by_role("button", name=label, exact=True)
+        link_count, button_count = links.count(), buttons.count()
+        if link_count + button_count != 1:
+            raise RuntimeError("Expected exactly one observed same-origin file control; refusing an ambiguous action.")
+        if link_count == 1:
+            control = links
+            href = control.get_attribute("href")
+            if not href:
+                raise RuntimeError("Observed download link has no href.")
+            target_url = urljoin(page.url, href)
+            parsed_target = urlparse(validate_akkps_url(target_url))
+            if (parsed_target.scheme, parsed_target.hostname, parsed_target.port or 443) != (
+                page_origin.scheme, page_origin.hostname, page_origin.port or 443
+            ):
+                raise PermissionError("AKKPS file links must stay on the current approved origin.")
+        else:
+            control = buttons
+            metadata = control.evaluate("""el => ({
+                type: (el.getAttribute('type') || '').toLowerCase(),
+                insideForm: !!el.closest('form')
+            })""")
+            if metadata.get("type") in {"submit", "reset"} or (
+                metadata.get("insideForm") and metadata.get("type") != "button"
+            ):
+                raise PermissionError("A form Submit/Reset control cannot be used as a download or export.")
+        target = Path(destination).expanduser()
+        home = Path.home().resolve()
+        parent = target.parent.resolve()
+        if parent != home and home not in parent.parents:
+            raise ValueError("Choose a destination inside your own user folder.")
+        if not parent.is_dir() or target.exists() or target.is_symlink():
+            raise ValueError("Download destination must be a new file in an existing folder; overwrite is disabled.")
+        allowed_extensions = {".pdf", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".kml", ".zip", ".png", ".jpg", ".jpeg"}
+        if target.suffix.lower() not in allowed_extensions:
+            raise ValueError("Choose a supported document/report extension.")
+        if len(target.name) > 180 or any(ord(ch) < 32 or ord(ch) == 127 for ch in target.name):
+            raise ValueError("Download filename is invalid.")
+        saved = False
+        try:
+            with page.expect_download(timeout=30000) as download_info:
+                control.click()
+            download = download_info.value
+            raw_download_url = str(download.url or "")
+            if raw_download_url.startswith("blob:"):
+                verified_download_url = raw_download_url[5:]
+            else:
+                verified_download_url = raw_download_url
+            parsed_download = urlparse(validate_akkps_url(verified_download_url))
+            if (parsed_download.scheme, parsed_download.hostname, parsed_download.port or 443) != (
+                page_origin.scheme, page_origin.hostname, page_origin.port or 443
+            ):
+                download.cancel()
+                raise PermissionError("The resulting download did not remain on the approved AKKPS origin.")
+            suggested = Path(str(download.suggested_filename or "")).name
+            suggested_suffix = Path(suggested).suffix.lower()
+            if suggested_suffix and (suggested_suffix not in allowed_extensions or suggested_suffix != target.suffix.lower()):
+                download.cancel()
+                raise ValueError("The server file type does not match the selected destination extension.")
+            download.save_as(str(target))
+            saved = True
+            failure = download.failure()
+            if failure:
+                raise RuntimeError("Browser reported a failed download.")
+            size = target.stat().st_size if target.is_file() else 0
+            if size <= 0 or size > 50 * 1024 * 1024:
+                raise RuntimeError("Downloaded file is empty or exceeds the 50 MB safety limit.")
+            return {
+                "operation": operation,
+                "file_name": target.name,
+                "bytes": size,
+                "source_page": _safe_runner_location(page.url),
+                "download_origin": f"{parsed_download.scheme}://{parsed_download.netloc}",
+                "verified": True,
+                "record_submitted": False,
+                "automatic_retry": False,
+            }
+        except Exception:
+            if saved and target.exists():
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+            raise
+
+    def download_document_after_confirmation(self, label: str, destination: str | Path, confirmation: str):
+        """Download one observed same-origin document link after exact user confirmation."""
+        return self._download_observed_control(
+            label, destination, "document_download", confirmation
+        )
+
+    def export_report_after_confirmation(self, label: str, destination: str | Path, confirmation: str):
+        """Export one observed same-origin report control after exact user confirmation."""
+        return self._download_observed_control(
+            label, destination, "report_export", confirmation
+        )
 
     def export_inventory(self, destination: str | Path):
         inventory = self.inventory()
