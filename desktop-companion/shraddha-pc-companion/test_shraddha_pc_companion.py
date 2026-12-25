@@ -1301,6 +1301,17 @@ class PcCompanionPolicyTests(WindowsHostValidationTestCase):
         self.assertIsNone(resolve_unique_text_target([{**button, "control_type": "Text"}], "Save"))
         self.assertIsNone(resolve_unique_text_target([button], "Save now"))
 
+    def test_context_scoped_click_requires_button_inside_exact_named_container(self):
+        button = {
+            "name": "Like", "control_type": "Button", "visible": True,
+            "context": "Reel by Alice • Instagram feed"
+        }
+        self.assertEqual(resolve_unique_text_target([button], "Like", "Reel by Alice"), button)
+        self.assertIsNone(resolve_unique_text_target([button], "Like", "Reel by Bob"))
+        self.assertIsNone(resolve_unique_text_target([
+            button, {**button, "context": "Reel by Bob • Instagram feed"}
+        ], "Like", "Reel by Alice"))
+
     def test_invalid_coordinates_and_unknown_actions_are_rejected(self):
         self.assertFalse(validate_action({"kind": "tap", "x": 5, "y": 0.5}))
         self.assertFalse(validate_action({"kind": "unknown"}))
