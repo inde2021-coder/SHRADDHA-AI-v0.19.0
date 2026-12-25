@@ -47,6 +47,7 @@ class AkkpsRunnerActivity : Activity() {
     private var liveScreenPolling = false
     private var lastLiveScreenRevision = -1L
     private var liveScreenRefreshPending = false
+    private var lastLiveScreenUrl = ""
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
@@ -1988,12 +1989,20 @@ class AkkpsRunnerActivity : Activity() {
         liveScreenPolling = true
         lastLiveScreenRevision = -1L
         liveScreenRefreshPending = false
+        lastLiveScreenUrl = ""
         liveScreenHandler.removeCallbacksAndMessages(null)
         liveScreenHandler.postDelayed(object : Runnable {
             override fun run() {
                 if (!liveScreenPolling || isFinishing || isDestroyed) return
                 web.evaluateJavascript("window.__akkpsLiveScreenRevision || 0") { raw ->
                     val revision = raw?.trim('"')?.toLongOrNull()
+                    val currentUrl = web.url.orEmpty()
+                    val urlChanged = currentUrl != lastLiveScreenUrl
+                    if (urlChanged) {
+                        lastLiveScreenUrl = currentUrl
+                        lastLiveScreenRevision = -1L
+                        liveScreenRefreshPending = true
+                    }
                     if (revision != null) {
                         val changed = lastLiveScreenRevision >= 0L && revision != lastLiveScreenRevision
                         lastLiveScreenRevision = revision
