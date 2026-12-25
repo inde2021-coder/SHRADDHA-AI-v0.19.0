@@ -1042,11 +1042,12 @@ def pc_dispatch_result_is_definite_rejection(result: object) -> bool:
     lowered = str(result).strip().casefold()
     if lowered.endswith("_rejected_by_pc_user"):
         return True
+    # Do not classify generic errors/timeouts as rejection: an exception may
+    # occur after a click, write, scroll, or other external side effect.
     return lowered.startswith((
-        "blocked", "denied", "action_error:", "failed", "error:", "unsupported",
-        "unavailable", "invalid", "refused", "cancelled", "no_match", "ambiguous",
-        "permission_denied", "not_executed", "typing_rejected", "typing_blocked",
-        "typing_unavailable",
+        "blocked", "denied", "unsupported", "invalid", "refused", "cancelled",
+        "no_match", "ambiguous", "permission_denied", "not_executed",
+        "typing_rejected", "typing_blocked",
     ))
 
 
