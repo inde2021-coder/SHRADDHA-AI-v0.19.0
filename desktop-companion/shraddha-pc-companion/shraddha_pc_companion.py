@@ -390,38 +390,122 @@ def active_window_allows_remote_input(title: str) -> bool:
     return isinstance(title, str) and bool(title.strip()) and not is_sensitive_window(title)
 
 
-def verify_windows_command_postcondition(request, active_window_title: str = "", observed_at_epoch_ms=None):
-    """Verify only a fresh, recognizable foreground app-open state; never infer UI mutations."""
-    if getattr(request, "action", None) != "OPEN":
-        return ()
+def verify_windows_command_postcondition(request, active_window_title: str = "", observed_at_epoch_ms=None,
+                                         before_state: dict | None = None,
+                                         after_state: dict | None = None):
+    """Verify a fresh app launch or one action-bound UIA state transition."""
     try:
         action = json.loads(request.payload)
     except (TypeError, ValueError, json.JSONDecodeError):
         return ()
-    if not isinstance(action, dict) or action.get("kind") != "open_app":
+    if not isinstance(action, dict):
         return ()
-    app_name = str(action.get("name", action.get("appName", ""))).strip().casefold()
-    title = active_window_title.strip().casefold() if isinstance(active_window_title, str) else ""
-    title_markers = {
-        "notepad": ("notepad",),
-        "calculator": ("calculator",),
-        "paint": ("paint",),
-        "task manager": ("task manager",),
-        "edge": ("microsoft edge",),
-        "chrome": ("google chrome",),
-        "powershell": ("powershell",),
-        "terminal": ("windows terminal",),
-        "settings": ("settings",),
-    }
-    markers = title_markers.get(app_name)
-    if not markers or not title or not any(marker in title for marker in markers):
+    kind = action.get("kind")
+    if kind == "open_app":
+        if getattr(request, "action", None) != "OPEN":
+            return ()
+        app_name = str(action.get("name", action.get("appName", ""))).strip().casefold()
+        title = active_window_title.strip().casefold() if isinstance(active_window_title, str) else ""
+        title_markers = {
+            "notepad": ("notepad",),
+            "calculator": ("calculator",),
+            "paint": ("paint",),
+            "task manager": ("task manager",),
+            "edge": ("microsoft edge",),
+            "chrome": ("google chrome",),
+            "powershell": ("powershell",),
+            "terminal": ("windows terminal",),
+            "settings": ("settings",),
+        }
+        markers = title_markers.get(app_name)
+        if not markers or not title or not any(marker in title for marker in markers):
+            return ()
+        timestamp = int(observed_at_epoch_ms if observed_at_epoch_ms is not None else time.time() * 1000)
+        evidence = CommandEvidence(
+            source="windows.active_window",
+            observedAtEpochMs=timestamp,
+            packageOrOrigin="windows.app:" + app_name[:64],
+            postcondition="requested application is the active foreground window",
+            matched=True,
+        )
+        return (evidence,) if evidence.valid() else ()
+
+    if not isinstance(before_state, dict) or not isinstance(after_state, dict):
         return ()
-    timestamp = int(observed_at_epoch_ms if observed_at_epoch_ms is not None else time.time() * 1000)
+    if (before_state.get("window_handle") != after_state.get("window_handle") and kind != "home"):
+        return ()
+    before_labels = before_state.get("labels")
+    after_labels = after_state.get("labels")
+    if not isinstance(before_labels, list) or not isinstance(after_labels, list):
+        return ()
+    def norm(value):
+        return " ".join(str(value or "").casefold().split())
+    def count_label(state_labels, wanted):
+        needle = norm(wanted)
+        return sum(1 for label in state_labels if needle and needle in norm(label))
+    def context_is_unique(state_labels, context):
+        return bool(context) and count_label(state_labels, context) == 1
+    postcondition = ""
+    if kind == "click_text":
+        expected = str(action.get("expectedVisibleText", "")).strip()
+        context = str(action.get("requiredContextText", "")).strip()
+        message = str(action.get("expectedMessageText", "")).strip()
+        if not expected or count_label(before_labels, expected) != 0 or count_label(after_labels, expected) != 1:
+            return ()
+        if context and (not context_is_unique(before_labels, context) or
+                        not context_is_unique(after_labels, context)):
+            return ()
+        if message:
+            if expected != message:
+                return ()
+            after_edits = after_state.get("edit_fields")
+            if not isinstance(after_edits, list):
+                return ()
+            if any(message in str(item.get("value", "")) for item in after_edits if isinstance(item, dict)):
+                return ()
+        postcondition = "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT"
+    elif kind == "type":
+        target = str(action.get("target", "")).strip()
+        text_value = str(action.get("text", ""))
+        before_fields = before_state.get("edit_fields")
+        after_fields = after_state.get("edit_fields")
+        if not target or not text_value or not isinstance(before_fields, list) or not isinstance(after_fields, list):
+            return ()
+        def matching(fields):
+            wanted = norm(target)
+            return [item for item in fields if isinstance(item, dict) and
+                    wanted in {norm(item.get("name")), norm(item.get("help_text")), norm(item.get("automation_id"))}]
+        before_matches, after_matches = matching(before_fields), matching(after_fields)
+        if len(before_matches) != 1 or len(after_matches) != 1:
+            return ()
+        before_field, after_field = before_matches[0], after_matches[0]
+        before_identity = before_field.get("automation_id") or before_field.get("name")
+        after_identity = after_field.get("automation_id") or after_field.get("name")
+        if (before_identity != after_identity or
+                str(before_field.get("value", "")) == text_value or
+                str(after_field.get("value", "")) != text_value):
+            return ()
+        postcondition = "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD"
+    elif kind in {"scroll", "back", "home"}:
+        expected = str(action.get("expectedVisibleText", "")).strip()
+        if not expected or count_label(before_labels, expected) != 0 or count_label(after_labels, expected) != 1:
+            return ()
+        postcondition = {
+            "scroll": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SCROLL",
+            "back": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK",
+            "home": "WINDOWS_DESKTOP_SHOWN_WITH_EXPECTED_TEXT",
+        }[kind]
+    else:
+        return ()
+    title = str(after_state.get("window_title", "")).strip()
+    timestamp = after_state.get("observed_at_epoch_ms")
+    if not title or not active_window_allows_remote_input(title) or type(timestamp) is not int:
+        return ()
     evidence = CommandEvidence(
-        source="windows.active_window",
+        source="windows_accessibility",
         observedAtEpochMs=timestamp,
-        packageOrOrigin="windows.app:" + app_name[:64],
-        postcondition="requested application is the active foreground window",
+        packageOrOrigin=title[:512],
+        postcondition=postcondition,
         matched=True,
     )
     return (evidence,) if evidence.valid() else ()
@@ -435,6 +519,71 @@ def capture_active_window_title() -> str:
         return active.title if active and isinstance(active.title, str) else ""
     except Exception:
         return ""
+
+
+def capture_windows_accessibility_state(action: dict | None = None) -> dict | None:
+    """Capture bounded, in-memory UIA evidence; never persist field values or page text."""
+    try:
+        from pywinauto import Desktop
+        root = Desktop(backend="uia").get_active()
+        root_info = root.element_info
+        title = str(root_info.name or root.window_text() or "").strip()
+        if not active_window_allows_remote_input(title):
+            return None
+        handle = getattr(root_info, "handle", 0)
+        if not isinstance(handle, int) or handle <= 0:
+            return None
+        action = action if isinstance(action, dict) else {}
+        kind = str(action.get("kind", ""))
+        target = " ".join(str(action.get("target", "")).casefold().split())
+        expected_message = str(action.get("expectedMessageText", "")).strip()
+        read_edit_values = kind == "type" or (kind == "click_text" and bool(expected_message))
+        labels = []
+        edit_fields = []
+        for control in root.descendants()[:1500]:
+            try:
+                info = control.element_info
+                if not bool(info.visible) or not bool(info.enabled):
+                    continue
+                control_type = str(info.control_type or "")
+                name = str(info.name or "").strip()
+                help_text = str(getattr(info, "help_text", "") or "").strip()
+                automation_id = str(getattr(info, "automation_id", "") or "").strip()
+                metadata = " ".join((name, help_text, automation_id))
+                if SENSITIVE_INPUT.search(metadata) or bool(getattr(info, "is_password", False)):
+                    continue
+                if name:
+                    labels.append(name[:240])
+                if not read_edit_values or control_type != "Edit":
+                    continue
+                if kind == "type":
+                    names = [" ".join(value.casefold().split()) for value in (name, help_text, automation_id) if value]
+                    if not target or target not in names:
+                        continue
+                try:
+                    value = control.get_value()
+                except Exception:
+                    value = ""
+                edit_fields.append({
+                    "name": name[:160],
+                    "help_text": help_text[:160],
+                    "automation_id": automation_id[:160],
+                    "control_type": control_type,
+                    "value": str(value or "")[:2000],
+                })
+                if len(edit_fields) >= 100:
+                    break
+            except Exception:
+                continue
+        return {
+            "window_title": title[:240],
+            "window_handle": handle,
+            "labels": labels[:1500],
+            "edit_fields": edit_fields,
+            "observed_at_epoch_ms": int(time.time() * 1000),
+        }
+    except Exception:
+        return None
 
 
 def validate_public_https_url(value: str) -> bool:
@@ -1855,7 +2004,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
     import pyautogui
 
     kind = action["kind"]
-    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"}:
+    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"}:
         try:
             import pygetwindow
             active = pygetwindow.getActiveWindow()
@@ -1881,8 +2030,29 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         pyautogui.dragTo(round(normalize_point(action["x2"]) * (width - 1)), round(normalize_point(action["y2"]) * (height - 1)), duration=0.35)
         return "swipe_executed"
     if kind == "scroll":
-        pyautogui.scroll(int(action.get("amount", -3)))
-        return "scroll_executed"
+        try:
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            scroll_patterns = []
+            for control in root.descendants()[:1500]:
+                try:
+                    info = control.element_info
+                    if not bool(info.visible) or not bool(info.enabled):
+                        continue
+                    pattern = control.iface_scroll
+                    if bool(pattern.CurrentVerticallyScrollable):
+                        scroll_patterns.append(pattern)
+                except Exception:
+                    continue
+            if len(scroll_patterns) != 1:
+                return "blocked_missing_or_ambiguous_scroll_container"
+            amount = int(action.get("amount", -3))
+            scroll_amount = 1 if amount > 0 else 4  # UIA SmallDecrement / SmallIncrement
+            for _ in range(min(abs(amount), 5)):
+                scroll_patterns[0].Scroll(scroll_amount, 2)  # vertical only
+            return "scroll_executed"
+        except Exception:
+            return "scroll_unavailable_or_uia_error"
     if kind == "key_press":
         if action["chord"] == "alt+f4":
             if not await asyncio.to_thread(confirm, "Close the active window? Save any unsaved work first."):
@@ -2448,33 +2618,55 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         except Exception as exc:
             return "file_access_blocked: " + str(exc)[:180]
     if kind == "type":
+        title = capture_active_window_title()
+        if not active_window_allows_remote_input(title):
+            return "blocked_unknown_or_sensitive_window"
+        label, text = action.get("target", ""), action.get("text", "")
         try:
-            import pygetwindow
-            title = pygetwindow.getActiveWindowTitle() or ""
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            def matching_edits():
+                candidates = []
+                for control in root.descendants()[:1500]:
+                    try:
+                        info = control.element_info
+                        if str(info.control_type or "") != "Edit":
+                            continue
+                        parent_name = ""
+                        try:
+                            parent_name = str(control.parent().element_info.name or "")
+                        except Exception:
+                            pass
+                        candidates.append({
+                            "control": control,
+                            "name": str(info.name or ""),
+                            "help_text": str(getattr(info, "help_text", "") or ""),
+                            "automation_id": str(getattr(info, "automation_id", "") or ""),
+                            "context": parent_name,
+                            "visible": bool(info.visible),
+                            "enabled": bool(info.enabled),
+                            "is_password": bool(getattr(info, "is_password", False)),
+                        })
+                    except Exception:
+                        continue
+                match = resolve_unique_edit_target(candidates, label)
+                return [match["control"]] if match is not None else []
+            targets = matching_edits()
+            if len(targets) != 1:
+                return "typing_blocked_missing_or_ambiguous_field"
+            preview = redact_ocr_text(text)[:120]
+            if not await asyncio.to_thread(confirm, f"Fill the exact PC field {label!r} in {title!r} with {preview!r}?"):
+                return "typing_rejected_by_pc_user"
+            targets = matching_edits()
+            if len(targets) != 1:
+                return "typing_blocked_ui_changed_or_ambiguous_field"
+            target = targets[0]
+            target.set_edit_text(text)
+            if target.get_value() != text:
+                return "typing_unverified_value_readback_mismatch"
+            return "typing_verified_exact_field_value"
         except Exception:
-            title = ""
-        if is_sensitive_window(title):
-            return "blocked_sensitive_window"
-        text = action["text"]
-        preview = redact_ocr_text(text)[:120]
-        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {preview!r}"):
-            return "typing_rejected_by_pc_user"
-        import pyperclip
-        try:
-            original_clipboard = pyperclip.paste()
-        except Exception:
-            return "clipboard_read_failed; text was not pasted"
-        restore_failed = False
-        try:
-            pyperclip.copy(text)
-            pyautogui.hotkey("ctrl", "v")
-            await asyncio.sleep(0.25)
-        finally:
-            try:
-                pyperclip.copy(original_clipboard if isinstance(original_clipboard, str) else "")
-            except Exception:
-                restore_failed = True
-        return "text_pasted_clipboard_restore_failed" if restore_failed else "text_pasted_after_confirmation"
+            return "typing_unavailable_or_field_not_editable"
     return "blocked_unsupported_action"
 
 
@@ -2750,7 +2942,16 @@ async def run_once(args) -> None:
                     protocol_response = None
                     if isinstance(shared_request, dict):
                         result_holder = {}
+                        before_state_holder = {"value": None}
                         async def dispatch_shared(_request):
+                            # Capture the exact foreground UIA state immediately before
+                            # non-launch actions. If it cannot be observed, do not dispatch.
+                            if action_kind != "open_app":
+                                before_state = await asyncio.to_thread(capture_windows_accessibility_state, action)
+                                if before_state is None:
+                                    result_holder["value"] = "blocked_pre_action_uia_observation_unavailable"
+                                    return False
+                                before_state_holder["value"] = before_state
                             try:
                                 dispatched_result = await execute_action(
                                     action, args.allow_typing, args.allow_ocr, args.file_root, offline_model
@@ -2762,24 +2963,30 @@ async def run_once(args) -> None:
                             failed = lowered_result.startswith((
                                 "blocked", "denied", "action_error:", "failed", "error:",
                                 "unsupported", "unavailable", "invalid", "refused", "cancelled",
-                                "no_match", "ambiguous", "permission_denied", "not_executed"
+                                "no_match", "ambiguous", "permission_denied", "not_executed",
+                                "typing_rejected", "typing_unverified", "typing_unavailable"
                             ))
                             return not failed
                         async def verify_shared(_request):
-                            if _request.action != "OPEN" or _request.payload.get("kind") != "open_app":
-                                return ()
-                            # App launch is asynchronous. Re-observe the foreground window
-                            # for a bounded period instead of checking only the instant that
-                            # CreateProcess returned; never infer success from the launch request.
-                            deadline = asyncio.get_running_loop().time() + 10.0
-                            while True:
-                                title = await asyncio.to_thread(capture_active_window_title)
-                                evidence = verify_windows_command_postcondition(_request, title)
-                                if evidence:
-                                    return evidence
-                                if asyncio.get_running_loop().time() >= deadline:
-                                    return ()
-                                await asyncio.sleep(0.25)
+                            if action_kind == "open_app":
+                                # App launch is asynchronous. Re-observe the foreground window
+                                # for a bounded period instead of checking only the instant that
+                                # CreateProcess returned.
+                                deadline = asyncio.get_running_loop().time() + 10.0
+                                while True:
+                                    title = await asyncio.to_thread(capture_active_window_title)
+                                    evidence = verify_windows_command_postcondition(_request, title)
+                                    if evidence:
+                                        return evidence
+                                    if asyncio.get_running_loop().time() >= deadline:
+                                        return ()
+                                    await asyncio.sleep(0.25)
+                            after_state = await asyncio.to_thread(capture_windows_accessibility_state, action)
+                            return verify_windows_command_postcondition(
+                                _request,
+                                before_state=before_state_holder["value"],
+                                after_state=after_state,
+                            )
                         protocol_response = await command_endpoint.handle_async(
                             shared_request, dispatch_shared, verify_shared,
                             user_confirmed=bool(locally_confirmed)
