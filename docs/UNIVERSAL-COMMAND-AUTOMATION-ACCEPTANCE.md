@@ -66,6 +66,21 @@ Source routing for an explicitly named PC command does not require the phone's A
 - [ ] Verify sensitive windows, password/payment/OTP controls, ambiguous targets, and unverified postconditions are blocked.
 - [ ] Verify unsupported desktop actions (including any action not advertised by the adapter) return a clear capability error and do not dispatch.
 
+### PC action journal recovery (operator-only)
+
+If PC Companion reports interrupted actions, do not repeat the original command.
+
+1. Close the running companion and open a terminal in the companion source directory.
+2. Run `python shraddha_pc_companion.py --list-pc-action-recovery` to list uncertain sender/action IDs.
+3. Inspect the real target application/device manually and determine whether that exact action completed or failed. If the outcome cannot be determined, leave it uncertain and do not reconcile it.
+4. Preserve a local screenshot or other observation file (1 byte–5 MiB). The file must be reached without symbolic-link path components.
+5. Only after personally inspecting the target, record the observed result:
+   - `python shraddha_pc_companion.py --reconcile-pc-action SENDER_ID ACTION_ID --pc-action-outcome observed_completed --pc-action-evidence "C:\\path\\to\\evidence.png" --operator-confirmed-target-inspected`
+   - Use `observed_failed` only when the target was inspected and the action did not complete.
+6. Restart the companion and confirm startup health no longer reports that action as uncertain.
+
+The stored SHA-256 proves only that the selected evidence file's bytes can be identified later. It does not independently prove the screenshot is authentic, current, or correctly interpreted. This command records a local operator attestation; it never retries or executes the original action. If the observation is ambiguous, preserve the uncertain journal and seek manual support instead.
+
 ## App and website profiles
 - [ ] Save an app-scoped workflow profile, switch foreground apps, and verify only the exact matching package profile is considered.
 - [ ] Save named website profiles from the visible browser workspace and switch between two HTTPS origins.
