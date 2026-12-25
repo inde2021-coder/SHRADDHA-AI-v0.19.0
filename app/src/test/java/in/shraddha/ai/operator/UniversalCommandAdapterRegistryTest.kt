@@ -86,7 +86,7 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, windows.calls)
     }
 
-    @Test fun windowsAdapterRejectsBackUntilReceiverHasVerifiedNavigationEvidence() {
+    @Test fun windowsAdapterDispatchesBackOnlyWithExpectedNavigationEvidence() {
         var calls = 0
         val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
         val step = OperatorStep(
@@ -94,19 +94,19 @@ class UniversalCommandAdapterRegistryTest {
             expectedVisibleText = "Previous page",
             preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
         )
-        assertFalse(adapter.execute(step, true))
+        assertTrue(adapter.execute(step, true))
         assertFalse(adapter.execute(step.copy(expectedVisibleText = ""), true))
-        assertEquals(0, calls)
+        assertEquals(1, calls)
     }
 
-    @Test fun windowsAdapterRejectsHomeUntilReceiverHasVerifiedDesktopEvidence() {
+    @Test fun windowsAdapterDispatchesHomeOnlyWithExpectedDesktopEvidence() {
         var calls = 0
         val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
-        assertFalse(adapter.execute(
+        assertTrue(adapter.execute(
             OperatorStep(OperatorActionType.HOME, expectedVisibleText = "Recycle Bin"), true
         ))
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.HOME), true))
-        assertEquals(0, calls)
+        assertEquals(1, calls)
     }
 
     @Test fun windowsAdapterRejectsSwipeDirectionsUntilReceiverHasVerifiedPostconditions() {
