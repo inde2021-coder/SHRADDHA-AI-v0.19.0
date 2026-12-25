@@ -132,6 +132,8 @@ class UniversalCommandEndpoint:
                                            "idempotency_key_command_id_mismatch")
             elif prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
                 response = prior
+            elif prior is not None and prior.reason == "journal_receipt_corrupt":
+                response = CommandResponse(request.commandId, "UNKNOWN", "journal_receipt_corrupt")
             else:
                 response = CommandResponse(request.commandId, "UNKNOWN",
                                            "uncertain_prior_attempt_do_not_retry")
