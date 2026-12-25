@@ -224,9 +224,9 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     else -> "आपकी सहायता के लिए तैयार"
                 },
                 color = colors.textSecondary,
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = 2,
                 textAlign = TextAlign.Center
             )
         }
@@ -234,7 +234,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
         Text(
             text = "शुरू करें",
             color = colors.accent,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp)
         )
@@ -243,7 +243,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HomeAction(
-                modifier = Modifier.weight(1f).height(74.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 78.dp),
                 icon = Icons.Default.CameraAlt,
                 label = "कैमरे से पूछें",
                 active = false,
@@ -263,7 +263,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HomeAction(
-                modifier = Modifier.weight(1f).height(64.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 78.dp),
                 icon = Icons.Default.Translate,
                 label = "ऑफ़लाइन अनुवाद",
                 active = false,
@@ -298,6 +298,6 @@ private fun HomeAction(
     ) {
         Icon(icon, contentDescription = label, tint = if (active) colors.success else colors.accentSecondary, modifier = Modifier.size(30.dp))
         Spacer(Modifier.height(8.dp))
-        Text(label, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+        Text(label, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }
