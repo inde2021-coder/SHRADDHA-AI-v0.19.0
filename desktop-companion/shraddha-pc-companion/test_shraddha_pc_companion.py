@@ -1579,6 +1579,11 @@ class PcActionJournalTests(unittest.TestCase):
             except (OSError, NotImplementedError):
                 self.skipTest("symlinks unavailable on this host")
             self.assertRaises(ValueError, hash_operator_evidence_file, str(link))
+            if not link.is_symlink():
+                self.skipTest("symlink creation unavailable on this host")
+            nested = Path(folder) / "linked-parent"
+            nested.symlink_to(folder, target_is_directory=True)
+            self.assertRaises(ValueError, hash_operator_evidence_file, str(nested / "observation.txt"))
             empty = Path(folder) / "empty.txt"
             empty.write_bytes(b"")
             self.assertRaises(ValueError, hash_operator_evidence_file, str(empty))
