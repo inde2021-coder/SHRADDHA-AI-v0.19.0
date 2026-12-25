@@ -2627,6 +2627,12 @@ class AkkpsRunnerActivity : Activity() {
     private fun fillValues(values: List<Pair<String, String>>, wantsSubmit: Boolean, blockedSubmitReason: String? = null) {
         if (fieldFillInProgress) { status.text = "पिछला field-fill अभी चल रहा है।"; return }
         fieldFillInProgress = true
+        val fillPageUrl = web.url.orEmpty()
+        if (fillPageUrl.isBlank()) {
+            fieldFillInProgress = false
+            status.text = "वर्तमान form का सुरक्षित page नहीं मिला।"
+            return
+        }
         // Reuse only previously server-verified administrative defaults; never store farmer identity.
         val commonDefaults = AkkpsLocalCommonFieldMemory.snapshot(this)
         val aliases = listOf(
@@ -2794,6 +2800,10 @@ class AkkpsRunnerActivity : Activity() {
             .replace("__SUBMIT_LABELS__", JSONArray(AkkpsSubmitTargetPolicy.explicitSubmitLabels.toList()).toString())
         web.evaluateJavascript(js) { rawResult ->
             fieldFillInProgress = false
+            if (isFinishing || isDestroyed || web.url.orEmpty() != fillPageUrl) {
+                status.text = "Page बदल गया; पुराने form का परिणाम अस्वीकार किया। Submit नहीं किया।"
+                return@evaluateJavascript
+            }
             val result = runCatching { JSONObject(decode(rawResult)) }.getOrNull()
             if (result == null) { status.text = "फॉर्म परिणाम पढ़ा नहीं जा सका; Submit नहीं किया।"; return@evaluateJavascript }
             if (result.optString("formError").isNotBlank()) {
@@ -2815,7 +2825,8 @@ class AkkpsRunnerActivity : Activity() {
                 return@evaluateJavascript
             }
             if (!wantsSubmit) {
-                status.text = out.length().toString() + " फील्ड भरे गए। Submit के लिए कमांड के अंत में submit लिखें।"
+                status.text = out.length().toString() + " फील्ड की तत्काल जाँच हुई। Record save नहीं हुआ; वर्तमान form जाँचा जा रहा है।"
+                inspectPage()
                 return@evaluateJavascript
             }
             val missing = result.optJSONArray("missing") ?: JSONArray()
@@ -2831,7 +2842,11 @@ class AkkpsRunnerActivity : Activity() {
                 .setNegativeButton("अभी नहीं") { _, _ -> submitConfirmationPending = false }
                 .setPositiveButton("Confirm Submit") { _, _ ->
                     submitConfirmationPending = false
-                    submitForm(effectiveValues)
+                    if (isFinishing || isDestroyed || web.url.orEmpty() != fillPageUrl) {
+                        status.text = "Form page बदल गया; पुष्टि के बावजूद Submit नहीं किया।"
+                    } else {
+                        submitForm(effectiveValues)
+                    }
                 }
                 .create()
             dialog.setOnCancelListener { submitConfirmationPending = false }
