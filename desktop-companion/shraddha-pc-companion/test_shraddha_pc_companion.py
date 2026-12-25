@@ -39,6 +39,11 @@ class DesktopActionSchemaTests(unittest.TestCase):
 
 
 class PcStartupHealthTests(unittest.TestCase):
+    def test_uncertain_pc_action_recovery_is_a_critical_startup_gate(self):
+        self.assertIn("pc-action-recovery", CRITICAL_STARTUP_HEALTH_COMPONENTS)
+        self.assertIn("pc-action-journal", CRITICAL_STARTUP_HEALTH_COMPONENTS)
+        self.assertIn("universal-command-journal", CRITICAL_STARTUP_HEALTH_COMPONENTS)
+
     def test_healthy_journals_and_approved_root_are_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "approved"
