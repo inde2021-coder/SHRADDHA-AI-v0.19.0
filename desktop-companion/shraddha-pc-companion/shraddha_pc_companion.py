@@ -1171,16 +1171,20 @@ def resolve_unique_edit_target(candidates: list[dict], label: str) -> dict | Non
     return matches[0] if len(matches) == 1 else None
 
 
-def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
-    """Resolve one exact, visible UIA label; ambiguity always fails closed."""
+def resolve_unique_text_target(candidates: list[dict], label: str, context: str = "") -> dict | None:
+    """Resolve one exact visible UIA label, optionally scoped to its named ancestor context."""
     wanted = " ".join(label.casefold().split())
+    wanted_context = " ".join(context.casefold().split())
     if not wanted:
         return None
     matches = []
     allowed = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "RadioButton"}
     for item in candidates:
         name = " ".join(str(item.get("name", "")).casefold().split())
-        if item.get("control_type") in allowed and item.get("visible") is True and name == wanted:
+        candidate_context = " ".join(str(item.get("context", "")).casefold().split())
+        if (item.get("control_type") in allowed and item.get("visible") is True and
+                name == wanted and
+                (not wanted_context or wanted_context in candidate_context)):
             matches.append(item)
     return matches[0] if len(matches) == 1 else None
 
@@ -2403,14 +2407,26 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             for control in controls[:1500]:
                 try:
                     info = control.element_info
+                    context_names = []
+                    parent = control
+                    for _ in range(5):
+                        try:
+                            parent = parent.parent()
+                            parent_info = parent.element_info
+                            parent_name = str(parent_info.name or "").strip()
+                            if parent_name:
+                                context_names.append(parent_name)
+                        except Exception:
+                            break
                     candidates.append({
                         "name": str(info.name or ""),
                         "control_type": str(info.control_type or ""),
-                        "visible": bool(info.visible and info.enabled)
+                        "visible": bool(info.visible and info.enabled),
+                        "context": " ".join(context_names)
                     })
                 except Exception:
                     continue
-            target = resolve_unique_text_target(candidates, label)
+            target = resolve_unique_text_target(candidates, label, str(action.get("requiredContextText", "")))
             if target is None:
                 return "blocked_missing_or_ambiguous_text"
             if not await asyncio.to_thread(confirm, f"Click the unique PC control labelled {label!r} in {title!r}?"):
@@ -2421,10 +2437,26 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             for control in fresh[:1500]:
                 try:
                     info = control.element_info
-                    live.append((control, {"name": str(info.name or ""), "control_type": str(info.control_type or ""), "visible": bool(info.visible and info.enabled)}))
+                    context_names = []
+                    parent = control
+                    for _ in range(5):
+                        try:
+                            parent = parent.parent()
+                            parent_info = parent.element_info
+                            parent_name = str(parent_info.name or "").strip()
+                            if parent_name:
+                                context_names.append(parent_name)
+                        except Exception:
+                            break
+                    live.append((control, {
+                        "name": str(info.name or ""),
+                        "control_type": str(info.control_type or ""),
+                        "visible": bool(info.visible and info.enabled),
+                        "context": " ".join(context_names)
+                    }))
                 except Exception:
                     continue
-            current = resolve_unique_text_target([item for _, item in live], label)
+            current = resolve_unique_text_target([item for _, item in live], label, str(action.get("requiredContextText", "")))
             if current is None:
                 return "blocked_ui_changed_or_ambiguous"
             for control, item in live:
