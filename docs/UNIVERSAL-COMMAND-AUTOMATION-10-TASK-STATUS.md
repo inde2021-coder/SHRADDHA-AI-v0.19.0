@@ -26,11 +26,15 @@ This tracker separates source implementation from physical-device and live-accou
 - Generic execution errors/timeouts are not treated as proof that no side effect occurred.
 - Interrupted PC actions can be listed and reconciled only after a local operator inspects the target; the evidence hash identifies file bytes but is not independent proof.
 - Recovery evidence rejects symbolic-link path components.
-- Regression tests were added for outcome mapping, uncertain side effects, and recovery evidence handling. They have not yet been executed.
+- Sync and async command endpoints now classify false dispatch acknowledgements as UNKNOWN and never replay the uncertain command.
+- Persisted VERIFIED receipts require valid matched evidence; an empty or malformed evidence receipt is treated as corrupt and cannot be replayed as success.
+- AKKPS PC submit attempts use a content-free SQLite route lock that persists across restarts; uncertain and verified outcomes remain locked until explicit manual record-list review.
+- AKKPS Android Runner moves a pending submit to manual review after navigation, main-frame network failure, renderer loss, or verification timeout.
+- Regression tests cover dispatch uncertainty, receipt validation, and durable AKKPS submit locks. CI results are pending; physical/live portal acceptance remains NOT RUN.
 
 ## Verification gates still required
 
-- One consolidated Main-head CI run after coding is complete.
+- One consolidated feature-branch CI run after coding is complete, followed by the Main-head CI run after review/merge.
 - OPPO Android 15: Accessibility capture, target resolution, app switching, pause/cancel, journal recovery and no-replay checks.
 - Physical Windows PC: UI Automation, website profile switching, PC adapter recovery and paired-device reconnect checks.
 - Sanctioned test accounts: WhatsApp, Instagram, email and browser end-to-end send/reply/attachment/like/comment/follow/share/publish scenarios. No live account result is implied by source implementation.
