@@ -94,9 +94,11 @@ for attempt in 1 2 3 4 5 6; do
       point="$(python3 - "$hierarchy" "$label" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-needle = sys.argv[2]
+needle = " ".join(sys.argv[2].split())
 for node in root.iter("node"):
-    if node.attrib.get("text", "").strip() == needle or node.attrib.get("content-desc", "").strip() == needle:
+    text = " ".join(node.attrib.get("text", "").split())
+    description = " ".join(node.attrib.get("content-desc", "").split())
+    if text == needle or description == needle:
         m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
         if m:
             x1, y1, x2, y2 = map(int, m.groups())
