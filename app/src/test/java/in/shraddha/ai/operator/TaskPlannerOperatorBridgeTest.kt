@@ -263,7 +263,10 @@ class TaskPlannerOperatorBridgeTest {
                 executed += step.action.name
                 // Simulate a user pressing Cancel while the platform action is in flight.
                 assertEquals(WorkflowStatus.VERIFYING, bridge.current()?.workflow?.status)
-                if (executed.size == 1) bridge.cancel()
+                if (executed.size == 1) {
+                    bridge.cancel()
+                    bridge.cancel() // Duplicate UI/OS cancellation delivery must be harmless.
+                }
                 true
             },
             afterExecute = { _, _, verified -> durableResults += verified; verified }
