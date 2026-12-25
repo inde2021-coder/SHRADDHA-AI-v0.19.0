@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -42,6 +43,9 @@ class AkkpsRunnerActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var command: EditText
     private lateinit var status: TextView
+    private val liveScreenHandler = Handler(Looper.getMainLooper())
+    private var liveScreenPolling = false
+    private var lastLiveScreenRevision = -1L
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
@@ -335,6 +339,8 @@ class AkkpsRunnerActivity : Activity() {
                     if (AkkpsWebsiteProfile.allowsRunnerNavigation(url)) {
                         status.text = "AKKPS पेज खुला। Login के बाद Inspect दबाएँ।"
                         installSubmitObserver()
+                        installDynamicScreenObserver()
+                        startDynamicScreenPolling()
                         if (pendingBoundaryReopenAfterLoad) {
                             web.postDelayed({ verifyReopenedBoundaryMap(url) }, 900)
                         }
@@ -1928,6 +1934,67 @@ class AkkpsRunnerActivity : Activity() {
         }
     }
 
+    /** Observe structure changes only; never read field values or page text in this observer. */
+    private fun installDynamicScreenObserver() {
+        if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) return
+        val js = """
+            (() => {
+              try {
+                window.__akkpsLiveScreenObserver?.disconnect();
+                window.__akkpsLiveScreenRevision = 0;
+                let debounce = 0;
+                const bump = () => {
+                  if (debounce) clearTimeout(debounce);
+                  debounce = setTimeout(() => {
+                    debounce = 0;
+                    window.__akkpsLiveScreenRevision = (Number(window.__akkpsLiveScreenRevision) || 0) + 1;
+                  }, 220);
+                };
+                const observer = new MutationObserver(records => {
+                  if (records.some(r => !(r.target instanceof Element) || !r.target.closest('[aria-live]'))) bump();
+                });
+                observer.observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-expanded','aria-hidden','open','disabled']});
+                document.addEventListener('change', bump, true);
+                document.addEventListener('toggle', bump, true);
+                window.__akkpsLiveScreenObserver = observer;
+                return true;
+              } catch (_) { return false; }
+            })()
+        """.trimIndent()
+        web.evaluateJavascript(js, null)
+    }
+
+    private fun startDynamicScreenPolling() {
+        if (liveScreenPolling || isFinishing || isDestroyed || !::web.isInitialized) return
+        if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) return
+        liveScreenPolling = true
+        lastLiveScreenRevision = -1L
+        liveScreenHandler.removeCallbacksAndMessages(null)
+        liveScreenHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!liveScreenPolling || isFinishing || isDestroyed) return
+                web.evaluateJavascript("window.__akkpsLiveScreenRevision || 0") { raw ->
+                    val revision = raw?.trim('"')?.toLongOrNull()
+                    if (revision != null) {
+                        val changed = lastLiveScreenRevision >= 0L && revision > lastLiveScreenRevision
+                        lastLiveScreenRevision = revision
+                        val idle = !fieldFillInProgress && !submitConfirmationPending && !submitVerificationPending && !submitNeedsManualReview && !aiCommandDispatchScheduled && pendingAiCommand == null
+                        if (changed && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+                            status.text = "Runner screen बदली है; controls और fields फिर से पढ़े जा रहे हैं…"
+                            inspectPage()
+                        }
+                    }
+                    if (liveScreenPolling && !isFinishing && !isDestroyed) liveScreenHandler.postDelayed(this, 1200L)
+                }
+            }
+        }, 900L)
+    }
+
+    private fun stopDynamicScreenPolling() {
+        liveScreenPolling = false
+        liveScreenHandler.removeCallbacksAndMessages(null)
+    }
+
     /**
      * Read the currently visible AKKPS WebView pixels, not a saved/reference image.
      * OCR runs locally on-device; recognized screen text is never sent to AI or logged.
@@ -3199,12 +3266,19 @@ Return exact JSON only. Do not include prose or markdown."""
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) startDynamicScreenPolling()
+    }
+
     override fun onPause() {
+        stopDynamicScreenPolling()
         if (gpsWalkActive) stopGpsWalk()
         super.onPause()
     }
 
     override fun onDestroy() {
+        stopDynamicScreenPolling()
         stopGpsWalk()
         uploadCallback?.onReceiveValue(null); uploadCallback=null
         pendingDocumentFieldLabel = null
