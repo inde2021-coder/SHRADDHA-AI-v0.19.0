@@ -8,8 +8,8 @@ import java.util.Locale
  * Detail links are limited to one record segment; edit/create/workflow routes are excluded.
  */
 object AkkpsRunnerReadOnlyNavigationPolicy {
-    private val readOnlyPath = Regex("^/runner(?:/(?:farmers|plots|awd-reports)(?:/[^/]+)?)?$")
-    private val deniedSegments = setOf("new", "create", "edit", "delete", "upload", "sync", "settings", "logout")
+    private val readOnlyPath = Regex("^/runner(?:/(?:farmers|plots|awd-reports)(?:/[A-Za-z0-9_-]{1,64})?)?$")
+    private val deniedSegments = setOf(".", "..", "new", "create", "edit", "delete", "upload", "sync", "settings", "logout")
 
     fun resolve(rawUrl: String, currentUrl: String): String? {
         if (rawUrl.isBlank() || rawUrl.length > 2048 ||
