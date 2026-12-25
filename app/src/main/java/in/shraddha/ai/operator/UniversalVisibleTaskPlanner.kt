@@ -86,7 +86,7 @@ object UniversalVisibleTaskPlanner {
                 ?: return Result(error = "Step $index में unsupported action है।")
             val target = item.optString("target").trim()
             val value = item.optString("value")
-            var expected = item.optString("expectedVisibleText").trim()
+            val expected = item.optString("expectedVisibleText").trim()
             val requestedContext = item.optString("requiredContextText").trim()
             val normalizedTarget = target.lowercase(Locale.ROOT).trim()
             val isCommentPostControl = normalizedTarget in setOf("post", "post button", "पोस्ट", "पोस्ट बटन")
