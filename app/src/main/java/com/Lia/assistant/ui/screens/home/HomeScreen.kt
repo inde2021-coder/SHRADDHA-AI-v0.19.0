@@ -250,7 +250,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 onClick = { navController.navigate("visual_lens") }
             )
             HomeAction(
-                modifier = Modifier.weight(1f).height(74.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 78.dp),
                 icon = Icons.Default.Devices,
                 label = "फोन से PC चलाएँ",
                 active = false,
