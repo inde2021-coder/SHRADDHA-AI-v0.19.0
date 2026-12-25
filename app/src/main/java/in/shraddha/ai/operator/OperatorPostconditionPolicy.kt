@@ -52,7 +52,7 @@ object OperatorPostconditionPolicy {
         if (before.elements.any { !it.password && containsExpected(it, expected) }) return false
 
         val target = normalize(step.target)
-        if (isSocialTarget(target) &&
+        if ((isSocialTarget(target) || (isPostTarget(target) && step.expectedMessageText.isNotBlank())) &&
             (!hasUniqueVisibleContext(before, step.requiredContextText) ||
                 !hasUniqueVisibleContext(after, step.requiredContextText))) return false
         return when {
@@ -70,6 +70,9 @@ object OperatorPostconditionPolicy {
             }
             isCommentTarget(target) ->
                 visible.any { !it.editable && containsExpected(it, expected) }
+            isPostTarget(target) && step.expectedMessageText.isNotBlank() ->
+                expected == step.expectedMessageText &&
+                    visible.any { !it.editable && containsExpected(it, expected) }
             else -> visible.any { containsExpected(it, expected) }
         }
     }
@@ -89,6 +92,9 @@ object OperatorPostconditionPolicy {
 
     private fun isSocialTarget(target: String): Boolean =
         isLikeTarget(target) || isFollowTarget(target) || isShareTarget(target) || isCommentTarget(target)
+
+    private fun isPostTarget(target: String): Boolean =
+        containsTargetToken(target, setOf("post", "publish", "पोस्ट", "प्रकाशित"))
 
     private fun containsTargetToken(target: String, tokens: Set<String>): Boolean =
         tokens.any { token ->
