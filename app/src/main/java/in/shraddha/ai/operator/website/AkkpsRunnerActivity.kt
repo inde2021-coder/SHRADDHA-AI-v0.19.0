@@ -2366,7 +2366,7 @@ class AkkpsRunnerActivity : Activity() {
                 status.text = "Unique safe navigation control नहीं मिला; कोई click नहीं हुआ।"
                 return@evaluateJavascript
             }
-            val candidate = result.optString("target")
+            val candidate = result?.optString("target").orEmpty()
             val target = AkkpsRunnerReadOnlyNavigationPolicy.resolve(candidate, startUrl)
             if (target == null) {
                 status.text = "यह route read-only allowlist में नहीं है; कोई navigation नहीं हुआ।"
