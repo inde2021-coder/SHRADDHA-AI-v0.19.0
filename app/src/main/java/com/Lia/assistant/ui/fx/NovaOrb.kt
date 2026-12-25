@@ -70,7 +70,7 @@ fun NovaOrb(
     // Breathing: 4.2 s sine (+-3.5%)
     val breathProgress by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = if (reducedMotion) 0f else 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(4200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -87,7 +87,7 @@ fun NovaOrb(
 
     val rotationProgress by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = if (reducedMotion) 0f else 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(rotDuration, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
