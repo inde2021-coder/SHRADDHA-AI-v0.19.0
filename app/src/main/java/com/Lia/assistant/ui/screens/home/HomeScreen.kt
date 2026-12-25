@@ -155,10 +155,6 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     modifier = Modifier.size(orbDiameter),
                     contentAlignment = Alignment.Center
                 ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
                     Canvas(Modifier.fillMaxSize().padding(4.dp)) {
                         val stroke = 2.dp.toPx()
                         drawCircle(activeGlow.copy(alpha = 0.16f), style = Stroke(stroke * 3f))
