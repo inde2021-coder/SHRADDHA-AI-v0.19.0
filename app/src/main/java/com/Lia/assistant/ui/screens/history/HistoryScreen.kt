@@ -138,7 +138,7 @@ fun HistoryScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = item.preview,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 color = colors.textSecondary,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
