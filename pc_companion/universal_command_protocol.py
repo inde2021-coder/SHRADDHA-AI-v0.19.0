@@ -411,13 +411,18 @@ class BrowserProtocolClient:
             # Validate persisted receipts through the same strict wire decoder
             # used for remote responses. SQLite contents may be truncated,
             # manually edited, or left incompatible by a future schema change.
-            return CommandResponse.from_wire({
+            response = CommandResponse.from_wire({
                 "protocolVersion": PROTOCOL_VERSION,
                 "commandId": command_id,
                 "outcome": outcome,
                 "reason": reason,
                 "evidence": evidence_data,
             })
+            # A persisted VERIFIED receipt is trusted for idempotent replay only
+            # when it still carries the complete, valid matched evidence contract.
+            if response.outcome == "VERIFIED" and not response.may_report_success():
+                raise ValueError("verified_receipt_missing_valid_evidence")
+            return response
         except (TypeError, ValueError, json.JSONDecodeError):
             return CommandResponse(command_id, "UNKNOWN", "journal_receipt_corrupt")
 
@@ -492,8 +497,10 @@ class BrowserProtocolClient:
                 dispatched_at_ms = time.time_ns() // 1_000_000
                 acknowledged = dispatch(request)
                 if acknowledged is not True:
-                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
-                                               "dispatch_not_confirmed")
+                    # A false acknowledgement can happen after a side effect was
+                    # already issued. Preserve the idempotency claim as uncertain.
+                    response = CommandResponse(request.commandId, "UNKNOWN",
+                                               "dispatch_result_uncertain_do_not_retry")
                 else:
                     evidence = verify(request)
                     if isinstance(evidence, CommandEvidence):
