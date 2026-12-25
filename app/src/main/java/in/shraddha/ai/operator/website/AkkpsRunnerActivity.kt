@@ -2124,6 +2124,7 @@ class AkkpsRunnerActivity : Activity() {
         if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
             status.text = "AKKPS के सुरक्षित पेज पर जाएँ।"; return
         }
+        val inspectedUrl = web.url.orEmpty()
         val js = """
             (function(){
               const n=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,120);
@@ -2194,6 +2195,9 @@ class AkkpsRunnerActivity : Activity() {
             })()
         """.trimIndent()
         web.evaluateJavascript(js) { raw ->
+            if (isFinishing || isDestroyed || web.url.orEmpty() != inspectedUrl) {
+                return@evaluateJavascript
+            }
             val obj = runCatching { JSONObject(decode(raw)) }.getOrNull()
             if (obj == null) { status.text = "पेज की जानकारी नहीं पढ़ी जा सकी।"; return@evaluateJavascript }
             val rawFields = obj.optJSONArray("fields") ?: JSONArray()
