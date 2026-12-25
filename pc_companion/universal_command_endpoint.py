@@ -82,7 +82,10 @@ def windows_accessibility_command_response(command_id: str, action_ok: bool,
     elif action_ok:
         response = CommandResponse(command_id, "EXECUTED_UNVERIFIED", "windows_action_postcondition_not_verified")
     else:
-        response = CommandResponse(command_id, "REJECTED", "windows_action_rejected")
+        # A false return is not proof that the OS/UI action had no side effect:
+        # adapters can fail after a click, keystroke, or navigation was issued.
+        # Keep the idempotency claim uncertain so callers cannot replay it.
+        response = CommandResponse(command_id, "UNKNOWN", "windows_action_result_uncertain_do_not_retry")
     return response.to_wire()
 
 
