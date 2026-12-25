@@ -254,6 +254,32 @@ class TaskPlannerOperatorBridgeTest {
             PlannedOperatorAction("same", "Second", OperatorStep(OperatorActionType.HOME))
         ))
     }
+    @Test fun cancellationDuringDispatchedActionVerifiesCurrentEffectThenStopsNextStep() {
+        lateinit var bridge: TaskPlannerOperatorBridge
+        val executed = mutableListOf<String>()
+        val durableResults = mutableListOf<Boolean>()
+        bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ ->
+                executed += step.action.name
+                // Simulate a user pressing Cancel while the platform action is in flight.
+                assertEquals(WorkflowStatus.VERIFYING, bridge.current()?.workflow?.status)
+                bridge.cancel()
+                true
+            },
+            afterExecute = { _, _, verified -> durableResults += verified; verified }
+        )
+        bridge.createPlan("cancel-in-flight", "Cancel safely after current action", listOf(
+            PlannedOperatorAction("first", "First action", OperatorStep(OperatorActionType.BACK)),
+            PlannedOperatorAction("second", "Second action", OperatorStep(OperatorActionType.HOME))
+        ))
+
+        val result = bridge.start()
+        assertEquals(listOf(OperatorActionType.BACK.name), executed)
+        assertEquals(listOf(true), durableResults)
+        assertEquals(WorkflowStatus.CANCELLED, result.workflow.status)
+        assertEquals(1, result.workflow.currentStep)
+    }
+
     @Test fun actionIsNeverDispatchedWhenWriteAheadJournalCannotCommit() {
         var executions = 0
         val bridge = TaskPlannerOperatorBridge(
