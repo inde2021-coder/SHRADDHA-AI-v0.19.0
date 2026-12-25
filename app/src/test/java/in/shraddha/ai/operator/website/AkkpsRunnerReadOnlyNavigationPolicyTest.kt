@@ -17,7 +17,7 @@ class AkkpsRunnerReadOnlyNavigationPolicyTest {
 
     @Test fun rejectsMutatingAndUncataloguedRoutes() {
         listOf("/runner/farmers/new", "/runner/farmers/123/edit", "/runner/plots/create-boundary",
-            "/runner/sync", "/runner/profile", "/admin/farmers", "/runner/farmers/1/delete")
+            "/runner/sync", "/runner/profile", "/admin/farmers", "/runner/farmers/1/delete", "/runner/farmers/..", "/runner/plots/id%2Fedit", "/runner/plots/record.id")
             .forEach { assertNull(it, AkkpsRunnerReadOnlyNavigationPolicy.resolve(it, current)) }
     }
 
