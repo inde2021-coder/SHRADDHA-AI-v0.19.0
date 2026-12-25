@@ -484,3 +484,15 @@ class AkkpsBrowserWindow:
 
     def close(self):
         self.close_browser(); self.window.destroy()
+
+def main():
+    """Launch the optional visible AKKPS browser operator as a standalone desktop window."""
+    root = tk.Tk()
+    root.withdraw()
+    app = AkkpsBrowserWindow(root)
+    app.window.protocol("WM_DELETE_WINDOW", lambda: (app.close_browser(), root.destroy()))
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
