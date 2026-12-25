@@ -58,12 +58,12 @@ class DeviceTransferActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,24,24,24); setBackgroundColor(0xFF07131D.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(24), dp(24), dp(24)); setBackgroundColor(0xFF07131D.toInt()) }
         root.addView(TextView(this).apply { text = "DEVICE UNIVERSE • FILE TRANSFER"; textSize = 19f; setTextColor(Color.WHITE); setTypeface(null, android.graphics.Typeface.BOLD) })
-        root.addView(TextView(this).apply { text = "Android ↔ paired device • SHA-256 integrity • 100 MiB maximum • explicit receiver approval"; textSize = 12f; setTextColor(0xFF73DDE7.toInt()); setPadding(0,8,0,14) })
+        root.addView(TextView(this).apply { text = "Android ↔ paired device • SHA-256 integrity • 100 MiB maximum • explicit receiver approval"; textSize = 12f; setTextColor(0xFF73DDE7.toInt()); setPadding(0, dp(8), 0, dp(14)) })
         peer = EditText(this).apply {
             hint = "Paired device ID"; setTextColor(Color.WHITE); setHintTextColor(0xFF8BAFB8.toInt())
-            setText(intent.getStringExtra("peer").orEmpty()); setPadding(16, 12, 16, 12)
+            setText(intent.getStringExtra("peer").orEmpty()); setPadding(dp(16), dp(12), dp(16), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF102A36.toInt()); cornerRadius = 18f; setStroke(1, 0xFF2D8490.toInt())
             }
@@ -83,7 +83,7 @@ class DeviceTransferActivity : Activity() {
             max = 100; progress = 0
             progressTintList = android.content.res.ColorStateList.valueOf(0xFF38C7D2.toInt())
         }; root.addView(progress)
-        status = TextView(this).apply { text = "Select a paired device ID. Receiver must enable Documents sharing and approve the incoming file."; setTextColor(0xFFE6F5F7.toInt()); setPadding(0,14,0,14) }; root.addView(status)
+        status = TextView(this).apply { text = "Select a paired device ID. Receiver must enable Documents sharing and approve the incoming file."; setTextColor(0xFFE6F5F7.toInt()); setPadding(0, dp(14), 0, dp(14)) }; root.addView(status)
         root.addView(button("CLOSE") { finish() })
         setContentView(ScrollView(this).apply { addView(root) })
         restoreTransferState()
@@ -115,7 +115,7 @@ class DeviceTransferActivity : Activity() {
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF38C7D2.toInt()); cornerRadius = 18f; setStroke(1, 0xFF8AF1F1.toInt())
         }
-        elevation = 7f; setPadding(18, 12, 18, 12)
+        elevation = 7f; setPadding(dp(18), dp(12), dp(18), dp(12))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
         setOnClickListener { action() }
     }
@@ -765,4 +765,7 @@ class DeviceTransferActivity : Activity() {
         }
         enqueueTransferCleanup("Transfer cancelled by user.", deletePartial = true)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
