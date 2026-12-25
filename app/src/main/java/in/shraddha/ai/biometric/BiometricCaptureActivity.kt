@@ -138,7 +138,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         message = TextView(this).apply { text = "Verifying this device owner before opening biometric profiles…"; setTextColor(android.graphics.Color.WHITE) }
-        setContentView(LinearLayout(this).apply { setPadding(24, 32, 24, 32); setBackgroundColor(Color.rgb(7, 11, 20)); addView(message) })
+        setContentView(LinearLayout(this).apply { setPadding(dp(24), dp(32), dp(24), dp(32)); setBackgroundColor(Color.rgb(7, 11, 20)); addView(message) })
         if (savedInstanceState?.getBoolean(STATE_DEVICE_AUTHENTICATED, false) == true) {
             deviceAuthenticationCompleted = true
             loadBiometricModel(kind, mode, id, name, threshold)
@@ -216,11 +216,11 @@ class BiometricCaptureActivity : AppCompatActivity() {
     private fun baseLayout(title: String, detail: String): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
+            setPadding(dp(24), dp(28), dp(24), dp(24))
             setBackgroundColor(Color.rgb(7, 11, 20))
             addView(TextView(this@BiometricCaptureActivity).apply { text = title; textSize = 21f; setTextColor(Color.WHITE) })
-            addView(TextView(this@BiometricCaptureActivity).apply { text = detail; textSize = 13f; setTextColor(0xFFB9C8E4.toInt()); setPadding(0, 10, 0, 14) })
-            message = TextView(this@BiometricCaptureActivity).apply { textSize = 14f; setTextColor(Color.WHITE); setPadding(0, 12, 0, 12) }
+            addView(TextView(this@BiometricCaptureActivity).apply { text = detail; textSize = 13f; setTextColor(0xFFB9C8E4.toInt()); setPadding(0, dp(10), 0, dp(14)) })
+            message = TextView(this@BiometricCaptureActivity).apply { textSize = 14f; setTextColor(Color.WHITE); setPadding(0, dp(12), 0, dp(12)) }
             addView(message)
             action = Button(this@BiometricCaptureActivity).apply { isAllCaps = false }
             addView(action, ViewGroup.LayoutParams(-1, -2))
@@ -555,7 +555,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
             if (mode == "identify") "Search all separately consented profiles • on-device speech challenge • current speaker must consent to this session"
             else "Selected consented profile • on-device speech challenge • raw audio is processed in memory and discarded"
         )
-        val phrase = TextView(this).apply { text = "Read this phrase clearly:  $randomPhrase"; textSize = 18f; setTextColor(Color.WHITE); setPadding(0, 20, 0, 20) }
+        val phrase = TextView(this).apply { text = "Read this phrase clearly:  $randomPhrase"; textSize = 18f; setTextColor(Color.WHITE); setPadding(0, dp(20), 0, dp(20)) }
         root.addView(phrase, 1)
         message.text = "A random phrase is checked on-device, then a separate 5-second voice sample is captured. These are two capture steps, not certified anti-spoofing."
         action.text = "Start voice challenge"
@@ -743,4 +743,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
         }, "BiometricCleanup").start()
         super.onDestroy()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
