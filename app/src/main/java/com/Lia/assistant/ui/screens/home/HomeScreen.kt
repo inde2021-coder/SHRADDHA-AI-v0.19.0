@@ -75,7 +75,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val compactHeight = screenHeight < 700.dp
     // Reserve a square visual area for the orb; quick actions remain below it.
     // The parent scrolls on short screens instead of clipping the hero.
-    val orbDiameter = (screenWidth - 64.dp).coerceIn(210.dp, 320.dp)
+    val orbDiameter = (screenWidth - 36.dp).coerceIn(250.dp, 360.dp)
     val heroHeight = orbDiameter + 112.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> colors.success
@@ -181,7 +181,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         fallbackRes = R.drawable.shraddha_ai_avatar,
                         contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
-                            .size(orbDiameter * 0.88f)
+                            .size(orbDiameter * 0.94f)
                             .padding(4.dp)
                     )
                 }
