@@ -1952,6 +1952,10 @@ class AkkpsRunnerActivity : Activity() {
             (() => {
               try {
                 window.__akkpsLiveScreenObserver?.disconnect();
+                if (window.__akkpsLiveScreenBump) {
+                  for (const event of ['click','focusin','change','toggle'])
+                    document.removeEventListener(event, window.__akkpsLiveScreenBump, true);
+                }
                 window.__akkpsLiveScreenRevision = 0;
                 let debounce = 0;
                 const bump = () => {
@@ -1970,6 +1974,7 @@ class AkkpsRunnerActivity : Activity() {
                 document.addEventListener('change', bump, true);
                 document.addEventListener('toggle', bump, true);
                 window.__akkpsLiveScreenObserver = observer;
+                window.__akkpsLiveScreenBump = bump;
                 return true;
               } catch (_) { return false; }
             })()
@@ -1989,7 +1994,7 @@ class AkkpsRunnerActivity : Activity() {
                 web.evaluateJavascript("window.__akkpsLiveScreenRevision || 0") { raw ->
                     val revision = raw?.trim('"')?.toLongOrNull()
                     if (revision != null) {
-                        val changed = lastLiveScreenRevision >= 0L && revision > lastLiveScreenRevision
+                        val changed = lastLiveScreenRevision >= 0L && revision != lastLiveScreenRevision
                         lastLiveScreenRevision = revision
                         val idle = !fieldFillInProgress && !submitConfirmationPending && !submitVerificationPending && !submitNeedsManualReview && !aiCommandDispatchScheduled && pendingAiCommand == null
                         if (changed && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
@@ -2017,6 +2022,7 @@ class AkkpsRunnerActivity : Activity() {
             status.text = "AKKPS के सुरक्षित Runner पेज पर जाएँ; कोई screen capture नहीं हुआ।"
             return
         }
+        val captureUrl = web.url.orEmpty()
         val viewWidth = web.width
         val viewHeight = web.height
         if (viewWidth <= 0 || viewHeight <= 0) {
@@ -2060,6 +2066,10 @@ class AkkpsRunnerActivity : Activity() {
                     .addOnSuccessListener { hindiResult ->
                         finish()
                         if (isFinishing || isDestroyed) return@addOnSuccessListener
+                        if (web.url.orEmpty() != captureUrl) {
+                            status.text = "Screen बदल गई; पुराना OCR परिणाम अस्वीकार किया।"
+                            return@addOnSuccessListener
+                        }
                         val credentialPattern = Regex(
                             "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
                         )
@@ -2267,7 +2277,7 @@ class AkkpsRunnerActivity : Activity() {
 
     /** Match on-device OCR labels against the current sanitized DOM inventory; never clicks. */
     private fun crossCheckVisibleTextWithDom(ocrLines: List<String>, inventory: JSONObject): List<String> {
-        val currentInventory = latestSafePageInventory ?: inventory
+        val currentInventory = inventory
         fun norm(value: String): String = value.lowercase(java.util.Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
         val visible = ocrLines.map(::norm).filter { it.length >= 2 }
