@@ -1502,11 +1502,11 @@ class PcActionJournalTests(unittest.TestCase):
             "browser_choice_rejected_by_pc_user",
             "file_write_rejected_by_pc_user",
             "blocked_ui_changed_or_ambiguous",
-            "action_error:RuntimeError",
         ]
         uncertain_after_possible_effect = [
             "typing_unverified_value_readback_mismatch",
             "browser_choice_unverified_dropdown_selection",
+            "action_error:RuntimeError",
             "offline_inference_failed:TimeoutError",
             "browser_open_failed:OSError",
         ]
