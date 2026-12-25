@@ -14,7 +14,7 @@ internal object AkkpsRunnerSubmitIntentPolicy {
     private fun normalize(raw: String): String =
         Normalizer.normalize(raw, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("[\\p{Punct}]+"), " ")
+            .replace(Regex("[\\p{Punct}\\u0964\\u0965\\uFF0C\\u3001]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 
