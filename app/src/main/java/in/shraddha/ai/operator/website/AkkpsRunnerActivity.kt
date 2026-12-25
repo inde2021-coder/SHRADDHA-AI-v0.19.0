@@ -2084,7 +2084,7 @@ class AkkpsRunnerActivity : Activity() {
                             .distinct()
                             .take(22)
                             .toList()
-                        inspectPage { inventory ->
+                        inspectPage(onLocalInventory = { inventory ->
                             val matches = crossCheckVisibleTextWithDom(lines, inventory)
                             status.text = if (lines.isEmpty()) {
                                 "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
@@ -2094,7 +2094,7 @@ class AkkpsRunnerActivity : Activity() {
                                     "\n\nDOM से मिलान: " + (matches.ifEmpty { listOf("कोई भरोसेमंद control match नहीं") }.joinToString(" • ")) +
                                     "\n\nयह केवल screen/DOM cross-check है; कोई control स्वतः click या submit नहीं हुआ।"
                             }
-                        }
+                        })
                     }
                     .addOnFailureListener { error ->
                         finish()
@@ -2111,7 +2111,7 @@ class AkkpsRunnerActivity : Activity() {
             }
     }
 
-    private fun inspectPage(onReady: ((JSONObject) -> Unit)? = null) {
+    private fun inspectPage(onLocalInventory: ((JSONObject) -> Unit)? = null, onReady: ((JSONObject) -> Unit)? = null) {
         if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
             status.text = "AKKPS के सुरक्षित पेज पर जाएँ।"; return
         }
@@ -2273,6 +2273,7 @@ class AkkpsRunnerActivity : Activity() {
                 actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
             // Only generic module + safe field labels may leave the device for AI mapping.
             // Do not forward document.title, raw URL/path, form IDs, table captions or action text.
+            onLocalInventory?.invoke(safeInventory)
             onReady?.invoke(AkkpsPageInventory.aiMappingPage(module, fields))
         }
     }
