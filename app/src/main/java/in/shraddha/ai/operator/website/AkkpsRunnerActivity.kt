@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
@@ -1892,54 +1893,52 @@ class AkkpsRunnerActivity : Activity() {
     /** Hindi + Latin OCR stays on-device; raw card text is never uploaded or persisted. */
     private fun processFarmerCardImage(uri: Uri) {
         status.text = "Farmer Card का local OCR चल रहा है…"
-        val input = runCatching { InputImage.fromFilePath(this, uri) }.getOrElse {
-            status.text = "चुनी गई तस्वीर पढ़ी नहीं जा सकी: " + (it.localizedMessage ?: "file error")
+        val bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("Image dimensions unavailable")
+            }
+            var sampleSize = 1
+            while ((bounds.outWidth.toLong() / sampleSize) *
+                (bounds.outHeight.toLong() / sampleSize) > 12_000_000L) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalArgumentException("Image could not be opened")
+        }.getOrElse {
+            status.text = "चुनी गई तस्वीर पढ़ी नहीं जा सकी।"
             return
         }
-        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-        val recognizersClosed = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun closeRecognizers() {
-            if (recognizersClosed.compareAndSet(false, true)) {
-                latin.close()
-                devanagari.close()
-            }
-        }
-        latin.process(input).addOnSuccessListener { latinResult ->
-            if (isFinishing || isDestroyed) {
-                closeRecognizers()
-                return@addOnSuccessListener
-            }
-            devanagari.process(input).addOnSuccessListener { devResult ->
-                closeRecognizers()
-                if (isFinishing || isDestroyed) return@addOnSuccessListener
-                val parsed = AkkpsFarmerCardOcrParser.parse(latinResult.text + "\n" + devResult.text)
-                if (!parsed.readyForUserReview) {
-                    status.text = "कार्ड से स्पष्ट labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
-                } else {
-                    command.setText(parsed.toRunnerCommand())
-                    val missing = parsed.missing.joinToString { key ->
-                        when (key) {
-                            "farmerName" -> "किसान का नाम"
-                            "farmerId" -> "किसान पंजीयन/ID"
-                            "village" -> "गाँव"
-                            "district" -> "जिला"
-                            else -> key
+
+        ScreenOcrEngine.recognize(bitmap) { result ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { safeLines ->
+                    val parsed = AkkpsFarmerCardOcrParser.parse(
+                        safeLines.joinToString("\\n") { it.text }
+                    )
+                    if (!parsed.readyForUserReview) {
+                        status.text = "कार्ड से स्पष्ट सुरक्षित labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
+                    } else {
+                        command.setText(parsed.toRunnerCommand())
+                        val missing = parsed.missing.joinToString { key ->
+                            when (key) {
+                                "farmerName" -> "किसान का नाम"
+                                "farmerId" -> "किसान पंजीयन/ID"
+                                "village" -> "गाँव"
+                                "district" -> "जिला"
+                                else -> key
+                            }
                         }
+                        val missingText = if (missing.isBlank()) "मुख्य जानकारी मिली" else "अभी यह जानकारी चाहिए: $missing"
+                        status.text = "स्थानीय OCR ने ${parsed.assignments.size} candidate fields पहचाने। $missingText। नीचे जाँचें/सुधारें; कोई field स्वतः submit नहीं हुई।"
                     }
-                    val missingText = if (missing.isBlank()) "मुख्य जानकारी मिली" else "अभी यह जानकारी चाहिए: $missing"
-                    status.text = "स्थानीय OCR ने ${parsed.assignments.size} candidate fields पहचाने। $missingText। नीचे values जाँचें/सुधारें; कोई field स्वतः submit नहीं हुई।"
+                }.onFailure {
+                    status.text = "OCR नहीं चल पाया या सुरक्षित text उपलब्ध नहीं था। कोई data submit नहीं हुआ।"
                 }
-            }.addOnFailureListener { error ->
-                closeRecognizers()
-                if (!isFinishing && !isDestroyed) {
-                    status.text = "Hindi OCR उपलब्ध नहीं: " + (error.localizedMessage ?: "OCR error") + ". कोई data submit नहीं हुआ।"
-                }
-            }
-        }.addOnFailureListener { error ->
-            closeRecognizers()
-            if (!isFinishing && !isDestroyed) {
-                status.text = "OCR नहीं चल पाया: " + (error.localizedMessage ?: "OCR error") + ". कोई data submit नहीं हुआ।"
             }
         }
     }
