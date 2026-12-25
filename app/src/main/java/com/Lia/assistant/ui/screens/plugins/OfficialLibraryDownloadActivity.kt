@@ -86,7 +86,7 @@ class OfficialLibraryDownloadActivity : Activity() {
 
         val downloadPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(8, 4, 8, 8)
+            setPadding(dp(8), dp(4), dp(8), dp(8))
             visibility = android.view.View.GONE
         }
         downloadStatus = TextView(this).apply {
