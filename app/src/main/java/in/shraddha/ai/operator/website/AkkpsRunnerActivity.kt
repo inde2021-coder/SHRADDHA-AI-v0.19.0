@@ -898,6 +898,8 @@ class AkkpsRunnerActivity : Activity() {
         }
         val fieldLabel = request.fieldLabel
         val query = request.query
+        val operationUrl = web.url.orEmpty()
+        if (operationUrl.isBlank()) return
         val fillScript = """
             (() => {
               const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
@@ -932,6 +934,10 @@ class AkkpsRunnerActivity : Activity() {
             }
             status.text = "$fieldLabel में search किया जा रहा है; exact suggestion की प्रतीक्षा…"
             web.postDelayed({
+                if (isFinishing || isDestroyed || web.url.orEmpty() != operationUrl) {
+                    status.text = "Page बदल गया; पुराने autocomplete action को रोक दिया।"
+                    return@postDelayed
+                }
                 val chooseScript = """
                     (() => {
                       const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
@@ -975,6 +981,10 @@ class AkkpsRunnerActivity : Activity() {
                     val chosen = runCatching { JSONObject(decode(chooseRaw)) }.getOrNull()
                     when (chosen?.optString("status")) {
                         "clicked" -> web.postDelayed({
+                            if (isFinishing || isDestroyed || web.url.orEmpty() != operationUrl) {
+                                status.text = "Page बदल गया; autocomplete result verify नहीं हुआ। दोबारा अनुमान से चयन न करें।"
+                                return@postDelayed
+                            }
                             val verifyScript = """
                                 (() => {
                                   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
@@ -1002,7 +1012,7 @@ class AkkpsRunnerActivity : Activity() {
                                     ))
                                   );
                                   window.__akkpsLastChosenOption=null;
-                                  return JSON.stringify({status:norm(value)===key && semanticSelection?"selected":"selection_unverified",value,semanticSelection});
+                                  return JSON.stringify({status:norm(value)===key && semanticSelection?"selected":"selection_unverified",semanticSelection});
                                 })()
                             """.trimIndent().replace("__QUERY__", JSONObject.quote(query))
                                 .replace("__LABEL__", JSONObject.quote(fieldLabel))
