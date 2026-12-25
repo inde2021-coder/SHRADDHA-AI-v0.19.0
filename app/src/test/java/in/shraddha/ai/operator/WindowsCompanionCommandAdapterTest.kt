@@ -4,34 +4,114 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WindowsCompanionCommandAdapterTest {
-    @Test fun advertisesAndDispatchesOnlyActionsWithIndependentWindowsPostconditions() {
+    @Test fun advertisesOnlyActionsWithIndependentWindowsPostconditions() {
         var calls = 0
         val received = mutableListOf<OperatorStep>()
-        val adapter = WindowsCompanionCommandAdapter { step ->
+        val adapter = WindowsCompanionCommandAdapter { step, _ ->
             calls++
             received += step
             true
         }
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, adapter.platform)
-        assertEquals(setOf(OperatorActionType.OPEN_APP), adapter.supportedActions)
+        assertEquals(
+            setOf(
+                OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
+                OperatorActionType.TYPE_TEXT, OperatorActionType.BACK,
+                OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD,
+                OperatorActionType.SCROLL_BACKWARD
+            ),
+            adapter.supportedActions
+        )
 
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), false))
-        assertEquals("Notepad", received.last().target)
-        assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Unknown App"), false))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Like",
+            expectedVisibleText = "Unlike", requiredContextText = "Reel by Alice"
+        ), true))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.TYPE_TEXT, target = "Search", value = "weather"
+        ), false))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.SCROLL_FORWARD, expectedVisibleText = "Older results"
+        ), false))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.BACK, expectedVisibleText = "Previous page"
+        ), false))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.HOME, expectedVisibleText = "Desktop"
+        ), false))
 
+        assertEquals(6, calls)
+        assertEquals(6, received.size)
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Unknown App"), false))
         listOf(
-            OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,
-            OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
-            OperatorActionType.BACK, OperatorActionType.HOME,
+            OperatorActionType.LONG_CLICK, OperatorActionType.SELECT_FILE,
             OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
-            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT,
-            OperatorActionType.LONG_CLICK
+            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
         ).forEach { unsupported ->
-            assertFalse("Must not advertise or dispatch $unsupported without its own PC postcondition verifier",
-                adapter.execute(OperatorStep(unsupported, target = "Search", value = "weather",
-                    expectedVisibleText = "Expected state"), true))
+            assertFalse(adapter.execute(OperatorStep(
+                unsupported, target = "Search", value = "weather",
+                expectedVisibleText = "Expected state"
+            ), true))
         }
-        assertEquals(1, calls)
+        assertEquals(6, calls)
+    }
+
+    @Test fun buildsActionBoundPayloadsForClickTypeScrollBackAndHome() {
+        val click = WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Send",
+            expectedVisibleText = "Hello Rahul",
+            requiredContextText = "Rahul",
+            expectedMessageText = "Hello Rahul",
+            explicitlyAuthorizedByUser = true
+        ))!!
+        assertEquals("click_text", click.optString("kind"))
+        assertEquals("Send", click.optString("text"))
+        assertEquals("Hello Rahul", click.optString("expectedVisibleText"))
+        assertEquals("Rahul", click.optString("requiredContextText"))
+        assertEquals("Hello Rahul", click.optString("expectedMessageText"))
+        assertTrue(click.optBoolean("explicitlyAuthorizedByUser"))
+
+        val type = WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.TYPE_TEXT, target = "Search", value = "weather"
+        ))!!
+        assertEquals("type", type.optString("kind"))
+        assertEquals("Search", type.optString("target"))
+        assertEquals("weather", type.optString("text"))
+
+        val down = WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.SCROLL_FORWARD, expectedVisibleText = "Older results"
+        ))!!
+        assertEquals(-3, down.optInt("amount"))
+        val up = WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.SCROLL_BACKWARD, expectedVisibleText = "Newer results"
+        ))!!
+        assertEquals(3, up.optInt("amount"))
+
+        assertEquals("back", WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.BACK, expectedVisibleText = "Previous page"
+        ))!!.optString("kind"))
+        assertEquals("home", WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.HOME, expectedVisibleText = "Desktop"
+        ))!!.optString("kind"))
+    }
+
+    @Test fun rejectsMissingPostconditionsAndAmbiguousExternalMutationTargets() {
+        assertNull(WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Like", expectedVisibleText = "Unlike"
+        )))
+        assertNull(WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Save"
+        )))
+        assertNull(WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.TYPE_TEXT, target = "Search", value = ""
+        )))
+        assertNull(WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.SCROLL_FORWARD
+        )))
+        assertNull(WindowsCompanionActionPayload.fromStep(OperatorStep(
+            OperatorActionType.BACK
+        )))
     }
 
     @Test fun forwardsWhetherTheUniversalPlannerRequiredConfirmation() {
@@ -42,7 +122,9 @@ class WindowsCompanionCommandAdapterTest {
         }
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), false))
         assertEquals(false, confirmationRequired)
-        assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), true))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.CLICK_TEXT, target = "Open", expectedVisibleText = "Opened"
+        ), true))
         assertEquals(true, confirmationRequired)
     }
 
