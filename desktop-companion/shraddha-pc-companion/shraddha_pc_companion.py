@@ -3544,8 +3544,8 @@ def hash_operator_evidence_file(path_value: str) -> str:
     if not isinstance(path_value, str) or not path_value.strip():
         raise ValueError("An evidence file path is required.")
     path = Path(path_value).expanduser()
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Evidence must be an existing regular file, not a symbolic link.")
+    if any(part.is_symlink() for part in (path, *path.parents)) or not path.is_file():
+        raise ValueError("Evidence must be a regular file reached without symbolic-link path components.")
     size = path.stat().st_size
     if size <= 0 or size > 5 * 1024 * 1024:
         raise ValueError("Evidence file must be between 1 byte and 5 MiB.")
