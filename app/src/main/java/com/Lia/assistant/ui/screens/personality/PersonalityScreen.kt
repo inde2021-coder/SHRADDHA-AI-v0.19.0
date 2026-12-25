@@ -76,7 +76,7 @@ fun PersonalityScreen(
 
         Text(
             text = "बदलाव वॉइस और चैट में तुरंत लागू होंगे।",
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             color = colors.accent,
             modifier = Modifier.padding(start = 12.dp)
         )
@@ -116,7 +116,7 @@ fun PersonalityScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = item.displayName,
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isSelected) colors.accent else colors.textPrimary,
                             maxLines = 2,
@@ -125,7 +125,7 @@ fun PersonalityScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = item.description,
-                            fontSize = 12.sp,
+                            fontSize = 14.sp,
                             color = colors.textSecondary,
                             lineHeight = 16.sp,
                             maxLines = 3,
