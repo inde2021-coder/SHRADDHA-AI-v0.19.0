@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,11 +72,10 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val compactLayout = screenWidth < 380.dp
     val compactHeight = screenHeight < 700.dp
-    // Keep the hero compact so the quick actions remain close to the first
-    // viewport; the scroll container remains available on shorter devices.
-    val heroHeight = (screenHeight * 0.30f)
-        .coerceIn(if (compactHeight) 210.dp else 220.dp, 260.dp)
-    val actionWidth = if (compactLayout) 58.dp else 66.dp
+    // Reserve a square visual area for the orb; quick actions remain below it.
+    // The parent scrolls on short screens instead of clipping the hero.
+    val orbDiameter = (screenWidth - 64.dp).coerceIn(210.dp, 320.dp)
+    val heroHeight = orbDiameter + 112.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> colors.success
         NovaOrbState.THINKING -> colors.accent
@@ -146,21 +146,17 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 .border(1.dp, colors.accent.copy(alpha = 0.58f), RoundedCornerShape(30.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                HomeAction(
-                    modifier = Modifier.width(actionWidth).height(86.dp),
-                    icon = Icons.Default.Mic,
-                    label = "बोलें",
-                    active = orbState == NovaOrbState.LISTENING,
-                    onClick = { navController.navigate("voice") }
-                )
-
                 Box(
-                    modifier = Modifier.weight(1f).height(heroHeight - 30.dp).padding(horizontal = 2.dp),
+                    modifier = Modifier.size(orbDiameter),
+                    contentAlignment = Alignment.Center
+                ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.fillMaxSize().padding(4.dp)) {
@@ -187,19 +183,33 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         fallbackRes = R.drawable.shraddha_ai_avatar,
                         contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
-                            .size((screenWidth * 0.28f).coerceIn(96.dp, 116.dp))
+                            .size(orbDiameter * 0.74f)
                             .padding(4.dp)
                             .clip(CircleShape)
                     )
                 }
 
-                HomeAction(
-                    modifier = Modifier.width(actionWidth).height(86.dp),
-                    icon = Icons.Default.Keyboard,
-                    label = "लिखें",
-                    active = false,
-                    onClick = { navController.navigate("chat") }
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    HomeAction(
+                        modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                        icon = Icons.Default.Mic,
+                        label = "बोलें",
+                        active = orbState == NovaOrbState.LISTENING,
+                        onClick = { navController.navigate("voice") }
+                    )
+                    HomeAction(
+                        modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                        icon = Icons.Default.Keyboard,
+                        label = "लिखें",
+                        active = false,
+                        onClick = { navController.navigate("chat") }
+                    )
+                }
             }
         }
 
