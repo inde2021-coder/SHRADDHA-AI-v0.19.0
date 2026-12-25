@@ -4,6 +4,20 @@ import org.json.JSONObject
 
 /** Builds only the exact PC action schemas that the Windows receiver independently verifies. */
 internal object WindowsCompanionActionPayload {
+    fun requiresPcConfirmation(step: OperatorStep): Boolean {
+        val isSendControl = Regex(
+            "(?i)^(send|send message|send now|भेजें|भेजो|सेंड)$"
+        ).matches(step.target.trim())
+        val recipient = step.requiredContextText.trim()
+        val message = step.expectedMessageText
+        val oneToOne = recipient.isNotBlank() && recipient.length <= 160 &&
+            !Regex("(?i)\\b(all|everyone|group|broadcast|team|and|or)\\b|सभी|सबको|ग्रुप|समूह|और|आणि|[,/&;+]")
+                .containsMatchIn(recipient)
+        val exactMessage = message.isNotBlank() && message.length <= 2_000 &&
+            step.expectedVisibleText == message
+        return !(isSendControl && step.explicitlyAuthorizedByUser && oneToOne && exactMessage)
+    }
+
     fun fromStep(step: OperatorStep): JSONObject? {
         val target = step.target.trim()
         return when (step.action) {
@@ -68,7 +82,7 @@ class WindowsCompanionCommandAdapter(
                 val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
                     eligible.single().id, action, timeoutMs = 45_000L,
                     // Windows still requires its own local approval for every remote action.
-                    requiresUserConfirmation = true
+                    requiresUserConfirmation = WindowsCompanionActionPayload.requiresPcConfirmation(step)
                 )
                 result?.ok == true && result.outcome == "VERIFIED"
             }
