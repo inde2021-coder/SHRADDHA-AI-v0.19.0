@@ -1955,7 +1955,7 @@ class AkkpsRunnerActivity : Activity() {
               try {
                 window.__akkpsLiveScreenObserver?.disconnect();
                 if (window.__akkpsLiveScreenBump) {
-                  for (const event of ['click','focusin','change','toggle'])
+                  for (const event of ['click','focusin','input','change','toggle'])
                     document.removeEventListener(event, window.__akkpsLiveScreenBump, true);
                 }
                 window.__akkpsLiveScreenRevision = 0;
@@ -1973,6 +1973,7 @@ class AkkpsRunnerActivity : Activity() {
                 observer.observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-expanded','aria-hidden','open','disabled']});
                 document.addEventListener('click', bump, true);
                 document.addEventListener('focusin', bump, true);
+                document.addEventListener('input', bump, true);
                 document.addEventListener('change', bump, true);
                 document.addEventListener('toggle', bump, true);
                 window.__akkpsLiveScreenObserver = observer;
