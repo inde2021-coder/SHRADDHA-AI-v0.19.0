@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -99,6 +100,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
+            .navigationBarsPadding()
             .padding(horizontal = 14.dp)
             .padding(bottom = 10.dp)
             .verticalScroll(rememberScrollState()),
