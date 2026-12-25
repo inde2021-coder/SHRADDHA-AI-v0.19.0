@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import hashlib
 import re
 import sqlite3
 from contextlib import closing
