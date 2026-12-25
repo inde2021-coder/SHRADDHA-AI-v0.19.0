@@ -32,6 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -110,7 +113,11 @@ fun ShraddhaBottomNavigation(
         Box(
             modifier = Modifier.offset(y = (-17).dp).size(64.dp)
                 .clip(CircleShape)
-                .clickable { navController.navigate("voice") },
+                .clickable { navController.navigate("voice") }
+                .semantics {
+                    contentDescription = "Open Shraddha AI voice assistant"
+                    role = Role.Button
+                },
             contentAlignment = Alignment.Center
         ) {
             LiaOrb3D(
