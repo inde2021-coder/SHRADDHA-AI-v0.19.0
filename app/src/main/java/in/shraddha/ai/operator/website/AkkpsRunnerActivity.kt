@@ -649,9 +649,8 @@ class AkkpsRunnerActivity : Activity() {
             pendingAwdRepeaterUrl = web.url.orEmpty()
             pendingAwdRepeaterBaseline = result.optInt("baseline", -1)
             pendingAwdRepeaterSignature = result.optJSONArray("signature")?.toString()
-            web.postDelayed({
-                if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return@postDelayed
-                val verify = """
+            if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return@evaluateJavascript
+            val verify = """
                     (() => {
                       const aliases = {
                         "drying event dates":["drying event dates","drying events","drying date","सूखने की तारीखें","सूखने की घटना"],
@@ -676,15 +675,23 @@ class AkkpsRunnerActivity : Activity() {
                       const prefix=JSON.stringify(signature.slice(0,baseline))===JSON.stringify(expected);
                       return JSON.stringify({added:prefix && fields.length>baseline,after:fields.length});
                     })()
-                """.trimIndent()
-                    .replace("__SECTION__", JSONObject.quote(sectionLabel))
-                    .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
-                    .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
+            """.trimIndent()
+                .replace("__SECTION__", JSONObject.quote(sectionLabel))
+                .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
+                .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
+            """.trimIndent()
+                .replace("__SECTION__", JSONObject.quote(sectionLabel))
+                .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
+                .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
+            fun verifyAddedRow(attempt: Int) {
+                if (pendingAwdRepeaterSection != sectionLabel || pendingAwdRepeaterUrl != web.url.orEmpty()) return
                 web.evaluateJavascript(verify) { checkRaw ->
                     val check = runCatching { JSONObject(decode(checkRaw)) }.getOrNull()
                     if (check?.optBoolean("added") == true) {
                         pendingAwdRepeaterExpectedCount = check.optInt("after", -1)
                         status.text = "AWD में $sectionLabel की एक नई खाली row जुड़ी। अब इसी नई row के values voice command से दें; अभी कोई record submit नहीं हुआ।"
+                    } else if (attempt < 9) {
+                        web.postDelayed({ verifyAddedRow(attempt + 1) }, 350)
                     } else {
                         pendingAwdRepeaterSection = null
                         pendingAwdRepeaterUrl = null
@@ -694,7 +701,8 @@ class AkkpsRunnerActivity : Activity() {
                         status.text = "AWD row addition verify नहीं हुई। कोई values नहीं भरी गईं; page जाँचें।"
                     }
                 }
-            }, 350)
+            }
+            verifyAddedRow(0)
         }
     }
 
