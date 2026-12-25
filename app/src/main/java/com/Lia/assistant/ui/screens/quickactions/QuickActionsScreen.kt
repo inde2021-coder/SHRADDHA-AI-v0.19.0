@@ -119,7 +119,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         Column(
             modifier = modifier.fillMaxSize().nightSky()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 72.dp),
+                .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 136.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
