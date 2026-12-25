@@ -462,7 +462,7 @@ def verify_windows_command_postcondition(request, active_window_title: str = "",
                         not context_is_unique(after_labels, context)):
             return ()
         if message:
-            if expected != message:
+            if count_label(before_labels, message) != 0 or count_label(after_labels, message) != 1:
                 return ()
             after_edits = after_state.get("edit_fields")
             if not isinstance(after_edits, list):
