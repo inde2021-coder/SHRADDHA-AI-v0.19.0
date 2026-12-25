@@ -124,6 +124,29 @@ class CommandExecutionJournalInstrumentedTest {
         assertFalse(journal.hasUnresolvedSideEffects())
     }
 
+    @Test fun recoveryLookupIgnoresHistoricalCompletedPlansWithTheSameCapability() {
+        val capability = "u_visible_0123456789abcdef0123456789abcdef"
+        val completed = requireNotNull(journal.createPlanIfNew(
+            "Historical workflow with a shared capability",
+            listOf(CommandTaskStep("visible_step_old", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(completed.id, "visible_step_old"))
+        assertNotNull(journal.finish(
+            completed.id, "visible_step_old", CommandStepState.SUCCEEDED, "verified"
+        ))
+
+        val interrupted = requireNotNull(journal.createPlanIfNew(
+            "Current interrupted workflow with the shared capability",
+            listOf(CommandTaskStep("visible_step_new", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(interrupted.id, "visible_step_new"))
+        assertNotNull(journal.finish(
+            interrupted.id, "visible_step_new", CommandStepState.UNCERTAIN, "process_interrupted"
+        ))
+
+        assertEquals(interrupted.id, journal.findPlanIdByCapability(capability))
+    }
+
     @Test fun repeatedCapabilityAcrossHistoryReconcilesTheExactUncertainStep() {
         val capability = "u_visible_0123456789abcdef0123456789abcdef"
         val completed = requireNotNull(journal.createPlanIfNew(
