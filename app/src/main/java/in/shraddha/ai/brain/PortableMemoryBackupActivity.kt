@@ -24,7 +24,7 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
         root.addView(TextView(this).apply {
             text = "PORTABLE ENCRYPTED MEMORY BACKUP"
@@ -235,4 +235,7 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
         private const val REQUEST_SAVE = 8101
         private const val REQUEST_OPEN = 8102
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
