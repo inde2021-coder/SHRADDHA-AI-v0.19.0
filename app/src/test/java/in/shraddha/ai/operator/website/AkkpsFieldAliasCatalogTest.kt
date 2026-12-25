@@ -137,7 +137,6 @@ class AkkpsFieldAliasCatalogTest {
             "Other Fertilizers Name" to "otherFertilizerName",
             "Other Fertilizers Quantity (kg/acre)" to "otherFertilizerQuantity",
             "Other Fertilizers Applications" to "otherFertilizerApplications",
-            "Water Saved (%)" to "waterSaved",
             "Irrigation Decision Maker" to "irrigationDecisionMaker",
             "Irrigation Decision Maker's Gender" to "irrigationDecisionMakerSGender",
             "Does the plot have an Inlet and outlet / micro irrigation system?" to "doesThePlotHaveAnInletAndOutletMicroIrrigationSystem",
