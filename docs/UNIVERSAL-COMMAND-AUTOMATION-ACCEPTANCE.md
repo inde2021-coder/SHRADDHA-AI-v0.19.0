@@ -104,3 +104,13 @@ Source routing for an explicitly named PC command does not require the phone's A
 ## Current evidence boundary
 
 GitHub unit tests, Android emulator instrumentation, Android APK/AAB builds, Windows source tests, and Windows EXE packaging are CI evidence only. They do not establish physical OPPO Android 15 acceptance, physical Windows PC acceptance, or successful WhatsApp/Instagram/email actions on live accounts. Keep those results marked NOT RUN until the checks above are executed with sanctioned test accounts and the evidence is recorded.
+
+
+## Consolidated CI evidence — 2026-12-25
+
+- Main commit: `565e820b130806eec51b6f2f94cceb969d309eb2`.
+- Android CI run `51799939431`: API 34, API 35, Android unit tests and APK/AAB build passed; Android UI capture artifact `17854646753` was visually reviewed.
+- Android build and tests run `51799939449`: unit tests, debug APK, optimized ARM64 release APK, API 30 biometric ONNX/app-launch smoke test and Windows PC companion native checks passed.
+- Main branch comparison against the reviewed commit was identical.
+
+The physical OPPO Android 15, physical Windows UI Automation, and sanctioned WhatsApp/Instagram/email/browser account tests in the Results record remain NOT RUN until executed with approved devices and test accounts. CI must not be used to mark those manual gates complete.
