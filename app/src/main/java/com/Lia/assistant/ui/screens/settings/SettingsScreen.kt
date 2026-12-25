@@ -78,6 +78,7 @@ import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaAppState
+import com.Lia.assistant.ui.components.AssistantAvatarMedia
 import com.Lia.assistant.ui.components.AccessibilitySettingsRow
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
@@ -87,6 +88,7 @@ import com.Lia.assistant.ui.components.NovaSettingsRow
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.SerifFontFamily
+import `in`.shraddha.ai.R
 
 @Composable
 fun SettingsScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
@@ -218,20 +220,12 @@ private fun SettingsScreenContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(colors.accentGlow),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Avatar",
-                        tint = colors.accent,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                AssistantAvatarMedia(
+                    uri = appState.assistantAvatarUri,
+                    fallbackRes = R.drawable.shraddha_ai_avatar,
+                    contentDescription = "${appState.assistantName} अवतार",
+                    modifier = Modifier.size(58.dp).clip(CircleShape)
+                )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -239,7 +233,7 @@ private fun SettingsScreenContent(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     val personalityLabel = when (appState.personality.displayName.trim().lowercase()) {
