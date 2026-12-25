@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -370,7 +371,7 @@ fun ExpertStudioScreen(navController: NavController) {
 
     Column(
         modifier = Modifier.fillMaxSize().nightSky()
-            .navigationBarsPadding().verticalScroll(rememberScrollState())
+            .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
