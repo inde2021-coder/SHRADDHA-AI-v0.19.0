@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import asyncio
 import time
+import sqlite3
 from pathlib import Path
 
 from pc_companion.universal_command_endpoint import (
@@ -187,6 +188,39 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             self.request(), lambda req: True, lambda req: None, user_confirmed=True,
         )
         self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+
+    def test_false_dispatch_result_is_uncertain_and_never_replayed(self):
+        calls = []
+        first = self.endpoint.handle(
+            self.request(), lambda req: calls.append("dispatch") or False,
+            lambda req: None, user_confirmed=True,
+        )
+        second = self.endpoint.handle(
+            self.request(), lambda req: calls.append("retry") or True,
+            lambda req: None, user_confirmed=True,
+        )
+        self.assertEqual(first["outcome"], "UNKNOWN")
+        self.assertEqual(first["reason"], "dispatch_result_uncertain_do_not_retry")
+        self.assertEqual(second["outcome"], "UNKNOWN")
+        self.assertEqual(calls, ["dispatch"])
+
+    def test_verified_receipt_without_matched_evidence_is_treated_as_corrupt(self):
+        request = self.request()
+        with sqlite3.connect(self.endpoint._client.journal_path) as db:
+            db.execute(
+                "INSERT INTO browser_command_receipts "
+                "(idempotency_key, command_id, outcome, reason, evidence_json) "
+                "VALUES (?, ?, 'VERIFIED', 'tampered', '[]')",
+                (request["idempotencyKey"], request["commandId"]),
+            )
+        calls = []
+        response = self.endpoint.handle(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: None, user_confirmed=True,
+        )
+        self.assertEqual(response["outcome"], "UNKNOWN")
+        self.assertEqual(response["reason"], "journal_receipt_corrupt")
+        self.assertEqual(calls, [])
 
     def test_duplicate_uncertain_action_is_not_dispatched_twice(self):
         calls = []
@@ -581,6 +615,23 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 self.request(), dispatch, lambda req: stale, user_confirmed=True,
             )
             self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+        asyncio.run(scenario())
+
+    def test_async_false_dispatch_result_is_uncertain_and_never_replayed(self):
+        async def scenario():
+            calls = []
+            first = await self.endpoint.handle_async(
+                self.request(), lambda req: calls.append("dispatch") or asyncio.sleep(0, result=False),
+                lambda req: None, user_confirmed=True,
+            )
+            second = await self.endpoint.handle_async(
+                self.request(), lambda req: calls.append("retry") or asyncio.sleep(0, result=True),
+                lambda req: None, user_confirmed=True,
+            )
+            self.assertEqual(first["outcome"], "UNKNOWN")
+            self.assertEqual(first["reason"], "dispatch_result_uncertain_do_not_retry")
+            self.assertEqual(second["outcome"], "UNKNOWN")
+            self.assertEqual(calls, ["dispatch"])
         asyncio.run(scenario())
 
     def test_async_endpoint_does_not_report_success_on_transport_ack(self):
