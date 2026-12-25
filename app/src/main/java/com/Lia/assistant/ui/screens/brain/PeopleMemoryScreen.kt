@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.brain
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,7 +79,7 @@ fun PeopleMemoryScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
