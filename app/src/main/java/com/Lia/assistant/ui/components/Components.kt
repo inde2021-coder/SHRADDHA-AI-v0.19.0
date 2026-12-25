@@ -128,7 +128,7 @@ fun NovaButton(
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 96.dp, minHeight = 50.dp)
+            .defaultMinSize(minWidth = 96.dp, minHeight = 54.dp)
             .clip(buttonShape)
             .then(bgModifier)
             .clickable(enabled = enabled, onClick = onClick)
@@ -153,8 +153,8 @@ fun NovaButton(
                 text = text,
                 color = contentColor,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 softWrap = true,
@@ -251,7 +251,7 @@ fun NovaSectionHeader(
     val colors = LocalNovaColors.current
     Text(
         text = title.uppercase(),
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.sp,
         color = colors.accent,
@@ -282,7 +282,7 @@ fun NovaSettingsRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .then(clickableModifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -316,8 +316,8 @@ fun NovaSettingsRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     color = colors.textSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
