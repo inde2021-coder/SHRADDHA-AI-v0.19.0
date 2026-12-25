@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.language
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +73,7 @@ fun OfflineTranslationScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().navigationBarsPadding()
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
