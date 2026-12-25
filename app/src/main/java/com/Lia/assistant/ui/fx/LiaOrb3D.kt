@@ -200,7 +200,7 @@ private fun LiaOrb3DRuntimeShader(
 
     val time by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 6.28318f,
+        targetValue = if (reducedMotion) 0f else 6.28318f,
         animationSpec = infiniteRepeatable(
             animation = tween(timeDuration, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
