@@ -561,7 +561,7 @@ class UniversalVisibleTaskPlannerTest {
         )
         assertNull(result.error)
         assertEquals(3, result.steps.size)
-        assertEquals("Great work", result.steps.last().expectedVisibleText)
+        assertEquals("Comment posted", result.steps.last().expectedVisibleText)
         assertEquals("Photo by Rahul: sunset", result.steps.last().requiredContextText)
     }
 
