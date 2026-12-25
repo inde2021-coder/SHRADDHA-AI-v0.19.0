@@ -546,19 +546,23 @@ class UniversalVisibleTaskPlannerTest {
 
 
     @Test fun explicitCommentCanSubmitOnlyTheTypedUserComment() {
-        val socialScreen = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
-            "comment", "Comment", "", "Button", Rect(0,100,100,140), true, false, false, false
-        ))
+        val socialScreen = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements +
+            ScreenElement("comment", "Comment", "", "Button", Rect(0,100,100,140), true, false, false, false) +
+            ScreenElement("photo_context", "Photo by Rahul: sunset", "", "TextView",
+                Rect(0, 10, 300, 60), false, false, false, false)
+        )
         val plan = """{"steps":[
             {"action":"CLICK_TEXT","target":"Comment","expectedVisibleText":"Write a comment"},
             {"action":"TYPE_TEXT","target":"Comment field","value":"Great work"},
-            {"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Comment posted"}
+            {"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Comment posted","requiredContextText":"Photo by Rahul: sunset"}
         ]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(
             plan, "Instagram पर इस photo पर Great work comment करो", socialScreen
         )
         assertNull(result.error)
         assertEquals(3, result.steps.size)
+        assertEquals("Great work", result.steps.last().expectedVisibleText)
+        assertEquals("Photo by Rahul: sunset", result.steps.last().requiredContextText)
     }
 
     @Test fun mentioningAFeedPostDoesNotAuthorizePostingOrNegatedCommentSubmission() {
