@@ -179,9 +179,8 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         fallbackRes = R.drawable.shraddha_ai_avatar,
                         contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
-                            .size(orbDiameter * 0.74f)
+                            .size(orbDiameter * 0.88f)
                             .padding(4.dp)
-                            .clip(CircleShape)
                     )
                 }
 
