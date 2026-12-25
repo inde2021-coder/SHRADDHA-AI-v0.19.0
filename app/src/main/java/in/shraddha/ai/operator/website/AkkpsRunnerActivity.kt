@@ -2334,8 +2334,8 @@ class AkkpsRunnerActivity : Activity() {
               // Generic control opening is deliberately limited to read-only list/detail routes.
               // Creation and edit workflows have their own explicit handlers.
               const path=u.pathname.replace(/\/$/,'');
-              const readRoute=/^\/runner(?:\/(?:farmers|plots|awd-reports)(?:\/[^/]+)?)?$/.test(path);
-              if(!readRoute || /\/(?:new|create|edit|delete|upload|settings|logout)(?:\/|$)/i.test(path))
+              const readRoute=/^\\/runner(?:\\/(?:farmers|plots|awd-reports)(?:\\/[^/]+)?)?$/.test(path);
+              if(!readRoute || /\\/(?:new|create|edit|delete|upload|settings|logout)(?:\\/|$)/i.test(path))
                 return JSON.stringify({status:'route_not_read_only'});
               if(u.hash || u.searchParams.has('_method'))
                 return JSON.stringify({status:'unsupported_route'});
