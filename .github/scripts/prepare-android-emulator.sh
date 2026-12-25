@@ -120,7 +120,7 @@ else
   ACCEL_ARGS=(-accel off)
 fi
 
-ANDROID_I_WANT_MY_TCG=yes "$EMULATOR" -avd "$AVD_NAME" "${ACCEL_ARGS[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader -camera-back emulated -camera-front emulated -cores 2 -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
+ANDROID_I_WANT_MY_TCG=yes "$EMULATOR" -avd "$AVD_NAME" "${ACCEL_ARGS[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect -camera-back emulated -camera-front emulated -cores "${SHRADDHA_EMULATOR_CORES:-4}" -memory "$MEMORY_MB" -partition-size 4096 >"$EMULATOR_LOG" 2>&1 &
 echo "Started Android API $API_LEVEL emulator ($AVD_NAME, ${MEMORY_MB} MB RAM)."
 
 "$ADB" start-server
