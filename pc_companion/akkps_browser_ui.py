@@ -20,6 +20,10 @@ class AkkpsBrowserWindow:
         self.status = tk.StringVar(value="Browser not started")
         self.field_label = tk.StringVar()
         self.field_value = tk.StringVar()
+        self.file_action = tk.StringVar(value="Download document")
+        self.file_label = tk.StringVar()
+        self._observed_downloads = ()
+        self._observed_exports = ()
         self._build()
 
     def _build(self):
@@ -69,6 +73,23 @@ class AkkpsBrowserWindow:
         ttk.Button(workflows, text="Verify map layers", command=self.verify_map_layers).pack(side="left", padx=3)
         ttk.Button(workflows, text="Attach boundary KML…", command=self.attach_boundary_kml).pack(side="left", padx=3)
         ttk.Button(workflows, text="Upload boundary to AKKPS…", command=self.upload_boundary_kml).pack(side="left", padx=3)
+        files = ttk.LabelFrame(root, text="Observed documents and reports (same-origin only)", padding=8)
+        files.pack(fill="x", pady=(0, 8))
+        ttk.Combobox(
+            files, textvariable=self.file_action,
+            values=("Download document", "Export report"),
+            state="readonly", width=18
+        ).pack(side="left")
+        self.file_action_combo = files.winfo_children()[0]
+        self.file_action_combo.bind("<<ComboboxSelected>>", lambda _event: self._refresh_file_controls())
+        self.file_control_combo = ttk.Combobox(
+            files, textvariable=self.file_label, values=(), state="readonly", width=36
+        )
+        self.file_control_combo.pack(side="left", padx=6, fill="x", expand=True)
+        self.file_action_button = ttk.Button(
+            files, text="Download / Export…", command=self.download_or_export, state="disabled"
+        )
+        self.file_action_button.pack(side="left")
         self.output = tk.Text(root, wrap="word", height=22); self.output.pack(fill="both", expand=True)
         self.output.insert("end", "Open login → sign in manually → open Runner → inspect modules.\n")
         self.output.configure(state="disabled")
@@ -78,6 +99,69 @@ class AkkpsBrowserWindow:
         self.output.configure(state="normal"); self.output.delete("1.0", "end")
         self.output.insert("end", json.dumps(value, ensure_ascii=False, indent=2)[:24000])
         self.output.configure(state="disabled")
+        if isinstance(value, dict) and ("downloads" in value or "exports" in value):
+            self._observed_downloads = tuple(value.get("downloads", ()))
+            self._observed_exports = tuple(value.get("exports", ()))
+            self._refresh_file_controls()
+
+    def _refresh_file_controls(self):
+        is_export = self.file_action.get() == "Export report"
+        values = self._observed_exports if is_export else self._observed_downloads
+        self.file_control_combo["values"] = values
+        if self.file_label.get() not in values:
+            self.file_label.set(values[0] if values else "")
+        self.file_action_button["state"] = "normal" if values else "disabled"
+
+    def download_or_export(self):
+        label = self.file_label.get().strip()
+        if not label:
+            messagebox.showinfo(
+                "No observed file control",
+                "Inspect an authenticated AKKPS page first. Only exact visible same-origin controls are offered.",
+                parent=self.window
+            )
+            return
+        is_export = self.file_action.get() == "Export report"
+        title = "Export AKKPS report" if is_export else "Download AKKPS document"
+        initial = "AKKPS-report" if is_export else "AKKPS-document"
+        destination = filedialog.asksaveasfilename(
+            parent=self.window, title=title, initialfile=initial,
+            defaultextension="",
+            filetypes=[
+                ("Supported documents", "*.pdf *.csv *.xlsx *.xls *.docx *.doc *.kml *.zip *.png *.jpg *.jpeg"),
+                ("All files", "*.*")
+            ]
+        )
+        if not destination:
+            return
+        action_word = "export" if is_export else "download"
+        if not messagebox.askyesno(
+            "Confirm AKKPS file action",
+            f"{action_word.title()} the exact observed control {label!r} and save it to:\n{destination}\n\n"
+            "Only the approved AKKPS origin is allowed. No record will be submitted.",
+            parent=self.window
+        ):
+            return
+        try:
+            if is_export:
+                result = self.operator.export_report_after_confirmation(
+                    label, destination, "EXPORT AKKPS REPORT"
+                )
+            else:
+                result = self.operator.download_document_after_confirmation(
+                    label, destination, "DOWNLOAD AKKPS DOCUMENT"
+                )
+            self.status.set(
+                f"Verified {action_word}: {result.get('file_name')} • {result.get('bytes')} bytes"
+            )
+            self._show(result)
+            messagebox.showinfo(
+                "AKKPS file saved",
+                f"Verified file saved to:\n{destination}\n\nNo record was submitted.",
+                parent=self.window
+            )
+        except Exception as exc:
+            messagebox.showerror("AKKPS file action blocked", str(exc), parent=self.window)
 
     def start(self):
         try:
