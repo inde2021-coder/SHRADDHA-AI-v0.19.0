@@ -2267,11 +2267,11 @@ class AkkpsRunnerActivity : Activity() {
             val item = fields.optJSONObject(i) ?: continue
             item.optString("label").takeIf { it.isNotBlank() }?.let(candidates::add)
         }
-        val actions = inventory.optJSONArray("actions") ?: JSONArray()
+        val actions = currentInventory.optJSONArray("actions") ?: JSONArray()
         for (i in 0 until actions.length()) {
             actions.optJSONObject(i)?.optString("label")?.takeIf { it.isNotBlank() }?.let(candidates::add)
         }
-        val modules = inventory.optJSONArray("modules") ?: JSONArray()
+        val modules = currentInventory.optJSONArray("modules") ?: JSONArray()
         for (i in 0 until modules.length()) {
             modules.optJSONObject(i)?.optString("label")?.takeIf { it.isNotBlank() }?.let(candidates::add)
         }
