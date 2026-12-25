@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.appbuilder
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -120,7 +121,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         }
     }
 
-    Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("विज़ुअल ऐप बिल्डर", style = MaterialTheme.typography.headlineSmall)
         Text("दोबारा उपयोग होने वाले Android UI कंपोनेंट से अपनी स्क्रीन बनाएँ।")
         OutlinedTextField(projectName, { projectName = it.take(80) }, placeholder = { Text("ऐप / प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
