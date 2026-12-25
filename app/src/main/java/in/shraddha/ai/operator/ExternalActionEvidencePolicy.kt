@@ -84,7 +84,8 @@ internal object ExternalActionEvidencePolicy {
                     if (textIsSeparateStatus) " ${element.text}" else ""
             )
             listOf(
-                Regex("(^|[^a-z])you\\s*[:•]([^a-z]|$)"),
+                // Sender attribution ("You:") is not proof that the provider accepted
+                // the message. Require an explicit provider status instead.
                 Regex("(^|[^a-z])sent([^a-z]|$)"),
                 Regex("(^|[^a-z])delivered([^a-z]|$)"),
                 Regex("(^|[^a-z])read([^a-z]|$)"),
