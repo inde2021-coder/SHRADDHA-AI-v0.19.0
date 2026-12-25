@@ -217,7 +217,7 @@ PY
     scroll_more_page() {
       local direction="$1"
       if [[ "$direction" == "down" ]]; then
-        "$ADB" -s "$SERIAL" shell input swipe 540 1480 540 620 450
+        "$ADB" -s "$SERIAL" shell input swipe 540 1350 540 700 450
       else
         "$ADB" -s "$SERIAL" shell input swipe 540 700 540 1350 450
       fi
