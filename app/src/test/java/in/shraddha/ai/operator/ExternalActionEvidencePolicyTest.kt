@@ -31,10 +31,16 @@ class ExternalActionEvidencePolicyTest {
 
     @Test fun instagramDirectMessageRequiresNewMessageInSameConversation() {
         val before = screen("com.instagram.android", element("Rahul"))
-        val after = screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul"))
+        val after = screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "Sent • You: Hello Rahul"))
         assertTrue(verify("com.instagram.android", before, after))
+        val senderAttributionOnly = screen(
+            "com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul")
+        )
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
+            before, senderAttributionOnly, "Hello Rahul", "Rahul"
+        ))
         assertFalse(verify("com.instagram.android", before,
-            screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul"), element("Hello Rahul", description = "You: Hello Rahul"))))
+            screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "Sent • You: Hello Rahul"), element("Hello Rahul", description = "Sent • You: Hello Rahul"))))
     }
 
     @Test fun emailRequiresSentFolderAndMessageAndRecipientEvidence() {
