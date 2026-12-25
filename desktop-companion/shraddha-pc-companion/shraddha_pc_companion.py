@@ -1047,8 +1047,11 @@ def remote_action_approval_summary(action: dict) -> str:
         "key_press": lambda: ("Close the active window; save unsaved work first (local confirmation required)."
             if action.get("chord") == "alt+f4" else
             "Keyboard shortcut: " + str(action.get("chord", ""))[:40]),
-        "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
-        "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
+        "type": lambda: "Target field: " + redact_ocr_text(str(action.get("target", "")))[:100] +
+            " | text: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
+        "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120] +
+            (" | context: " + redact_ocr_text(str(action.get("requiredContextText", "")))[:120] if action.get("requiredContextText") else "") +
+            (" | message: " + redact_ocr_text(str(action.get("expectedMessageText", "")))[:180] if action.get("expectedMessageText") else ""),
         "ocr_click": lambda: "Find and click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "ocr_double_click": lambda: "Find and double-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
@@ -2003,7 +2006,7 @@ def claim_remote_action_id(seen: dict, sender_id: str, action_id: str, limit: in
     return True
 
 
-async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> str:
+async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = False, file_root: str = "", offline_model=None, preapproved: bool = False) -> str:
     if not validate_action(action, allow_typing, allow_ocr, file_root, offline_model):
         return "blocked_unsupported_or_invalid_action"
 
@@ -2661,7 +2664,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             if len(targets) != 1:
                 return "typing_blocked_missing_or_ambiguous_field"
             preview = redact_ocr_text(text)[:120]
-            if not await asyncio.to_thread(confirm, f"Fill the exact PC field {label!r} in {title!r} with {preview!r}?"):
+            if not preapproved and not await asyncio.to_thread(confirm, f"Fill the exact PC field {label!r} in {title!r} with {preview!r}?"):
                 return "typing_rejected_by_pc_user"
             targets = matching_edits()
             if len(targets) != 1:
@@ -2960,7 +2963,8 @@ async def run_once(args) -> None:
                                 before_state_holder["value"] = before_state
                             try:
                                 dispatched_result = await execute_action(
-                                    action, args.allow_typing, args.allow_ocr, args.file_root, offline_model
+                                    action, args.allow_typing, args.allow_ocr, args.file_root, offline_model,
+                                    preapproved=True
                                 )
                             except Exception as exc:
                                 dispatched_result = "action_error:" + type(exc).__name__
