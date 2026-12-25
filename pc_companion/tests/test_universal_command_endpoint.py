@@ -80,7 +80,25 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         failed = windows_accessibility_command_response(
             "windows_action_0004", False, fresh | {"action_id": "windows_action_0004"}, dispatched, dispatched + 3, "open_app"
         )
-        self.assertEqual(failed["outcome"], "REJECTED")
+        self.assertEqual(failed["outcome"], "UNKNOWN")
+        self.assertEqual(failed["reason"], "windows_action_result_uncertain_do_not_retry")
+
+    def test_failed_windows_action_with_success_looking_evidence_stays_uncertain(self):
+        dispatched = time.time_ns() // 1_000_000
+        evidence = {
+            "source": "windows_accessibility",
+            "action_id": "windows_action_0005",
+            "action_kind": "open_app",
+            "target_application": "windows.desktop",
+            "observed_at_epoch_ms": dispatched + 2,
+            "target_window": "Notepad",
+            "kind": "APP_LAUNCH_CONFIRMED",
+        }
+        response = windows_accessibility_command_response(
+            "windows_action_0005", False, evidence, dispatched, dispatched + 3, "open_app"
+        )
+        self.assertEqual(response["outcome"], "UNKNOWN")
+        self.assertEqual(response["evidence"], [])
 
     def test_back_action_requires_fresh_action_bound_postcondition(self):
         dispatched = time.time_ns() // 1_000_000
