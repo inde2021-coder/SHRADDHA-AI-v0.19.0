@@ -148,21 +148,21 @@ class ShareToLiaActivity : Activity() {
     private fun renderInbox(inbox: File, imported: List<File>) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dpUi(24), dpUi(24), dpUi(24), dpUi(24))
             setBackgroundColor(0xFF07111D.toInt())
         }
         root.addView(TextView(this).apply {
             text = "SHRADDHA AI • MEDIA INBOX"
             textSize = 18f
             setTextColor(0xFFEAF7FF.toInt())
-            setPadding(0, 0, 0, 8)
+            setPadding(0, 0, 0, dpUi(8))
         })
         root.addView(TextView(this).apply {
             text = if (imported.isEmpty()) "कोई नई media file import नहीं हुई। नीचे पहले से सुरक्षित files दिखाई गई हैं।"
             else "${imported.size} file(s) सुरक्षित रूप से app-private storage में import हुईं।"
             textSize = 13f
             setTextColor(0xFF8EDFE0.toInt())
-            setPadding(0, 0, 0, 18)
+            setPadding(0, 0, 0, dpUi(18))
         })
         // Keep the inbox screen bounded even when the user has accumulated many old shares.
         val files = inbox.listFiles()?.asSequence()
@@ -181,7 +181,7 @@ class ShareToLiaActivity : Activity() {
         files.forEach { file ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(14, 14, 14, 14)
+                setPadding(dpUi(14), dpUi(14), dpUi(14), dpUi(14))
                 setBackgroundColor(0xFF122337.toInt())
                 val lp = LinearLayout.LayoutParams(-1, -2)
                 lp.bottomMargin = 12
@@ -218,7 +218,7 @@ class ShareToLiaActivity : Activity() {
                 text = "${file.name}\n${"%.2f".format(file.length() / (1024.0 * 1024.0))} MB"
                 setTextColor(0xFFEAF7FF.toInt())
                 textSize = 13f
-                setPadding(0, 8, 0, 4)
+                setPadding(0, dpUi(8), 0, dpUi(4))
             })
             card.addView(TextView(this).apply {
                 text = "Saved privately • ${if (isImage) "Image" else "Video"}"
@@ -233,7 +233,7 @@ class ShareToLiaActivity : Activity() {
                 gravity = Gravity.CENTER
                 textSize = 14f
                 setTextColor(0xFFFFFFFF.toInt())
-                setPadding(18, 16, 18, 16)
+                setPadding(dpUi(18), dpUi(16), dpUi(18), dpUi(16))
                 setBackgroundColor(0xFF176174.toInt())
                 setOnClickListener {
                     SocialShareHandoff.requestPublisher(imported, inbox)
@@ -249,10 +249,13 @@ class ShareToLiaActivity : Activity() {
             gravity = Gravity.CENTER
             textSize = 14f
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(18, 16, 18, 16)
+            setPadding(dpUi(18), dpUi(16), dpUi(18), dpUi(16))
             setBackgroundColor(0xFF24364A.toInt())
             setOnClickListener { finish() }
         })
         setContentView(ScrollView(this).apply { addView(root) })
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
