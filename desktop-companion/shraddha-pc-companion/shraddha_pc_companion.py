@@ -906,6 +906,13 @@ class PcActionJournal:
         return None if row is None else {"action_kind": row[0], "state": row[1], "outcome_code": row[2]}
 
 
+CRITICAL_STARTUP_HEALTH_COMPONENTS = frozenset({
+    "pc-action-journal",
+    "pc-action-recovery",
+    "universal-command-journal",
+})
+
+
 def inspect_pc_startup_health(action_journal, command_endpoint, file_root=""):
     """Inspect app-owned journals and the optional user-approved file root before remote actions."""
     results = []
@@ -2858,7 +2865,7 @@ async def run_once(args) -> None:
             print(f"Startup health [{level}] {item['component']}: {item['detail']}")
         critical_health = [
             item for item in startup_health
-            if item["component"] in {"pc-action-journal", "universal-command-journal"} and not item["healthy"]
+            if item["component"] in CRITICAL_STARTUP_HEALTH_COMPONENTS and not item["healthy"]
         ]
         if critical_health:
             raise RuntimeError("PC startup health failed; remote actions are withheld. Preserve the journals for recovery.")
