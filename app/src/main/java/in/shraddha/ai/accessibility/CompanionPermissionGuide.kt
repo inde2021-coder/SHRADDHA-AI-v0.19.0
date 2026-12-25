@@ -56,8 +56,8 @@ object CompanionPermissionGuide {
 
     fun statusMessage(context: Context): String =
         if (isAccessibilityEnabled(context)) {
-            "Accessibility चालू है। Android स्क्रीन observation और UI actions उपलब्ध हैं।"
+            "Accessibility चालू है। Shraddha सामान्य installed apps की उपलब्ध accessibility screen पढ़कर controls चला सकती है। Secure screens, CAPTCHA, protected windows और custom/canvas controls Android द्वारा सीमित हो सकते हैं।"
         } else {
-            "Accessibility बंद है। इसे Settings में स्वयं चालू करें; अनुमति के बिना UI automation नहीं चलेगा।"
+            "Accessibility बंद है। इसे Settings में स्वयं चालू करें; अनुमति के बिना installed apps की screen observation या UI automation नहीं चलेगा।"
         }
 }
