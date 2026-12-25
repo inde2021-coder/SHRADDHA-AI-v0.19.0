@@ -85,8 +85,8 @@ class CommandExecutionJournalInstrumentedTest {
             "Open browser and send approved message",
             listOf(CommandTaskStep("visible_step_0", capability, "CLICK_TEXT"))
         ))
-        assertEquals(created.id, journal.findPlanIdByCapability(capability))
         assertNotNull(journal.markRunning(created.id, "visible_step_0"))
+        assertEquals(created.id, journal.findPlanIdByCapability(capability))
         assertNotNull(journal.finish(
             created.id, "visible_step_0", CommandStepState.UNCERTAIN, "process_interrupted"
         ))
