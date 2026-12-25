@@ -49,6 +49,7 @@ class AkkpsBrowserWindow:
         ttk.Button(form, text="Preview", command=self.preview_fill).grid(row=0, column=4, padx=4)
         ttk.Button(form, text="Fill Exact Field", command=self.fill_field).grid(row=0, column=5, padx=4)
         ttk.Button(form, text="Submit Record…", command=self.submit).grid(row=0, column=6, padx=4)
+        ttk.Button(form, text="Unlock after record review…", command=self.unlock_submit_after_review).grid(row=0, column=7, padx=4)
         form.columnconfigure(1, weight=1); form.columnconfigure(3, weight=1)
         batch = ttk.LabelFrame(root, text="Batch field entry (JSON: exact visible label → value)", padding=8)
         batch.pack(fill="x", pady=(0, 8))
@@ -477,6 +478,23 @@ class AkkpsBrowserWindow:
                 messagebox.showwarning("Verify saved record", "The result is uncertain. The submit may have reached the server. Re-open the relevant AKKPS list and check before any retry.", parent=self.window)
         except Exception as exc:
             messagebox.showerror("Submission blocked", str(exc), parent=self.window)
+
+    def unlock_submit_after_review(self):
+        if not messagebox.askyesno(
+            "Confirm manual record review",
+            "Have you opened the AKKPS record list and checked whether the previous entry exists? "
+            "Only unlock if you have verified the previous submit outcome.",
+            parent=self.window,
+        ):
+            return
+        try:
+            unlocked = self.operator.acknowledge_submit_review("I CHECKED AKKPS RECORD LIST")
+            if unlocked:
+                self.status.set("Manual review acknowledged. A new submit can be prepared after checking all fields.")
+            else:
+                self.status.set("इस AKKPS route पर कोई pending submit lock नहीं मिला।")
+        except Exception as exc:
+            messagebox.showerror("Manual review not recorded", str(exc), parent=self.window)
 
     def close_browser(self):
         try: self.operator.close()
