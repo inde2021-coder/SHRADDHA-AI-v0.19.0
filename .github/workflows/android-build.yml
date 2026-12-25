@@ -170,7 +170,8 @@ jobs:
         if: github.head_ref != 'integration/shraddha-complete-coding-v2' && github.ref != 'refs/heads/integration/shraddha-complete-coding-v2'
         env:
           SHRADDHA_EMULATOR_READY_TIMEOUT_SECONDS: "1200"
-        run: bash .github/scripts/prepare-android-emulator.sh 30 default shraddha-api30 2048
+        run: SHRADDHA_EMULATOR_CORES: "4"
+        run: bash .github/scripts/prepare-android-emulator.sh 30 default shraddha-api30 4096
 
       - name: Run biometric ONNX and app launch smoke test
         if: github.head_ref != 'integration/shraddha-complete-coding-v2' && github.ref != 'refs/heads/integration/shraddha-complete-coding-v2'
