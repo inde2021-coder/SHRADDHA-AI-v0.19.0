@@ -4,6 +4,7 @@ import android.content.Intent
 import com.Lia.assistant.action.MessageReviewActivity
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +49,7 @@ fun CommunicationHubScreen(navController: NavController) {
     var status by remember { mutableStateOf("SMS/WhatsApp संदेश भेजने से पहले प्राप्तकर्ता और संदेश का पूरा पाठ जाँचकर पुष्टि करें।") }
 
     Column(
-        Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
