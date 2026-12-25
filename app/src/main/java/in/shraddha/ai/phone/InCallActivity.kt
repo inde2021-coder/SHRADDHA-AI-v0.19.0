@@ -37,7 +37,7 @@ class InCallActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 48, 32, 48)
+            setPadding(dpUi(32), dpUi(48), dpUi(32), dpUi(48))
             setBackgroundColor(0xFF07131D.toInt())
         }
         root.addView(TextView(this).apply {
@@ -49,14 +49,14 @@ class InCallActivity : AppCompatActivity() {
             textSize = 25f
             setTextColor(-1)
             gravity = Gravity.CENTER
-            setPadding(0, 28, 0, 10)
+            setPadding(0, dpUi(28), 0, dpUi(10))
         }
         root.addView(callerLabel)
         stateLabel = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFB6CDD2.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 30)
+            setPadding(0, 0, 0, dpUi(30))
         }
         root.addView(stateLabel)
         root.addView(action("Answer call") { ShraddhaInCallService.activeCall?.answer(VideoProfile.STATE_AUDIO_ONLY) })
@@ -73,7 +73,7 @@ class InCallActivity : AppCompatActivity() {
             textSize = 12f
             setTextColor(0xFFFFC78A.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 26, 0, 0)
+            setPadding(0, dpUi(26), 0, 0)
         })
         setContentView(root)
         val filter = IntentFilter(ShraddhaInCallService.ACTION_CALL_STATE)
@@ -95,7 +95,7 @@ class InCallActivity : AppCompatActivity() {
             setStroke(1, if (isEnd) 0xFFFFA3AD.toInt() else 0xFF8AF1F1.toInt())
         }
         elevation = 8f
-        setPadding(20, 14, 20, 14)
+        setPadding(dpUi(20), dpUi(14), dpUi(20), dpUi(14))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 }
         setOnClickListener { action() }
     }
@@ -124,4 +124,7 @@ class InCallActivity : AppCompatActivity() {
         runCatching { unregisterReceiver(stateReceiver) }
         super.onDestroy()
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
