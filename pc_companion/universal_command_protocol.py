@@ -476,6 +476,8 @@ class BrowserProtocolClient:
                                        "idempotency_key_command_id_mismatch")
             if prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
                 return prior
+            if prior is not None and prior.reason == "journal_receipt_corrupt":
+                return CommandResponse(request.commandId, "UNKNOWN", "journal_receipt_corrupt")
             return CommandResponse(request.commandId, "UNKNOWN",
                                    "uncertain_prior_attempt_do_not_retry")
 
