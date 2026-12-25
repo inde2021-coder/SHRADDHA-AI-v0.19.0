@@ -183,7 +183,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: android-instrumentation-reports
-          path: app/build/reports/androidTests/connected/
+          path: |
+            app/build/reports/androidTests/connected/
+            ${{ runner.temp }}/emulator-api-30.log
           if-no-files-found: ignore
 
       - name: Upload debug APK
