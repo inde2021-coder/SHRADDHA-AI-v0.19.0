@@ -2,6 +2,7 @@ package com.Lia.assistant.ui.screens.plugins
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -253,7 +254,7 @@ fun PluginManagerScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "लाइब्रेरी और प्लगइन केंद्र", navigationIcon = {
