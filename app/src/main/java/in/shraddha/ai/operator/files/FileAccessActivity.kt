@@ -46,9 +46,9 @@ class FileAccessActivity : Activity() {
         val assistantName = NovaPreferences.getString(
             this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME
         ).trim().ifBlank { AssistantBrand.NAME }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,24,24,24); setBackgroundColor(0xFF07131D.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpUi(24), dpUi(24), dpUi(24), dpUi(24)); setBackgroundColor(0xFF07131D.toInt()) }
         root.addView(TextView(this).apply { text = "$assistantName • FILE ACCESS"; textSize = 20f; setTextColor(Color.WHITE) })
-        root.addView(TextView(this).apply { text = "AI केवल आपके द्वारा चुने गए फ़ोल्डर/Android media permission में फ़ाइलें खोजेगा।"; setTextColor(0xFF73DDE7.toInt()); setPadding(0,8,0,14) })
+        root.addView(TextView(this).apply { text = "AI केवल आपके द्वारा चुने गए फ़ोल्डर/Android media permission में फ़ाइलें खोजेगा।"; setTextColor(0xFF73DDE7.toInt()); setPadding(0, dpUi(8), 0, dpUi(14)) })
         root.addView(button("Media फ़ाइल permission माँगें") { requestMediaPermissions() })
         root.addView(button("फ़ोल्डर की अनुमति दें (एक बार)") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 41) })
         filename = field("उदाहरण: Rahul.jpg या invoice.pdf"); root.addView(filename)
@@ -67,7 +67,7 @@ class FileAccessActivity : Activity() {
         root.addView(button("फ़ाइल का नाम बदलें") { renameSelected() })
         root.addView(button("चुनी हुई फ़ाइलें Delete करें") { deleteSelected() })
         root.addView(button("चुनी हुई फ़ाइलें Share / Upload करें") { shareSelected() })
-        status = TextView(this).apply { setTextColor(0xFFE6F5F7.toInt()); text = "फ़ाइल का पूरा नाम दें। समान नाम की कई फ़ाइलें हों तो सही फ़ाइल चुननी होगी।"; setPadding(0,16,0,16) }
+        status = TextView(this).apply { setTextColor(0xFFE6F5F7.toInt()); text = "फ़ाइल का पूरा नाम दें। समान नाम की कई फ़ाइलें हों तो सही फ़ाइल चुननी होगी।"; setPadding(0, dpUi(16), 0, dpUi(16)) }
         root.addView(status)
         root.addView(button("बंद करें") { finish() })
         val outer = ScrollView(this); outer.addView(root); setContentView(outer)
@@ -783,7 +783,7 @@ class FileAccessActivity : Activity() {
 
     private fun field(hintText: String) = EditText(this).apply {
         hint = hintText; setTextColor(Color.WHITE); setHintTextColor(0xFF8BAFB8.toInt())
-        setPadding(16, 12, 16, 12)
+        setPadding(dpUi(16), dpUi(12), dpUi(16), dpUi(12))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF102A36.toInt()); cornerRadius = 18f; setStroke(1, 0xFF2D8490.toInt())
         }
@@ -795,8 +795,11 @@ class FileAccessActivity : Activity() {
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF38C7D2.toInt()); cornerRadius = 18f; setStroke(1, 0xFF8AF1F1.toInt())
         }
-        elevation = 7f; setPadding(18, 12, 18, 12)
+        elevation = 7f; setPadding(dpUi(18), dpUi(12), dpUi(18), dpUi(12))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
         setOnClickListener { action() }
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
