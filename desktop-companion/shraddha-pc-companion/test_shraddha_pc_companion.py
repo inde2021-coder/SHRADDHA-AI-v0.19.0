@@ -1496,6 +1496,40 @@ class PcWorkspaceRecursiveSearchPrivacyTests(unittest.TestCase):
 
 
 class PcActionJournalTests(unittest.TestCase):
+    def test_uncertain_actions_can_be_listed_without_changing_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = PcActionJournal(Path(folder) / "actions.sqlite3")
+            self.assertTrue(journal.claim("android-device-1", "action_1234567890", "click_text"))
+            restarted = PcActionJournal(Path(folder) / "actions.sqlite3")
+            pending = restarted.list_uncertain()
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(pending[0]["action_id"], "action_1234567890")
+            self.assertEqual(restarted.get("android-device-1", "action_1234567890")["state"], "uncertain")
+
+    def test_operator_evidence_hash_requires_bounded_regular_non_symlink_file(self):
+        import tempfile
+        import hashlib
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            evidence = Path(folder) / "observation.txt"
+            evidence.write_bytes(b"operator inspected target window")
+            self.assertEqual(hash_operator_evidence_file(str(evidence)),
+                             hashlib.sha256(b"operator inspected target window").hexdigest())
+            self.assertRaises(ValueError, hash_operator_evidence_file, "")
+            link = Path(folder) / "evidence-link.txt"
+            try:
+                link.symlink_to(evidence)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable on this host")
+            self.assertRaises(ValueError, hash_operator_evidence_file, str(link))
+            empty = Path(folder) / "empty.txt"
+            empty.write_bytes(b"")
+            self.assertRaises(ValueError, hash_operator_evidence_file, str(empty))
+            oversized = Path(folder) / "large.bin"
+            oversized.write_bytes(b"x" * (5 * 1024 * 1024 + 1))
+            self.assertRaises(ValueError, hash_operator_evidence_file, str(oversized))
+
+
     def test_action_id_claim_survives_process_restart_and_completed_action_cannot_replay(self):
         import tempfile
         from pathlib import Path
