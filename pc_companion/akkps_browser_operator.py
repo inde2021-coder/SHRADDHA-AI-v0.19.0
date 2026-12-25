@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlparse, urljoin
 import json
 import re
 import hashlib
+import sqlite3
 import time
 
 ALLOWED_HOSTS = {"www.akkps.ngo", "akkps.ngo"}
@@ -421,6 +422,66 @@ def _safe_runner_location(url: str) -> tuple[str, str]:
     return f"https://{parsed.hostname}{path}", "AKKPS LOGIN"
 
 
+class AkkpsSubmitAttemptJournal:
+    """Content-free durable lock preventing duplicate AKKPS record submissions."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self.path, timeout=5) as db:
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS submit_attempts (
+                    route_key TEXT PRIMARY KEY,
+                    state TEXT NOT NULL CHECK(state IN ('in_progress','uncertain','verified')),
+                    updated_at INTEGER NOT NULL
+                )
+            """)
+
+    def claim(self, route_key: str) -> bool:
+        if not isinstance(route_key, str) or not route_key or len(route_key) > 512:
+            raise ValueError("invalid_submit_route_key")
+        with sqlite3.connect(self.path, timeout=5) as db:
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute(
+                "SELECT 1 FROM submit_attempts WHERE route_key = ?", (route_key,)
+            ).fetchone():
+                return False
+            db.execute(
+                "INSERT INTO submit_attempts(route_key,state,updated_at) VALUES(?,?,?)",
+                (route_key, "in_progress", int(time.time())),
+            )
+        return True
+
+    def finish(self, route_key: str, state: str) -> bool:
+        if state not in {"uncertain", "verified"}:
+            raise ValueError("invalid_submit_terminal_state")
+        with sqlite3.connect(self.path, timeout=5) as db:
+            cursor = db.execute(
+                "UPDATE submit_attempts SET state=?,updated_at=? "
+                "WHERE route_key=? AND state='in_progress'",
+                (state, int(time.time()), route_key),
+            )
+        return cursor.rowcount == 1
+
+    def release_before_dispatch(self, route_key: str) -> bool:
+        with sqlite3.connect(self.path, timeout=5) as db:
+            cursor = db.execute(
+                "DELETE FROM submit_attempts WHERE route_key=? AND state='in_progress'",
+                (route_key,),
+            )
+        return cursor.rowcount == 1
+
+    def acknowledge_manual_review(self, route_key: str) -> bool:
+        with sqlite3.connect(self.path, timeout=5) as db:
+            cursor = db.execute(
+                "DELETE FROM submit_attempts WHERE route_key=?",
+                (route_key,),
+            )
+        return cursor.rowcount == 1
+
+
 class AkkpsBrowserOperator:
     """Visible, human-in-the-loop browser session for AKKPS/TerraMark."""
 
@@ -436,6 +497,9 @@ class AkkpsBrowserOperator:
         self._boundary_reopen_in_progress = False
         self._pending_document_upload = None
         self._pending_boundary_upload = None
+        self._submit_journal = AkkpsSubmitAttemptJournal(
+            self.profile_dir / "akkps_submit_journal.sqlite3"
+        )
 
     @property
     def page(self):
@@ -830,6 +894,8 @@ class AkkpsBrowserOperator:
         page = self.page
         before_url = page.url
         validate_runner_url(before_url)
+        parsed_before = urlparse(before_url)
+        route_key = f"{parsed_before.hostname}{parsed_before.path}"
         forms = page.locator("form:visible")
         if forms.count() != 1:
             raise RuntimeError(f"Expected exactly one visible form; found {forms.count()}. Refusing submission.")
@@ -857,8 +923,16 @@ class AkkpsBrowserOperator:
         if len(matched) != 1:
             raise RuntimeError(f"Expected one explicit final Submit control; found {len(matched)}. Refusing submission.")
         button = matched[0]
+        # A previous verified, uncertain, or interrupted submit on this route
+        # remains locked across app restarts until the operator checks the record list.
+        if not self._submit_journal.claim(route_key):
+            raise RuntimeError(
+                "A previous AKKPS submit on this route is still locked. "
+                "Check the AKKPS record list, then explicitly acknowledge the review before a new submit."
+            )
         response = None
         clicked = False
+        click_attempted = False
         try:
             with page.expect_response(
                 lambda item: (
@@ -887,14 +961,30 @@ class AkkpsBrowserOperator:
             )
         except Exception:
             record_id = None
+        terminal_state = "verified" if record_id else "uncertain"
+        if not self._submit_journal.finish(route_key, terminal_state):
+            return {
+                "clicked": True, "before_url": before_url,
+                "after_url": page.url if not page.is_closed() else before_url,
+                "server_record_verified": False, "record_id": None,
+                "outcome": "uncertain", "automatic_retry": False,
+                "journal_error": "submit_lock_persistence_failed",
+            }
         return {
             "clicked": True, "before_url": before_url,
             "after_url": page.url if not page.is_closed() else before_url,
             "server_record_verified": bool(record_id), "record_id": record_id,
-            "outcome": "verified" if record_id else "uncertain",
-            "automatic_retry": False
+            "outcome": terminal_state, "automatic_retry": False
         }
 
+    def acknowledge_submit_review(self, confirmation: str) -> bool:
+        """Unlock one route only after the operator explicitly checks the AKKPS record list."""
+        if confirmation != "I CHECKED AKKPS RECORD LIST":
+            raise PermissionError("Exact manual record-review confirmation is required.")
+        current_url = validate_runner_url(self.page.url)
+        parsed = urlparse(current_url)
+        route_key = f"{parsed.hostname}{parsed.path}"
+        return self._submit_journal.acknowledge_manual_review(route_key)
 
     def _awd_section(self, section_label: str):
         """Resolve one exact AWD section container; never fall back to the whole form."""
