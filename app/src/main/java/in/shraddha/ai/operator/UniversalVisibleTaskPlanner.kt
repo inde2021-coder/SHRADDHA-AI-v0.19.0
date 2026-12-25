@@ -86,8 +86,17 @@ object UniversalVisibleTaskPlanner {
                 ?: return Result(error = "Step $index में unsupported action है।")
             val target = item.optString("target").trim()
             val value = item.optString("value")
-            val expected = item.optString("expectedVisibleText").trim()
+            var expected = item.optString("expectedVisibleText").trim()
             val requestedContext = item.optString("requiredContextText").trim()
+            val normalizedTarget = target.lowercase(Locale.ROOT).trim()
+            val isCommentPostControl = normalizedTarget in setOf("post", "post button", "पोस्ट", "पोस्ट बटन")
+            val typedCommentBeforeAction = steps.lastOrNull {
+                it.action == OperatorActionType.TYPE_TEXT
+            }?.value.orEmpty()
+            val explicitCommentFlow = isCommentPostControl && typedCommentBeforeAction.isNotBlank() &&
+                userCommand.contains(typedCommentBeforeAction, ignoreCase = true) &&
+                listOf("comment", "कमेंट", "टिप्पणी").any { userCommand.contains(it, ignoreCase = true) }
+            if (explicitCommentFlow) expected = typedCommentBeforeAction
             if (target.length > 120 || value.length > 1000 || expected.length > 120 || requestedContext.length > 160) {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
@@ -185,6 +194,17 @@ object UniversalVisibleTaskPlanner {
                             }
                         } else if (!isExplicitHighImpactIntent(userCommand, target, expected, steps)) {
                             return Result(error = "इस public/destructive action के लिए command में exact intent और visible postcondition आवश्यक है।")
+                        }
+                        if (explicitCommentFlow) {
+                            requiredContext = requestedContext
+                            if (requiredContext.isBlank()) {
+                                return Result(error = "Comment पोस्ट करने से पहले उसी post का exact visible context देना आवश्यक है।")
+                            }
+                            if (!screenMayHaveChanged &&
+                                !OperatorPostconditionPolicy.hasUniqueVisibleContext(snapshot, requiredContext)) {
+                                return Result(error = "Comment target का post context स्क्रीन पर exact और unique नहीं है।")
+                            }
+                            explicitlyAuthorized = true
                         }
                     }
                 }
