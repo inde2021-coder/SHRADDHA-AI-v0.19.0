@@ -408,10 +408,18 @@ class BrowserProtocolClient:
         command_id, outcome, reason, raw_evidence = row
         try:
             evidence_data = json.loads(raw_evidence)
-            evidence = tuple(CommandEvidence(**item) for item in evidence_data)
+            # Validate persisted receipts through the same strict wire decoder
+            # used for remote responses. SQLite contents may be truncated,
+            # manually edited, or left incompatible by a future schema change.
+            return CommandResponse.from_wire({
+                "protocolVersion": PROTOCOL_VERSION,
+                "commandId": command_id,
+                "outcome": outcome,
+                "reason": reason,
+                "evidence": evidence_data,
+            })
         except (TypeError, ValueError, json.JSONDecodeError):
             return CommandResponse(command_id, "UNKNOWN", "journal_receipt_corrupt")
-        return CommandResponse(command_id, outcome, reason, evidence)
 
     def _claim(self, request):
         with closing(self._connect()) as db, db:
