@@ -61,13 +61,13 @@ class OfficialLibraryDownloadActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12, 8, 12, 8)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         header.addView(TextView(this).apply {
             text = pageTitle
             textSize = 16f
-            setPadding(8, 12, 8, 12)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(Button(this).apply {
             text = "DOWNLOAD HISTORY"
@@ -81,7 +81,7 @@ class OfficialLibraryDownloadActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Official page • Downloads require confirmation • Files are saved only; never auto-installed or executed"
             textSize = 11f
-            setPadding(8, 4, 8, 8)
+            setPadding(dp(8), dp(4), dp(8), dp(8))
         })
 
         val downloadPanel = LinearLayout(this).apply {
@@ -869,6 +869,9 @@ class OfficialLibraryDownloadActivity : Activity() {
         }
         return actualBytes == expectedBytes && actualSha256.equals(expectedSha256, ignoreCase = true)
     }
+
+    /** Convert layout spacing from dp to Android View pixel units. */
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "Unknown"
