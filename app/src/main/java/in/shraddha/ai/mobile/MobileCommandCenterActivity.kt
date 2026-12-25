@@ -546,7 +546,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             minLines = 5
             maxLines = 12
             gravity = android.view.Gravity.TOP
-            setPadding(16, 14, 16, 14)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF102A36.toInt()); cornerRadius = 18f; setStroke(1, 0xFF2D8490.toInt())
             }
