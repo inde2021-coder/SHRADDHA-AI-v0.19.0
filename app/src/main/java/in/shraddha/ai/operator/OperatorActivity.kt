@@ -1224,7 +1224,7 @@ Rules:
             val name = labels[which].substringAfter(" • ")
             val steps = profile.workflows[name].orEmpty()
             val vars = field("Variable values: customer_name=Rahul, phone=...")
-            val container = LinearLayout(this).apply { setPadding(24, 12, 24, 0); addView(vars) }
+            val container = LinearLayout(this).apply { setPadding(dpUi(24), dpUi(12), dpUi(24), 0); addView(vars) }
             val checkpointResult = AdaptiveWorkflowRunner(this) { }.resumableCheckpointResult(profile, name)
             val checkpoint = checkpointResult.getOrNull()
             val checkpointError = checkpointResult.exceptionOrNull()?.message
@@ -1291,7 +1291,7 @@ Rules:
     }
     private fun field(hintText: String) = EditText(this).apply {
         hint = hintText; setHintTextColor(0xFF8BAFB8.toInt()); setTextColor(0xFFF0FBFC.toInt()); textSize = 14f
-        setSingleLine(true); setPadding(16, 12, 16, 12)
+        setSingleLine(true); setPadding(dpUi(16), dpUi(12), dpUi(16), dpUi(12))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF102A36.toInt()); cornerRadius = 18f; setStroke(1, 0xFF2D8490.toInt())
         }
@@ -1303,7 +1303,7 @@ Rules:
             setColor(0xFF38C7D2.toInt()); cornerRadius = 18f; setStroke(1, 0xFF8AF1F1.toInt())
         }
         elevation = 7f
-        setPadding(18, 10, 18, 10)
+        setPadding(dpUi(18), dpUi(10), dpUi(18), dpUi(10))
         setOnClickListener { click() }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
     }
     private fun sendWindowsWorkflowControl(command: String) {
@@ -1435,4 +1435,7 @@ Rules:
             }
         }.start()
     }
+
+    private fun dpUi(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
 }
