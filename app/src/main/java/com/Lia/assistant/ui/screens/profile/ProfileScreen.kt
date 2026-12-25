@@ -83,7 +83,7 @@ fun ProfileScreen(
             Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp)
 
         Box(
             modifier = Modifier.align(Alignment.CenterHorizontally).size(avatarSize)
@@ -101,7 +101,7 @@ fun ProfileScreen(
         Text(
             "${assistantName.uppercase()} अवतार",
             color = colors.accent,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
@@ -117,7 +117,7 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(18.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column {
-                Text("आपका डिस्प्ले नाम", fontSize = 13.sp, color = colors.textSecondary)
+                Text("आपका डिस्प्ले नाम", fontSize = 14.sp, color = colors.textSecondary)
                 Spacer(modifier = Modifier.height(8.dp))
                 NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = "अपना नाम लिखें")
                 Spacer(modifier = Modifier.height(12.dp))
