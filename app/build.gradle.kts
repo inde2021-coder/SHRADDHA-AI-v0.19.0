@@ -67,6 +67,16 @@ android {
             // Keep one copy in the APK; runtime smoke tests validate the selected ABI.
             pickFirsts += "**/libonnxruntime.so"
         }
+        resources {
+            // Desktop runtime binaries are unusable on Android. Excluding them
+            // avoids shipping macOS and Windows ONNX runtimes inside every APK.
+            excludes += setOf(
+                "/sherpa-onnx/native/osx-x64/**",
+                "/sherpa-onnx/native/osx-aarch64/**",
+                "/sherpa-onnx/native/win-x64/**",
+                "/sherpa-onnx/native/win-arm64/**"
+            )
+        }
     }
 
     // Release signing is configured only when CI signing secrets are present.
