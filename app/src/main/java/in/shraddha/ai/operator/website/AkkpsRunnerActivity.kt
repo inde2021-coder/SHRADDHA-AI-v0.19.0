@@ -924,8 +924,11 @@ class AkkpsRunnerActivity : Activity() {
                       ]).filter(e=>e.getClientRects().length && getComputedStyle(e).display!=="none" &&
                         getComputedStyle(e).visibility!=="hidden" && norm(e.innerText||e.getAttribute("aria-label"))===key);
                       if(options.length!==1) return JSON.stringify({status:"option_ambiguous",count:options.length});
-                      options[0].click();
-                      return JSON.stringify({status:"clicked"});
+                      const option=options[0];
+                      const optionId=option.id||"";
+                      option.click();
+                      window.__akkpsLastChosenOption={id:optionId,text:String(option.innerText||option.getAttribute("aria-label")||"").trim()};
+                      return JSON.stringify({status:"clicked",optionId});
                     })()
                 """.trimIndent().replace("__QUERY__", JSONObject.quote(query))
                     .replace("__LABEL__", JSONObject.quote(fieldLabel))
@@ -949,7 +952,18 @@ class AkkpsRunnerActivity : Activity() {
                                   });
                                   if(matches.length!==1) return JSON.stringify({status:"field_changed"});
                                   const value=String(matches[0].value||"").trim();
-                                  return JSON.stringify({status:norm(value)===key?"selected":"selection_unverified",value});
+                                  const chosen=window.__akkpsLastChosenOption;
+                                  const activeId=matches[0].getAttribute("aria-activedescendant")||"";
+                                  const selectedOption=chosen?.id?document.getElementById(chosen.id):null;
+                                  const semanticSelection=!!chosen && (
+                                    (!!chosen.id && activeId===chosen.id) ||
+                                    (!!selectedOption && (
+                                      selectedOption.getAttribute("aria-selected")==="true" ||
+                                      selectedOption.getAttribute("aria-checked")==="true"
+                                    ))
+                                  );
+                                  window.__akkpsLastChosenOption=null;
+                                  return JSON.stringify({status:norm(value)===key && semanticSelection?"selected":"selection_unverified",value,semanticSelection});
                                 })()
                             """.trimIndent().replace("__QUERY__", JSONObject.quote(query))
                                 .replace("__LABEL__", JSONObject.quote(fieldLabel))
