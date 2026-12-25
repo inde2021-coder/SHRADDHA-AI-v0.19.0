@@ -167,7 +167,7 @@ fun OnboardingScreen(
 
                 Text(
                     text = page.description,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
                     lineHeight = 22.sp,
