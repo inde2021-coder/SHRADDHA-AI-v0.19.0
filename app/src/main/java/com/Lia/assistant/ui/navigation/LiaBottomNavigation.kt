@@ -157,7 +157,7 @@ private fun NavItem(
         )
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             color = if (isSelected) colors.accent else colors.textSecondary
         )
     }
