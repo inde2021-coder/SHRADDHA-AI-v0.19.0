@@ -50,7 +50,7 @@ class RemoteWorkflowJournal:
                 raise RuntimeError("Workflow journal checkpoint is invalid; refusing recovery.")
             in_flight = item.get("in_flight")
             if type(in_flight) is not bool:
-                continue
+                raise RuntimeError("Workflow journal in-flight marker is invalid; refusing recovery.")
             timestamp = item.get("updated_at", 0)
             try:
                 timestamp_value = float(timestamp)
