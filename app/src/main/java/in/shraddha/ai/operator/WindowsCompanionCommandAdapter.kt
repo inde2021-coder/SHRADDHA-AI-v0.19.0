@@ -13,8 +13,10 @@ internal object WindowsCompanionActionPayload {
             OperatorActionType.CLICK_TEXT -> {
                 if (target.isBlank() || target.length > 120 ||
                     step.expectedVisibleText.isBlank() || step.expectedVisibleText.length > 120) return null
-                if (UniversalServiceRoutes.isExternalMutationTarget(target) &&
-                    step.requiredContextText.isBlank()) return null
+                val highImpactTarget = Regex(
+                    "(?i)\\b(send|post|publish|share|forward|follow|unfollow|comment|like|delete|remove|submit|pay|transfer|purchase|buy)\\b|भेज|प्रकाशित|शेयर|फॉलो|कमेंट|लाइक|हटाएं|सबमिट|भुगतान"
+                ).containsMatchIn(target)
+                if (highImpactTarget && step.requiredContextText.isBlank()) return null
                 JSONObject()
                     .put("kind", "click_text")
                     .put("text", target)
