@@ -868,11 +868,16 @@ class PcActionJournal:
     def finish(self, sender_id: str, action_id: str, outcome_code: str) -> bool:
         if not isinstance(outcome_code, str) or not re.fullmatch(r"[A-Za-z0-9_:-]{1,160}", outcome_code):
             return False
+        # A dispatched action without verified postconditions may already have
+        # changed the desktop. Keep it in recovery instead of silently clearing
+        # the startup gate; only definitive verified/rejected outcomes are terminal.
+        terminal = outcome_code in {"verified", "rejected"}
+        next_state = "finished" if terminal else "uncertain"
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             cursor = db.execute(
-                "UPDATE pc_actions SET state='finished', outcome_code=?, updated_at=? "
+                "UPDATE pc_actions SET state=?, outcome_code=?, updated_at=? "
                 "WHERE sender_id=? AND action_id=? AND state='running'",
-                (outcome_code, int(time.time()), sender_id, action_id)
+                (next_state, outcome_code, int(time.time()), sender_id, action_id)
             )
             db.commit()
             return cursor.rowcount == 1
