@@ -54,9 +54,16 @@ trap 'status=$?; if (( status != 0 )); then dump_diagnostics; fi' EXIT
 "$ADB" -s "$SERIAL" shell df -h /data || true
 "$ADB" devices -l
 
-# Build instrumentation APKs without invoking UTP/ddmlib device installation.
-# The runner has intermittently misreported API 30 as API 1 during split-APK install.
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain --stacktrace
+# Both APKs are built before emulator startup so Gradle/JVM work does not compete
+# with the TCG guest during package installation and ONNX execution.
+APP_APK="app/build/outputs/apk/debug/app-debug.apk"
+TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+for apk in "$APP_APK" "$TEST_APK"; do
+  if [[ ! -s "$apk" ]]; then
+    echo "ERROR: expected prebuilt instrumentation artifact is missing: $apk"
+    exit 1
+  fi
+done
 
 api_level="$( "$ADB" -s "$SERIAL" shell getprop ro.build.version.sdk | tr -d "\r" )"
 echo "Verified Android API level: $api_level"
@@ -66,8 +73,8 @@ if ! [[ "$api_level" =~ ^[0-9]+$ ]] || (( api_level < 26 )); then
 fi
 
 echo "Installing app and instrumentation APKs with direct ADB install..."
-"$ADB" -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
-"$ADB" -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+"$ADB" -s "$SERIAL" install --no-streaming -r "$APP_APK"
+"$ADB" -s "$SERIAL" install --no-streaming -r "$TEST_APK"
 
 echo "Running the focused biometric ONNX instrumentation smoke test..."
 # Keep hosted CI fast and deterministic; the full Android instrumentation suite is reserved for Android Studio/device validation.
@@ -90,7 +97,7 @@ fi
 echo "Focused biometric ONNX smoke test passed."
 
 echo "Installing and launching the production debug APK..."
-"$ADB" -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
+"$ADB" -s "$SERIAL" install --no-streaming -r "$APP_APK"
 "$ADB" -s "$SERIAL" shell monkey -p in.shraddha.ai 1
 for attempt in 1 2 3 4 5 6; do
   if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
