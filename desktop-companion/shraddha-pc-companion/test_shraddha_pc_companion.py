@@ -412,11 +412,21 @@ class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
         self.assertFalse(validate_action({"kind": "open_app", "appName": "unknown executable"}))
 
     def test_remote_action_approval_summary_shows_details_and_redacts_secrets(self):
-        typed = remote_action_approval_summary({"kind": "type", "text": "Enter OTP: 123456"})
+        typed = remote_action_approval_summary({
+            "kind": "type", "target": "Search field", "text": "Enter OTP: 123456"
+        })
         self.assertIn("Action: type", typed)
-        self.assertIn("Text to type", typed)
+        self.assertIn("Target field: Search field", typed)
         self.assertNotIn("123456", typed)
         self.assertIn("संवेदनशील OCR", typed)
+
+        click = remote_action_approval_summary({
+            "kind": "click_text", "text": "Send", "requiredContextText": "Rahul",
+            "expectedMessageText": "Hello Rahul"
+        })
+        self.assertIn("Visible control label: Send", click)
+        self.assertIn("context: Rahul", click)
+        self.assertIn("message: Hello Rahul", click)
 
         write = remote_action_approval_summary({
             "kind": "file_write", "path": "notes.txt", "content": "UPI PIN 4321", "overwrite": True
