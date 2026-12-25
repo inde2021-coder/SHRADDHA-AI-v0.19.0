@@ -1496,6 +1496,26 @@ class PcWorkspaceRecursiveSearchPrivacyTests(unittest.TestCase):
 
 
 class PcActionJournalTests(unittest.TestCase):
+    def test_unverified_outcomes_remain_uncertain_and_block_startup_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = PcActionJournal(Path(folder) / "actions.sqlite3")
+            self.assertTrue(journal.claim("android-device-1", "action_1234567890", "click_text"))
+            self.assertTrue(journal.finish("android-device-1", "action_1234567890", "unknown"))
+            record = journal.get("android-device-1", "action_1234567890")
+            self.assertEqual(record["state"], "uncertain")
+            self.assertEqual(journal.uncertain_count(), 1)
+            self.assertFalse(journal.claim("android-device-1", "action_1234567890", "click_text"))
+
+    def test_only_definitive_verified_or_rejected_outcomes_clear_running_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = PcActionJournal(Path(folder) / "actions.sqlite3")
+            self.assertTrue(journal.claim("android-device-1", "action_verified_123", "click_text"))
+            self.assertTrue(journal.finish("android-device-1", "action_verified_123", "verified"))
+            self.assertEqual(journal.get("android-device-1", "action_verified_123")["state"], "finished")
+            self.assertTrue(journal.claim("android-device-1", "action_reject_1234", "click_text"))
+            self.assertTrue(journal.finish("android-device-1", "action_reject_1234", "rejected"))
+            self.assertEqual(journal.get("android-device-1", "action_reject_1234")["state"], "finished")
+
     def test_uncertain_actions_can_be_listed_without_changing_state(self):
         with tempfile.TemporaryDirectory() as folder:
             journal = PcActionJournal(Path(folder) / "actions.sqlite3")
