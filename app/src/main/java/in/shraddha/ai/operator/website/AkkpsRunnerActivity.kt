@@ -46,7 +46,6 @@ class AkkpsRunnerActivity : Activity() {
     private val liveScreenHandler = Handler(Looper.getMainLooper())
     private var liveScreenPolling = false
     private var lastLiveScreenRevision = -1L
-    private var latestSafePageInventory: JSONObject? = null
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
@@ -2232,7 +2231,6 @@ class AkkpsRunnerActivity : Activity() {
                         put(JSONObject().put("label", currentModule.label).put("path", currentModule.basePath).put("active", true))
                     }
                 })
-            latestSafePageInventory = safeInventory
             if (route != null) runCatching {
                 AkkpsPageInventory.save(this, safeInventory)
                 AkkpsObservedModuleInventoryStore(this).registerObserved(observedRoutes)
@@ -2331,6 +2329,8 @@ class AkkpsRunnerActivity : Activity() {
               const u=new URL(e.href,location.href);
               if(u.protocol!=='https:' || u.origin!==location.origin || !u.pathname.startsWith('/runner/'))
                 return JSON.stringify({status:'unsafe_route'});
+              if(u.username || u.password || e.target && e.target!=='_self' || e.hasAttribute('download'))
+                return JSON.stringify({status:'unsafe_navigation_mode'});
               const target=u.href;
               e.click();
               return JSON.stringify({status:'dispatched',target});
