@@ -60,7 +60,10 @@ class RemoteActionCancellationRegistry:
             entry = self._entries.get(key)
             if entry is not None:
                 return not entry.event.is_set()
-            self._make_room_locked()
+            # Never evict an unexpired cancellation tombstone or active action:
+            # doing so could allow a delayed action to cross the dispatch boundary.
+            if len(self._entries) >= self._max_entries:
+                return False
             self._entries[key] = _Entry(expires_at=now + self._ttl)
             return True
 
@@ -74,7 +77,11 @@ class RemoteActionCancellationRegistry:
             self._prune_locked(now)
             entry = self._entries.get(key)
             if entry is None:
-                self._make_room_locked()
+                # If full, fail closed rather than evicting an earlier cancel
+                # tombstone. The sender must treat an undeliverable cancel as
+                # an uncertain outcome, never as a confirmed cancellation.
+                if len(self._entries) >= self._max_entries:
+                    return False
                 entry = _Entry(expires_at=now + self._ttl)
                 self._entries[key] = entry
             if entry.dispatched:
@@ -90,7 +97,7 @@ class RemoteActionCancellationRegistry:
         with self._lock:
             self._prune_locked(self._clock())
             entry = self._entries.get((peer_id, action_id))
-            return entry is None or entry.event.is_set()
+            return entry is not None and entry.event.is_set()
 
     def mark_dispatched(self, peer_id: str, action_id: str) -> bool:
         """Atomically cross the dispatch boundary unless cancellation already won."""
@@ -111,10 +118,6 @@ class RemoteActionCancellationRegistry:
             return
         with self._lock:
             self._entries.pop((peer_id, action_id), None)
-
-    def _make_room_locked(self) -> None:
-        while len(self._entries) >= self._max_entries:
-            self._entries.popitem(last=False)
 
     def __len__(self) -> int:
         with self._lock:
