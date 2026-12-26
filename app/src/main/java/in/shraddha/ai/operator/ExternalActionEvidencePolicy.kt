@@ -78,11 +78,12 @@ internal object ExternalActionEvidencePolicy {
             // Delivery state must come from accessibility metadata, not the message body.
             // Otherwise a user-authored message such as "I sent it" can impersonate a
             // platform delivery marker and produce a false success.
-            val textIsSeparateStatus = !normalize(element.text).contains(expected)
-            val metadata = normalize(
-                "${element.description} ${element.hintText}" +
-                    if (textIsSeparateStatus) " ${element.text}" else ""
-            )
+            val metadata = listOf(element.description, element.hintText, element.text)
+                // Ignore every accessibility field that also contains the message body.
+                // This prevents a body such as "I sent it" from impersonating status text
+                // regardless of whether Android exposes it as text, contentDescription or hint.
+                .filterNot { normalize(it).contains(expected) }
+                .joinToString(" ") { normalize(it) }
             listOf(
                 // Sender attribution ("You:") is not proof that the provider accepted
                 // the message. Require an explicit provider status instead.
