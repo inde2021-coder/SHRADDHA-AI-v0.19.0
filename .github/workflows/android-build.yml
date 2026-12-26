@@ -100,6 +100,8 @@ jobs:
         working-directory: voice-engine
       - name: Test satellite model pack manifest and download safety
         run: python -m unittest discover -s pc_companion/tests -p 'test_satellite_model_pack.py' -v
+      - name: Test Windows remote action cancellation and verified endpoint policies
+        run: python -m unittest -v pc_companion.tests.test_remote_action_cancellation pc_companion.tests.test_universal_command_endpoint
 
       - name: Check patch whitespace
         run: git diff --check
