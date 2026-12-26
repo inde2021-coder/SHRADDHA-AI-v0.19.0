@@ -544,3 +544,43 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_submit_journal_persists_uncertain_and_verified_locks_until_manual_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal_path = Path(folder) / "submit.sqlite3"
+            journal = AkkpsSubmitAttemptJournal(journal_path)
+            route = "www.akkps.ngo/runner/farmers/new"
+            self.assertTrue(journal.claim(route))
+            self.assertFalse(journal.acknowledge_manual_review(route))
+            self.assertTrue(journal.finish(route, "uncertain"))
+            reopened = AkkpsSubmitAttemptJournal(journal_path)
+            self.assertFalse(reopened.claim(route))
+            self.assertTrue(reopened.acknowledge_manual_review(route))
+            self.assertTrue(reopened.claim(route))
+            self.assertTrue(reopened.finish(route, "verified"))
+            self.assertFalse(journal.claim(route))
+            self.assertTrue(journal.acknowledge_manual_review(route))
+            self.assertTrue(journal.claim(route))
+
+    def test_submit_journal_manual_review_can_recover_prior_process_crash(self):
+        import os
+        import sqlite3
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "submit.sqlite3"
+            journal = AkkpsSubmitAttemptJournal(path)
+            route = "www.akkps.ngo/runner/awd-reports/new"
+            self.assertTrue(journal.claim(route))
+            with sqlite3.connect(path) as db:
+                db.execute(
+                    "UPDATE submit_attempts SET owner_pid=? WHERE route_key=?",
+                    (os.getpid() + 100000, route),
+                )
+            reopened = AkkpsSubmitAttemptJournal(path)
+            self.assertTrue(reopened.acknowledge_manual_review(route))
+
+    def test_submit_journal_requires_valid_terminal_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = AkkpsSubmitAttemptJournal(Path(folder) / "submit.sqlite3")
+            self.assertTrue(journal.claim("www.akkps.ngo/runner/plots/new"))
+            with self.assertRaises(ValueError):
+                journal.finish("www.akkps.ngo/runner/plots/new", "rejected")
