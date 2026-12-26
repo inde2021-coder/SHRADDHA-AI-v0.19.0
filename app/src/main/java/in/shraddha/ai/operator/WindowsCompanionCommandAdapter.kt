@@ -38,13 +38,14 @@ internal fun windowsActionPayload(step: OperatorStep): Map<String, Any?>? {
 }
 
 class WindowsCompanionCommandAdapter(
-    private val executeVerified: (OperatorStep, Boolean) -> Boolean
+    private val executeVerified: (OperatorStep, Boolean) -> Boolean,
+    private val executeVerifiedCancellable: ((OperatorStep, Boolean, () -> Boolean) -> Boolean)? = null
 ) : UniversalCommandAdapter {
     constructor(executeVerified: (OperatorStep) -> Boolean) : this({ step, _ ->
         executeVerified(step)
     })
 
-    constructor() : this({ step, _ ->
+    constructor() : this({ _, _ -> false }, { step, _, isCancelled ->
         val eligible = `in`.shraddha.ai.link.DeviceLinkManager.pairedDevices().filter {
             it.online && it.platform.contains("windows", ignoreCase = true) &&
                 `in`.shraddha.ai.link.DeviceLinkManager.isE2ETrusted(it.id)
@@ -54,7 +55,8 @@ class WindowsCompanionCommandAdapter(
             val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
                 eligible.single().id, org.json.JSONObject(payload), timeoutMs = 45_000L,
                 // The Windows receiver always requires its own local approval.
-                requiresUserConfirmation = true
+                requiresUserConfirmation = true,
+                shouldCancel = isCancelled
             )
             result?.ok == true && result.outcome == "VERIFIED"
         }
@@ -77,12 +79,18 @@ class WindowsCompanionCommandAdapter(
         "edge", "chrome", "powershell", "terminal", "settings"
     )
 
-    override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
+    override fun execute(step: OperatorStep, confirmed: Boolean): Boolean =
+        execute(step, confirmed) { false }
+
+    override fun execute(step: OperatorStep, confirmed: Boolean, isCancelled: () -> Boolean): Boolean {
         if (step.action !in supportedActions) return false
         val payload = windowsActionPayload(step) ?: return false
         if (!`in`.shraddha.ai.link.RemoteActionRequestPolicy.isValidWindowsAction(payload)) return false
         if (step.action == OperatorActionType.OPEN_APP &&
             step.target.trim().lowercase(java.util.Locale.ROOT) !in verifiedAppTargets) return false
-        return runCatching { executeVerified(step, confirmed) }.getOrDefault(false)
+        return runCatching {
+            executeVerifiedCancellable?.invoke(step, confirmed, isCancelled)
+                ?: executeVerified(step, confirmed)
+        }.getOrDefault(false)
     }
 }

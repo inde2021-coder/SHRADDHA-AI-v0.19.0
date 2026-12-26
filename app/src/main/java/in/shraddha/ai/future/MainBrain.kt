@@ -756,6 +756,12 @@ class MainBrain(
                 ) else step
                 commandAdapters.execute(routed, confirmed)
             },
+            executeVerifiedCancellable = { step, confirmed, isCancelled ->
+                val routed = if (step.preferredPlatform == null) step.copy(
+                    preferredPlatform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+                ) else step
+                commandAdapters.execute(routed, confirmed, isCancelled)
+            },
             audit = audit,
             shouldCancel = { cancellationRequested || isExecutionCancelled() },
             beforeExecute = { workflowId, action ->
