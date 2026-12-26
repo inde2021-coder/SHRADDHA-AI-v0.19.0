@@ -306,7 +306,13 @@ class OfficialLibraryDownloadActivity : Activity() {
             return
         }
         try {
-            contentResolver.takePersistableUriPermission(uri, grantedFlags and requiredGrantFlags)
+            contentResolver.takePersistableUriPermission(
+                uri,
+                grantedFlags and (
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+            )
         } catch (error: Exception) {
             if (error is SecurityException || error is IllegalArgumentException) {
                 Toast.makeText(
