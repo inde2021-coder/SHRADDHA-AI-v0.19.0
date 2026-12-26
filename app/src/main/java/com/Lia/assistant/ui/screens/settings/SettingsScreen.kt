@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.settings
-            .navigationBarsPadding().imePadding()
 import `in`.shraddha.ai.brain.PersistentChatMemory
 
 import androidx.compose.foundation.background
@@ -184,7 +183,7 @@ private fun SettingsScreenContent(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .imePadding()
+            .navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp)
     ) {
