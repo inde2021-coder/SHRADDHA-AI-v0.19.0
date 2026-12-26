@@ -8,6 +8,7 @@ explicitly confirmed operation.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import unquote, urlparse, urljoin
 import os
@@ -430,7 +431,7 @@ class AkkpsSubmitAttemptJournal:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             db.execute("PRAGMA busy_timeout=5000")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS submit_attempts (
@@ -447,7 +448,7 @@ class AkkpsSubmitAttemptJournal:
     def claim(self, route_key: str) -> bool:
         if not isinstance(route_key, str) or not route_key or len(route_key) > 512:
             raise ValueError("invalid_submit_route_key")
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             db.execute("PRAGMA busy_timeout=5000")
             db.execute("BEGIN IMMEDIATE")
             if db.execute(
@@ -463,7 +464,7 @@ class AkkpsSubmitAttemptJournal:
     def finish(self, route_key: str, state: str) -> bool:
         if state not in {"uncertain", "verified"}:
             raise ValueError("invalid_submit_terminal_state")
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             cursor = db.execute(
                 "UPDATE submit_attempts SET state=?,updated_at=? "
                 "WHERE route_key=? AND state='in_progress'",
@@ -472,7 +473,7 @@ class AkkpsSubmitAttemptJournal:
         return cursor.rowcount == 1
 
     def release_before_dispatch(self, route_key: str) -> bool:
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             cursor = db.execute(
                 "DELETE FROM submit_attempts WHERE route_key=? AND state='in_progress'",
                 (route_key,),
@@ -480,7 +481,7 @@ class AkkpsSubmitAttemptJournal:
         return cursor.rowcount == 1
 
     def acknowledge_manual_review(self, route_key: str) -> bool:
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             row = db.execute(
                 "SELECT state,owner_pid FROM submit_attempts WHERE route_key=?",
                 (route_key,),
