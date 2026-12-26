@@ -1211,9 +1211,9 @@ class PcCompanionApp:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return
             if not self.remote_action_cancellations.register(peer_id, action_id):
-                self.status_var.set("Remote action cancelled before Windows dispatch.")
+                self.status_var.set("Remote action rejected before Windows dispatch; cancellation state unavailable or action already cancelled.")
                 self._send_e2e_message(peer_id, "remote_action_result",
-                    {"ok": False, "outcome": "REJECTED", "result": "Cancelled before local dispatch; no action was executed."},
+                    {"ok": False, "outcome": "REJECTED", "result": "Action was not dispatched because it was cancelled or safe cancellation tracking was unavailable."},
                     action_id, action_kind)
                 self.remote_action_cancellations.complete(peer_id, action_id)
                 return
