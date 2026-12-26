@@ -1,5 +1,5 @@
 package com.Lia.assistant.ui.screens.orb
-
+            .navigationBarsPadding()
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -48,6 +48,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import java.util.Calendar
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun OrbStyleScreen(
