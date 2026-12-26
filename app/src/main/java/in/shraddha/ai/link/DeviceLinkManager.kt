@@ -182,6 +182,23 @@ object DeviceLinkManager {
     private class PendingRemoteAction(val peerId: String, val actionKind: String) {
         val completed = CountDownLatch(1)
         @Volatile var result: RemoteActionResult? = null
+        private var terminal = false
+
+        @Synchronized
+        fun complete(value: RemoteActionResult): Boolean {
+            if (terminal) return false
+            result = value
+            terminal = true
+            completed.countDown()
+            return true
+        }
+
+        /** Atomically closes the correlation window; a late result can no longer complete it. */
+        @Synchronized
+        fun expire(): RemoteActionResult? {
+            terminal = true
+            return result
+        }
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
     private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
@@ -644,17 +661,23 @@ object DeviceLinkManager {
                                     )
                                     val succeeded = decision.success
                                     val resultText = decision.result
-                                    pendingRemoteActions[actionId]?.let { pending ->
-                                        if (RemoteActionResultPolicy.matches(
-                                                pending.peerId, actionId, pending.actionKind,
-                                                peerId, actionId, actionKind
-                                            )) {
-                                            pending.result = RemoteActionResult(
-                                                peerId, actionId, actionKind, succeeded, resultText,
-                                                decision.outcome, decision.automaticRetry, evidence
-                                            )
-                                            pending.completed.countDown()
-                                        }
+                                    val pending = pendingRemoteActions[actionId]
+                                    val correlatedResult = pending?.takeIf {
+                                        RemoteActionResultPolicy.matches(
+                                            it.peerId, actionId, it.actionKind,
+                                            peerId, actionId, actionKind
+                                        )
+                                    }?.let {
+                                        it.complete(RemoteActionResult(
+                                            peerId, actionId, actionKind, succeeded, resultText,
+                                            decision.outcome, decision.automaticRetry, evidence
+                                        ))
+                                    } == true
+                                    if (!correlatedResult) {
+                                        // Late, duplicate, or unsolicited results must never reach
+                                        // workflow callbacks after their original wait has ended.
+                                        onStatus?.invoke("Late or unrequested remote action result ignored.")
+                                        return
                                     }
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
                                     onRemoteActionResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText)
@@ -1404,6 +1427,8 @@ object DeviceLinkManager {
         try {
             if (!sendActionWithId(targetDeviceId, actionId, action, requiresUserConfirmation)) return null
             if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                val completedResult = pending.expire()
+                if (completedResult != null) return completedResult
                 val decision = RemoteActionResultPolicy.uncertainTimeout()
                 return RemoteActionResult(
                     targetDeviceId, actionId, actionKind, decision.success,
@@ -1413,6 +1438,8 @@ object DeviceLinkManager {
             return pending.result
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
+            val completedResult = pending.expire()
+            if (completedResult != null) return completedResult
             val decision = RemoteActionResultPolicy.uncertainTimeout(
                 "Waiting for the authenticated Windows result was interrupted after dispatch. The action outcome is unknown. Inspect the target application; do not resend automatically."
             )
