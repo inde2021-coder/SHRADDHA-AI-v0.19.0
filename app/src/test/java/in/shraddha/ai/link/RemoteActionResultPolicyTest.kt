@@ -3,6 +3,7 @@ package `in`.shraddha.ai.link
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RemoteActionResultPolicyTest {
@@ -117,9 +118,9 @@ class RemoteActionResultPolicyTest {
         assertEquals("verified", completedFirst.result)
 
         val timeoutFirst = RemoteActionCompletion<String>()
-        assertEquals(null, timeoutFirst.expire())
+        assertNull(timeoutFirst.expire())
         assertFalse(timeoutFirst.complete("late"))
-        assertEquals(null, timeoutFirst.result)
+        assertNull(timeoutFirst.result)
         assertEquals(1L, timeoutFirst.completed.count)
     }
 

@@ -25,7 +25,6 @@ import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
 internal fun normalizeRelayBaseUrl(raw: String): String {
