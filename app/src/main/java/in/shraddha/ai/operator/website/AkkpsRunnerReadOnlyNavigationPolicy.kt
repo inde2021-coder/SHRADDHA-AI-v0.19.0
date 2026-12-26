@@ -26,7 +26,7 @@ object AkkpsRunnerReadOnlyNavigationPolicy {
                 !target.host.equals(current.host, true) ||
                 target.userInfo != null || target.rawQuery != null || target.rawFragment != null) return null
             val rawPath = target.rawPath.orEmpty()
-            if (rawPath.contains('%') || rawPath.contains('\\\\') || rawPath.contains("//") ||
+            if (rawPath.contains('%') || rawPath.contains('\\') || rawPath.contains("//") ||
                 rawPath.any { it.code < 0x20 || it.code == 0x7f }) return null
             val path = target.path.orEmpty().trimEnd('/').ifBlank { "/" }
             val segments = path.split('/').filter { it.isNotBlank() }
