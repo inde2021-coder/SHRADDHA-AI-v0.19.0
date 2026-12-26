@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.personality
-            .navigationBarsPadding()
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +48,7 @@ fun PersonalityScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .nightSky()
+            .nightSky().navigationBarsPadding()
             .padding(16.dp)
     ) {
         // Header
