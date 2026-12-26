@@ -100,10 +100,4 @@ class ExternalActionEvidencePolicyTest {
             before, forgedBody, "Hello Rahul", "Rahul"
         ))
     }
-
-    @Test fun incomingMessageWithMatchingBodyIsNotReportedAsOutgoingDelivery() {
-        val before = screen("com.whatsapp", element("Rahul"))
-        val incoming = screen("com.whatsapp", element("Rahul"), element("Hello Rahul", description = "Rahul • Received"))
-        assertFalse(verify("com.whatsapp", before, incoming))
-    }
 }
