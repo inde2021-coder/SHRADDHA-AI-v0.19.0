@@ -1,8 +1,10 @@
 import tempfile
+from contextlib import closing
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
 
-from pc_companion.akkps_browser_operator import _validate_reviewed_field_payload, AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
+from pc_companion.akkps_browser_operator import _validate_reviewed_field_payload, AkkpsBrowserOperator, AkkpsSubmitAttemptJournal, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_file_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -540,6 +542,84 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 _ = operator.page
 
+
+
+    def test_submit_journal_persists_uncertain_and_verified_locks_until_manual_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal_path = Path(folder) / "submit.sqlite3"
+            journal = AkkpsSubmitAttemptJournal(journal_path)
+            route = "www.akkps.ngo/runner/farmers/new"
+            self.assertTrue(journal.claim(route))
+            self.assertFalse(journal.acknowledge_manual_review(route))
+            self.assertTrue(journal.finish(route, "uncertain"))
+            reopened = AkkpsSubmitAttemptJournal(journal_path)
+            self.assertFalse(reopened.claim(route))
+            self.assertTrue(reopened.acknowledge_manual_review(route))
+            self.assertTrue(reopened.claim(route))
+            self.assertTrue(reopened.finish(route, "verified"))
+            self.assertFalse(journal.claim(route))
+            self.assertTrue(journal.acknowledge_manual_review(route))
+            self.assertTrue(journal.claim(route))
+
+    def test_submit_journal_manual_review_can_recover_prior_process_crash(self):
+        import os
+        import sqlite3
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "submit.sqlite3"
+            journal = AkkpsSubmitAttemptJournal(path)
+            route = "www.akkps.ngo/runner/awd-reports/new"
+            self.assertTrue(journal.claim(route))
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute(
+                    "UPDATE submit_attempts SET owner_pid=? WHERE route_key=?",
+                    (os.getpid() + 100000, route),
+                )
+            reopened = AkkpsSubmitAttemptJournal(path)
+            self.assertTrue(reopened.acknowledge_manual_review(route))
+
+    def test_submit_journal_requires_valid_terminal_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = AkkpsSubmitAttemptJournal(Path(folder) / "submit.sqlite3")
+            self.assertTrue(journal.claim("www.akkps.ngo/runner/plots/new"))
+            with self.assertRaises(ValueError):
+                journal.finish("www.akkps.ngo/runner/plots/new", "rejected")
+
+    def test_submit_review_requires_exact_manual_confirmation_before_browser_access(self):
+        with tempfile.TemporaryDirectory() as folder:
+            operator = AkkpsBrowserOperator(folder)
+            with self.assertRaises(PermissionError):
+                operator.acknowledge_submit_review("yes")
+
+    def test_download_and_export_require_exact_confirmation_before_browser_access(self):
+        with tempfile.TemporaryDirectory() as folder:
+            operator = AkkpsBrowserOperator(folder)
+            with self.assertRaises(PermissionError):
+                operator.download_document_after_confirmation(
+                    "Download report", folder + "/report.pdf", "yes"
+                )
+            with self.assertRaises(PermissionError):
+                operator.export_report_after_confirmation(
+                    "Export report", folder + "/report.pdf", "yes"
+                )
+            with self.assertRaises(RuntimeError):
+                operator.download_document_after_confirmation(
+                    "Download report", folder + "/report.pdf", "DOWNLOAD AKKPS DOCUMENT"
+                )
+            with self.assertRaises(RuntimeError):
+                operator.export_report_after_confirmation(
+                    "Export report", folder + "/report.pdf", "EXPORT AKKPS REPORT"
+                )
+
+    def test_download_export_inventory_labels_are_bounded_and_sensitive_labels_hidden(self):
+        self.assertEqual("Download Farmer Report", _safe_file_action_label("  Download   Farmer Report "))
+        self.assertIsNone(_safe_file_action_label("Download Password Report"))
+        self.assertIsNone(_safe_file_action_label("OTP Download"))
+        inventory = PageInventory(
+            url="https://www.akkps.ngo/runner/farmers", title="Farmers",
+            links=(), fields=(), buttons=(), table_headers=()
+        )
+        self.assertEqual((), inventory.downloads)
+        self.assertEqual((), inventory.exports)
 
 if __name__ == "__main__":
     unittest.main()

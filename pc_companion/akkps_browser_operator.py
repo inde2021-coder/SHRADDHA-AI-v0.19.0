@@ -8,10 +8,13 @@ explicitly confirmed operation.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from contextlib import closing
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlparse, urljoin
+import os
 import json
 import re
+import sqlite3
 import hashlib
 import time
 
@@ -347,6 +350,19 @@ class PageInventory:
     sections: tuple[str, ...] = ()
     forms: tuple[tuple[str, ...], ...] = ()
     navigation: tuple[tuple[str, str], ...] = ()
+    downloads: tuple[str, ...] = ()
+    exports: tuple[str, ...] = ()
+
+
+def _safe_file_action_label(value: str) -> str | None:
+    """Keep only a bounded, non-sensitive exact label for a same-origin file control."""
+    text = " ".join(str(value or "").split())
+    if not text or len(text) > 120 or SENSITIVE_LABEL.search(text):
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        return None
+    return text
+
 
 
 def _safe_action_label(value: str) -> str | None:
@@ -409,6 +425,79 @@ def _safe_runner_location(url: str) -> tuple[str, str]:
     return f"https://{parsed.hostname}{path}", "AKKPS LOGIN"
 
 
+class AkkpsSubmitAttemptJournal:
+    """Content-free durable lock preventing duplicate AKKPS record submissions."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS submit_attempts (
+                    route_key TEXT PRIMARY KEY,
+                    state TEXT NOT NULL CHECK(state IN ('in_progress','uncertain','verified')),
+                    updated_at INTEGER NOT NULL,
+                    owner_pid INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(submit_attempts)")}
+            if "owner_pid" not in columns:
+                db.execute("ALTER TABLE submit_attempts ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0")
+
+    def claim(self, route_key: str) -> bool:
+        if not isinstance(route_key, str) or not route_key or len(route_key) > 512:
+            raise ValueError("invalid_submit_route_key")
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute(
+                "SELECT 1 FROM submit_attempts WHERE route_key = ?", (route_key,)
+            ).fetchone():
+                return False
+            db.execute(
+                "INSERT INTO submit_attempts(route_key,state,updated_at,owner_pid) VALUES(?,?,?,?)",
+                (route_key, "in_progress", int(time.time()), os.getpid()),
+            )
+        return True
+
+    def finish(self, route_key: str, state: str) -> bool:
+        if state not in {"uncertain", "verified"}:
+            raise ValueError("invalid_submit_terminal_state")
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
+            cursor = db.execute(
+                "UPDATE submit_attempts SET state=?,updated_at=? "
+                "WHERE route_key=? AND state='in_progress'",
+                (state, int(time.time()), route_key),
+            )
+        return cursor.rowcount == 1
+
+    def release_before_dispatch(self, route_key: str) -> bool:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
+            cursor = db.execute(
+                "DELETE FROM submit_attempts WHERE route_key=? AND state='in_progress'",
+                (route_key,),
+            )
+        return cursor.rowcount == 1
+
+    def acknowledge_manual_review(self, route_key: str) -> bool:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
+            row = db.execute(
+                "SELECT state,owner_pid FROM submit_attempts WHERE route_key=?",
+                (route_key,),
+            ).fetchone()
+            if row is None:
+                return False
+            # An active submit in this process cannot be unlocked from the UI.
+            # A prior-process in_progress row is crash recovery and needs manual review.
+            if row[0] == "in_progress" and row[1] == os.getpid():
+                return False
+            cursor = db.execute(
+                "DELETE FROM submit_attempts WHERE route_key=?",
+                (route_key,),
+            )
+        return cursor.rowcount == 1
+
 class AkkpsBrowserOperator:
     """Visible, human-in-the-loop browser session for AKKPS/TerraMark."""
 
@@ -424,6 +513,9 @@ class AkkpsBrowserOperator:
         self._boundary_reopen_in_progress = False
         self._pending_document_upload = None
         self._pending_boundary_upload = None
+        self._submit_journal = AkkpsSubmitAttemptJournal(
+            self.profile_dir / "akkps_submit_journal.sqlite3"
+        )
 
     @property
     def page(self):
@@ -560,7 +652,22 @@ class AkkpsBrowserOperator:
               submitLabels: [...f.querySelectorAll('button[type=submit],input[type=submit]')]
                 .filter(visible).map(e => clean(e.innerText || e.value || e.getAttribute('aria-label'))).filter(Boolean)
             }));
-          return {url: location.href, title: document.title, navItems, fields, buttons, tables, sections, forms};
+          const fileControls = [...document.querySelectorAll('a[href],button,[role=button],input[type=button]')]
+            .filter(visible).map(e => ({
+              label: clean(e.innerText || e.value || e.getAttribute('aria-label') || e.title),
+              href: e.tagName === 'A' ? e.href : '',
+              type: clean(e.getAttribute('type') || '').toLowerCase(),
+              download: e.hasAttribute('download'),
+              fileLike: /\.(pdf|csv|xlsx?|docx?|kml|zip)(?:$|[?#])/i.test(e.href || '')
+            })).filter(x => x.label && x.type !== 'submit' && x.type !== 'reset' &&
+              (!x.href || new URL(x.href, location.href).origin === location.origin));
+          const downloads = fileControls.filter(x =>
+            /download|डाउनलोड/i.test(x.label) || x.download || x.fileLike
+          ).map(x => x.label).slice(0, 50);
+          const exports = fileControls.filter(x =>
+            /export|generate report|download report|निर्यात/i.test(x.label)
+          ).map(x => x.label).slice(0, 50);
+          return {url: location.href, title: document.title, navItems, fields, buttons, tables, sections, forms, downloads, exports};
         }""")
         validate_runner_url(data["url"])
         safe_fields = []
@@ -616,12 +723,19 @@ class AkkpsBrowserOperator:
             for index, form in enumerate(data.get("forms", ())[:20])
             if isinstance(form, dict)
         )
+        safe_downloads = tuple(dict.fromkeys(
+            label for label in (_safe_file_action_label(x) for x in data.get("downloads", ())[:50]) if label
+        ))
+        safe_exports = tuple(dict.fromkeys(
+            label for label in (_safe_file_action_label(x) for x in data.get("exports", ())[:50]) if label
+        ))
         return PageInventory(
             url=safe_url, title=safe_title,
             links=tuple(safe_links), fields=tuple(safe_fields),
             buttons=safe_buttons, table_headers=tuple(tuple(x) for x in data["tables"]),
             sections=safe_sections, forms=safe_forms,
             navigation=tuple(safe_navigation),
+            downloads=safe_downloads, exports=safe_exports,
         )
 
     def fill_exact_label(self, label: str, value: str):
@@ -796,6 +910,8 @@ class AkkpsBrowserOperator:
         page = self.page
         before_url = page.url
         validate_runner_url(before_url)
+        parsed_before = urlparse(before_url)
+        route_key = f"{parsed_before.hostname}{parsed_before.path}"
         forms = page.locator("form:visible")
         if forms.count() != 1:
             raise RuntimeError(f"Expected exactly one visible form; found {forms.count()}. Refusing submission.")
@@ -823,28 +939,42 @@ class AkkpsBrowserOperator:
         if len(matched) != 1:
             raise RuntimeError(f"Expected one explicit final Submit control; found {len(matched)}. Refusing submission.")
         button = matched[0]
+        # A previous verified, uncertain, or interrupted submit on this route
+        # remains locked across app restarts until the operator checks the record list.
+        if not self._submit_journal.claim(route_key):
+            raise RuntimeError(
+                "A previous AKKPS submit on this route is still locked. "
+                "Check the AKKPS record list, then explicitly acknowledge the review before a new submit."
+            )
         response = None
         clicked = False
+        click_attempted = False
         try:
             with page.expect_response(
                 lambda item: (
                     item.request.method.upper() in {"POST", "PUT", "PATCH"} and
-                    urlparse(item.url).hostname in ALLOWED_HOSTS and
+                    _is_approved_akkps_api_url(item.url) and
                     bool(re.search(r"(farmer|plot|awd|report|record|boundary)",
                                    urlparse(item.url).path, re.I))
                 ),
                 timeout=15000
             ) as response_info:
+                click_attempted = True
                 button.click()
                 clicked = True
             response = response_info.value
         except Exception:
-            # The click may have reached the server even if the browser did not
-            # expose a matching response. Never retry a potentially accepted write.
-            return {"clicked": clicked, "click_attempted": True, "before_url": before_url,
+            # Once a click is attempted, the server may have accepted the write
+            # even if Playwright raises before returning from button.click().
+            if click_attempted:
+                self._submit_journal.finish(route_key, "uncertain")
+            else:
+                self._submit_journal.release_before_dispatch(route_key)
+            return {"clicked": clicked, "click_attempted": click_attempted, "before_url": before_url,
                     "after_url": page.url if not page.is_closed() else before_url,
                     "server_record_verified": False, "record_id": None,
-                    "outcome": "uncertain", "automatic_retry": False}
+                    "outcome": "uncertain" if click_attempted else "not_dispatched",
+                    "automatic_retry": False}
         record_id = None
         try:
             payload = response.json()
@@ -853,14 +983,158 @@ class AkkpsBrowserOperator:
             )
         except Exception:
             record_id = None
+        terminal_state = "verified" if record_id else "uncertain"
+        try:
+            journal_finished = self._submit_journal.finish(route_key, terminal_state)
+        except (OSError, sqlite3.Error):
+            journal_finished = False
+        if not journal_finished:
+            return {
+                "clicked": True, "before_url": before_url,
+                "after_url": page.url if not page.is_closed() else before_url,
+                "server_record_verified": False, "record_id": None,
+                "outcome": "uncertain", "automatic_retry": False,
+                "journal_error": "submit_lock_persistence_failed",
+            }
         return {
             "clicked": True, "before_url": before_url,
             "after_url": page.url if not page.is_closed() else before_url,
             "server_record_verified": bool(record_id), "record_id": record_id,
-            "outcome": "verified" if record_id else "uncertain",
-            "automatic_retry": False
+            "outcome": terminal_state, "automatic_retry": False
         }
 
+    def acknowledge_submit_review(self, confirmation: str) -> bool:
+        """Unlock one route only after the operator explicitly checks the AKKPS record list."""
+        if confirmation != "I CHECKED AKKPS RECORD LIST":
+            raise PermissionError("Exact manual record-review confirmation is required.")
+        current_url = validate_runner_url(self.page.url)
+        parsed = urlparse(current_url)
+        route_key = f"{parsed.hostname}{parsed.path}"
+        return self._submit_journal.acknowledge_manual_review(route_key)
+
+    def _download_observed_control(self, label: str, destination: str | Path, operation: str,
+                                   confirmation: str):
+        expected_confirmation = {
+            "document_download": "DOWNLOAD AKKPS DOCUMENT",
+            "report_export": "EXPORT AKKPS REPORT",
+        }.get(operation)
+        if expected_confirmation is None or confirmation != expected_confirmation:
+            raise PermissionError("An exact, separate confirmation phrase is required for this AKKPS file action.")
+        inventory = self.inventory()
+        observed_labels = inventory.downloads if operation == "document_download" else inventory.exports
+        label = " ".join(str(label or "").split())
+        if not label or label not in observed_labels:
+            raise ValueError("The exact file control was not observed on the current AKKPS page.")
+        if SENSITIVE_LABEL.search(label):
+            raise PermissionError("Sensitive or credential-related controls cannot be downloaded or exported.")
+        page = self.page
+        page_origin = urlparse(validate_akkps_url(page.url))
+        links = page.get_by_role("link", name=label, exact=True)
+        buttons = page.get_by_role("button", name=label, exact=True)
+        link_count, button_count = links.count(), buttons.count()
+        if link_count + button_count != 1:
+            raise RuntimeError("Expected exactly one observed same-origin file control; refusing an ambiguous action.")
+        if link_count == 1:
+            control = links
+            href = control.get_attribute("href")
+            if not href:
+                raise RuntimeError("Observed download link has no href.")
+            target_url = urljoin(page.url, href)
+            if target_url.startswith("blob:"):
+                target_url = target_url[5:]
+            parsed_target = urlparse(validate_akkps_url(target_url))
+            if (parsed_target.scheme, parsed_target.hostname, parsed_target.port or 443) != (
+                page_origin.scheme, page_origin.hostname, page_origin.port or 443
+            ):
+                raise PermissionError("AKKPS file links must stay on the current approved origin.")
+        else:
+            control = buttons
+            metadata = control.evaluate("""el => ({
+                type: (el.getAttribute('type') || '').toLowerCase(),
+                insideForm: !!el.closest('form')
+            })""")
+            if metadata.get("type") in {"submit", "reset"} or (
+                metadata.get("insideForm") and metadata.get("type") != "button"
+            ):
+                raise PermissionError("A form Submit/Reset control cannot be used as a download or export.")
+        target = Path(destination).expanduser()
+        home = Path.home().resolve()
+        parent = target.parent.resolve()
+        if parent != home and home not in parent.parents:
+            raise ValueError("Choose a destination inside your own user folder.")
+        if not parent.is_dir() or target.exists() or target.is_symlink():
+            raise ValueError("Download destination must be a new file in an existing folder; overwrite is disabled.")
+        allowed_extensions = {".pdf", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".kml", ".zip", ".png", ".jpg", ".jpeg"}
+        if target.suffix and target.suffix.lower() not in allowed_extensions:
+            raise ValueError("Choose a supported document/report extension.")
+        if len(target.name) > 180 or any(ord(ch) < 32 or ord(ch) == 127 for ch in target.name):
+            raise ValueError("Download filename is invalid.")
+        saved = False
+        try:
+            with page.expect_download(timeout=30000) as download_info:
+                control.click()
+            download = download_info.value
+            raw_download_url = str(download.url or "")
+            if raw_download_url.startswith("blob:"):
+                verified_download_url = raw_download_url[5:]
+            else:
+                verified_download_url = raw_download_url
+            parsed_download = urlparse(validate_akkps_url(verified_download_url))
+            if (parsed_download.scheme, parsed_download.hostname, parsed_download.port or 443) != (
+                page_origin.scheme, page_origin.hostname, page_origin.port or 443
+            ):
+                download.cancel()
+                raise PermissionError("The resulting download did not remain on the approved AKKPS origin.")
+            suggested = Path(str(download.suggested_filename or "")).name
+            suggested_suffix = Path(suggested).suffix.lower()
+            if not suggested_suffix or suggested_suffix not in allowed_extensions or (
+                target.suffix and suggested_suffix != target.suffix.lower()
+            ):
+                download.cancel()
+                raise ValueError("The server file type is missing or does not match a supported destination extension.")
+            if not target.suffix:
+                target = target.with_suffix(suggested_suffix)
+            if target.exists() or target.is_symlink():
+                download.cancel()
+                raise FileExistsError("The final download destination already exists; overwrite is disabled.")
+            download.save_as(str(target))
+            saved = True
+            failure = download.failure()
+            if failure:
+                raise RuntimeError("Browser reported a failed download.")
+            size = target.stat().st_size if target.is_file() else 0
+            if size <= 0 or size > 50 * 1024 * 1024:
+                raise RuntimeError("Downloaded file is empty or exceeds the 50 MB safety limit.")
+            safe_source_page, _ = _safe_runner_location(page.url)
+            return {
+                "operation": operation,
+                "file_name": target.name,
+                "bytes": size,
+                "source_page": safe_source_page,
+                "download_origin": f"{parsed_download.scheme}://{parsed_download.netloc}",
+                "verified": True,
+                "record_submitted": False,
+                "automatic_retry": False,
+            }
+        except Exception:
+            if saved and target.exists():
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+            raise
+
+    def download_document_after_confirmation(self, label: str, destination: str | Path, confirmation: str):
+        """Download one observed same-origin document link after exact user confirmation."""
+        return self._download_observed_control(
+            label, destination, "document_download", confirmation
+        )
+
+    def export_report_after_confirmation(self, label: str, destination: str | Path, confirmation: str):
+        """Export one observed same-origin report control after exact user confirmation."""
+        return self._download_observed_control(
+            label, destination, "report_export", confirmation
+        )
 
     def _awd_section(self, section_label: str):
         """Resolve one exact AWD section container; never fall back to the whole form."""
