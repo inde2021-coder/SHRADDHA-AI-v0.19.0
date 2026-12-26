@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.quickactions
-                .navigationBarsPadding()
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -118,7 +117,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         )
 
         Column(
-            modifier = modifier.fillMaxSize().nightSky()
+            modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 72.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
