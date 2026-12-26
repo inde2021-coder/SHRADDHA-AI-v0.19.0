@@ -49,6 +49,8 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import java.time.Instant
 import org.json.JSONArray
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun SocialPublishingScreen(navController: NavController) {
@@ -228,7 +230,7 @@ fun SocialPublishingScreen(navController: NavController) {
         }
     }
 
-    Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NovaTopBar(title = "सोशल पब्लिशर", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
