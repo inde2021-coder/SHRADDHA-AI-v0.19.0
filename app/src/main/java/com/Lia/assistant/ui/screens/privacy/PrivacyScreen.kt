@@ -39,6 +39,7 @@ import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.RemoteCameraService
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun PrivacyScreen(
@@ -66,7 +67,7 @@ fun PrivacyScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky().padding(16.dp).verticalScroll(rememberScrollState()),
+        modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         NovaTopBar(title = "गोपनीयता और सुरक्षा", navigationIcon = {
