@@ -583,5 +583,11 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 journal.finish("www.akkps.ngo/runner/plots/new", "rejected")
 
+    def test_submit_review_requires_exact_manual_confirmation_before_browser_access(self):
+        with tempfile.TemporaryDirectory() as folder:
+            operator = AkkpsBrowserOperator(folder)
+            with self.assertRaises(PermissionError):
+                operator.acknowledge_submit_review("yes")
+
 if __name__ == "__main__":
     unittest.main()
