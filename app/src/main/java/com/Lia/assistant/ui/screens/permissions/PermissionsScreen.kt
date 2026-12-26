@@ -56,6 +56,7 @@ import androidx.navigation.NavController
 import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private enum class AccessState { GRANTED, DENIED, NOT_AVAILABLE }
 
@@ -124,7 +125,7 @@ fun PermissionsScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky().padding(16.dp)
+        modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding().padding(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
