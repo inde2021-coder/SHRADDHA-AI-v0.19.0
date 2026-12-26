@@ -1,4 +1,5 @@
 import tempfile
+from contextlib import closing
 from pathlib import Path
 import unittest
 from types import SimpleNamespace
@@ -568,7 +569,7 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             journal = AkkpsSubmitAttemptJournal(path)
             route = "www.akkps.ngo/runner/awd-reports/new"
             self.assertTrue(journal.claim(route))
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute(
                     "UPDATE submit_attempts SET owner_pid=? WHERE route_key=?",
                     (os.getpid() + 100000, route),
