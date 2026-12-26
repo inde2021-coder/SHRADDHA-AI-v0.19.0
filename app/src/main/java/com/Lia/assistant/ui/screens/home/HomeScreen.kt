@@ -296,24 +296,14 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
 
     if (showLanguageDialog) {
         val languageOptions = listOf(
-            LanguagePreference.AUTO,
             LanguagePreference.HINDI,
-            LanguagePreference.HINGLISH,
-            LanguagePreference.ENGLISH,
-            LanguagePreference.MARATHI,
-            LanguagePreference.SANSKRIT,
-            LanguagePreference.PAWARI
+            LanguagePreference.ENGLISH
         )
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
             title = { Text("Shraddha AI की भाषा चुनें", color = colors.textPrimary) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        "Auto-detect चुनने पर Shraddha AI आपके संदेश की भाषा पहचानकर उसी भाषा में जवाब देगी।",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp
-                    )
                     languageOptions.forEach { language ->
                         Row(
                             modifier = Modifier.fillMaxWidth()
