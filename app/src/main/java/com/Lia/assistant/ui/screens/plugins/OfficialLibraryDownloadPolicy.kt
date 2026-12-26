@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.screens.plugins
 
+import android.content.Intent
+
 import java.net.URI
 import java.util.Locale
 
@@ -23,12 +25,19 @@ object OfficialLibraryDownloadPolicy {
 
     /** Stable catalog key used to associate saved downloads with their exact library item. */
     fun catalogItemId(name: String): String {
-        val id = name.lowercase(Locale.ROOT)
+        val id = name.trim().lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
             .take(96)
         require(id.isNotBlank()) { "Library catalog name must contain an ASCII letter or digit." }
         return id
+    }
+
+    /** Require a persistable URI grant with both read and write access before saving. */
+    fun hasRequiredPersistableDocumentGrant(grantedFlags: Int): Boolean {
+        val required = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val persistable = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        return (grantedFlags and required) == required && (grantedFlags and persistable) != 0
     }
 
     fun isAllowedHttpsUrl(raw: String): Boolean = runCatching {

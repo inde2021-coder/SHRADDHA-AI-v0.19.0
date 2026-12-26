@@ -112,9 +112,21 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com/file.zip\u0000"))
     }
 
+
+    @Test fun persistableDocumentGrantRequiresReadWriteAndPersistableFlags() {
+        val read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val write = android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val persistable = android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        assertTrue(OfficialLibraryDownloadPolicy.hasRequiredPersistableDocumentGrant(read or write or persistable))
+        assertFalse(OfficialLibraryDownloadPolicy.hasRequiredPersistableDocumentGrant(read or write))
+        assertFalse(OfficialLibraryDownloadPolicy.hasRequiredPersistableDocumentGrant(read or persistable))
+        assertFalse(OfficialLibraryDownloadPolicy.hasRequiredPersistableDocumentGrant(write or persistable))
+    }
+
     @Test fun catalogItemIdsAreStableAndDistinctForLibraryNames() {
         assertEquals("google-ml-kit-text-recognition", OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition"))
         assertEquals("opencv", OfficialLibraryDownloadPolicy.catalogItemId("OpenCV"))
+        assertEquals("opencv", OfficialLibraryDownloadPolicy.catalogItemId("  OpenCV  "))
         assertEquals(
             OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition"),
             OfficialLibraryDownloadPolicy.catalogItemId("Google ML Kit Text Recognition")

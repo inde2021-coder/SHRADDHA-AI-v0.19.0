@@ -261,7 +261,11 @@ class OfficialLibraryDownloadActivity : Activity() {
             addCategory(android.content.Intent.CATEGORY_OPENABLE)
             type = mime
             putExtra(android.content.Intent.EXTRA_TITLE, fileName)
-            addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
         }
         runCatching { startActivityForResult(picker, REQUEST_CREATE_DOWNLOAD) }
             .onFailure { Toast.makeText(this, "Save location picker नहीं खुला: ${it.message}", Toast.LENGTH_LONG).show() }
@@ -292,20 +296,53 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "Android file picker ने सुरक्षित document URI नहीं दिया।", Toast.LENGTH_LONG).show()
             return
         }
-        runCatching {
+        val grantedFlags = data?.flags ?: 0
+        if (!OfficialLibraryDownloadPolicy.hasRequiredPersistableDocumentGrant(grantedFlags)) {
+            Toast.makeText(
+                this,
+                "चुने हुए storage provider ने स्थायी read/write permission नहीं दी। Download शुरू नहीं किया गया; कृपया दूसरा save location चुनें।",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        try {
             contentResolver.takePersistableUriPermission(
                 uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                grantedFlags and (
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
             )
-        }.onFailure {
-            android.util.Log.i("ShraddhaLibrary", "Destination provider did not grant persistable access", it)
+        } catch (error: Exception) {
+            if (error is SecurityException || error is IllegalArgumentException) {
+                Toast.makeText(
+                    this,
+                    "Storage permission सुरक्षित नहीं हो सकी। Download शुरू नहीं किया गया: ${error.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+            throw error
+        }
+        val persistedGrant = contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && it.isWritePermission
+        }
+        if (!persistedGrant) {
+            Toast.makeText(
+                this,
+                "Storage provider की स्थायी permission की पुष्टि नहीं हुई। Download शुरू नहीं किया गया।",
+                Toast.LENGTH_LONG
+            ).show()
+            return
         }
         downloadToUserUri(url, name, uri)
     }
 
     private fun downloadToUserUri(initialUrl: String, fileName: String, destination: Uri) {
         if (activeDownloadThread?.isAlive == true) {
+            // The picker grant was already persisted before this guard. Do not leak it
+            // when a second download is rejected while another transfer is active.
+            releaseGrantIfUnreferenced(destination)
             Toast.makeText(this, "एक download पहले से चल रहा है।", Toast.LENGTH_SHORT).show()
             return
         }
@@ -322,10 +359,10 @@ class OfficialLibraryDownloadActivity : Activity() {
             var finalUrl = initialUrl
             var stagedFile: java.io.File? = null
             var destinationWriteStarted = false
+            var historySaved = false
             try {
                 var current = URL(initialUrl)
                 var redirects = 0
-                var historySaved = false
                 while (true) {
                     if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(current.toString())) {
                         throw SecurityException("Redirect target official HTTPS allowlist में नहीं है।")
@@ -512,6 +549,9 @@ class OfficialLibraryDownloadActivity : Activity() {
                 }
             } finally {
                 stagedFile?.let { runCatching { it.delete() } }
+                // A SAF grant is retained only while a successful history entry references it.
+                // Never delete or truncate the user's document during this cleanup.
+                if (!historySaved) releaseGrantIfUnreferenced(destination)
                 activeConnection?.disconnect()
                 activeConnection = null
                 activeDownloadThread = null
@@ -727,19 +767,36 @@ class OfficialLibraryDownloadActivity : Activity() {
                 val uri = Uri.parse(uriText)
                 AlertDialog.Builder(this)
                     .setTitle(item.optString("name").ifBlank { "Downloaded file" })
-                    .setItems(arrayOf("Open downloaded file", "Remove from history")) { _, action ->
-                        if (action == 0) {
-                            runCatching {
+                    .setItems(arrayOf("Open downloaded file", "Share downloaded file", "Remove from history")) { _, action ->
+                        when (action) {
+                            0 -> runCatching {
+                                val mimeType = contentResolver.getType(uri) ?: "*/*"
                                 val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, "*/*")
+                                    setDataAndType(uri, mimeType)
                                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 startActivity(android.content.Intent.createChooser(open, "Open downloaded file"))
-                            }.onFailure {
-                                Toast.makeText(this, "File खोलने के लिए कोई compatible app नहीं मिला।", Toast.LENGTH_LONG).show()
+                            }.onFailure { error ->
+                                val message = when (error) {
+                                    is SecurityException -> "इस file की storage permission उपलब्ध नहीं है। History से entry हटाकर file दोबारा download करें।"
+                                    is android.content.ActivityNotFoundException -> "इस file type को खोलने वाला app नहीं मिला।"
+                                    else -> "File उपलब्ध नहीं है या उसे खोला नहीं जा सका।"
+                                }
+                                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                             }
-                        } else {
-                            removeDownloadHistoryEntry(uriText)
+                            1 -> runCatching {
+                                val mimeType = contentResolver.getType(uri) ?: "*/*"
+                                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = mimeType
+                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                    clipData = android.content.ClipData.newUri(contentResolver, item.optString("name"), uri)
+                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(android.content.Intent.createChooser(share, "Share downloaded file"))
+                            }.onFailure {
+                                Toast.makeText(this, "File share नहीं हो सकी। Storage permission और उपलब्धता जाँचें।", Toast.LENGTH_LONG).show()
+                            }
+                            2 -> removeDownloadHistoryEntry(uriText)
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -752,11 +809,24 @@ class OfficialLibraryDownloadActivity : Activity() {
                     .setMessage("इससे केवल SHRADDHA AI की history हटेगी। Download की गई files delete नहीं होंगी।")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
-                        val cleared = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).edit()
+                        val prefs = getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE)
+                        val historyUris = runCatching {
+                            val raw = prefs.getString(HISTORY_KEY, "[]").orEmpty()
+                            require(raw.length <= MAX_HISTORY_JSON_CHARS)
+                            val entries = org.json.JSONArray(raw)
+                            (0 until entries.length()).mapNotNull { index ->
+                                val item = entries.optJSONObject(index) ?: return@mapNotNull null
+                                item.optString("uri").takeIf {
+                                    OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(it)
+                                }
+                            }.toSet()
+                        }.getOrDefault(emptySet())
+                        val cleared = prefs.edit()
                             .remove(HISTORY_KEY)
                             .remove(HISTORY_BACKUP_KEY)
                             .commit()
                         if (cleared) {
+                            releaseUnusedHistoryGrants(historyUris, org.json.JSONArray())
                             Toast.makeText(this, "Download history साफ़ कर दी गई। Download की गई files सुरक्षित हैं।", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(this, "History साफ़ नहीं हो सकी। कृपया दोबारा कोशिश करें।", Toast.LENGTH_LONG).show()
@@ -792,6 +862,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             check(prefs.edit().putString(HISTORY_KEY, updated.toString()).commit()) {
                 "History update could not be saved."
             }
+            releaseUnusedHistoryGrants(setOf(uriText), updated)
             true
         }.getOrDefault(false)
         Toast.makeText(
@@ -800,6 +871,51 @@ class OfficialLibraryDownloadActivity : Activity() {
             else "History entry नहीं हटाई जा सकी। दोबारा कोशिश करें।",
             if (result) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
         ).show()
+    }
+
+    /**
+     * Release a just-created SAF grant when the download did not produce a history entry.
+     * If history cannot be read safely, retain the grant rather than risk invalidating a
+     * document that may still be referenced by a valid saved entry.
+     */
+    private fun releaseGrantIfUnreferenced(uri: Uri) {
+        val raw = runCatching {
+            getSharedPreferences(HISTORY_PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]").orEmpty()
+        }.getOrNull() ?: return
+        val remaining = runCatching {
+            require(raw.length <= MAX_HISTORY_JSON_CHARS)
+            org.json.JSONArray(raw)
+        }.getOrNull() ?: return
+        val uriText = uri.toString()
+        val stillReferenced = (0 until remaining.length()).any { index ->
+            remaining.optJSONObject(index)?.optString("uri") == uriText
+        }
+        if (!stillReferenced) releaseUnusedHistoryGrants(setOf(uriText), remaining)
+    }
+
+    /**
+     * Drop only this app's persisted SAF grant after its last history reference is gone.
+     * The user-selected document is never deleted or modified by history cleanup.
+     */
+    private fun releaseUnusedHistoryGrants(candidateUris: Set<String>, remainingHistory: org.json.JSONArray) {
+        val stillReferenced = (0 until remainingHistory.length()).mapNotNull { index ->
+            remainingHistory.optJSONObject(index)?.optString("uri")
+        }.toSet()
+        candidateUris.filter { it !in stillReferenced }.forEach { rawUri ->
+            if (!OfficialLibraryDownloadPolicy.isSafeSavedDocumentUri(rawUri)) return@forEach
+            val uri = Uri.parse(rawUri)
+            val grant = contentResolver.persistedUriPermissions.firstOrNull { it.uri == uri }
+                ?: return@forEach
+            var flags = 0
+            if (grant.isReadPermission) flags = flags or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            if (grant.isWritePermission) flags = flags or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            if (flags != 0) {
+                runCatching { contentResolver.releasePersistableUriPermission(uri, flags) }
+                    .onFailure {
+                        android.util.Log.w("ShraddhaLibrary", "Unable to release an unused Library SAF grant", it)
+                    }
+            }
+        }
     }
 
     /** Independently hashes the persisted document and checks its exact byte length. */
