@@ -90,7 +90,7 @@ class UniversalCommandAdapterRegistryTest {
         val registry = UniversalCommandAdapterRegistry()
         val android = FakeAdapter("android_all", OperatorActionType.entries.toSet(), true)
         var windowsCalls = 0
-        val windows = WindowsCompanionCommandAdapter { _, _ -> windowsCalls++; true }
+        val windows = WindowsCompanionCommandAdapter({ _, _ -> windowsCalls++; true }, null)
         registry.register(android)
         registry.register(windows)
         val windowsSteps = listOf(
@@ -113,7 +113,7 @@ class UniversalCommandAdapterRegistryTest {
 
     @Test fun windowsAdapterDispatchesBackAndHomeOnlyWithFreshPostconditionText() {
         var calls = 0
-        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
+        val adapter = WindowsCompanionCommandAdapter({ _, _ -> calls++; true }, null)
         assertTrue(adapter.execute(OperatorStep(
             action = OperatorActionType.BACK,
             expectedVisibleText = "Previous page",
@@ -129,7 +129,7 @@ class UniversalCommandAdapterRegistryTest {
 
     @Test fun windowsAdapterDispatchesTextAndScrollOnlyWithRequiredTargetsAndProof() {
         var calls = 0
-        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
+        val adapter = WindowsCompanionCommandAdapter({ _, _ -> calls++; true }, null)
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.CLICK_TEXT,
             target = "Search", expectedVisibleText = "Search results"), true))
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.TYPE_TEXT,
@@ -148,7 +148,7 @@ class UniversalCommandAdapterRegistryTest {
 
     @Test fun windowsAdapterRejectsSwipeDirectionsUntilReceiverHasVerifiedPostconditions() {
         var calls = 0
-        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
+        val adapter = WindowsCompanionCommandAdapter({ _, _ -> calls++; true }, null)
         val directions = listOf(
             OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
             OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
