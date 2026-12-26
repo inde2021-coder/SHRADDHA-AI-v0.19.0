@@ -84,6 +84,18 @@ echo "Launching the production debug APK after instrumentation."
 for attempt in 1 2 3 4 5 6; do
   if "$ADB" -s "$SERIAL" shell pidof in.shraddha.ai | grep -q '[0-9]'; then
     echo "Shraddha AI main process is running on API $API_LEVEL."
+    SCREENSHOT_DIR="${RUNNER_TEMP:-/tmp}/shraddha-api-$API_LEVEL-screenshots"
+    SCREENSHOT_PATH="$SCREENSHOT_DIR/shraddha-api-$API_LEVEL-home.png"
+    mkdir -p "$SCREENSHOT_DIR"
+    "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP
+    "$ADB" -s "$SERIAL" shell wm dismiss-keyguard || true
+    sleep 3
+    "$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENSHOT_PATH"
+    if [[ ! -s "$SCREENSHOT_PATH" ]] || ! file "$SCREENSHOT_PATH" | grep -q 'PNG image'; then
+      echo "API $API_LEVEL screenshot capture failed or produced an invalid PNG." >&2
+      exit 1
+    fi
+    echo "Captured API $API_LEVEL app screen: $SCREENSHOT_PATH"
     exit 0
   fi
   sleep 5
