@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.chat
-            .navigationBarsPadding()
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -335,7 +334,7 @@ fun ChatScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
-            .imePadding()
+            .navigationBarsPadding().imePadding()
     ) {
         // Top Header
         Row(
