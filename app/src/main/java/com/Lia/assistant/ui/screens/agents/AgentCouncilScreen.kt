@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.agents
-            .navigationBarsPadding().imePadding()
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -149,7 +148,7 @@ fun AgentCouncilScreen(
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
-            .imePadding()
+            .navigationBarsPadding().imePadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
