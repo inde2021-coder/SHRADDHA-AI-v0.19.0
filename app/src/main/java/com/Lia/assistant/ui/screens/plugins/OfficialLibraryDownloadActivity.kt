@@ -296,13 +296,8 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "Android file picker ने सुरक्षित document URI नहीं दिया।", Toast.LENGTH_LONG).show()
             return
         }
-        val requiredGrantFlags =
-            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val grantedFlags = data?.flags ?: 0
-        val persistableFlag = android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        if ((grantedFlags and requiredGrantFlags) != requiredGrantFlags ||
-            (grantedFlags and persistableFlag) == 0) {
+        if (!OfficialLibraryDownloadPolicy.hasRequiredPersistableDocumentGrant(grantedFlags)) {
             Toast.makeText(
                 this,
                 "चुने हुए storage provider ने स्थायी read/write permission नहीं दी। Download शुरू नहीं किया गया; कृपया दूसरा save location चुनें।",
