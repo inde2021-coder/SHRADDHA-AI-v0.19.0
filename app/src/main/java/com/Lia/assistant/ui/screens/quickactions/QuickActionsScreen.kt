@@ -1,5 +1,5 @@
 package com.Lia.assistant.ui.screens.quickactions
-
+                .navigationBarsPadding()
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -50,6 +50,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.operator.OperatorActivity
 import `in`.shraddha.ai.learning.CurriculumLearningActivity
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private data class ActionItem(
     val title: String,
