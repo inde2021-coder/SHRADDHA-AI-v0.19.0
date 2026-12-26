@@ -370,8 +370,7 @@ fun ExpertStudioScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky().imePadding()
-            .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
