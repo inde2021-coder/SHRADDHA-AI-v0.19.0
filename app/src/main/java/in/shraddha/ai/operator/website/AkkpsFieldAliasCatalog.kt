@@ -119,5 +119,10 @@ object AkkpsFieldAliasCatalog {
         return aliases[normalized] ?: raw.trim()
     }
 
+    fun labelsForCanonical(raw: String): List<String> {
+        val canonical = canonicalKey(raw)
+        return (listOf(canonical) + aliases.filterValues { it == canonical }.keys).distinct()
+    }
+
     fun isKnownAlias(raw: String): Boolean = normalizeLabel(raw) in aliases
 }
