@@ -52,7 +52,7 @@ class TaskPlannerOperatorBridge(
             require(action.title.isNotBlank() && action.title.length <= 120) { "Every action needs a short, non-empty title." }
         }
         validateDependencyGraph(planned)
-        val normalized = planned.map { action ->
+        val normalized = topologicalOrder(planned.map { action ->
             require(action.id.matches(Regex("[A-Za-z0-9_-]{1,64}")))
             require(action.title.isNotBlank() && action.title.length <= 120)
             validateOperatorStep(action.step)
@@ -71,7 +71,7 @@ class TaskPlannerOperatorBridge(
                 risk = if (needsApproval) Risk.SENSITIVE else action.risk,
                 requiresApproval = needsApproval
             )
-        }
+        })
         // UI actions mutate one shared foreground screen. Preserve the user's declared
         // sequence even when the planner would otherwise alphabetically reorder equal-priority
         // independent steps; retain every explicit dependency as well.
@@ -140,6 +140,24 @@ class TaskPlannerOperatorBridge(
                 }
         }
     }
+    /**
+     * Produce a stable topological ordering: among currently-ready steps, keep input order.
+     * This makes the later single-screen sequencing edges compatible with every valid DAG.
+     */
+    private fun topologicalOrder(planned: List<PlannedOperatorAction>): List<PlannedOperatorAction> {
+        val remaining = planned.associate { it.id to it.dependsOn.toMutableSet() }.toMutableMap()
+        val ordered = mutableListOf<PlannedOperatorAction>()
+        while (remaining.isNotEmpty()) {
+            val next = planned.firstOrNull { candidate ->
+                val dependencies = remaining[candidate.id] ?: return@firstOrNull false
+                dependencies.all { dependency -> ordered.any { it.id == dependency } }
+            } ?: error("Workflow dependencies cannot be ordered safely.")
+            ordered += next
+            remaining.remove(next.id)
+        }
+        return ordered
+    }
+
     /**
      * Validate the complete dependency graph before creating a session or dispatching work.
      * Missing references and cycles are rejected rather than silently treated as ready steps.
