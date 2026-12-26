@@ -542,8 +542,6 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
                 _ = operator.page
 
 
-if __name__ == "__main__":
-    unittest.main()
 
     def test_submit_journal_persists_uncertain_and_verified_locks_until_manual_review(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -584,3 +582,6 @@ if __name__ == "__main__":
             self.assertTrue(journal.claim("www.akkps.ngo/runner/plots/new"))
             with self.assertRaises(ValueError):
                 journal.finish("www.akkps.ngo/runner/plots/new", "rejected")
+
+if __name__ == "__main__":
+    unittest.main()
