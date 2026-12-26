@@ -41,6 +41,7 @@ import `in`.shraddha.ai.brain.PersonMemoryStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun PeopleMemoryScreen(navController: NavController) {
@@ -78,7 +79,7 @@ fun PeopleMemoryScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().imePadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
