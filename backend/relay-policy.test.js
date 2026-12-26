@@ -88,6 +88,16 @@ test('Android and Windows companion actions are relayed only from the explicit s
   }
 });
 
+test('remote action cancellation is limited to the original requester and exact live action', () => {
+  const pending = { requesterId: 'phone_123', actionKind: 'click_text', expiresAt: 500 };
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', 'action_12345678', 'click_text', 100), true);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'other_123', 'action_12345678', 'click_text', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', '../bad', 'click_text', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', 'action_12345678', 'open_app', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', 'action_12345678', 'click_text', 500), false);
+  assert.equal(matchesPendingRemoteActionCancellation(null, 'phone_123', 'action_12345678', 'click_text', 100), false);
+});
+
 test('pending remote action correlations are cleared when either peer leaves', () => {
   const target = { pendingRemoteActions: new Map([
     ['target-action', { requesterId: 'requester', actionKind: 'tap', expiresAt: 200 }]

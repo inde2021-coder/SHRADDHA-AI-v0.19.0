@@ -122,8 +122,24 @@ class WindowsCompanionCommandAdapterTest {
         assertEquals(0, calls)
     }
 
+    @Test fun propagatesCancellationSignalToTheInFlightWindowsTransport() {
+        var cancellationObserved = false
+        val adapter = WindowsCompanionCommandAdapter(
+            executeVerified = { _, _ -> fail("cancellable transport should be used"); false },
+            executeVerifiedCancellable = { _, _, isCancelled ->
+                cancellationObserved = isCancelled()
+                true
+            }
+        )
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.OPEN_APP, target = "Chrome"), false
+        ) { true })
+        assertTrue(cancellationObserved)
+    }
+
     @Test fun windowsAdapterNeverUpgradesAnUnverifiedRemoteResult() {
         val adapter = WindowsCompanionCommandAdapter { false }
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Chrome"), false))
     }
 }
+
