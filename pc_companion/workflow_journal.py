@@ -22,19 +22,21 @@ class RemoteWorkflowJournal:
     def _read(self):
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError):
+        except FileNotFoundError:
             return {}
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError("Workflow journal is unreadable; refusing recovery or new actions.") from exc
         if not isinstance(raw, dict) or raw.get("version") != self.VERSION:
-            return {}
+            raise RuntimeError("Workflow journal version or root is invalid; refusing recovery.")
         records = raw.get("workflows")
         if not isinstance(records, dict):
-            return {}
+            raise RuntimeError("Workflow journal records are invalid; refusing recovery.")
         clean = {}
         for workflow_id, item in records.items():
             if (not isinstance(workflow_id, str) or
                     re.fullmatch(r"[A-Za-z0-9_-]{12,64}", workflow_id) is None or
                     not isinstance(item, dict)):
-                continue
+                raise RuntimeError("Workflow journal contains an invalid record; refusing recovery.")
             peer = item.get("peer_id")
             state = item.get("state")
             index = item.get("next_index")
@@ -45,10 +47,10 @@ class RemoteWorkflowJournal:
                     state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"} or
                     type(index) is not int or type(total) is not int or
                     not 0 <= index <= total <= 5):
-                continue
+                raise RuntimeError("Workflow journal checkpoint is invalid; refusing recovery.")
             in_flight = item.get("in_flight")
             if type(in_flight) is not bool:
-                continue
+                raise RuntimeError("Workflow journal in-flight marker is invalid; refusing recovery.")
             timestamp = item.get("updated_at", 0)
             try:
                 timestamp_value = float(timestamp)
