@@ -115,9 +115,13 @@ class NovaAppState(context: Context) {
             NovaPreferences.getString(
                 context,
                 NovaPreferences.Keys.LANGUAGE,
-                LanguagePreference.AUTO.name
+                LanguagePreference.HINDI.name
             )
-        )
+        ).let { savedLanguage ->
+            savedLanguage.takeIf {
+                it == LanguagePreference.HINDI || it == LanguagePreference.ENGLISH
+            } ?: LanguagePreference.HINDI
+        }
     )
         private set
 
