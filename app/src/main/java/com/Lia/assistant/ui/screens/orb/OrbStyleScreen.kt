@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.orb
-            .navigationBarsPadding()
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -66,7 +65,7 @@ fun OrbStyleScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .nightSky()
+            .nightSky().navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
