@@ -1242,13 +1242,8 @@ private fun SettingsScreenContent(
 
     if (showLanguageDialog) {
         val languageOptions = listOf(
-            LanguagePreference.AUTO,
             LanguagePreference.HINDI,
-            LanguagePreference.HINGLISH,
-            LanguagePreference.ENGLISH,
-            LanguagePreference.MARATHI,
-            LanguagePreference.SANSKRIT,
-            LanguagePreference.PAWARI
+            LanguagePreference.ENGLISH
         )
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
