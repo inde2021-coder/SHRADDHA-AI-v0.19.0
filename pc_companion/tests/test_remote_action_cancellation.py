@@ -5,7 +5,7 @@ from pc_companion.remote_action_cancellation import RemoteActionCancellationRegi
 
 
 class RemoteActionCancellationRegistryTests(unittest.TestCase):
-    from pc_companion.remote_action_cancellation import RemoteActionCancellationRegistry
+
     def test_cancel_before_action_arrival_creates_tombstone():
         registry = RemoteActionCancellationRegistry()
         assert registry.cancel("peer_123", "action_12345678")
