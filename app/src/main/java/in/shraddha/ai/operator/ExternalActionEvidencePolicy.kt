@@ -75,9 +75,24 @@ internal object ExternalActionEvidencePolicy {
     private fun outgoingMessageCopies(snapshot: ScreenSnapshot, expected: String): Int =
         snapshot.elements.count { element ->
             if (element.password || element.editable || !contains(element, expected)) return@count false
-            val metadata = normalize("${element.text} ${element.description} ${element.hintText}")
-            listOf("you:", "you •", "sent", "delivered", "read", "भेजा", "प्रेषित")
-                .any { metadata.contains(it) }
+            // Delivery state must come from accessibility metadata, not the message body.
+            // Otherwise a user-authored message such as "I sent it" can impersonate a
+            // platform delivery marker and produce a false success.
+            val metadata = listOf(element.description, element.hintText, element.text)
+                // Ignore every accessibility field that also contains the message body.
+                // This prevents a body such as "I sent it" from impersonating status text
+                // regardless of whether Android exposes it as text, contentDescription or hint.
+                .filterNot { normalize(it).contains(expected) }
+                .joinToString(" ") { normalize(it) }
+            listOf(
+                // Sender attribution ("You:") is not proof that the provider accepted
+                // the message. Require an explicit provider status instead.
+                Regex("(^|[^a-z])sent([^a-z]|$)"),
+                Regex("(^|[^a-z])delivered([^a-z]|$)"),
+                Regex("(^|[^a-z])read([^a-z]|$)"),
+                Regex("भेजा"),
+                Regex("प्रेषित")
+            ).any { it.containsMatchIn(metadata) }
         }
 
     private fun contains(element: ScreenElement, expected: String): Boolean =
