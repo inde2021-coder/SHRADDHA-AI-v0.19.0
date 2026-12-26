@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.settings
-            .navigationBarsPadding()
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
