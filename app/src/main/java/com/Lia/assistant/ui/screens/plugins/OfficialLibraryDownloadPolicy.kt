@@ -23,7 +23,7 @@ object OfficialLibraryDownloadPolicy {
 
     /** Stable catalog key used to associate saved downloads with their exact library item. */
     fun catalogItemId(name: String): String {
-        val id = name.lowercase(Locale.ROOT)
+        val id = name.trim().lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
             .take(96)
