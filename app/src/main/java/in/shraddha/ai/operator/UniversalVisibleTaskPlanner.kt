@@ -108,12 +108,19 @@ object UniversalVisibleTaskPlanner {
             if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
                 action !in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
-                    OperatorActionType.TYPE_TEXT, OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD,
-                    OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SWIPE_UP,
-                    OperatorActionType.SWIPE_DOWN, OperatorActionType.SWIPE_LEFT,
-                    OperatorActionType.SWIPE_RIGHT
+                    OperatorActionType.TYPE_TEXT, OperatorActionType.BACK, OperatorActionType.HOME,
+                    OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
                 )) {
                 return Result(error = "Windows PC पर इस action के लिए अभी independently verified adapter उपलब्ध नहीं है; इसे Android या supported browser route पर चलाएँ।")
+            }
+            if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
+                action == OperatorActionType.TYPE_TEXT && value.length > 500) {
+                return Result(error = "Windows PC पर text entry की सीमा 500 characters है।")
+            }
+            if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
+                action == OperatorActionType.TYPE_TEXT &&
+                target.lowercase(Locale.ROOT) in setOf("terminal", "powershell", "command prompt", "command line", "cmd", "open", "run")) {
+                return Result(error = "Windows PC पर Terminal/PowerShell में command typing अभी supported नहीं है।")
             }
             var explicitlyAuthorized = false
             // Windows navigation must resolve against a fresh PC UIA snapshot,
@@ -121,9 +128,7 @@ object UniversalVisibleTaskPlanner {
             var deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
                 action in setOf(
                     OperatorActionType.BACK, OperatorActionType.HOME,
-                    OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
-                    OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
-                    OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+                    OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
                 )
             var requiredContext = ""
             when (action) {
@@ -141,6 +146,9 @@ object UniversalVisibleTaskPlanner {
                     if (value.isNotEmpty()) return Result(error = "OPEN_APP step में अतिरिक्त value स्वीकार नहीं है।")
                 }
                 OperatorActionType.CLICK_TEXT -> {
+                    if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION && isLikeTarget(target)) {
+                        return Result(error = "Windows PC पर Like के लिए exact post-context verifier उपलब्ध नहीं है; यह action अभी Android Instagram route पर ही चलाएँ।")
+                    }
                     val matches = snapshot.elements.filter { e ->
                         e.clickable && !e.password && listOf(e.text, e.description)
                             .any { it.isNotBlank() && it.trim().equals(target, true) }

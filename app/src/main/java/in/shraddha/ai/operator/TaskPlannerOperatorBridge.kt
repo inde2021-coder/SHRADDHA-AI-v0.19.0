@@ -34,7 +34,8 @@ class TaskPlannerOperatorBridge(
     /** Resolves only installed, launcher-visible app labels to their exact package names. */
     private val resolveAppPackage: ((String) -> String?)? = null,
     /** Waits at most the supplied timeout for Android to report the requested package in foreground. */
-    private val awaitForegroundPackage: ((packageName: String, timeoutMillis: Long) -> Boolean)? = null
+    private val awaitForegroundPackage: ((packageName: String, timeoutMillis: Long) -> Boolean)? = null,
+    private val executeVerifiedCancellable: ((OperatorStep, Boolean, () -> Boolean) -> Boolean)? = null
 ) {
     private val actions = linkedMapOf<String, PlannedOperatorAction>()
     private val verified = mutableSetOf<String>()
@@ -334,7 +335,11 @@ class TaskPlannerOperatorBridge(
                 audit("operator_dispatch", "already_foreground_no_relaunch", "workflow=${session.workflow.id}; step=${action.id}")
                 true
             } else {
-                runCatching { executeVerified(action.step, approvalGranted) }.getOrElse { false }
+                runCatching {
+                    executeVerifiedCancellable?.invoke(action.step, approvalGranted) {
+                        cancellationRequested || runCatching { shouldCancel() }.getOrDefault(true)
+                    } ?: executeVerified(action.step, approvalGranted)
+                }.getOrElse { false }
             }
             if (executed && requiresAppTransitionGuard &&
                 action.step.action == OperatorActionType.OPEN_APP &&

@@ -30,6 +30,10 @@ from PIL import Image, ImageTk
 from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified, windows_send_context_preflight
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, normalize_remote_action_result, remote_action_approval_is_fresh
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
+try:
+    from .remote_action_cancellation import RemoteActionCancellationRegistry
+except ImportError:
+    from remote_action_cancellation import RemoteActionCancellationRegistry
 from windows_hardware import get_hardware_status, execute_hardware_action
 try:
     from .workspace_briefing import WorkspaceBriefing
@@ -129,6 +133,7 @@ class PcCompanionApp:
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
+        self.remote_action_cancellations = RemoteActionCancellationRegistry()
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
@@ -767,9 +772,42 @@ class PcCompanionApp:
         if not isinstance(message, str):
             return
         try:
-            self.events.put(("message", json.loads(message)))
+            decoded = json.loads(message)
+            if isinstance(decoded, dict) and decoded.get("type") == "e2e_message" and decoded.get("messageKind") == "remote_action_cancel":
+                self._handle_remote_action_cancel_envelope(decoded)
+                return
+            self.events.put(("message", decoded))
         except Exception:
             self.events.put(("status", "Ignored malformed relay message."))
+
+    def _handle_remote_action_cancel_envelope(self, msg):
+        """Authenticate and record Cancel on the WebSocket thread; never touch Tk here."""
+        peer_id = str(msg.get("fromDeviceId", ""))
+        action_id = str(msg.get("actionId", ""))
+        action_kind = str(msg.get("actionKind", ""))
+        if (not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) or
+                not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
+                not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", action_kind)):
+            return False
+        with self.e2e_lock:
+            state = self.peer_keys.get(peer_id)
+            if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                return False
+            key = bytes(state["key"])
+        try:
+            aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_cancel|{action_id}".encode("utf-8")
+            plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+            payload = json.loads(plain.decode("utf-8"))
+            created_at = payload.get("createdAt") if isinstance(payload, dict) else None
+            now_ms = int(time.time() * 1000)
+            if (not isinstance(payload, dict) or set(payload) != {"actionId", "actionKind", "createdAt"} or
+                    payload.get("actionId") != action_id or payload.get("actionKind") != action_kind or
+                    not isinstance(created_at, int) or isinstance(created_at, bool) or
+                    abs(now_ms - created_at) > 60_000):
+                return False
+        except Exception:
+            return False
+        return self.remote_action_cancellations.cancel(peer_id, action_id)
 
     def _on_error(self, _ws, error):
         status_code = getattr(error, "status_code", None)
@@ -1172,11 +1210,20 @@ class PcCompanionApp:
             except Exception as exc:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return
+            if not self.remote_action_cancellations.register(peer_id, action_id):
+                self.status_var.set("Remote action rejected before Windows dispatch; cancellation state unavailable or action already cancelled.")
+                self._send_e2e_message(peer_id, "remote_action_result",
+                    {"ok": False, "outcome": "REJECTED", "result": "Action was not dispatched because it was cancelled or safe cancellation tracking was unavailable."},
+                    action_id, action_kind)
+                self.remote_action_cancellations.complete(peer_id, action_id)
+                return
             if not self._claim_remote_action(peer_id, action_id, state["fingerprint"]):
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 self.status_var.set("Blocked replayed remote action ID.")
                 self._send_e2e_message(peer_id, "remote_action_result", {"ok": False, "reason": "Duplicate action ID rejected."}, action_id, action_kind)
                 return
             if not self.remote_var.get() or not control_grant_is_valid(peer_id, self.control_grant_peer, self.control_grant_until, time.time()):
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 self.status_var.set("Ignored action: no active local PC approval.")
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "reason": "No active local PC approval."},
@@ -1184,6 +1231,7 @@ class PcCompanionApp:
                 return
             approval_summary = remote_action_approval_summary(peer_id, action)
             if not approval_summary:
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 self.status_var.set("Blocked remote action: could not create a safe approval summary.")
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": "Local approval summary validation failed."},
@@ -1199,6 +1247,7 @@ class PcCompanionApp:
                     self.status_var.set(message)
                     self._send_e2e_message(peer_id, "remote_action_result",
                                            {"ok": False, "result": message[:240]}, action_id, action_kind)
+                    self.remote_action_cancellations.complete(peer_id, action_id)
                 return
             local_approval_required = remote_action_requires_local_approval(
                 action, wire_request.requiresUserConfirmation
@@ -1215,6 +1264,13 @@ class PcCompanionApp:
             grant_still_valid = self.remote_var.get() and control_grant_is_valid(
                 peer_id, self.control_grant_peer, self.control_grant_until, time.time()
             )
+            if self.remote_action_cancellations.is_cancelled(peer_id, action_id):
+                self.status_var.set("Remote action cancelled while awaiting approval; no action was executed.")
+                self._send_e2e_message(peer_id, "remote_action_result",
+                    {"ok": False, "outcome": "REJECTED", "result": "Cancelled while awaiting local approval; no action was executed."},
+                    action_id, action_kind)
+                self.remote_action_cancellations.complete(peer_id, action_id)
+                return
             if not approved or not approval_fresh or not grant_still_valid:
                 expired = approved and not approval_fresh
                 grant_revoked = approved and approval_fresh and not grant_still_valid
@@ -1231,12 +1287,23 @@ class PcCompanionApp:
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": result_text},
                                        action_id, action_kind)
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 return
-            self._execute(
-                action, peer_id, action_id,
-                requires_confirmation=local_approval_required,
-                user_confirmed=local_approval_required
-            )
+            if not self.remote_action_cancellations.mark_dispatched(peer_id, action_id):
+                self.status_var.set("Remote action cancelled before dispatch.")
+                self._send_e2e_message(peer_id, "remote_action_result",
+                    {"ok": False, "outcome": "REJECTED", "result": "Cancelled before local dispatch; no action was executed."},
+                    action_id, action_kind)
+                self.remote_action_cancellations.complete(peer_id, action_id)
+                return
+            try:
+                self._execute(
+                    action, peer_id, action_id,
+                    requires_confirmation=local_approval_required,
+                    user_confirmed=local_approval_required
+                )
+            finally:
+                self.remote_action_cancellations.complete(peer_id, action_id)
         elif kind == "remote_action":
             self.status_var.set("Blocked plaintext remote action. E2E encryption is mandatory.")
         elif kind == "control_result":
@@ -2159,6 +2226,13 @@ class PcCompanionApp:
             parent=self.root
         )
         approval_fresh = remote_action_approval_is_fresh(approval_started_at)
+        if self.remote_action_cancellations.is_cancelled(peer_id, action_id):
+            self.status_var.set("AKKPS action cancelled before dispatch; no browser action was started.")
+            self._send_e2e_message(peer_id, "remote_action_result",
+                {"ok": False, "outcome": "REJECTED", "result": "Cancelled before local dispatch; no action was executed."},
+                action_id, action_kind)
+            self.remote_action_cancellations.complete(peer_id, action_id)
+            return
         grant_still_valid = self.remote_var.get() and control_grant_is_valid(
             peer_id, self.control_grant_peer, self.control_grant_until, time.time()
         )
@@ -2178,8 +2252,19 @@ class PcCompanionApp:
             self._send_e2e_message(peer_id, "remote_action_result",
                                    {"ok": False, "result": result_text},
                                    action_id, action_kind)
+            self.remote_action_cancellations.complete(peer_id, action_id)
             return
-        self._execute(action, peer_id, action_id, requires_confirmation=True, user_confirmed=True)
+        if not self.remote_action_cancellations.mark_dispatched(peer_id, action_id):
+            self.status_var.set("AKKPS action cancelled before dispatch.")
+            self._send_e2e_message(peer_id, "remote_action_result",
+                {"ok": False, "outcome": "REJECTED", "result": "Cancelled before local dispatch; no action was executed."},
+                action_id, action_kind)
+            self.remote_action_cancellations.complete(peer_id, action_id)
+            return
+        try:
+            self._execute(action, peer_id, action_id, requires_confirmation=True, user_confirmed=True)
+        finally:
+            self.remote_action_cancellations.complete(peer_id, action_id)
 
     def _execute(self, action, peer_id=None, action_id=None, requires_confirmation=True, user_confirmed=False):
         # All authenticated remote actions pass through the shared v1 protocol,

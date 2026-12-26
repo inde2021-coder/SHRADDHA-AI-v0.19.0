@@ -82,11 +82,24 @@ object RemoteActionRequestPolicy {
                     "settings", "edge", "chrome", "powershell", "terminal"
                 )
             }
-            "type" -> exact("kind", "target", "text") &&
-                safeText(action["target"], 120, rejectSensitive = true) &&
-                safeText(action["text"], 500, rejectSensitive = true) &&
-                OperatorSafetyPolicy.assess("type_text", target = action["target"] as String, value = action["text"] as String).risk == OperatorSafetyPolicy.Risk.LOW
-            "click_text" -> exact(
+            "type" -> {
+                val target = action["target"] as? String ?: return false
+                // Opening a terminal is allowed, but the text adapter must never become
+                // an indirect shell-command executor.
+                if (target.trim().lowercase(Locale.ROOT) in setOf(
+                        "terminal", "powershell", "command prompt", "command line", "cmd", "open", "run"
+                    )) return false
+                exact("kind", "target", "text") &&
+                    safeText(target, 120, rejectSensitive = true) &&
+                    safeText(action["text"], 500, rejectSensitive = true) &&
+                    OperatorSafetyPolicy.assess("type_text", target = target, value = action["text"] as String).risk == OperatorSafetyPolicy.Risk.LOW
+            }
+            "click_text" -> {
+                val target = (action["text"] as? String)?.trim()?.lowercase(Locale.ROOT) ?: return false
+                // A unique desktop Like button is not enough to prove it belongs to the
+                // user-named post. Until PC-side post-context matching exists, block it.
+                if (target in setOf("like", "like button", "लाइक", "पसंद")) return false
+                exact(
                 "kind", "text", "expectedVisibleText", "requiredContextText",
                 "expectedMessageText", "explicitlyAuthorizedByUser"
             ) &&
@@ -106,6 +119,7 @@ object RemoteActionRequestPolicy {
                         requiredContextText = action["requiredContextText"] as String
                     ).risk == OperatorSafetyPolicy.Risk.LOW
                 }
+            }
             "swipe" -> exact("kind", "x1", "y1", "x2", "y2", "expectedVisibleText") &&
                 listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) } && visibleText()
             "scroll" -> {

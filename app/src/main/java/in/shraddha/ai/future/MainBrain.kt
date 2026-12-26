@@ -518,7 +518,7 @@ class MainBrain(
             .preferredPlatformForCommand(userCommand)
         val snapshot = if (requestedPlatform == `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) {
             // A Windows-only plan is validated against its explicit command, not the unrelated
-            // phone screen. The paired-PC adapter independently verifies the app launch.
+            // phone screen. The paired-PC adapter independently verifies each action's fresh UIA postcondition.
             `in`.shraddha.ai.operator.ScreenSnapshot(
                 packageName = "windows.desktop",
                 activityName = "WindowsCompanion",
@@ -755,6 +755,12 @@ class MainBrain(
                     preferredPlatform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
                 ) else step
                 commandAdapters.execute(routed, confirmed)
+            },
+            executeVerifiedCancellable = { step, confirmed, isCancelled ->
+                val routed = if (step.preferredPlatform == null) step.copy(
+                    preferredPlatform = `in`.shraddha.ai.operator.UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+                ) else step
+                commandAdapters.execute(routed, confirmed, isCancelled)
             },
             audit = audit,
             shouldCancel = { cancellationRequested || isExecutionCancelled() },

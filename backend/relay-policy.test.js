@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice } from './relay-policy.js';
+import { canShareVisualFrame, consumePairingCode, resolveControlApproval, validFileTransferManifest, validFileTransferChunk, validRemoteActionEnvelope, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionCancellation } from './relay-policy.js';
 
 test('screen frames require explicit screen permission', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -86,6 +86,16 @@ test('Android and Windows companion actions are relayed only from the explicit s
     assert.equal(ALLOWED_REMOTE_ACTION_KINDS.has(kind), false, kind);
     assert.equal(validRemoteActionEnvelope('action_12345678', { kind }), false, kind);
   }
+});
+
+test('remote action cancellation is limited to the original requester and exact live action', () => {
+  const pending = { requesterId: 'phone_123', actionKind: 'click_text', expiresAt: 500 };
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', 'action_12345678', 'click_text', 100), true);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'other_123', 'action_12345678', 'click_text', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', '../bad', 'click_text', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', 'action_12345678', 'open_app', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'phone_123', 'action_12345678', 'click_text', 500), false);
+  assert.equal(matchesPendingRemoteActionCancellation(null, 'phone_123', 'action_12345678', 'click_text', 100), false);
 });
 
 test('pending remote action correlations are cleared when either peer leaves', () => {
@@ -314,4 +324,14 @@ test('voice-call invite lease expires and disconnect clears every involved lease
   assert.equal(clearVoiceCallsForDevice(session, 'b'), 1);
   assert.equal(session.voiceCalls.size, 0);
   assert.equal(clearVoiceCallsForDevice(session, 'b'), 0);
+});
+
+test('remote action cancellation is bound to the original requester, action kind and live lease', () => {
+  const pending = { requesterId: 'requester-A', actionKind: 'click_text', expiresAt: 200 };
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'requester-A', 'action_12345678', 'click_text', 100), true);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'requester-B', 'action_12345678', 'click_text', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'requester-A', 'action_12345678', 'type', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'requester-A', '../invalid', 'click_text', 100), false);
+  assert.equal(matchesPendingRemoteActionCancellation(pending, 'requester-A', 'action_12345678', 'click_text', 200), false);
+  assert.equal(matchesPendingRemoteActionCancellation(null, 'requester-A', 'action_12345678', 'click_text', 100), false);
 });

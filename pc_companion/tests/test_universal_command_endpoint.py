@@ -84,6 +84,36 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(failed["outcome"], "UNKNOWN")
         self.assertEqual(failed["reason"], "windows_action_result_uncertain_do_not_retry")
 
+    def test_click_scroll_and_type_require_their_own_fresh_uia_postconditions(self):
+        dispatched = time.time_ns() // 1_000_000
+        cases = (
+            ("click_text", "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT"),
+            ("scroll", "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SCROLL"),
+            ("type", "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD"),
+        )
+        for index, (action_kind, postcondition) in enumerate(cases, start=1):
+            action_id = "windows_action_verified_%02d" % index
+            evidence = {
+                "source": "windows_accessibility",
+                "action_id": action_id,
+                "action_kind": action_kind,
+                "target_application": "windows.desktop",
+                "observed_at_epoch_ms": dispatched + 2,
+                "target_window": "Chrome",
+                "kind": postcondition,
+            }
+            response = windows_accessibility_command_response(
+                action_id, True, evidence, dispatched, dispatched + 3, action_kind
+            )
+            self.assertEqual(response["outcome"], "VERIFIED", action_kind)
+            self.assertEqual(response["evidence"][0]["postcondition"], postcondition)
+
+            mismatched = windows_accessibility_command_response(
+                action_id, True, evidence | {"kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK"},
+                dispatched, dispatched + 3, action_kind
+            )
+            self.assertEqual(mismatched["outcome"], "EXECUTED_UNVERIFIED", action_kind)
+
     def test_failed_windows_action_with_success_looking_evidence_stays_uncertain(self):
         dispatched = time.time_ns() // 1_000_000
         evidence = {
@@ -385,6 +415,53 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(parsed_request.commandId, action_id)
         self.assertEqual(parsed_action, action)
         self.assertFalse(parsed_request.requiresUserConfirmation)
+
+    def test_shared_click_type_and_scroll_envelopes_preserve_exact_action_payloads(self):
+        cases = (
+            (
+                "click_text",
+                "CLICK",
+                {
+                    "kind": "click_text", "text": "Continue",
+                    "expectedVisibleText": "Welcome", "explicitlyAuthorizedByUser": False,
+                },
+            ),
+            ("type", "TYPE", {"kind": "type", "target": "Search", "text": "weather"}),
+            (
+                "scroll", "SCROLL",
+                {"kind": "scroll", "amount": -3, "expectedVisibleText": "Next results"},
+            ),
+        )
+        for index, (kind, expected_action, action) in enumerate(cases, start=1):
+            action_id = "0123456789abcdef012345%02d" % (70 + index)
+            request = legacy_pc_action_to_request(action_id, action)
+            parsed_request, parsed_action = parse_shared_pc_action(request, action_id, kind)
+            self.assertEqual(parsed_request.action, expected_action)
+            self.assertEqual(parsed_action, action)
+
+    def test_shared_windows_terminal_and_run_dialog_typing_is_rejected(self):
+        for index, target in enumerate(
+            ("Terminal", "PowerShell", "Command Prompt", "cmd", "Open", "Run"), start=1
+        ):
+            action_id = "0123456789abcdef012346%02d" % index
+            action = {"kind": "type", "target": target, "text": "Get-Process"}
+            request = legacy_pc_action_to_request(action_id, action)
+            with self.assertRaisesRegex(ValueError, "windows_terminal_typing_not_supported"):
+                parse_shared_pc_action(request, action_id, "type")
+
+    def test_shared_windows_like_click_is_rejected_without_post_context_verifier(self):
+        action_id = "0123456789abcdef01234579"
+        action = {
+            "kind": "click_text",
+            "text": "Like",
+            "expectedVisibleText": "Liked",
+            "requiredContextText": "first Reel by Rahul",
+            "expectedMessageText": "",
+            "explicitlyAuthorizedByUser": True,
+        }
+        request = legacy_pc_action_to_request(action_id, action)
+        with self.assertRaisesRegex(ValueError, "windows_like_requires_verified_post_context"):
+            parse_shared_pc_action(request, action_id, "click_text")
 
     def test_shared_home_envelope_preserves_the_exact_postcondition(self):
         action_id = "0123456789abcdef01234569"

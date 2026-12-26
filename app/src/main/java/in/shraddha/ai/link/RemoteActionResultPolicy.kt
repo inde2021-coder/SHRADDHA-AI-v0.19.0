@@ -57,3 +57,30 @@ internal object RemoteActionResultPolicy {
             expectedActionKind == receivedActionKind
     }
 }
+
+/**
+ * One-shot completion gate for a remote action. Completion and timeout compete
+ * under the same monitor, so a result arriving after timeout cannot revive a
+ * terminal request or trigger its workflow callbacks.
+ */
+internal class RemoteActionCompletion<T> {
+    val completed = java.util.concurrent.CountDownLatch(1)
+    @Volatile var result: T? = null
+        private set
+    private var terminal = false
+
+    @Synchronized
+    fun complete(value: T): Boolean {
+        if (terminal) return false
+        result = value
+        terminal = true
+        completed.countDown()
+        return true
+    }
+
+    @Synchronized
+    fun expire(): T? {
+        terminal = true
+        return result
+    }
+}

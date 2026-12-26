@@ -24,6 +24,7 @@ interface UniversalCommandAdapter {
     val platform: UniversalCommandPlatform
     val supportedActions: Set<OperatorActionType>
     fun execute(step: OperatorStep, confirmed: Boolean): Boolean
+    fun execute(step: OperatorStep, confirmed: Boolean, isCancelled: () -> Boolean): Boolean = execute(step, confirmed)
 }
 
 class AndroidAccessibilityCommandAdapter(
@@ -77,7 +78,7 @@ class UniversalCommandAdapterRegistry {
         return if (report.supported) synchronized(this) { adapters[report.adapterId] } else null
     }
 
-    fun executeDetailed(step: OperatorStep, confirmed: Boolean): UniversalCommandDispatchResult {
+    fun executeDetailed(step: OperatorStep, confirmed: Boolean, isCancelled: () -> Boolean = { false }): UniversalCommandDispatchResult {
         val report = discover(step.action, step.preferredPlatform)
         if (!report.supported) {
             val status = if (report.reason.startsWith("Multiple adapters")) UniversalCommandDispatchStatus.AMBIGUOUS
@@ -87,7 +88,7 @@ class UniversalCommandAdapterRegistry {
         val adapter = synchronized(this) { adapters[report.adapterId] }
             ?: return UniversalCommandDispatchResult(UniversalCommandDispatchStatus.UNSUPPORTED,
                 reason = "The selected adapter was removed before dispatch. " + suggestedAlternative(step.action))
-        val executed = runCatching { adapter.execute(step, confirmed) }.getOrDefault(false)
+        val executed = runCatching { adapter.execute(step, confirmed, isCancelled) }.getOrDefault(false)
         return if (executed) UniversalCommandDispatchResult(
             UniversalCommandDispatchStatus.EXECUTED, adapter.id,
             "Adapter reported dispatch success; independent postcondition verification is still required.")
@@ -97,6 +98,8 @@ class UniversalCommandAdapterRegistry {
 
     /** Compatibility API; use executeDetailed when the caller must explain a blocked route. */
     fun execute(step: OperatorStep, confirmed: Boolean): Boolean = executeDetailed(step, confirmed).succeeded
+    fun execute(step: OperatorStep, confirmed: Boolean, isCancelled: () -> Boolean): Boolean =
+        executeDetailed(step, confirmed, isCancelled).succeeded
 
     private fun suggestedAlternative(action: OperatorActionType): String = when (action) {
         OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,

@@ -25,7 +25,6 @@ import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
 internal fun normalizeRelayBaseUrl(raw: String): String {
@@ -180,8 +179,11 @@ object DeviceLinkManager {
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
     data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false, val evidence: RemoteActionEvidenceContract.Evidence? = null)
     private class PendingRemoteAction(val peerId: String, val actionKind: String) {
-        val completed = CountDownLatch(1)
-        @Volatile var result: RemoteActionResult? = null
+        private val completion = RemoteActionCompletion<RemoteActionResult>()
+        val completed get() = completion.completed
+        val result get() = completion.result
+        fun complete(value: RemoteActionResult): Boolean = completion.complete(value)
+        fun expire(): RemoteActionResult? = completion.expire()
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
     private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
@@ -644,17 +646,23 @@ object DeviceLinkManager {
                                     )
                                     val succeeded = decision.success
                                     val resultText = decision.result
-                                    pendingRemoteActions[actionId]?.let { pending ->
-                                        if (RemoteActionResultPolicy.matches(
-                                                pending.peerId, actionId, pending.actionKind,
-                                                peerId, actionId, actionKind
-                                            )) {
-                                            pending.result = RemoteActionResult(
-                                                peerId, actionId, actionKind, succeeded, resultText,
-                                                decision.outcome, decision.automaticRetry, evidence
-                                            )
-                                            pending.completed.countDown()
-                                        }
+                                    val pending = pendingRemoteActions[actionId]
+                                    val correlatedResult = pending?.takeIf {
+                                        RemoteActionResultPolicy.matches(
+                                            it.peerId, actionId, it.actionKind,
+                                            peerId, actionId, actionKind
+                                        )
+                                    }?.let {
+                                        it.complete(RemoteActionResult(
+                                            peerId, actionId, actionKind, succeeded, resultText,
+                                            decision.outcome, decision.automaticRetry, evidence
+                                        ))
+                                    } == true
+                                    if (!correlatedResult) {
+                                        // Late, duplicate, or unsolicited results must never reach
+                                        // workflow callbacks after their original wait has ended.
+                                        onStatus?.invoke("Late or unrequested remote action result ignored.")
+                                        return
                                     }
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
                                     onRemoteActionResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText)
@@ -1392,7 +1400,8 @@ object DeviceLinkManager {
         targetDeviceId: String,
         action: JSONObject,
         timeoutMs: Long = 45000,
-        requiresUserConfirmation: Boolean = true
+        requiresUserConfirmation: Boolean = true,
+        shouldCancel: () -> Boolean = { false }
     ): RemoteActionResult? {
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         if (targetDeviceId.isBlank() || timeoutMs !in 1L..60000L) return null
@@ -1401,28 +1410,65 @@ object DeviceLinkManager {
         val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
         val pending = PendingRemoteAction(targetDeviceId, actionKind)
         if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
+        fun uncertain(message: String): RemoteActionResult {
+            val decision = RemoteActionResultPolicy.uncertainTimeout(message)
+            return RemoteActionResult(targetDeviceId, actionId, actionKind, decision.success,
+                decision.result, decision.outcome, decision.automaticRetry)
+        }
         try {
             if (!sendActionWithId(targetDeviceId, actionId, action, requiresUserConfirmation)) return null
-            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-                val decision = RemoteActionResultPolicy.uncertainTimeout()
-                return RemoteActionResult(
-                    targetDeviceId, actionId, actionKind, decision.success,
-                    decision.result, decision.outcome, decision.automaticRetry
-                )
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            var cancelSent = false
+            while (true) {
+                if (!cancelSent && runCatching { shouldCancel() }.getOrDefault(false)) {
+                    cancelSent = true
+                    if (!sendRemoteActionCancel(targetDeviceId, actionId, actionKind)) {
+                        val completedResult = pending.expire()
+                        return completedResult ?: uncertain(
+                            "Cancellation could not be delivered to Windows. The action outcome is unknown; inspect the target application and do not resend automatically."
+                        )
+                    }
+                    val graceDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500)
+                    while (System.nanoTime() < graceDeadline) {
+                        if (pending.completed.await(100, TimeUnit.MILLISECONDS)) return pending.result
+                    }
+                    val completedResult = pending.expire()
+                    return completedResult ?: uncertain(
+                        "Cancellation was sent, but Windows did not return a definitive correlated result. The action outcome is unknown; inspect the target application."
+                    )
+                }
+                val remainingNanos = deadline - System.nanoTime()
+                if (remainingNanos <= 0L) {
+                    val completedResult = pending.expire()
+                    return completedResult ?: uncertain(
+                        "Waiting for the authenticated Windows result timed out. The action outcome is unknown. Inspect the target application; do not resend automatically."
+                    )
+                }
+                val waitMs = minOf(100L, maxOf(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)))
+                if (pending.completed.await(waitMs, TimeUnit.MILLISECONDS)) return pending.result
             }
-            return pending.result
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            val decision = RemoteActionResultPolicy.uncertainTimeout(
+            val completedResult = pending.expire()
+            return completedResult ?: uncertain(
                 "Waiting for the authenticated Windows result was interrupted after dispatch. The action outcome is unknown. Inspect the target application; do not resend automatically."
-            )
-            return RemoteActionResult(
-                targetDeviceId, actionId, actionKind, decision.success,
-                decision.result, decision.outcome, decision.automaticRetry
             )
         } finally {
             pendingRemoteActions.remove(actionId, pending)
         }
+    }
+
+    /** Send an authenticated cancellation for the exact in-flight action correlation. */
+    fun sendRemoteActionCancel(targetDeviceId: String, actionId: String, actionKind: String): Boolean {
+        if (targetDeviceId.isBlank() || !isE2ETrusted(targetDeviceId) ||
+            !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
+            actionKind.isBlank() || actionKind.length > 32) return false
+        val payload = JSONObject()
+            .put("actionId", actionId)
+            .put("actionKind", actionKind)
+            .put("createdAt", System.currentTimeMillis())
+        return sendEncryptedPeerMessage(targetDeviceId, "remote_action_cancel", payload,
+            actionId, -1, actionKind)
     }
 
     /**
@@ -1484,7 +1530,7 @@ object DeviceLinkManager {
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
         if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal" || kind == "remote_workflow_control" || kind == "remote_workflow_control_result" || kind.startsWith("voice_call_")) message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
-        if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
+        if (kind == "remote_action" || kind == "remote_action_result" || kind == "remote_action_cancel") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
     }
         /** Broadcast only a coarse activity timestamp to online, mutually verified paired devices. */

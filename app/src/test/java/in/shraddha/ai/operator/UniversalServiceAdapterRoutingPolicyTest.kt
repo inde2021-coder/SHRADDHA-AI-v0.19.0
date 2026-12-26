@@ -27,6 +27,12 @@ class UniversalServiceAdapterRoutingPolicyTest {
             UniversalServiceTarget.fromForegroundPackage("com.google.android.gm"))
         assertEquals(UniversalServiceTarget.EMAIL_OUTLOOK,
             UniversalServiceTarget.fromForegroundPackage("com.microsoft.office.outlook"))
+        assertEquals(UniversalServiceTarget.EMAIL_SAMSUNG,
+            UniversalServiceTarget.fromForegroundPackage("com.samsung.android.email.provider"))
+        assertEquals(UniversalServiceTarget.EMAIL_AOSP,
+            UniversalServiceTarget.fromForegroundPackage("com.android.email"))
+        assertEquals(UniversalServiceTarget.FACEBOOK,
+            UniversalServiceTarget.fromForegroundPackage("com.facebook.katana"))
         assertEquals(UniversalServiceTarget.BROWSER_CHROME,
             UniversalServiceTarget.fromForegroundPackage("com.android.chrome"))
     }
