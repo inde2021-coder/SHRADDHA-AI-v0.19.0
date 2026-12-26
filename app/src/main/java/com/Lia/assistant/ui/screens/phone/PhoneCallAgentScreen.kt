@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.phone
-            .navigationBarsPadding().imePadding()
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,7 +76,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky()
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
