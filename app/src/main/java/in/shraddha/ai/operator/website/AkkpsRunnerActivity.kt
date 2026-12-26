@@ -2471,7 +2471,7 @@ class AkkpsRunnerActivity : Activity() {
         }
         val effectiveValues = values + rememberedValues.distinctBy { AkkpsLocalCommonFieldMemory.normalize(it.first) }
         val payload = JSONArray()
-        effectiveValues.forEach { payload.put(JSONObject().put("key", it.first).put("value", it.second).put("booleanValue", AkkpsRunnerFieldPolicy.parseExplicitBoolean(it.second) ?: JSONObject.NULL)) }
+        effectiveValues.forEach { payload.put(JSONObject().put("key", it.first).put("aliases", JSONArray(AkkpsFieldAliasCatalog.labelsForCanonical(it.first))).put("value", it.second).put("booleanValue", AkkpsRunnerFieldPolicy.parseExplicitBoolean(it.second) ?: JSONObject.NULL)) }
         val js = """
             (function(items){
               const norm=s=>String(s||'').normalize('NFKC').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -2515,12 +2515,12 @@ class AkkpsRunnerActivity : Activity() {
                 return [r.name,r.id,fs?.querySelector('legend')?.innerText,rg?.getAttribute('aria-label'),labelled].map(norm);
               };
               for(const item of items){
-                const key=norm(item.key);
+                const keys=[item.key,...(item.aliases||[])].map(norm).filter(Boolean);\n                const matchesKey=labels=>labels.map(norm).some(v=>v&&keys.includes(v));
                 const found=all.filter(e=>{
                   if(!editable(e)) return false;
                   const ls=[...(e.labels||[])].map(x=>x.innerText); const p=e.closest('label'); if(p) ls.push(p.innerText); const ids=(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean); ls.push(...ids.map(id=>document.getElementById(id)?.innerText||''));
                   return [e.name,e.id,e.placeholder,e.getAttribute('aria-label'),...ls]
-                    .map(norm).some(v=>v && v===key);
+                    .map(norm).some(v=>v && keys.includes(v));
                 });
                 if(found.length===0){
                   const checkboxMatches=all.filter(e=>{
@@ -2544,7 +2544,7 @@ class AkkpsRunnerActivity : Activity() {
                     out.push({key:item.key,status:'filled'}); continue;
                   }
                   const switchMatches=[...form.querySelectorAll('[role=switch],[role=checkbox]')]
-                    .filter(switchEditable).filter(e=>controlLabel(e).some(v=>v && v===key));
+                    .filter(switchEditable).filter(e=>matchesKey(controlLabel(e)));
                   if(switchMatches.length>0){
                     if(switchMatches.length!==1||item.booleanValue===null){
                       out.push({key:item.key,status:switchMatches.length!==1?'ambiguous':'explicit_yes_no_required'});continue;
@@ -2563,7 +2563,7 @@ class AkkpsRunnerActivity : Activity() {
                   }
                   const groups=radioGroups(form).filter(g=>{
                     const labels=groupLabel(g);
-                    return labels.includes(key)||(key==='farmer gender'&&labels.includes('gender'));
+                    return matchesKey(labels)||(keys.includes('farmer gender')&&labels.includes('gender'));
                   });
                   if(groups.length!==1){out.push({key:item.key,status:groups.length?'ambiguous':'not_found'});continue;}
                   const group=groups[0];

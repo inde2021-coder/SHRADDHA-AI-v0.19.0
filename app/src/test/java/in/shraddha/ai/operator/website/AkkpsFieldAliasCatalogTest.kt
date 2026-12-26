@@ -100,7 +100,7 @@ class AkkpsFieldAliasCatalogTest {
         }
     }
 
-    @Test fun distinguishesVillageFromVillageBlockNumberAliases() {
+    @Test fun canonicalFieldIncludesHindiAndEnglishMatchingAliases() {\n        val labels = AkkpsFieldAliasCatalog.labelsForCanonical("surveyNumber")\n        assertTrue(labels.contains("survey number"))\n        assertTrue(labels.contains("खसरा नंबर"))\n        assertTrue(labels.contains("सर्वे नंबर"))\n    }\n\n    @Test fun distinguishesVillageFromVillageBlockNumberAliases() {
         assertEquals("village", AkkpsFieldAliasCatalog.canonicalKey("Village"))
         assertEquals("village", AkkpsFieldAliasCatalog.canonicalKey("गाँव"))
         assertEquals("village", AkkpsFieldAliasCatalog.canonicalKey("गांव"))
