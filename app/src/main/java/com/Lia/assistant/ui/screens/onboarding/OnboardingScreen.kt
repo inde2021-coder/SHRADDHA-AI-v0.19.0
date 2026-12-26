@@ -1,5 +1,5 @@
 package com.Lia.assistant.ui.screens.onboarding
-
+            .navigationBarsPadding()
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +40,7 @@ import com.Lia.assistant.ui.theme.SerifFontFamily
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 data class OnboardingPageData(
     val title: String,
