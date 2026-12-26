@@ -14,11 +14,11 @@ class CommandExecutionJournalStartupTest {
 
     @Test fun adaptersStartOnlyAfterSuccessfulRecoveryAndNoUnresolvedActions() {
         assertTrue(
-            `in`.shraddha.ai.operator.CommandExecutionJournalStartup
+            CommandExecutionJournalStartup
                 .isSafeToStart(recoveryPersisted = true, hasUnresolvedSideEffects = false)
         )
         assertFalse(
-            `in`.shraddha.ai.operator.CommandExecutionJournalStartup
+            CommandExecutionJournalStartup
                 .isSafeToStart(recoveryPersisted = false, hasUnresolvedSideEffects = false)
         )
     }
