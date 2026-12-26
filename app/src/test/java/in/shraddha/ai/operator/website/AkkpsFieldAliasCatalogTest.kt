@@ -121,4 +121,40 @@ class AkkpsFieldAliasCatalogTest {
         assertEquals("yieldQtlAcre", AkkpsFieldAliasCatalog.canonicalKey("Yield (qtl/acre)"))
         assertEquals("Yield (kg/acre)", AkkpsFieldAliasCatalog.canonicalKey("Yield (kg/acre)"))
     }
+
+    @Test fun remainingDocumentedScreenshotLabelsStayMapped() {
+        val expected = mapOf(
+            "Stratum Water Regime" to "stratumWaterRegime",
+            "Sowing Date" to "sowingDate",
+            "Flowering Date" to "floweringDate",
+            "AWD Cycles" to "awdCycles",
+            "Max Dry-down" to "maxDryDownCm",
+            "Crop Loss Notes" to "cropLossNotes",
+            "Kharif Season Water Source" to "kharifWaterSource",
+            "Historical Yields" to "historicalYields",
+            "Water Source Shared with Other Farmers" to "waterSourceShared",
+            "Farmer Adoption Confirmed" to "farmerAdoptionConfirmed",
+            "Water Saved (%)" to "waterSaved",
+            "Cultivation Cost (INR)" to "cultivationCostInr",
+            "Irrigations / Season" to "irrigationsSeason",
+            "Organic / Straw Notes" to "organicStrawNotes",
+            "Organic Quantity (tons/acre)" to "organicQuantityTonsAcre",
+            "Straw Quantity (tons/acre)" to "strawQuantityTonsAcre",
+            "Straw Incorporation Date" to "strawIncorporationDate",
+            "Other Fertilizers Name" to "otherFertilizerName",
+            "Other Fertilizers Quantity (kg/acre)" to "otherFertilizerQuantity",
+            "Other Fertilizers Applications" to "otherFertilizerApplications",
+            "Irrigation Decision Maker" to "irrigationDecisionMaker",
+            "Irrigation Decision Maker's Gender" to "irrigationDecisionMakerSGender",
+            "Does the plot have an Inlet and outlet / micro irrigation system?" to "doesThePlotHaveAnInletAndOutletMicroIrrigationSystem",
+            "Does the farmer want to change from continuous flooding to intermittent flooding?" to "doesTheFarmerWantToChangeFromContinuousFloodingToIntermittentFlooding",
+            "Does the farmer have complete control over the water level in the field?" to "doesTheFarmerHaveCompleteControlOverTheWaterLevelInTheField"
+        )
+        expected.forEach { (label, canonical) ->
+            assertEquals(label, canonical, AkkpsFieldAliasCatalog.canonicalKey(label))
+        }
+    }
+
+}
+
 }
