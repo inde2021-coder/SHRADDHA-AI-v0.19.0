@@ -33,12 +33,15 @@ def test_peer_and_action_ids_are_scoped_and_validated():
     assert not registry.register("peer_123", "../bad")
 
 
-def test_registry_is_bounded_and_expiring():
+def test_registry_is_bounded_and_expiring_without_evicting_cancel_tombstones():
     now = [10.0]
     registry = RemoteActionCancellationRegistry(max_entries=2, ttl_seconds=2, clock=lambda: now[0])
-    registry.register("peer_123", "action_12345678")
-    registry.register("peer_123", "action_22345678")
-    registry.cancel("peer_123", "action_32345678")
+    assert registry.cancel("peer_123", "action_12345678")
+    assert registry.register("peer_123", "action_22345678")
+    # Capacity pressure must reject new state rather than evict an earlier cancel.
+    assert not registry.cancel("peer_123", "action_32345678")
+    assert not registry.register("peer_123", "action_42345678")
+    assert registry.is_cancelled("peer_123", "action_12345678")
     assert len(registry) == 2
     now[0] = 13.0
     assert len(registry) == 0
