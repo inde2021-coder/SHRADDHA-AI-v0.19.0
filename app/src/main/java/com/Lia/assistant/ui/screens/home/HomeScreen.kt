@@ -1,5 +1,5 @@
 package com.Lia.assistant.ui.screens.home
-
+            .navigationBarsPadding()
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -66,6 +66,7 @@ import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.R
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 /** Minimal voice-first home, matching the supplied Shraddha AI neon holographic reference. */
 @Composable
