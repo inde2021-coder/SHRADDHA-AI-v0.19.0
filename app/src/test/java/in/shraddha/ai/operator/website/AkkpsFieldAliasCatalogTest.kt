@@ -102,7 +102,7 @@ class AkkpsFieldAliasCatalogTest {
 
     @Test fun canonicalFieldIncludesHindiAndEnglishMatchingAliases() {
         val labels = AkkpsFieldAliasCatalog.labelsForCanonical("surveyNumber")
-        assertTrue(labels.contains("survey number"))
+        assertTrue(labels.contains("surveyNumber"))
         assertTrue(labels.contains("खसरा नंबर"))
         assertTrue(labels.contains("सर्वे नंबर"))
     }

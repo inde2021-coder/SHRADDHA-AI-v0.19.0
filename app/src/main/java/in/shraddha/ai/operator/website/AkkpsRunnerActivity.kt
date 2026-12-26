@@ -1172,25 +1172,17 @@ class AkkpsRunnerActivity : Activity() {
             val uploads = result.optJSONArray("uploads") ?: JSONArray()
             status.text = "Live Map: ${result.optString("engine")} • surfaces ${surfaces.length()} • controls ${controls.length()} • file fields ${uploads.length()} • visible vector-layer hints ${result.optInt("vectorLayerHintCount")}। केवल inspection हुआ; कोई coordinate/geometry बदली या submit नहीं हुई।"
             val summary = buildString {
-                append("Map engine: ${result.optString("engine")}
-")
-                append("Route: ${result.optString("route")}
-")
-                append("Visible map surfaces: ${surfaces.length()}
-")
-                append("Boundary controls:
-")
-                for (i in 0 until controls.length()) append("• ${controls.optString(i)}
-")
-                append("File inputs:
-")
+                append("Map engine: ${result.optString("engine")}\n")
+                append("Route: ${result.optString("route")}\n")
+                append("Visible map surfaces: ${surfaces.length()}\n")
+                append("Boundary controls:\n")
+                for (i in 0 until controls.length()) append("• ${controls.optString(i)}\n")
+                append("File inputs:\n")
                 for (i in 0 until uploads.length()) {
                     val item = uploads.optJSONObject(i) ?: continue
-                    append("• ${item.optString("label")} [${item.optString("accept")}]
-")
+                    append("• ${item.optString("label")} [${item.optString("accept")}]\n")
                 }
-                append("
-Live map drawing/save is not enabled until the portal's exact map adapter and server postcondition are verified.")
+                append("\nLive map drawing/save is not enabled until the portal's exact map adapter and server postcondition are verified.")
             }
             AlertDialog.Builder(this)
                 .setTitle("AKKPS Live Map Inspection")
@@ -1236,10 +1228,7 @@ Live map drawing/save is not enabled until the portal's exact map adapter and se
                 }
                 AlertDialog.Builder(this)
                     .setTitle("Map tool confirm करें")
-                    .setMessage("Tool: ${tool.uppercase()}
-Button: $label
-
-यह केवल Draw/Edit mode activate करने की कोशिश करेगा। कोई coordinates AI द्वारा नहीं बदले जाएँगे और कोई record submit नहीं होगा।")
+                    .setMessage("Tool: ${tool.uppercase()}\nButton: $label\n\nयह केवल Draw/Edit mode activate करने की कोशिश करेगा। कोई coordinates AI द्वारा नहीं बदले जाएँगे और कोई record submit नहीं होगा।")
                     .setNegativeButton("रद्द करें", null)
                     .setPositiveButton("Activate") { _, _ ->
                         val script = """
@@ -1343,10 +1332,7 @@ Button: $label
                 }
                 AlertDialog.Builder(this)
                     .setTitle("Portal पर Boundary Upload की पुष्टि")
-                    .setMessage("Plot: $plotId
-Button: $label
-
-यह action AKKPS पर वास्तविक boundary update कर सकता है। केवल exact non-submit button click होगा। यदि page पर ऐसा अलग button नहीं है तो cancel करें।")
+                    .setMessage("Plot: $plotId\nButton: $label\n\nयह action AKKPS पर वास्तविक boundary update कर सकता है। केवल exact non-submit button click होगा। यदि page पर ऐसा अलग button नहीं है तो cancel करें।")
                     .setNegativeButton("रद्द करें", null)
                     .setPositiveButton("AKKPS पर Upload करें") { _, _ ->
                         val script = """
@@ -1653,18 +1639,11 @@ Button: $label
         val issue = AkkpsBoundaryGeometry.validate(boundary.points)
         if (issue != null) { status.text = issue; return }
         val provenanceSummary = boundary.source?.let { source ->
-            "
-Source: $source
-Dataset year: ${boundary.datasetYear ?: "उपलब्ध नहीं"}
-Confidence: ${boundary.confidence?.let { "${(it * 100).toInt()}%" } ?: "उपलब्ध नहीं"}"
+            "\nSource: $source\nDataset year: ${boundary.datasetYear ?: "उपलब्ध नहीं"}\nConfidence: ${boundary.confidence?.let { "${(it * 100).toInt()}%" } ?: "उपलब्ध नहीं"}"
         }.orEmpty()
         AlertDialog.Builder(this)
             .setTitle("Boundary Save करें?")
-            .setMessage("Plot: $plotId
-Points: ${boundary.points.size}
-Area: ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres$provenanceSummary
-
-यह boundary और उपलब्ध source जानकारी इस फोन में encrypted local storage में save होगी। AKKPS server पर upload नहीं होगी।")
+            .setMessage("Plot: $plotId\nPoints: ${boundary.points.size}\nArea: ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres$provenanceSummary\n\nयह boundary और उपलब्ध source जानकारी इस फोन में encrypted local storage में save होगी। AKKPS server पर upload नहीं होगी।")
             .setNegativeButton("रद्द करें", null)
             .setPositiveButton("Local Save") { _, _ ->
                 runCatching { AkkpsBoundaryStore(this).save(plotId, boundary) }
@@ -1918,8 +1897,7 @@ Area: ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres$provenance
             devanagari.process(input).addOnSuccessListener { devResult ->
                 closeRecognizers()
                 if (isFinishing || isDestroyed) return@addOnSuccessListener
-                val parsed = AkkpsFarmerCardOcrParser.parse(latinResult.text + "
-" + devResult.text)
+                val parsed = AkkpsFarmerCardOcrParser.parse(latinResult.text + "\n" + devResult.text)
                 if (!parsed.readyForUserReview) {
                     status.text = "कार्ड से स्पष्ट labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
                 } else {
@@ -2005,8 +1983,7 @@ Area: ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres$provenance
                         val credentialPattern = Regex(
                             "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
                         )
-                        val lines = (latinResult.text + "
-" + hindiResult.text)
+                        val lines = (latinResult.text + "\n" + hindiResult.text)
                             .lineSequence()
                             .map { it.replace(Regex("\\s+"), " ").trim() }
                             .filter { it.length >= 2 }
@@ -2017,13 +1994,9 @@ Area: ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres$provenance
                         status.text = if (lines.isEmpty()) {
                             "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
                         } else {
-                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines
-" +
-                                lines.joinToString("
-").take(1800) +
-                                "
-
-यह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
+                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
+                                lines.joinToString("\n").take(1800) +
+                                "\n\nयह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
                         }
                     }
                     .addOnFailureListener { error ->
@@ -2198,13 +2171,9 @@ Area: ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres$provenance
                 }.load().size
             }.getOrDefault(0)
             val observedChecklist = runCatching { AkkpsObservedModuleInventoryStore(this).load() }.getOrDefault(emptyMap())
-            status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6 • Observed modules: ${observedChecklist.size}
-Forms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}
-" +
-                "Observed: " + available.joinToString(" • ") + " • Unknown: $unknown
-Actions: " +
-                actionLabels.take(8).joinToString(" • ") + "
-Fields: " + labels.take(12).joinToString(" • ")
+            status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6 • Observed modules: ${observedChecklist.size}\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
+                "Observed: " + available.joinToString(" • ") + " • Unknown: $unknown\nActions: " +
+                actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
             // Only generic module + safe field labels may leave the device for AI mapping.
             // Do not forward document.title, raw URL/path, form IDs, table captions or action text.
             onReady?.invoke(AkkpsPageInventory.aiMappingPage(module, fields))
@@ -2325,8 +2294,7 @@ Fields: " + labels.take(12).joinToString(" • ")
             return
         }
         if (parsed.issues.isNotEmpty()) {
-            status.text = parsed.issues.joinToString("\
-")
+            status.text = parsed.issues.joinToString("\\n")
             return
         }
         val createModule = AkkpsRunnerCreateCommandPolicy.resolve(AkkpsRunnerSubmitIntentPolicy.stripSuffix(raw))
@@ -2559,7 +2527,7 @@ Fields: " + labels.take(12).joinToString(" • ")
                   const checkboxMatches=all.filter(e=>{
                     if(!checkboxEditable(e)) return false;
                     const ls=[...(e.labels||[])].map(x=>x.innerText); const p=e.closest('label'); if(p) ls.push(p.innerText);
-                    return [e.name,e.id,e.getAttribute('aria-label'),...ls].map(norm).some(v=>v && v===key);
+                    return [e.name,e.id,e.getAttribute('aria-label'),...ls].map(norm).some(v=>v && keys.includes(v));
                   });
                   if(checkboxMatches.length>0){
                     if(checkboxMatches.length!==1||item.booleanValue===null){
@@ -2900,7 +2868,7 @@ Return exact JSON only. Do not include prose or markdown."""
                   }
                   const groups=radioGroups(f).filter(g=>{
                     const labels=groupLabel(g);
-                    return labels.includes(key)||(key==='farmer gender'&&labels.includes('gender'));
+                    return matchesKey(labels)||(keys.includes('farmer gender')&&labels.includes('gender'));
                   });
                   if(groups.length!==1) return JSON.stringify({status:'field_changed',field:item.key});
                   const selected=groups[0].filter(r=>r.checked);
@@ -3159,14 +3127,8 @@ Return exact JSON only. Do not include prose or markdown."""
                 AlertDialog.Builder(this)
                     .setTitle("Satellite Boundary Candidate")
                     .setMessage(
-                        "Source: ${candidate.source}
-Dataset year: $yearLabel
-Confidence: $confidenceLabel
-" +
-                            "Points: ${candidate.boundary.points.size}
-Area: ${"%.3f".format(java.util.Locale.US, candidate.boundary.areaAcres)} acres
-
-" +
+                        "Source: ${candidate.source}\nDataset year: $yearLabel\nConfidence: $confidenceLabel\n" +
+                            "Points: ${candidate.boundary.points.size}\nArea: ${"%.3f".format(java.util.Locale.US, candidate.boundary.areaAcres)} acres\n\n" +
                             "यह पहले से बना candidate polygon है—इस ऐप ने satellite image से खुद सीमा detect नहीं की। " +
                             "इसे map/उपलब्ध खेत जानकारी से जाँचें। पुष्टि के बाद ही इसे boundary editor में लाया जाएगा; Local Save अलग से करना होगा।"
                     )
@@ -3185,8 +3147,7 @@ Area: ${"%.3f".format(java.util.Locale.US, candidate.boundary.areaAcres)} acres
                                 AkkpsBoundary(boundaryPoints.toList()).areaAcres
                             }.getOrNull()
                             val existingSummary = existingArea?.takeIf { it.isFinite() && it > 0.0 }
-                                ?.let { "मौजूदा editor area: ${"%.3f".format(java.util.Locale.US, it)} acres
-" }
+                                ?.let { "मौजूदा editor area: ${"%.3f".format(java.util.Locale.US, it)} acres\n" }
                                 .orEmpty()
                             AlertDialog.Builder(this)
                                 .setTitle("मौजूदा Boundary सुरक्षित रखें?")
