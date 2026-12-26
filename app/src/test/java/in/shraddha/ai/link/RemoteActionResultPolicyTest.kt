@@ -109,4 +109,26 @@ class RemoteActionResultPolicyTest {
         assertFalse(RemoteActionResultPolicy.payloadKindMatches("", "akkps_workflow"))
     }
 
+    @Test fun completionAndTimeoutAreOneShotInBothRaceOrders() {
+        val completedFirst = RemoteActionCompletion<String>()
+        assertTrue(completedFirst.complete("verified"))
+        assertEquals("verified", completedFirst.expire())
+        assertFalse(completedFirst.complete("late"))
+        assertEquals("verified", completedFirst.result)
+
+        val timeoutFirst = RemoteActionCompletion<String>()
+        assertEquals(null, timeoutFirst.expire())
+        assertFalse(timeoutFirst.complete("late"))
+        assertEquals(null, timeoutFirst.result)
+        assertEquals(1L, timeoutFirst.completed.count)
+    }
+
+    @Test fun acceptedCompletionReleasesWaiterExactlyOnce() {
+        val completion = RemoteActionCompletion<String>()
+        assertTrue(completion.complete("done"))
+        assertTrue(completion.completed.await(10, java.util.concurrent.TimeUnit.MILLISECONDS))
+        assertFalse(completion.complete("duplicate"))
+        assertEquals("done", completion.result)
+    }
+
 }

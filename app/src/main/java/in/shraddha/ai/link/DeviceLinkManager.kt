@@ -180,25 +180,11 @@ object DeviceLinkManager {
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
     data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false, val evidence: RemoteActionEvidenceContract.Evidence? = null)
     private class PendingRemoteAction(val peerId: String, val actionKind: String) {
-        val completed = CountDownLatch(1)
-        @Volatile var result: RemoteActionResult? = null
-        private var terminal = false
-
-        @Synchronized
-        fun complete(value: RemoteActionResult): Boolean {
-            if (terminal) return false
-            result = value
-            terminal = true
-            completed.countDown()
-            return true
-        }
-
-        /** Atomically closes the correlation window; a late result can no longer complete it. */
-        @Synchronized
-        fun expire(): RemoteActionResult? {
-            terminal = true
-            return result
-        }
+        private val completion = RemoteActionCompletion<RemoteActionResult>()
+        val completed get() = completion.completed
+        val result get() = completion.result
+        fun complete(value: RemoteActionResult): Boolean = completion.complete(value)
+        fun expire(): RemoteActionResult? = completion.expire()
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
     private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
