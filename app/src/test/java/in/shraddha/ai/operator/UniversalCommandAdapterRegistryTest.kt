@@ -86,27 +86,64 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, windows.calls)
     }
 
-    @Test fun windowsAdapterRejectsBackUntilReceiverHasVerifiedNavigationEvidence() {
+    @Test fun explicitWindowsPlatformRoutesVerifiedUiActionsAwayFromAndroid() {
+        val registry = UniversalCommandAdapterRegistry()
+        val android = FakeAdapter("android_all", OperatorActionType.entries.toSet(), true)
+        var windowsCalls = 0
+        val windows = WindowsCompanionCommandAdapter { _, _ -> windowsCalls++; true }
+        registry.register(android)
+        registry.register(windows)
+        val windowsSteps = listOf(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Search",
+                expectedVisibleText = "Results",
+                preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION),
+            OperatorStep(OperatorActionType.TYPE_TEXT, target = "Search", value = "weather",
+                preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION),
+            OperatorStep(OperatorActionType.SCROLL_FORWARD, expectedVisibleText = "Next results",
+                preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION),
+            OperatorStep(OperatorActionType.BACK, expectedVisibleText = "Previous page",
+                preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION),
+            OperatorStep(OperatorActionType.HOME, expectedVisibleText = "Recycle Bin",
+                preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION)
+        )
+        windowsSteps.forEach { assertTrue(registry.execute(it, true)) }
+        assertEquals(0, android.calls)
+        assertEquals(windowsSteps.size, windowsCalls)
+    }
+
+    @Test fun windowsAdapterDispatchesBackAndHomeOnlyWithFreshPostconditionText() {
         var calls = 0
         val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
-        val step = OperatorStep(
+        assertTrue(adapter.execute(OperatorStep(
             action = OperatorActionType.BACK,
             expectedVisibleText = "Previous page",
             preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
-        )
-        assertFalse(adapter.execute(step, true))
-        assertFalse(adapter.execute(step.copy(expectedVisibleText = ""), true))
-        assertEquals(0, calls)
+        ), true))
+        assertTrue(adapter.execute(OperatorStep(
+            OperatorActionType.HOME, expectedVisibleText = "Recycle Bin"
+        ), true))
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.BACK), true))
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.HOME), true))
+        assertEquals(2, calls)
     }
 
-    @Test fun windowsAdapterRejectsHomeUntilReceiverHasVerifiedDesktopEvidence() {
+    @Test fun windowsAdapterDispatchesTextAndScrollOnlyWithRequiredTargetsAndProof() {
         var calls = 0
         val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
-        assertFalse(adapter.execute(
-            OperatorStep(OperatorActionType.HOME, expectedVisibleText = "Recycle Bin"), true
-        ))
-        assertFalse(adapter.execute(OperatorStep(OperatorActionType.HOME), true))
-        assertEquals(0, calls)
+        assertTrue(adapter.execute(OperatorStep(OperatorActionType.CLICK_TEXT,
+            target = "Search", expectedVisibleText = "Search results"), true))
+        assertTrue(adapter.execute(OperatorStep(OperatorActionType.TYPE_TEXT,
+            target = "Search", value = "weather"), true))
+        assertTrue(adapter.execute(OperatorStep(OperatorActionType.SCROLL_FORWARD,
+            expectedVisibleText = "Next results"), true))
+        assertTrue(adapter.execute(OperatorStep(OperatorActionType.SCROLL_BACKWARD,
+            expectedVisibleText = "Previous results"), true))
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.CLICK_TEXT,
+            target = "Search"), true))
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.TYPE_TEXT,
+            target = "Search"), true))
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.SCROLL_FORWARD), true))
+        assertEquals(4, calls)
     }
 
     @Test fun windowsAdapterRejectsSwipeDirectionsUntilReceiverHasVerifiedPostconditions() {

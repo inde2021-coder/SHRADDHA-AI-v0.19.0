@@ -150,7 +150,20 @@ class UniversalVisibleTaskPlannerTest {
         ).error)
     }
 
-    @Test fun windowsSwipeRequiresAnExplicitDirectionAndPcPostcondition() {
+    @Test fun windowsLikeIsRejectedWithoutExactPcPostContextVerification() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Liked","requiredContextText":"first Reel by Rahul"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Like the first Reel by Rahul on my Windows PC", windowsScreen
+        ).error)
+    }
+
+    @Test fun windowsSwipeIsRejectedUntilARealUiAutomationVerifierExists() {
         val windowsScreen = ScreenSnapshot(
             packageName = "windows.desktop",
             activityName = "WindowsCompanion",
@@ -158,16 +171,38 @@ class UniversalVisibleTaskPlannerTest {
             elements = emptyList()
         )
         val plan = """{"steps":[{"action":"SWIPE_LEFT","expectedVisibleText":"Next page"}]}"""
-        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
-            plan, "Swipe left on my Windows PC", windowsScreen
-        )
-        assertNull(accepted.error)
-        assertEquals(OperatorActionType.SWIPE_LEFT, accepted.steps.single().action)
-        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
-
-        val missingProof = """{"steps":[{"action":"SWIPE_LEFT"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
-            missingProof, "Swipe left on my Windows PC", windowsScreen
+            plan, "Swipe left on my Windows PC", windowsScreen
+        ).error)
+    }
+
+    @Test fun windowsPlannerRejectsTerminalAndRunDialogCommandTyping() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        listOf("Terminal", "PowerShell", "Command Prompt", "cmd", "Open", "Run").forEach { target ->
+            val plan = """{"steps":[{"action":"TYPE_TEXT","target":"$target","value":"Get-Process"}]}"""
+            assertNotNull("$target must not accept command text",
+                UniversalVisibleTaskPlanner.parseAndValidate(
+                    plan, "Type Get-Process in $target on my Windows PC", windowsScreen
+                ).error)
+        }
+    }
+
+    @Test fun windowsTextEntryRespectsTheCompanionPayloadLimit() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val tooLong = "x".repeat(501)
+        val plan = """{"steps":[{"action":"TYPE_TEXT","target":"Search","value":"$tooLong"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Type $tooLong in Search on my Windows PC", windowsScreen
         ).error)
     }
 

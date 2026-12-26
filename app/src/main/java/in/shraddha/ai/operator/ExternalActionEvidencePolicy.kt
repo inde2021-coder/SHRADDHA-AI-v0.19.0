@@ -14,7 +14,8 @@ internal object ExternalActionEvidencePolicy {
     fun provider(packageName: String): Provider = when (packageName.lowercase(Locale.ROOT)) {
         "com.whatsapp", "com.whatsapp.w4b" -> Provider.WHATSAPP
         "com.instagram.android" -> Provider.INSTAGRAM
-        "com.google.android.gm", "com.microsoft.office.outlook" -> Provider.EMAIL
+        "com.google.android.gm", "com.microsoft.office.outlook",
+        "com.samsung.android.email.provider", "com.android.email" -> Provider.EMAIL
         else -> Provider.UNSUPPORTED
     }
 

@@ -200,6 +200,14 @@ def parse_shared_pc_action(payload: dict, action_id: str, action_kind: str):
     action = validate_remote_action_envelope(action_payload, action_kind)
     if not action or action.get("kind") != action_kind:
         raise ValueError("shared_action_kind_mismatch")
+    if action_kind == "click_text":
+        normalized_label = " ".join(str(action.get("text", "")).casefold().split())
+        if normalized_label in {"like", "like button", "लाइक", "पसंद"}:
+            raise ValueError("windows_like_requires_verified_post_context")
+    if action_kind == "type":
+        normalized_field = " ".join(str(action.get("target", "")).casefold().split())
+        if normalized_field in {"terminal", "powershell", "command prompt", "command line", "cmd", "open", "run"}:
+            raise ValueError("windows_terminal_typing_not_supported")
     normalized = legacy_pc_action_to_request(
         action_id, action,
         requires_user_confirmation=request.requiresUserConfirmation

@@ -53,6 +53,18 @@ class ExternalActionEvidencePolicyTest {
         assertFalse(verify("com.google.android.gm", before, toastOnly))
     }
 
+    @Test fun supportedSamsungAndAospEmailAppsRequireTheSameSentFolderEvidence() {
+        listOf("com.samsung.android.email.provider", "com.android.email").forEach { pkg ->
+            val before = screen(pkg, element("Rahul"))
+            val sent = screen(pkg, element("Rahul"),
+                element("Hello Rahul", description = "You • Sent"), element("Sent"))
+            assertTrue("$pkg must verify only after Sent-folder evidence", verify(pkg, before, sent))
+            val toastOnly = screen(pkg, element("Rahul"),
+                element("Hello Rahul", description = "You • Sent"), element("Message sent"))
+            assertFalse("$pkg must not accept a toast as Sent-folder proof", verify(pkg, before, toastOnly))
+        }
+    }
+
     @Test fun rejectsUnknownProviderCrossAppEvidenceAndMissingRecipient() {
         val before = screen("com.example.mail", element("Rahul"))
         val after = screen("com.example.mail", element("Rahul"), element("Hello Rahul", description = "You • Sent"))

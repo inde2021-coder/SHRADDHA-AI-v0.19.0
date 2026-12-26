@@ -168,6 +168,23 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
             "kind" to "home", "expectedVisibleText" to "Home", "script" to "malicious"
         )))
+        assertFalse(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "click_text", "text" to "Like", "expectedVisibleText" to "Liked",
+            "requiredContextText" to "first Reel by Rahul", "expectedMessageText" to "",
+            "explicitlyAuthorizedByUser" to true
+        )))
+    }
+
+    @Test fun windowsTextAdapterCannotTypeCommandsIntoTerminalApps() {
+        listOf("Terminal", "PowerShell", "Command Prompt", "cmd", "Open", "Run").forEach { target ->
+            assertFalse("Terminal command entry must remain disabled: $target",
+                RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+                    "kind" to "type", "target" to target, "text" to "Get-Process"
+                )))
+        }
+        assertTrue(RemoteActionRequestPolicy.isValidWindowsAction(mapOf(
+            "kind" to "type", "target" to "Search", "text" to "weather"
+        )))
     }
 
     @Test fun enforcesTextAndAppNameBounds() {

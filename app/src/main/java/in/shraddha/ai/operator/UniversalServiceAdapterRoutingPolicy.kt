@@ -12,6 +12,9 @@ enum class UniversalServiceTarget(val adapterId: String, val packages: Set<Strin
     INSTAGRAM("instagram_android", setOf("com.instagram.android")),
     EMAIL_GMAIL("email_gmail_android", setOf("com.google.android.gm")),
     EMAIL_OUTLOOK("email_outlook_android", setOf("com.microsoft.office.outlook")),
+    EMAIL_SAMSUNG("email_samsung_android", setOf("com.samsung.android.email.provider")),
+    EMAIL_AOSP("email_aosp_android", setOf("com.android.email")),
+    FACEBOOK("facebook_android", setOf("com.facebook.katana")),
     BROWSER_CHROME("browser_chrome_android", setOf("com.android.chrome")),
     BROWSER_EDGE("browser_edge_android", setOf("com.microsoft.emmx")),
     BROWSER_FIREFOX("browser_firefox_android", setOf("org.mozilla.firefox"));

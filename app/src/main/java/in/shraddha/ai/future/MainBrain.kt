@@ -518,7 +518,7 @@ class MainBrain(
             .preferredPlatformForCommand(userCommand)
         val snapshot = if (requestedPlatform == `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) {
             // A Windows-only plan is validated against its explicit command, not the unrelated
-            // phone screen. The paired-PC adapter independently verifies the app launch.
+            // phone screen. The paired-PC adapter independently verifies each action's fresh UIA postcondition.
             `in`.shraddha.ai.operator.ScreenSnapshot(
                 packageName = "windows.desktop",
                 activityName = "WindowsCompanion",

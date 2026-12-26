@@ -1,10 +1,42 @@
 package `in`.shraddha.ai.operator
 
 /**
- * The current Desktop Companion verifier independently confirms only a fresh
- * foreground app-open state. Do not advertise click/type/scroll/navigation until
- * the Windows receiver emits action-specific postcondition evidence for them.
+ * Windows actions are exposed only when the companion has an action-specific,
+ * fresh UI Automation postcondition. Dispatch acknowledgements are never success.
  */
+internal fun windowsActionPayload(step: OperatorStep): Map<String, Any?>? {
+    val expected = step.expectedVisibleText.trim()
+    return when (step.action) {
+        OperatorActionType.OPEN_APP -> mapOf("kind" to "open_app", "appName" to step.target)
+        OperatorActionType.CLICK_TEXT -> if (step.target.isBlank() || expected.isBlank()) null else mapOf(
+            "kind" to "click_text",
+            "text" to step.target,
+            "expectedVisibleText" to expected,
+            "requiredContextText" to step.requiredContextText,
+            "expectedMessageText" to step.expectedMessageText,
+            "explicitlyAuthorizedByUser" to step.explicitlyAuthorizedByUser
+        )
+        OperatorActionType.TYPE_TEXT -> if (step.target.isBlank() || step.value.isBlank()) null else mapOf(
+            "kind" to "type",
+            "target" to step.target,
+            "text" to step.value
+        )
+        OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
+            if (expected.isBlank()) null else mapOf(
+                "kind" to "scroll",
+                // The PC UIA adapter uses negative values for downward/increment scrolling.
+                "amount" to if (step.action == OperatorActionType.SCROLL_FORWARD) -3 else 3,
+                "expectedVisibleText" to expected
+            )
+        OperatorActionType.BACK, OperatorActionType.HOME ->
+            if (expected.isBlank()) null else mapOf(
+                "kind" to if (step.action == OperatorActionType.BACK) "back" else "home",
+                "expectedVisibleText" to expected
+            )
+        else -> null
+    }
+}
+
 class WindowsCompanionCommandAdapter(
     private val executeVerified: (OperatorStep, Boolean) -> Boolean
 ) : UniversalCommandAdapter {
@@ -17,29 +49,27 @@ class WindowsCompanionCommandAdapter(
             it.online && it.platform.contains("windows", ignoreCase = true) &&
                 `in`.shraddha.ai.link.DeviceLinkManager.isE2ETrusted(it.id)
         }
-        if (eligible.size != 1) false else {
-            val action = when (step.action) {
-                OperatorActionType.OPEN_APP -> org.json.JSONObject()
-                    .put("kind", "open_app")
-                    .put("appName", step.target)
-                else -> null
-            }
-            if (action == null) false else {
-                val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
-                    eligible.single().id, action, timeoutMs = 45_000L,
-                    // The Windows receiver always requires its own local approval,
-                    // even when the Android-side planner marks this step low-risk.
-                    requiresUserConfirmation = true
-                )
-                result?.ok == true && result.outcome == "VERIFIED"
-            }
+        val payload = windowsActionPayload(step)
+        if (eligible.size != 1 || payload == null) false else {
+            val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
+                eligible.single().id, org.json.JSONObject(payload), timeoutMs = 45_000L,
+                // The Windows receiver always requires its own local approval.
+                requiresUserConfirmation = true
+            )
+            result?.ok == true && result.outcome == "VERIFIED"
         }
     })
 
     override val id: String = "windows_companion"
     override val platform: UniversalCommandPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
     override val supportedActions: Set<OperatorActionType> = setOf(
-        OperatorActionType.OPEN_APP
+        OperatorActionType.OPEN_APP,
+        OperatorActionType.CLICK_TEXT,
+        OperatorActionType.TYPE_TEXT,
+        OperatorActionType.SCROLL_FORWARD,
+        OperatorActionType.SCROLL_BACKWARD,
+        OperatorActionType.BACK,
+        OperatorActionType.HOME
     )
 
     private val verifiedAppTargets = setOf(
@@ -49,7 +79,10 @@ class WindowsCompanionCommandAdapter(
 
     override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
         if (step.action !in supportedActions) return false
-        if (step.target.trim().lowercase(java.util.Locale.ROOT) !in verifiedAppTargets) return false
+        val payload = windowsActionPayload(step) ?: return false
+        if (!`in`.shraddha.ai.link.RemoteActionRequestPolicy.isValidWindowsAction(payload)) return false
+        if (step.action == OperatorActionType.OPEN_APP &&
+            step.target.trim().lowercase(java.util.Locale.ROOT) !in verifiedAppTargets) return false
         return runCatching { executeVerified(step, confirmed) }.getOrDefault(false)
     }
 }

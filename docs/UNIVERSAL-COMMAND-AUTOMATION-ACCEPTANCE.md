@@ -61,10 +61,14 @@ Source routing for an explicitly named PC command does not require the phone's A
 - [ ] Launch an allowlisted app (for example Notepad) and verify the fresh target window title.
 - [ ] Click one exact, unique UI Automation control and verify the expected new visible label in the same window.
 - [ ] Type only user-provided text into the exact focused, non-sensitive field; verify the field value changed.
-- [ ] Scroll a window containing exactly one visible vertical UIA scroll container; verify the requested new visible label appears after the scroll.
+- [ ] Scroll down and up in a window containing exactly one visible vertical UIA scroll container; verify the requested new visible label appears after each scroll.
 - [ ] Verify zero or multiple scrollable containers block scrolling without moving the pointer or guessing coordinates.
+- [ ] Use Back in a supported app and verify a fresh expected label appears in the same window.
+- [ ] Use Home/Show Desktop and verify a fresh desktop window plus the expected desktop label.
+- [ ] Verify each click/scroll/back/home postcondition is absent before dispatch and present only in a fresh post-dispatch UIA observation.
+- [ ] Verify typing requires a readable before-state and a transition to the exact requested value in the same focused Edit field.
 - [ ] Verify sensitive windows, password/payment/OTP controls, ambiguous targets, and unverified postconditions are blocked.
-- [ ] Verify unsupported desktop actions (including any action not advertised by the adapter) return a clear capability error and do not dispatch.
+- [ ] Verify unsupported desktop actions (including Swipe, Long Press, File Selection, Like/Unlike, social actions without a PC post-context verifier, and text entry into Terminal/PowerShell) return a clear capability error and do not dispatch.
 
 ## App and website profiles
 - [ ] Save an app-scoped workflow profile, switch foreground apps, and verify only the exact matching package profile is considered.
@@ -98,7 +102,7 @@ Source routing for an explicitly named PC command does not require the phone's A
 | Instagram — exactly three Reels | NOT RUN — sanctioned test account required | | |
 | Email — send and Sent-folder verification | NOT RUN — test mailbox required | | |
 | Browser — click/type/postcondition | NOT RUN — physical account/browser required | | |
-| Windows PC — app launch, UIA click/type/scroll | NOT RUN — physical PC required | | |
+| Windows PC — app launch, UIA click/type/scroll/back/home | NOT RUN — physical PC required | | |
 | Cancellation, recovery, duplicate protection | NOT RUN — physical paired-device test required | | |
 
 ## Current evidence boundary
