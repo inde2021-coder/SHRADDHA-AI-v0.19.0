@@ -327,4 +327,38 @@ class OperatorPostconditionPolicyTest {
         assertFalse(OperatorPostconditionPolicy.verify(step, before, before))
     }
 
+
+    @Test fun postButtonRequiresTheExactTypedCommentAsNewNonEditableContent() {
+        val before = snapshot(
+            element("Post", Rect(0, 0, 100, 40), clickable = true),
+            element("Target post: sunset", Rect(0, 50, 300, 100))
+        )
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Post",
+            expectedVisibleText = "Comment posted",
+            requiredContextText = "Target post: sunset",
+            expectedMessageText = "Great work",
+            explicitlyAuthorizedByUser = true
+        )
+        val composerOnly = snapshot(
+            element("Comment posted", Rect(0, 80, 300, 105)),
+            element("Great work", Rect(0, 110, 300, 160), editable = true),
+            element("Target post: sunset", Rect(0, 50, 300, 100))
+        )
+        val posted = snapshot(
+            element("Comment posted", Rect(0, 80, 300, 105)),
+            element("Great work", Rect(0, 200, 300, 250)),
+            element("Target post: sunset", Rect(0, 50, 300, 100))
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, posted))
+        val wrongPost = snapshot(
+            element("Comment posted", Rect(0, 80, 300, 105)),
+            element("Great work", Rect(0, 200, 300, 250)),
+            element("Target post: different", Rect(0, 50, 300, 100))
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, wrongPost))
+    }
+
 }
