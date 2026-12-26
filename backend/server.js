@@ -4,7 +4,7 @@ import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionResult, ALLOWED_E2E_MESSAGE_KINDS } from './relay-policy.js';
+import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, consumeProactiveReturnBudget, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice, clearPendingRemoteActionsForDevice, matchesPendingRemoteActionResult, matchesPendingRemoteActionCancellation, ALLOWED_E2E_MESSAGE_KINDS } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 
@@ -1655,6 +1655,11 @@ wss.on('connection', (ws, ctx) => {
         target.pendingRemoteActions ||= new Map();
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
         target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + REMOTE_ACTION_RESULT_TTL_MS });
+      } else if (messageKind === 'remote_action_cancel') {
+        const actionId = String(msg.actionId || '');
+        const actionKind = String(msg.actionKind || '');
+        const pending = target.pendingRemoteActions?.get(actionId);
+        if (!matchesPendingRemoteActionCancellation(pending, deviceId, actionId, actionKind, Date.now())) return;
       } else if (messageKind === 'remote_action_result') {
         const actionId = String(msg.actionId || '');
         const pending = device.pendingRemoteActions?.get(actionId);

@@ -56,7 +56,7 @@ export function validFileTransferChunk(index, chunkCount, byteLength, totalBytes
 }
 
 export const ALLOWED_E2E_MESSAGE_KINDS = new Set([
-  'remote_action','remote_action_result','file_transfer_chunk','clipboard_payload',
+  'remote_action','remote_action_cancel','remote_action_result','file_transfer_chunk','clipboard_payload',
   'data_share_payload','task_handoff','task_handoff_response','translation_request',
   'translation_response','presence_activity','wellbeing_settings_proposal',
   'remote_workflow_control','remote_workflow_control_result','proactive_return',
@@ -102,6 +102,16 @@ export function matchesPendingRemoteActionResult(pending, requesterId, actionId,
     pending.actionKind === actionKind &&
     Number.isFinite(pending.expiresAt) && pending.expiresAt > now &&
     Number.isFinite(now);
+}
+
+/** A cancel may only be relayed by the original requester for the exact live action. */
+export function matchesPendingRemoteActionCancellation(pending, requesterId, actionId, actionKind, now = Date.now()) {
+  return !!pending && typeof pending === 'object' &&
+    typeof requesterId === 'string' && requesterId.length > 0 &&
+    typeof actionId === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(actionId) &&
+    typeof actionKind === 'string' && actionKind.length > 0 && actionKind.length <= 32 &&
+    pending.requesterId === requesterId && pending.actionKind === actionKind &&
+    Number.isFinite(pending.expiresAt) && pending.expiresAt > now && Number.isFinite(now);
 }
 
 export function clearPendingRemoteActionsForDevice(session, deviceId) {
