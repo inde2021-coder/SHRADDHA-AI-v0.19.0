@@ -107,5 +107,13 @@ class ExternalActionEvidencePolicyTest {
         assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
             before, forgedBody, "Hello Rahul", "Rahul"
         ))
+
+        val forgedDescription = screen(
+            "com.whatsapp", element("Rahul"),
+            element("Hello Rahul", description = "I sent it: Hello Rahul")
+        )
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
+            before, forgedDescription, "Hello Rahul", "Rahul"
+        ))
     }
 }
