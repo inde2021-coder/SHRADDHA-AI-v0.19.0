@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.home
-            .navigationBarsPadding()
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -107,7 +106,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     )
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky()
+        modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding()
             .padding(horizontal = 14.dp)
             .padding(bottom = 10.dp)
             .verticalScroll(rememberScrollState()),
