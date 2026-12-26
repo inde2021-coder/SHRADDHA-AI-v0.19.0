@@ -99,10 +99,10 @@ class WindowsCompanionCommandAdapterTest {
 
     @Test fun forwardsWhetherTheUniversalPlannerRequiredConfirmation() {
         var confirmationRequired: Boolean? = null
-        val adapter = WindowsCompanionCommandAdapter { _, confirmed ->
+        val adapter = WindowsCompanionCommandAdapter({ _, confirmed ->
             confirmationRequired = confirmed
             true
-        }
+        }, null)
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), false))
         assertEquals(false, confirmationRequired)
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), true))
@@ -111,7 +111,7 @@ class WindowsCompanionCommandAdapterTest {
 
     @Test fun windowsAdapterRejectsLikeWithoutPcPostContextVerification() {
         var calls = 0
-        val adapter = WindowsCompanionCommandAdapter { _, _ -> calls++; true }
+        val adapter = WindowsCompanionCommandAdapter({ _, _ -> calls++; true }, null)
         assertFalse(adapter.execute(OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
