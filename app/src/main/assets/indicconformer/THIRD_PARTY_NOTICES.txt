@@ -1,0 +1,49 @@
+Shraddha AI — Offline IndicConformer ASR notices
+
+Hindi and Sanskrit offline speech-recognition artifacts are downloaded on demand from:
+https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+
+Model family: AI4Bharat IndicConformer CTC, exported to ONNX and quantized for sherpa-onnx.
+Export repository license: Apache License 2.0.
+Underlying AI4Bharat model/source attribution: AI4Bharat (IIT Madras), MIT License.
+Source project:
+https://github.com/AI4Bharat/IndicConformerASR
+
+Pinned Hindi model revision:
+1a1e39e88931f4d6f19642085dcad5c47353d965
+Artifact: hi/model.int8.onnx
+SHA-256: 915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa
+
+Pinned Sanskrit model revision:
+46e904e48b5fc622eaf99588f827744cc0ba8d76
+Artifact: sa/model.int8.onnx
+SHA-256: 08a878cdc31ef93c2a05545dbd0c44c5a95b3884d0754104beed984262a5b981
+
+Shared tokenizer revision:
+1a1e39e88931f4d6f19642085dcad5c47353d965
+Artifact: tokens.txt
+SHA-256: ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2
+
+The app verifies the pinned SHA-256 digest before installing or loading each downloaded artifact.
+No model weights are bundled in the APK. Model downloads are user-initiated and stored in app-private storage.
+
+Sherpa-ONNX runtime:
+https://github.com/k2-fsa/sherpa-onnx
+Refer to the sherpa-onnx distribution for its own license and third-party notices.
+
+Marathi offline speech-recognition artifacts are downloaded on demand from:
+https://github.com/saeedtechshop/transly-speech-packs/releases/tag/indic-v1
+
+Artifact source: AI4Bharat IndicConformer CTC, exported to ONNX and int8-quantized for sherpa-onnx.
+Source model attribution: AI4Bhārat (IIT Madras), MIT License.
+The release repository documents the ONNX export, quantization changes, model sizes and per-file SHA-256 values; its LICENSE and NOTICE files are included in the source repository.
+
+Marathi model artifact:
+indicconformer-mr-int8-matmul.onnx
+SHA-256: 2f175ac95ba94df5e70fb24a59619c4f0c892f62ac6dca353268f3d596a89289
+
+Marathi tokenizer artifact:
+indicconformer-mr-tokens.txt
+SHA-256: 1fa2b1c57360011169a4c47d987b41662ab1187c11fcbfa2af2bd827560b2f65
+
+The app downloads these release artifacts only after a user request and verifies each pinned SHA-256 digest before installation or loading. Model weights are not bundled in the APK.

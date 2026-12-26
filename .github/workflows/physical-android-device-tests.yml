@@ -1,0 +1,106 @@
+name: Physical Android device tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_model:
+        description: Firebase Test Lab physical device model (for example, redfin)
+        required: true
+        default: redfin
+        type: string
+      android_version:
+        description: Android API level
+        required: true
+        default: "34"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: physical-device-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  physical-android:
+    name: Firebase Test Lab physical Android device
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build app and instrumentation test APKs
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_TEST_LAB_SERVICE_ACCOUNT_JSON }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Verify Firebase Test Lab access
+        env:
+          PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID || 'shraddha-ai-1d3bf' }}
+        run: |
+          if [ -z "$PROJECT_ID" ]; then
+            echo "::error::Set repository variable FIREBASE_TEST_LAB_PROJECT_ID."
+            exit 1
+          fi
+          if [ -z "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+            echo "::error::FIREBASE_TEST_LAB_SERVICE_ACCOUNT_JSON secret is required."
+            exit 1
+          fi
+          gcloud config set project "$PROJECT_ID"
+          gcloud services list --enabled --filter="config.name:testing.googleapis.com" --format="value(config.name)" | grep -q testing.googleapis.com || {
+            echo "::error::Enable Firebase Test Lab API (testing.googleapis.com) in the Google Cloud project."
+            exit 1
+          }
+
+      - name: Run instrumentation suite on physical Android device
+        env:
+          PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID || 'shraddha-ai-1d3bf' }}
+          DEVICE_MODEL: ${{ inputs.device_model }}
+          ANDROID_VERSION: ${{ inputs.android_version }}
+        run: |
+          set -euo pipefail
+          APP_APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          TEST_APK="$(find app/build/outputs/apk/androidTest/debug -maxdepth 1 -name '*androidTest*.apk' -print -quit)"
+          test -n "$APP_APK"
+          test -n "$TEST_APK"
+          gcloud firebase test android run \
+            --project="$PROJECT_ID" \
+            --type instrumentation \
+            --app="$APP_APK" \
+            --test="$TEST_APK" \
+            --device="model=$DEVICE_MODEL,version=$ANDROID_VERSION,locale=en,orientation=portrait" \
+            --timeout=30m \
+            --results-dir="shraddha-ai/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --results-history-name="shraddha-ai-physical-device" \
+            --environment-variables="clearPackageData=true"
+
+      - name: Upload local test artifacts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: physical-android-test-apks-and-reports
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
+            app/build/reports/androidTests/**
+            app/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 14

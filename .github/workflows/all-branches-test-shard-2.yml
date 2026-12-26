@@ -1,0 +1,15 @@
+name: Main Branch Test Matrix (manual status placeholder)
+
+on:
+  # Manual-only: this is a status placeholder, not a test suite.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  companion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain single-shard validation
+        run: echo "This workflow performs no tests. Run the actual verification workflow only after the source audit is complete."
