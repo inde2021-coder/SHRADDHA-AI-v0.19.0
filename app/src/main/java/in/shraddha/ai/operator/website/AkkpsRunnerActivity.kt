@@ -2837,18 +2837,19 @@ Return exact JSON only. Do not include prose or markdown."""
               if(forms.length!==1) return JSON.stringify({status:'form_not_unique'});
               const f=forms[0]; if(!f.reportValidity()) return JSON.stringify({status:'invalid'});
               for(const item of expected){
-                const key=norm(item.key), wanted=norm(item.value);
+                const keys=[item.key,...(item.aliases||[])].map(norm).filter(Boolean), wanted=norm(item.value);
+                const matchesKey=labels=>labels.map(norm).some(x=>x&&keys.includes(x));
                 const matches=[...f.querySelectorAll('input,textarea,select')].filter(e=>{
                   if(!editable(e)) return false;
                   const labels=[...(e.labels||[])].map(x=>x.innerText); const p=e.closest('label'); if(p) labels.push(p.innerText);
                   return [e.name,e.id,e.placeholder,e.getAttribute('aria-label'),...labels]
-                    .map(norm).some(x=>x && x===key);
+                    .map(norm).some(x=>x && keys.includes(x));
                 });
                 if(matches.length===0){
                   const checkboxMatches=[...f.querySelectorAll('input[type=checkbox]')].filter(e=>{
                     if(!checkboxEditable(e)) return false;
                     const labels=[...(e.labels||[])].map(x=>x.innerText); const parent=e.closest('label'); if(parent) labels.push(parent.innerText); const ids=(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean); labels.push(...ids.map(id=>document.getElementById(id)?.innerText||''));
-                    return [e.name,e.id,e.getAttribute('aria-label'),...labels].map(norm).some(x=>x && x===key);
+                    return [e.name,e.id,e.getAttribute('aria-label'),...labels].map(norm).some(x=>x && keys.includes(x));
                   });
                   if(checkboxMatches.length>0){
                     if(checkboxMatches.length!==1||item.booleanValue===null||
@@ -2857,7 +2858,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     continue;
                   }
                   const switchMatches=[...f.querySelectorAll('[role=switch],[role=checkbox]')]
-                    .filter(switchEditable).filter(e=>controlLabel(e).some(x=>x && x===key));
+                    .filter(switchEditable).filter(e=>controlLabel(e).some(x=>x && keys.includes(x)));
                   if(switchMatches.length>0){
                     if(switchMatches.length!==1||item.booleanValue===null)
                       return JSON.stringify({status:'field_changed',field:item.key});
