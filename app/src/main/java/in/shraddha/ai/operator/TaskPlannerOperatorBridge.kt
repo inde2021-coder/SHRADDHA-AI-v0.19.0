@@ -38,6 +38,8 @@ class TaskPlannerOperatorBridge(
 ) {
     private val actions = linkedMapOf<String, PlannedOperatorAction>()
     private val verified = mutableSetOf<String>()
+    private val dispatchGate = Any()
+    @Volatile private var cancellationRequested = false
 
     companion object {
         private const val FOREGROUND_TIMEOUT_MS = 10_000L
@@ -87,6 +89,7 @@ class TaskPlannerOperatorBridge(
         actions.clear()
         normalized.forEach { actions[it.id] = it }
         verified.clear()
+        cancellationRequested = false
         audit("task_plan", "created", "workflow=${workflowId}; steps=${planned.size}")
         return session
     }
@@ -216,7 +219,16 @@ class TaskPlannerOperatorBridge(
     @Synchronized
     fun current(): ShraddhaIntegrationHub.Session? = hub.current()
 
-    fun cancel(): ShraddhaIntegrationHub.Session = hub.cancel()
+    fun cancel(): ShraddhaIntegrationHub.Session = synchronized(dispatchGate) {
+        cancellationRequested = true
+        val current = hub.current() ?: throw IllegalStateException("No active workflow to cancel")
+        // Once an action is dispatched, let its independent verification finish.
+        // Cancel at the next safe boundary so the in-flight side effect stays auditable.
+        if (current.workflow.status in setOf(
+                WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED,
+                WorkflowStatus.VERIFYING
+            )) current else hub.cancel()
+    }
 
     private fun dispatchReadySteps(initial: ShraddhaIntegrationHub.Session): ShraddhaIntegrationHub.Session {
         var session = initial
@@ -241,7 +253,7 @@ class TaskPlannerOperatorBridge(
         var lastCapturedAt: Long = initialSnapshot?.capturedAt ?: 0L
         while (session.workflow.status == WorkflowStatus.RUNNING) {
             if (runCatching { shouldCancel() }.getOrDefault(true)) {
-                session = hub.cancel()
+                session = cancel()
                 audit("task_plan", "cancelled", "workflow=${session.workflow.id}; next_step_not_dispatched")
                 return session
             }
@@ -287,14 +299,37 @@ class TaskPlannerOperatorBridge(
                 }
             }
             audit("operator_dispatch", "requested", "workflow=${session.workflow.id}; step=${action.id}")
-            val journalReady = runCatching { beforeExecute(session.workflow.id, action) }.getOrElse { false }
-            if (!journalReady) {
-                audit("operator_dispatch", "journal_failed", "workflow=${session.workflow.id}; step=${action.id}")
-                return hub.failCurrentStep("Secure action journal could not be committed; action was not executed")
+            var journalFailed = false
+            val dispatchPrepared = synchronized(dispatchGate) {
+                if (cancellationRequested) {
+                    false
+                } else {
+                    // Serialize cancellation with the durable write-ahead claim and
+                    // workflow transition: cancellation happens before both or after dispatch.
+                    val journalReady = runCatching { beforeExecute(session.workflow.id, action) }.getOrElse { false }
+                    if (!journalReady) {
+                        journalFailed = true
+                        false
+                    } else {
+                        // From this point onward a process interruption is ambiguous; never replay automatically.
+                        session = hub.markActionDispatched()
+                        true
+                    }
+                }
             }
-            // Persist the in-flight transition before invoking an adapter that may cause an external side effect.
-            // If the process stops from this point onward, recovery treats dispatch as ambiguous and never replays it.
-            session = hub.markActionDispatched()
+            if (!dispatchPrepared) {
+                if (cancellationRequested) {
+                    session = hub.current()?.takeIf { it.workflow.status == WorkflowStatus.CANCELLED }
+                        ?: hub.cancel()
+                    audit("task_plan", "cancelled", "workflow=${session.workflow.id}; before_dispatch")
+                    return session
+                }
+                if (journalFailed) {
+                    audit("operator_dispatch", "journal_failed", "workflow=${session.workflow.id}; step=${action.id}")
+                    return hub.failCurrentStep("Secure action journal could not be committed; action was not executed")
+                }
+                return hub.failCurrentStep("Action dispatch was safely withheld.")
+            }
             val executed = if (appAlreadyForeground) {
                 audit("operator_dispatch", "already_foreground_no_relaunch", "workflow=${session.workflow.id}; step=${action.id}")
                 true
@@ -330,6 +365,17 @@ class TaskPlannerOperatorBridge(
             verified.add(action.id)
             session = hub.verifyCurrentStep(true)
             audit("operator_dispatch", "verified", "workflow=${session.workflow.id}; step=${action.id}")
+            if (cancellationRequested && session.workflow.status !in setOf(
+                    WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED
+                )) {
+                session = hub.current()?.let { latest ->
+                    if (latest.workflow.status in setOf(
+                            WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED
+                        )) latest else hub.cancel()
+                } ?: return session
+                audit("task_plan", "cancelled", "workflow=${session.workflow.id}; current_dispatched_step_verified")
+                return session
+            }
             if (session.workflow.status == WorkflowStatus.COMPLETED) {
                 session = hub.reviewCompletion(actions.values.map { item ->
                     SelfReviewEngine.Check("step_${item.id}", "Operator independently verified ${item.title}", item.id in verified)
