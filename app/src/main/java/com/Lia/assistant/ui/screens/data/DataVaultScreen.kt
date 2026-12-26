@@ -250,8 +250,7 @@ fun DataVaultScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky().imePadding()
-            .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
