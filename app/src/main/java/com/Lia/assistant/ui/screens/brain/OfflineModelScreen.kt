@@ -40,6 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private const val MODEL_PREFS = "shraddha_offline_model"
 private const val MODEL_PATH_KEY = "active_model_path"
@@ -118,7 +120,7 @@ fun OfflineModelScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "ऑफलाइन AI मॉडल", navigationIcon = {
