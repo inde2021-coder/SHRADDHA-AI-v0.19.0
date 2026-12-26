@@ -68,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private data class LinkedPeer(
     val id: String,
@@ -278,7 +279,7 @@ fun DeviceCenterScreen(navController: NavController) {
     Column(
         modifier = Modifier.fillMaxSize().nightSky()
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
