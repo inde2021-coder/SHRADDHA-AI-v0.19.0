@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private val BUILT_IN_CURRICULUM_FILES = listOf(
     "CORE-10-DOMAINS-PRACTICAL-LESSONS.md",
@@ -249,8 +250,7 @@ fun DataVaultScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky().imePadding()
-            .verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

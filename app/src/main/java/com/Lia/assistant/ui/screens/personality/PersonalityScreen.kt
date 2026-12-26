@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.personality
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +34,7 @@ import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun PersonalityScreen(
@@ -48,7 +48,7 @@ fun PersonalityScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .nightSky()
+            .nightSky().navigationBarsPadding()
             .padding(16.dp)
     ) {
         // Header

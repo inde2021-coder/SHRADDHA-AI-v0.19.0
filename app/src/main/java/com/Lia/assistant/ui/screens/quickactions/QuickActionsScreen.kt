@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.quickactions
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -50,6 +49,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.operator.OperatorActivity
 import `in`.shraddha.ai.learning.CurriculumLearningActivity
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private data class ActionItem(
     val title: String,
@@ -117,7 +117,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         )
 
         Column(
-            modifier = modifier.fillMaxSize().nightSky()
+            modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 72.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

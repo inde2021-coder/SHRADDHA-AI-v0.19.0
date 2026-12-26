@@ -37,6 +37,8 @@ import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaEmptyState
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun ForgeScreen(
@@ -78,7 +80,7 @@ fun ForgeScreen(
             ForgePhase.IDLE -> {
                 var promptInput by remember { mutableStateOf("") }
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     NovaEmptyState(

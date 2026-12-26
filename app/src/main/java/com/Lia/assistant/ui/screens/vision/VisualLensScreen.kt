@@ -73,6 +73,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun VisualLensScreen(navController: NavController) {
@@ -216,7 +217,7 @@ fun VisualLensScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "श्रद्धा विज़ुअल लेंस", navigationIcon = {

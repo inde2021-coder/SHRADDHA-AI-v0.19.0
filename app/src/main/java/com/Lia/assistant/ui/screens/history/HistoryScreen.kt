@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.history
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -39,6 +38,7 @@ import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun HistoryScreen(
@@ -57,7 +57,7 @@ fun HistoryScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
-            .imePadding()
+            .navigationBarsPadding().imePadding()
             .padding(16.dp)
     ) {
         // Header

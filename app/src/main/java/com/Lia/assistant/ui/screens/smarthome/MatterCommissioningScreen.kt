@@ -31,6 +31,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.home.matter.Matter
 import com.google.android.gms.home.matter.commissioning.CommissioningRequest
 import com.google.android.gms.home.matter.commissioning.CommissioningResult
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 /** Native Google Home Mobile SDK (play-services-home 16.0.0) commissioning. Pairing payloads are never persisted. */
 @Composable
@@ -106,7 +107,7 @@ fun MatterCommissioningScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

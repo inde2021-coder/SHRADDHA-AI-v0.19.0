@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.debug
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +30,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.VoiceLatencyTracker
 import com.Lia.assistant.voice.VoiceSessionManager
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun DebugScreen(
@@ -52,7 +52,7 @@ fun DebugScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
-            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding().verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Row(

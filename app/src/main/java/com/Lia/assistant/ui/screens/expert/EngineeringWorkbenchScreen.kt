@@ -32,6 +32,8 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import java.text.DecimalFormat
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun EngineeringWorkbenchScreen(navController: NavController) {
@@ -74,7 +76,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
         }.onSuccess { result = "Engineering worksheet CSV exported." }
             .onFailure { result = it.localizedMessage ?: "CSV export failed." }
     }
-    Column(Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NovaTopBar(title = "इंजीनियरिंग कार्यक्षेत्र", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary) }
         })

@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.agents
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +54,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private const val LAST_COUNCIL_WORK_ID = "council_last_work_id"
 
@@ -148,7 +148,7 @@ fun AgentCouncilScreen(
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
-            .imePadding()
+            .navigationBarsPadding().imePadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)

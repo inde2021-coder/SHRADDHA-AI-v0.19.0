@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.phone
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +42,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun PhoneCallAgentScreen(navController: NavController) {
@@ -76,7 +76,7 @@ fun PhoneCallAgentScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky()
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),

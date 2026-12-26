@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun ProjectLabScreen(navController: NavController) {
@@ -167,9 +168,7 @@ fun ProjectLabScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

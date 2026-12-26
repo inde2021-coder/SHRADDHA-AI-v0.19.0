@@ -57,6 +57,7 @@ import `in`.shraddha.ai.future.ExpertProjectLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private val EXPERT_PROVIDERS = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
 private val EXPERT_DOMAINS = listOf(
@@ -369,8 +370,7 @@ fun ExpertStudioScreen(navController: NavController) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().nightSky().imePadding()
-            .verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

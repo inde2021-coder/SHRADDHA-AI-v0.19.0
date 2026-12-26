@@ -57,6 +57,7 @@ import `in`.shraddha.ai.vision.VisualEngineCapability
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun ArMappingScreen(navController: NavController) {
@@ -147,7 +148,7 @@ fun ArMappingScreen(navController: NavController) {
     }
 
     Column(
-        Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(title = "AR वर्ल्ड मैपिंग", navigationIcon = {

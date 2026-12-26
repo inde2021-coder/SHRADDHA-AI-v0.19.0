@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.settings
-
 import `in`.shraddha.ai.brain.PersistentChatMemory
 
 import androidx.compose.foundation.background
@@ -88,6 +87,7 @@ import com.Lia.assistant.ui.components.NovaSettingsRow
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.SerifFontFamily
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun SettingsScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
@@ -183,7 +183,7 @@ private fun SettingsScreenContent(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .imePadding()
+            .navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp)
     ) {

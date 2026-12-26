@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.settings
-
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -67,6 +66,7 @@ import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -207,7 +207,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     }
 
     if (!vaultAccess) {
-        Column(modifier = modifier.fillMaxSize().nightSky().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)

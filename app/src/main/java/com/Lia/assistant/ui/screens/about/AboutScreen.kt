@@ -65,7 +65,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
     }
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState())
+        modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

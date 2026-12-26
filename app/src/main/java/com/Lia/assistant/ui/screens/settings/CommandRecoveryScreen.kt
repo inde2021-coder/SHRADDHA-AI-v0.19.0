@@ -44,6 +44,7 @@ import `in`.shraddha.ai.operator.CommandStepState
 import `in`.shraddha.ai.operator.CommandTaskPlan
 import `in`.shraddha.ai.operator.CommandTaskStep
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
+import androidx.compose.foundation.layout.navigationBarsPadding
  
 private data class RecoverySelection(
     val planId: String,
@@ -90,7 +91,7 @@ fun CommandRecoveryScreen(navController: NavController) {
         }
 
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {

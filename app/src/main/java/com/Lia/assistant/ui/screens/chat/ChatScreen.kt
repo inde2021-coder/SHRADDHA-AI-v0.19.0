@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.chat
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -80,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun ChatScreen(
@@ -334,7 +334,7 @@ fun ChatScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
-            .imePadding()
+            .navigationBarsPadding().imePadding()
     ) {
         // Top Header
         Row(

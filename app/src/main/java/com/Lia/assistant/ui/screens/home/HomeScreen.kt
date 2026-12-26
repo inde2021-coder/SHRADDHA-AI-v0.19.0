@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.home
-
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -66,6 +65,7 @@ import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.R
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 /** Minimal voice-first home, matching the supplied Shraddha AI neon holographic reference. */
 @Composable
@@ -106,7 +106,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     )
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky()
+        modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding()
             .padding(horizontal = 14.dp)
             .padding(bottom = 10.dp)
             .verticalScroll(rememberScrollState()),
