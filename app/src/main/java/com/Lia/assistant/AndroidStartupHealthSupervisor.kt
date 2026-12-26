@@ -32,7 +32,8 @@ object AndroidStartupHealthSupervisor {
             ),
             StartupHealthResult(
                 "command-journal", commandJournalReady,
-                if (commandJournalReady) "interrupted command journal reconciled" else "command journal recovery failed; external actions remain gated"
+                if (commandJournalReady) "no unresolved external action; adapters may start"
+                else "journal recovery failed or an external action is unresolved; manual review is required and external adapters remain gated"
             ),
             StartupHealthResult(
                 "crash-report-storage", crashStorageReady,

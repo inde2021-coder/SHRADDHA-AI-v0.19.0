@@ -46,6 +46,20 @@ class CommandExecutionJournalInstrumentedTest {
         assertFalse(CommandExecutionJournalStartup.isReady())
     }
 
+    @Test fun startupKeepsExternalAdaptersGatedWhenProcessDeathLeavesAnUncertainAction() {
+        val created = requireNotNull(plan("interrupted send needs manual review"))
+        assertNotNull(journal.markRunning(created.id, "step-1"))
+
+        assertFalse(CommandExecutionJournalStartup.recover(context))
+        assertFalse(CommandExecutionJournalStartup.isReady())
+        assertEquals(
+            CommandStepState.UNCERTAIN,
+            requireNotNull(journal.get(created.id)).steps.single().state
+        )
+        assertNull("An uncertain external action must never be replayed automatically.",
+            journal.markRunning(created.id, "step-1"))
+    }
+
     @Test fun persistsPlanAndDeduplicatesIdenticalRecentCommand() {
         val first = requireNotNull(plan())
         val second = requireNotNull(plan())
