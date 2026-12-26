@@ -551,4 +551,25 @@ class TaskPlannerOperatorBridgeTest {
         assertTrue(completed.audit.any { it.event == "ACTION_VERIFIED" })
     }
 
+
+    @Test fun validDependenciesListedOutOfOrderAreTopologicallySequencedBeforeUiEdges() {
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
+            executed += step.target
+            true
+        })
+        val created = bridge.createPlan("out-of-order-dag", "Respect dependencies", listOf(
+            PlannedOperatorAction(
+                "c", "Third action", OperatorStep(OperatorActionType.CLICK_TEXT, target = "C"),
+                dependsOn = setOf("a", "b")
+            ),
+            PlannedOperatorAction("a", "First action", OperatorStep(OperatorActionType.CLICK_TEXT, target = "A")),
+            PlannedOperatorAction("b", "Second action", OperatorStep(OperatorActionType.CLICK_TEXT, target = "B"))
+        ))
+
+        assertEquals(listOf("a", "b", "c"), created.workflow.steps.map { it.id })
+        val completed = bridge.start()
+        assertEquals(listOf("A", "B", "C"), executed)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+    }
 }
