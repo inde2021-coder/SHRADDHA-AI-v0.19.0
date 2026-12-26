@@ -29,12 +29,20 @@ class ExternalActionEvidencePolicyTest {
             screen("com.whatsapp", element("Rahul"), element("Hello Rahul", editable = true))))
     }
 
-    @Test fun instagramDirectMessageRequiresNewMessageInSameConversation() {
+    @Test fun instagramDirectMessageRequiresExplicitProviderDeliveryStatus() {
         val before = screen("com.instagram.android", element("Rahul"))
-        val after = screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul"))
-        assertTrue(verify("com.instagram.android", before, after))
-        assertFalse(verify("com.instagram.android", before,
-            screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul"), element("Hello Rahul", description = "You: Hello Rahul"))))
+        val senderAttributionOnly = screen(
+            "com.instagram.android", element("Rahul"),
+            element("Hello Rahul", description = "You: Hello Rahul")
+        )
+        // "You:" only attributes the message to the account; it does not prove delivery.
+        assertFalse(verify("com.instagram.android", before, senderAttributionOnly))
+
+        val sent = screen(
+            "com.instagram.android", element("Rahul"),
+            element("Hello Rahul", description = "You • Sent")
+        )
+        assertTrue(verify("com.instagram.android", before, sent))
     }
 
     @Test fun emailRequiresSentFolderAndMessageAndRecipientEvidence() {
