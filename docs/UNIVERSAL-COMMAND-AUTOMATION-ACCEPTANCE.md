@@ -47,6 +47,11 @@ This checklist is the final manual acceptance gate for Issue #131. CI results an
 
 ### Recovery and cancellation
 - [ ] Cancel a multi-step workflow between steps; verify no later step is dispatched.
+- [ ] Cancel a Windows action while its local approval dialog is open; verify the WebSocket receive thread authenticates the encrypted Cancel and no action is dispatched after the dialog closes.
+- [ ] Deliver Cancel before the queued Windows action is processed; verify the bounded tombstone prevents the later action from opening an approval dialog or dispatching.
+- [ ] Race Cancel against the Windows dispatch boundary repeatedly; verify exactly one outcome wins and a dispatched action is never reported as cancelled without a correlated PC result.
+- [ ] Verify Cancel is bound to the original requester, exact action ID and action kind; wrong-peer, wrong-kind, expired and replayed Cancel messages are rejected by the relay.
+- [ ] Verify cancellation timeout or lost acknowledgement is reported UNCERTAIN and does not automatically retry the Windows action.
 - [ ] Restart Shraddha with a RUNNING step in the journal; verify recovery marks it UNCERTAIN before new external actions are allowed.
 - [ ] Verify uncertain sends/submits require reconciliation and are never automatically replayed.
 - [ ] Verify repeated identical commands are deduplicated and retries remain bounded.

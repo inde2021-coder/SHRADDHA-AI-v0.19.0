@@ -1218,10 +1218,12 @@ class PcCompanionApp:
                 self.remote_action_cancellations.complete(peer_id, action_id)
                 return
             if not self._claim_remote_action(peer_id, action_id, state["fingerprint"]):
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 self.status_var.set("Blocked replayed remote action ID.")
                 self._send_e2e_message(peer_id, "remote_action_result", {"ok": False, "reason": "Duplicate action ID rejected."}, action_id, action_kind)
                 return
             if not self.remote_var.get() or not control_grant_is_valid(peer_id, self.control_grant_peer, self.control_grant_until, time.time()):
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 self.status_var.set("Ignored action: no active local PC approval.")
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "reason": "No active local PC approval."},
@@ -1229,6 +1231,7 @@ class PcCompanionApp:
                 return
             approval_summary = remote_action_approval_summary(peer_id, action)
             if not approval_summary:
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 self.status_var.set("Blocked remote action: could not create a safe approval summary.")
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": "Local approval summary validation failed."},
@@ -1283,6 +1286,7 @@ class PcCompanionApp:
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": result_text},
                                        action_id, action_kind)
+                self.remote_action_cancellations.complete(peer_id, action_id)
                 return
             if not self.remote_action_cancellations.mark_dispatched(peer_id, action_id):
                 self.status_var.set("Remote action cancelled before dispatch.")
