@@ -1,6 +1,6 @@
 import threading
 
-from remote_action_cancellation import RemoteActionCancellationRegistry
+from pc_companion.remote_action_cancellation import RemoteActionCancellationRegistry
 
 
 def test_cancel_before_action_arrival_creates_tombstone():

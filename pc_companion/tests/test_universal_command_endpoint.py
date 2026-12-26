@@ -423,8 +423,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
                 "CLICK",
                 {
                     "kind": "click_text", "text": "Continue",
-                    "expectedVisibleText": "Welcome", "requiredContextText": "",
-                    "expectedMessageText": "", "explicitlyAuthorizedByUser": False,
+                    "expectedVisibleText": "Welcome", "explicitlyAuthorizedByUser": False,
                 },
             ),
             ("type", "TYPE", {"kind": "type", "target": "Search", "text": "weather"}),
