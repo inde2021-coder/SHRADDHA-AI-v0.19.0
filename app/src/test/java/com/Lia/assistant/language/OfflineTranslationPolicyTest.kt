@@ -42,6 +42,18 @@ class OfflineTranslationPolicyTest {
         }.isSuccess)
     }
 
+    @Test fun manualSourceSelectionIsNormalizedAndUnsupportedCodesFailClosed() {
+        assertEquals("hi", OfflineTranslationPolicy.resolveSourceCode(" HI ", "UNKNOWN"))
+        assertEquals("en", OfflineTranslationPolicy.resolveSourceCode("EN", "UNKNOWN"))
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("sa", "UNKNOWN") }.isSuccess)
+        assertFalse(runCatching { OfflineTranslationPolicy.resolveSourceCode("pav", "UNKNOWN") }.isSuccess)
+    }
+
+    @Test fun inputAcceptsTheExactConfiguredCharacterLimit() {
+        val input = "x".repeat(OfflineTranslationPolicy.MAX_INPUT_CHARS)
+        assertEquals(OfflineTranslationPolicy.MAX_INPUT_CHARS, OfflineTranslationPolicy.normalizeInput(input).length)
+    }
+
     @Test fun outputMustBeNonEmptyAndBounded() {
         assertEquals("नमस्ते", OfflineTranslationPolicy.validateOutput("नमस्ते"))
         assertFalse(runCatching { OfflineTranslationPolicy.validateOutput(" ") }.isSuccess)
