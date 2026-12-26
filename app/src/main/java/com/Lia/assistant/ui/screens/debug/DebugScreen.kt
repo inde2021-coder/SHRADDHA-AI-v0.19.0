@@ -1,5 +1,4 @@
 package com.Lia.assistant.ui.screens.debug
-            .navigationBarsPadding()
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +52,7 @@ fun DebugScreen(
         modifier = modifier
             .fillMaxSize()
             .nightSky()
-            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding().verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Row(
