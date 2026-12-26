@@ -1247,6 +1247,7 @@ class PcCompanionApp:
                     self.status_var.set(message)
                     self._send_e2e_message(peer_id, "remote_action_result",
                                            {"ok": False, "result": message[:240]}, action_id, action_kind)
+                    self.remote_action_cancellations.complete(peer_id, action_id)
                 return
             local_approval_required = remote_action_requires_local_approval(
                 action, wire_request.requiresUserConfirmation
@@ -2251,6 +2252,7 @@ class PcCompanionApp:
             self._send_e2e_message(peer_id, "remote_action_result",
                                    {"ok": False, "result": result_text},
                                    action_id, action_kind)
+            self.remote_action_cancellations.complete(peer_id, action_id)
             return
         if not self.remote_action_cancellations.mark_dispatched(peer_id, action_id):
             self.status_var.set("AKKPS action cancelled before dispatch.")
