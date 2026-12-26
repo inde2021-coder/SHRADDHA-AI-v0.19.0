@@ -71,7 +71,14 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
                 encoding="utf-8",
             )
             journal = RemoteWorkflowJournal(path)
-            self.assertEqual(journal.recover(), {})
+            with self.assertRaises(RuntimeError):
+                journal.recover()
+            # A subsequent checkpoint must not silently replace the unreadable
+            # journal and erase evidence of a possibly in-flight action.
+            with self.assertRaises(RuntimeError):
+                journal.checkpoint("workflow_abcdefghij", "phone-2", "paused", 0, 1, False)
+            self.assertTrue(path.exists())
+            self.assertIn("in_flight", path.read_text(encoding="utf-8"))
 
     def test_journal_file_is_owner_only_where_supported(self):
         import os
