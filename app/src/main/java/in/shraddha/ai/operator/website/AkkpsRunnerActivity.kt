@@ -6,10 +6,12 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -25,14 +27,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.FileProvider
+import `in`.shraddha.ai.accessibility.ScreenOcrEngine
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
 import java.net.URI
@@ -42,6 +41,12 @@ class AkkpsRunnerActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var command: EditText
     private lateinit var status: TextView
+    private val liveScreenHandler = Handler(Looper.getMainLooper())
+    private var liveScreenPolling = false
+    private var lastLiveScreenRevision = -1L
+    private var liveScreenRefreshPending = false
+    private var liveScreenVisualRefreshPending = false
+    private var lastLiveScreenUrl = ""
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
@@ -335,6 +340,8 @@ class AkkpsRunnerActivity : Activity() {
                     if (AkkpsWebsiteProfile.allowsRunnerNavigation(url)) {
                         status.text = "AKKPS पेज खुला। Login के बाद Inspect दबाएँ।"
                         installSubmitObserver()
+                        installDynamicScreenObserver()
+                        startDynamicScreenPolling()
                         if (pendingBoundaryReopenAfterLoad) {
                             web.postDelayed({ verifyReopenedBoundaryMap(url) }, 900)
                         }
@@ -891,6 +898,8 @@ class AkkpsRunnerActivity : Activity() {
         }
         val fieldLabel = request.fieldLabel
         val query = request.query
+        val operationUrl = web.url.orEmpty()
+        if (operationUrl.isBlank()) return
         val fillScript = """
             (() => {
               const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
@@ -925,6 +934,10 @@ class AkkpsRunnerActivity : Activity() {
             }
             status.text = "$fieldLabel में search किया जा रहा है; exact suggestion की प्रतीक्षा…"
             web.postDelayed({
+                if (isFinishing || isDestroyed || web.url.orEmpty() != operationUrl) {
+                    status.text = "Page बदल गया; पुराने autocomplete action को रोक दिया।"
+                    return@postDelayed
+                }
                 val chooseScript = """
                     (() => {
                       const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
@@ -968,6 +981,10 @@ class AkkpsRunnerActivity : Activity() {
                     val chosen = runCatching { JSONObject(decode(chooseRaw)) }.getOrNull()
                     when (chosen?.optString("status")) {
                         "clicked" -> web.postDelayed({
+                            if (isFinishing || isDestroyed || web.url.orEmpty() != operationUrl) {
+                                status.text = "Page बदल गया; autocomplete result verify नहीं हुआ। दोबारा अनुमान से चयन न करें।"
+                                return@postDelayed
+                            }
                             val verifyScript = """
                                 (() => {
                                   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
@@ -995,7 +1012,7 @@ class AkkpsRunnerActivity : Activity() {
                                     ))
                                   );
                                   window.__akkpsLastChosenOption=null;
-                                  return JSON.stringify({status:norm(value)===key && semanticSelection?"selected":"selection_unverified",value,semanticSelection});
+                                  return JSON.stringify({status:norm(value)===key && semanticSelection?"selected":"selection_unverified",semanticSelection});
                                 })()
                             """.trimIndent().replace("__QUERY__", JSONObject.quote(query))
                                 .replace("__LABEL__", JSONObject.quote(fieldLabel))
@@ -1876,56 +1893,142 @@ class AkkpsRunnerActivity : Activity() {
     /** Hindi + Latin OCR stays on-device; raw card text is never uploaded or persisted. */
     private fun processFarmerCardImage(uri: Uri) {
         status.text = "Farmer Card का local OCR चल रहा है…"
-        val input = runCatching { InputImage.fromFilePath(this, uri) }.getOrElse {
-            status.text = "चुनी गई तस्वीर पढ़ी नहीं जा सकी: " + (it.localizedMessage ?: "file error")
+        val bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("Image dimensions unavailable")
+            }
+            var sampleSize = 1
+            while ((bounds.outWidth.toLong() / sampleSize) *
+                (bounds.outHeight.toLong() / sampleSize) > 12_000_000L) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalArgumentException("Image could not be opened")
+        }.getOrElse {
+            status.text = "चुनी गई तस्वीर पढ़ी नहीं जा सकी।"
             return
         }
-        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-        val recognizersClosed = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun closeRecognizers() {
-            if (recognizersClosed.compareAndSet(false, true)) {
-                latin.close()
-                devanagari.close()
+
+        ScreenOcrEngine.recognize(bitmap) { result ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { safeLines ->
+                    val parsed = AkkpsFarmerCardOcrParser.parse(
+                        safeLines.filterNot { it.sensitive }.joinToString("\n") { it.text }
+                    )
+                    if (!parsed.readyForUserReview) {
+                        status.text = "कार्ड से स्पष्ट सुरक्षित labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
+                    } else {
+                        command.setText(parsed.toRunnerCommand())
+                        val missing = parsed.missing.joinToString { key ->
+                            when (key) {
+                                "farmerName" -> "किसान का नाम"
+                                "farmerId" -> "किसान पंजीयन/ID"
+                                "village" -> "गाँव"
+                                "district" -> "जिला"
+                                else -> key
+                            }
+                        }
+                        val missingText = if (missing.isBlank()) "मुख्य जानकारी मिली" else "अभी यह जानकारी चाहिए: $missing"
+                        status.text = "स्थानीय OCR ने ${parsed.assignments.size} candidate fields पहचाने। $missingText। नीचे जाँचें/सुधारें; कोई field स्वतः submit नहीं हुई।"
+                    }
+                }.onFailure {
+                    status.text = "OCR नहीं चल पाया या सुरक्षित text उपलब्ध नहीं था। कोई data submit नहीं हुआ।"
+                }
             }
         }
-        latin.process(input).addOnSuccessListener { latinResult ->
-            if (isFinishing || isDestroyed) {
-                closeRecognizers()
-                return@addOnSuccessListener
-            }
-            devanagari.process(input).addOnSuccessListener { devResult ->
-                closeRecognizers()
-                if (isFinishing || isDestroyed) return@addOnSuccessListener
-                val parsed = AkkpsFarmerCardOcrParser.parse(latinResult.text + "\n" + devResult.text)
-                if (!parsed.readyForUserReview) {
-                    status.text = "कार्ड से स्पष्ट labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
-                } else {
-                    command.setText(parsed.toRunnerCommand())
-                    val missing = parsed.missing.joinToString { key ->
-                        when (key) {
-                            "farmerName" -> "किसान का नाम"
-                            "farmerId" -> "किसान पंजीयन/ID"
-                            "village" -> "गाँव"
-                            "district" -> "जिला"
-                            else -> key
+    }
+
+    /** Observe structure changes only; never read field values or page text in this observer. */
+    private fun installDynamicScreenObserver() {
+        if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) return
+        val js = """
+            (() => {
+              try {
+                window.__akkpsLiveScreenObserver?.disconnect();
+                if (window.__akkpsLiveScreenBump) {
+                  for (const event of ['click','focusin','input','change','toggle'])
+                    document.removeEventListener(event, window.__akkpsLiveScreenBump, true);
+                }
+                window.__akkpsLiveScreenRevision = 0;
+                let debounce = 0;
+                const bump = () => {
+                  if (debounce) clearTimeout(debounce);
+                  debounce = setTimeout(() => {
+                    debounce = 0;
+                    window.__akkpsLiveScreenRevision = (Number(window.__akkpsLiveScreenRevision) || 0) + 1;
+                  }, 220);
+                };
+                const observer = new MutationObserver(records => {
+                  if (records.some(r => !(r.target instanceof Element) || !r.target.closest('[aria-live]'))) bump();
+                });
+                observer.observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-expanded','aria-hidden','open','disabled']});
+                document.addEventListener('click', bump, true);
+                document.addEventListener('focusin', bump, true);
+                document.addEventListener('input', bump, true);
+                document.addEventListener('change', bump, true);
+                document.addEventListener('toggle', bump, true);
+                window.__akkpsLiveScreenObserver = observer;
+                window.__akkpsLiveScreenBump = bump;
+                return true;
+              } catch (_) { return false; }
+            })()
+        """.trimIndent()
+        web.evaluateJavascript(js, null)
+    }
+
+    private fun startDynamicScreenPolling() {
+        if (liveScreenPolling || isFinishing || isDestroyed || !::web.isInitialized) return
+        if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) return
+        liveScreenPolling = true
+        lastLiveScreenRevision = -1L
+        liveScreenRefreshPending = false
+        liveScreenVisualRefreshPending = false
+        lastLiveScreenUrl = ""
+        liveScreenHandler.removeCallbacksAndMessages(null)
+        liveScreenHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!liveScreenPolling || isFinishing || isDestroyed) return
+                web.evaluateJavascript("window.__akkpsLiveScreenRevision || 0") { raw ->
+                    val revision = raw?.trim('"')?.toLongOrNull()
+                    val currentUrl = web.url.orEmpty()
+                    val urlChanged = currentUrl != lastLiveScreenUrl
+                    if (urlChanged) {
+                        lastLiveScreenUrl = currentUrl
+                        lastLiveScreenRevision = -1L
+                        liveScreenRefreshPending = true
+                        // A route transition requires a fresh visual read as well as DOM inventory.
+                        liveScreenVisualRefreshPending = true
+                    }
+                    if (revision != null) {
+                        val changed = lastLiveScreenRevision >= 0L && revision != lastLiveScreenRevision
+                        lastLiveScreenRevision = revision
+                        if (changed) liveScreenRefreshPending = true
+                    }
+                    val idle = !fieldFillInProgress && !submitConfirmationPending && !submitVerificationPending && !submitNeedsManualReview && !aiCommandDispatchScheduled && pendingAiCommand == null
+                    if (liveScreenRefreshPending && idle && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+                        liveScreenRefreshPending = false
+                        status.text = "Runner screen बदली है; live screen और controls फिर से पढ़े जा रहे हैं…"
+                        if (liveScreenVisualRefreshPending) {
+                            liveScreenVisualRefreshPending = false
+                            inspectVisibleScreen()
+                        } else {
+                            inspectPage()
                         }
                     }
-                    val missingText = if (missing.isBlank()) "मुख्य जानकारी मिली" else "अभी यह जानकारी चाहिए: $missing"
-                    status.text = "स्थानीय OCR ने ${parsed.assignments.size} candidate fields पहचाने। $missingText। नीचे values जाँचें/सुधारें; कोई field स्वतः submit नहीं हुई।"
-                }
-            }.addOnFailureListener { error ->
-                closeRecognizers()
-                if (!isFinishing && !isDestroyed) {
-                    status.text = "Hindi OCR उपलब्ध नहीं: " + (error.localizedMessage ?: "OCR error") + ". कोई data submit नहीं हुआ।"
+                    if (liveScreenPolling && !isFinishing && !isDestroyed) liveScreenHandler.postDelayed(this, 1200L)
                 }
             }
-        }.addOnFailureListener { error ->
-            closeRecognizers()
-            if (!isFinishing && !isDestroyed) {
-                status.text = "OCR नहीं चल पाया: " + (error.localizedMessage ?: "OCR error") + ". कोई data submit नहीं हुआ।"
-            }
-        }
+        }, 900L)
+    }
+
+    private fun stopDynamicScreenPolling() {
+        liveScreenPolling = false
+        liveScreenHandler.removeCallbacksAndMessages(null)
     }
 
     /**
@@ -1937,6 +2040,7 @@ class AkkpsRunnerActivity : Activity() {
             status.text = "AKKPS के सुरक्षित Runner पेज पर जाएँ; कोई screen capture नहीं हुआ।"
             return
         }
+        val captureUrl = web.url.orEmpty()
         val viewWidth = web.width
         val viewHeight = web.height
         if (viewWidth <= 0 || viewHeight <= 0) {
@@ -1959,65 +2063,42 @@ class AkkpsRunnerActivity : Activity() {
             status.text = "Live screen capture नहीं हो पाया: ${it.localizedMessage ?: "capture error"}"
             return
         }
-        val input = InputImage.fromBitmap(bitmap, 0)
-        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun finish() {
-            if (closed.compareAndSet(false, true)) {
-                latin.close()
-                devanagari.close()
-                if (!bitmap.isRecycled) bitmap.recycle()
+
+        // Reuse the shared on-device OCR privacy policy: redact private identifiers and
+        // short verification codes before any recognized text reaches this screen.
+        ScreenOcrEngine.recognize(bitmap) { result ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (web.url.orEmpty() != captureUrl) {
+                    status.text = "Screen बदल गई; पुराना OCR परिणाम अस्वीकार किया।"
+                    return@runOnUiThread
+                }
+                val safeLines = result.getOrElse { error ->
+                    status.text = "Live screen OCR नहीं चल पाया: ${error.localizedMessage ?: "OCR error"}"
+                    return@runOnUiThread
+                }.filterNot { it.sensitive }.map { it.text }.filter { it.isNotBlank() }
+
+                inspectPage(onLocalInventory = { inventory ->
+                    val matches = crossCheckVisibleTextWithDom(safeLines, inventory)
+                    status.text = if (safeLines.isEmpty()) {
+                        "Live screen capture हुआ, लेकिन पढ़ने योग्य non-sensitive labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
+                    } else {
+                        "LIVE SCREEN • स्थानीय OCR • ${safeLines.size} सुरक्षित text lines पढ़ीं" +
+                            "\nDOM से exact मिलान: " +
+                            (matches.ifEmpty { listOf("कोई भरोसेमंद control match नहीं") }.joinToString(" • ")) +
+                            "\nकोई OCR text/value AI को नहीं भेजा गया; कोई control स्वतः click या submit नहीं हुआ।"
+                    }
+                })
             }
         }
-        latin.process(input)
-            .addOnSuccessListener { latinResult ->
-                if (isFinishing || isDestroyed) {
-                    finish()
-                    return@addOnSuccessListener
-                }
-                devanagari.process(input)
-                    .addOnSuccessListener { hindiResult ->
-                        finish()
-                        if (isFinishing || isDestroyed) return@addOnSuccessListener
-                        val credentialPattern = Regex(
-                            "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
-                        )
-                        val lines = (latinResult.text + "\n" + hindiResult.text)
-                            .lineSequence()
-                            .map { it.replace(Regex("\\s+"), " ").trim() }
-                            .filter { it.length >= 2 }
-                            .filterNot { credentialPattern.containsMatchIn(it) }
-                            .distinct()
-                            .take(22)
-                            .toList()
-                        status.text = if (lines.isEmpty()) {
-                            "Live screen capture हो गई, लेकिन पढ़ने योग्य labels नहीं मिले। Zoom/scroll करके फिर पढ़ें।"
-                        } else {
-                            "LIVE SCREEN • स्थानीय OCR • ${lines.size} text lines\n" +
-                                lines.joinToString("\n").take(1800) +
-                                "\n\nयह वर्तमान visible screen का local reading है; कोई text बाहर नहीं भेजा गया।"
-                        }
-                    }
-                    .addOnFailureListener { error ->
-                        finish()
-                        if (!isFinishing && !isDestroyed) {
-                            status.text = "Hindi/English screen reading पूरी नहीं हुई: ${error.localizedMessage ?: "OCR error"}"
-                        }
-                    }
-            }
-            .addOnFailureListener { error ->
-                finish()
-                if (!isFinishing && !isDestroyed) {
-                    status.text = "Live screen OCR नहीं चल पाया: ${error.localizedMessage ?: "OCR error"}"
-                }
-            }
     }
 
-    private fun inspectPage(onReady: ((JSONObject) -> Unit)? = null) {
+    private fun inspectPage(onLocalInventory: ((JSONObject) -> Unit)? = null, onReady: ((JSONObject) -> Unit)? = null) {
         if (!AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
             status.text = "AKKPS के सुरक्षित पेज पर जाएँ।"; return
         }
+        val inspectedUrl = web.url.orEmpty()
         val js = """
             (function(){
               const n=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,120);
@@ -2088,6 +2169,9 @@ class AkkpsRunnerActivity : Activity() {
             })()
         """.trimIndent()
         web.evaluateJavascript(js) { raw ->
+            if (isFinishing || isDestroyed || web.url.orEmpty() != inspectedUrl) {
+                return@evaluateJavascript
+            }
             val obj = runCatching { JSONObject(decode(raw)) }.getOrNull()
             if (obj == null) { status.text = "पेज की जानकारी नहीं पढ़ी जा सकी।"; return@evaluateJavascript }
             val rawFields = obj.optJSONArray("fields") ?: JSONArray()
@@ -2176,7 +2260,103 @@ class AkkpsRunnerActivity : Activity() {
                 actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
             // Only generic module + safe field labels may leave the device for AI mapping.
             // Do not forward document.title, raw URL/path, form IDs, table captions or action text.
+            onLocalInventory?.invoke(safeInventory)
             onReady?.invoke(AkkpsPageInventory.aiMappingPage(module, fields))
+        }
+    }
+
+    /** Match on-device OCR labels against the current sanitized DOM inventory; never clicks. */
+    private fun crossCheckVisibleTextWithDom(ocrLines: List<String>, inventory: JSONObject): List<String> {
+        val currentInventory = inventory
+        fun norm(value: String): String = AkkpsVisibleScreenTextPolicy.normalizeLabel(value)
+        val visible = ocrLines.map(::norm).filter { it.length >= 2 }
+        val candidates = mutableListOf<String>()
+        val fields = currentInventory.optJSONArray("fields") ?: JSONArray()
+        for (i in 0 until fields.length()) {
+            val item = fields.optJSONObject(i) ?: continue
+            item.optString("label").takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        val actions = currentInventory.optJSONArray("actions") ?: JSONArray()
+        for (i in 0 until actions.length()) {
+            actions.optJSONObject(i)?.optString("label")?.takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        val modules = currentInventory.optJSONArray("modules") ?: JSONArray()
+        for (i in 0 until modules.length()) {
+            modules.optJSONObject(i)?.optString("label")?.takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        return candidates.distinct().filter { candidate ->
+            val key = norm(candidate)
+            key.length >= 2 && visible.any { line -> line == key }
+        }.take(10)
+    }
+    /**
+     * Explicit, DOM-only read/navigation action. Never selects write controls, never uses OCR
+     * coordinates and re-resolves the unique visible control immediately before dispatch.
+     */
+    private fun openUniqueReadOnlyControl(label: String) {
+        if (label.isBlank() || label.length > 80 ||
+            !AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) {
+            status.text = "एक स्पष्ट AKKPS control label दें।"
+            return
+        }
+        val startUrl = web.url.orEmpty()
+        val js = """
+            (() => {
+              const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\\s+/g,' ').trim();
+              const key=norm(__LABEL__);
+              const visible=e=>!!e.getClientRects().length &&
+                getComputedStyle(e).visibility==='visible' &&
+                getComputedStyle(e).display!=='none' &&
+                !e.closest('[hidden],[aria-hidden="true"]');
+              const blocked=/\\b(save|submit|delete|remove|update|edit|upload|sync|approve|reject|confirm|pay|logout|sign out)\\b|जमा|सहेज|हटाएं|मिटाएं|अपलोड|स्वीकृत|अस्वीकृत/i;
+              if(!key || blocked.test(key)) return JSON.stringify({status:'blocked'});
+              const matches=[...document.querySelectorAll('a[href],button,[role=button]')]
+                .filter(visible)
+                .filter(e=>!e.matches(':disabled,[aria-disabled="true"]'))
+                .filter(e=>norm(e.innerText||e.getAttribute('aria-label'))===key);
+              if(matches.length!==1) return JSON.stringify({status:'ambiguous',count:matches.length});
+              const e=matches[0];
+              if(e.tagName!=='A') return JSON.stringify({status:'unsupported_button'});
+              const u=new URL(e.href,location.href);
+              if(u.protocol!=='https:' || u.origin!==location.origin || !u.pathname.startsWith('/runner/'))
+                return JSON.stringify({status:'unsafe_route'});
+              if(u.username || u.password || e.target && e.target!=='_self' || e.hasAttribute('download'))
+                return JSON.stringify({status:'unsafe_navigation_mode'});
+              // Generic control opening is deliberately limited to read-only list/detail routes.
+              // Creation and edit workflows have their own explicit handlers.
+              const path=u.pathname.replace(/\/$/,'');
+              const readRoute=/^\\/runner(?:\\/(?:farmers|plots|awd-reports)(?:\\/[^/]+)?)?$/.test(path);
+              if(!readRoute || /\\/(?:new|create|edit|delete|upload|settings|logout)(?:\\/|$)/i.test(path))
+                return JSON.stringify({status:'route_not_read_only'});
+              if(u.hash || u.searchParams.has('_method'))
+                return JSON.stringify({status:'unsupported_route'});
+              const target=u.href;
+              return JSON.stringify({status:'candidate',target});
+            })()
+        """.trimIndent().replace("__LABEL__", JSONObject.quote(label))
+        web.evaluateJavascript(js) { raw ->
+            val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
+            if (result?.optString("status") != "candidate") {
+                status.text = "Unique safe navigation control नहीं मिला; कोई click नहीं हुआ।"
+                return@evaluateJavascript
+            }
+            val candidate = result?.optString("target").orEmpty()
+            val target = AkkpsRunnerReadOnlyNavigationPolicy.resolve(candidate, startUrl)
+            if (target == null) {
+                status.text = "यह route read-only allowlist में नहीं है; कोई navigation नहीं हुआ।"
+                return@evaluateJavascript
+            }
+            web.loadUrl(target)
+            web.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    if (web.url == target && target != startUrl) {
+                        status.text = "AKKPS navigation verified: नया page खुला।"
+                        inspectPage()
+                    } else {
+                        status.text = "Navigation result स्पष्ट नहीं है। दोबारा click न करें; वर्तमान page जाँचें।"
+                    }
+                }
+            }, 1500L)
         }
     }
 
@@ -2187,6 +2367,11 @@ class AkkpsRunnerActivity : Activity() {
         }
         if (Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|recovery phrase|secret key)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड").containsMatchIn(raw)) {
             status.text = "Password, OTP, PIN या CAPTCHA को command में न लिखें। वेबसाइट के login/form में स्वयं दर्ज करें।"; return
+        }
+        val visibleControl = Regex("(?i)^(?:open control|control खोलें)\\s*:\\s*(.+)$").matchEntire(raw)
+        if (visibleControl != null) {
+            openUniqueReadOnlyControl(visibleControl.groupValues[1].trim())
+            return
         }
         AkkpsRunnerPageWorkflowPolicy.plotId(raw)?.let { plotId ->
             plotIdInput.setText(plotId)
@@ -2456,6 +2641,12 @@ class AkkpsRunnerActivity : Activity() {
     private fun fillValues(values: List<Pair<String, String>>, wantsSubmit: Boolean, blockedSubmitReason: String? = null) {
         if (fieldFillInProgress) { status.text = "पिछला field-fill अभी चल रहा है।"; return }
         fieldFillInProgress = true
+        val fillPageUrl = web.url.orEmpty()
+        if (fillPageUrl.isBlank()) {
+            fieldFillInProgress = false
+            status.text = "वर्तमान form का सुरक्षित page नहीं मिला।"
+            return
+        }
         // Reuse only previously server-verified administrative defaults; never store farmer identity.
         val commonDefaults = AkkpsLocalCommonFieldMemory.snapshot(this)
         val aliases = listOf(
@@ -2623,6 +2814,10 @@ class AkkpsRunnerActivity : Activity() {
             .replace("__SUBMIT_LABELS__", JSONArray(AkkpsSubmitTargetPolicy.explicitSubmitLabels.toList()).toString())
         web.evaluateJavascript(js) { rawResult ->
             fieldFillInProgress = false
+            if (isFinishing || isDestroyed || web.url.orEmpty() != fillPageUrl) {
+                status.text = "Page बदल गया; पुराने form का परिणाम अस्वीकार किया। Submit नहीं किया।"
+                return@evaluateJavascript
+            }
             val result = runCatching { JSONObject(decode(rawResult)) }.getOrNull()
             if (result == null) { status.text = "फॉर्म परिणाम पढ़ा नहीं जा सका; Submit नहीं किया।"; return@evaluateJavascript }
             if (result.optString("formError").isNotBlank()) {
@@ -2644,7 +2839,8 @@ class AkkpsRunnerActivity : Activity() {
                 return@evaluateJavascript
             }
             if (!wantsSubmit) {
-                status.text = out.length().toString() + " फील्ड भरे गए। Submit के लिए कमांड के अंत में submit लिखें।"
+                status.text = out.length().toString() + " फील्ड की तत्काल जाँच हुई। Record save नहीं हुआ; वर्तमान form जाँचा जा रहा है।"
+                inspectPage()
                 return@evaluateJavascript
             }
             val missing = result.optJSONArray("missing") ?: JSONArray()
@@ -2660,7 +2856,11 @@ class AkkpsRunnerActivity : Activity() {
                 .setNegativeButton("अभी नहीं") { _, _ -> submitConfirmationPending = false }
                 .setPositiveButton("Confirm Submit") { _, _ ->
                     submitConfirmationPending = false
-                    submitForm(effectiveValues)
+                    if (isFinishing || isDestroyed || web.url.orEmpty() != fillPageUrl) {
+                        status.text = "Form page बदल गया; पुष्टि के बावजूद Submit नहीं किया।"
+                    } else {
+                        submitForm(effectiveValues)
+                    }
                 }
                 .create()
             dialog.setOnCancelListener { submitConfirmationPending = false }
@@ -3199,12 +3399,19 @@ Return exact JSON only. Do not include prose or markdown."""
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized && AkkpsWebsiteProfile.acceptsUrl(web.url.orEmpty())) startDynamicScreenPolling()
+    }
+
     override fun onPause() {
+        stopDynamicScreenPolling()
         if (gpsWalkActive) stopGpsWalk()
         super.onPause()
     }
 
     override fun onDestroy() {
+        stopDynamicScreenPolling()
         stopGpsWalk()
         uploadCallback?.onReceiveValue(null); uploadCallback=null
         pendingDocumentFieldLabel = null

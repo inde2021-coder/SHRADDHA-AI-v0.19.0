@@ -309,7 +309,7 @@ class OperatorActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
 
-        val controls = card("LIVE SCREEN CONTROLS", "पहले target app खोलें और Shraddha AI की Accessibility अनुमति चालू रखें")
+        val controls = card("LIVE SCREEN CONTROLS", "सामान्य installed apps में live screen control • Accessibility चालू रखें; secure या custom screens सीमित हो सकती हैं")
         appName = field("ऐप का नाम — जैसे Chrome")
         target = field("स्क्रीन पर क्लिक करने वाले बटन का सटीक नाम")
         typedTarget = field("जिस टेक्स्ट फील्ड में लिखना है उसका label / hint")
