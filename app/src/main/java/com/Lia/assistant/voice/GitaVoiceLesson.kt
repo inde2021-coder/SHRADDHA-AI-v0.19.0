@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Offline, explicit Gita requests only; never invent a Hindi translation. */
 object GitaVoiceLesson {
-    private val subject = Regex("(?i)(भगवद?्गीता|भगवत\s*गीता|भगवान\s*गीता|गीता|gita|geeta|bhagavad)")
+    private val subject = Regex("""(?i)(भगवद?्गीता|भगवत\s*गीता|भगवान\s*गीता|गीता|gita|geeta|bhagavad)""")
     private val request = Regex("(?i)(सुन|बोल|बत|पढ़|पाठ|अर्थ|श्लोक|अध्याय|verse|chapter|read|recite|speak|tell|explain)")
     private val number = Regex("\\d+")
     private val hindiNumbers = mapOf("पहला" to 1,"पहले" to 1,"एक" to 1,"दूसरा" to 2,"दो" to 2,"तीसरा" to 3,"तीन" to 3,"चौथा" to 4,"चार" to 4,"पांच" to 5,"पाँच" to 5,"छह" to 6,"सात" to 7,"आठ" to 8,"नौ" to 9,"दस" to 10)
