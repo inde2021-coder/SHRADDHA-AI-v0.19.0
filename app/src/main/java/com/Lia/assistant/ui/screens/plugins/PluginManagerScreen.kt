@@ -211,6 +211,7 @@ fun PluginManagerScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
     var libraryQuery by remember { mutableStateOf("") }
+    var libraryTab by remember { mutableStateOf(0) }
     var libraryRefreshToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -268,195 +269,232 @@ fun PluginManagerScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "लाइब्रेरी और प्लगइन केंद्र", navigationIcon = {
+        NovaTopBar(title = "लाइब्रेरी", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
             }
         })
-        NovaGlassCard {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("आधिकारिक लाइब्रेरी और डाउनलोड", color = colors.accent)
-                Text("आधिकारिक लाइब्रेरी के पेज इसी ऐप में खुलेंगे। डाउनलोड से पहले हर फ़ाइल की पुष्टि माँगी जाएगी। ऐप किसी बाहरी APK, JAR, DEX, script या binary को अपने-आप install या चलाएगा नहीं।", color = colors.textSecondary, fontSize = 12.sp)
-                Text("${officialLibraries.size} भरोसेमंद आधिकारिक स्रोत • Android और Desktop", color = colors.textSecondary, fontSize = 12.sp)
-            }
-        }
-        OutlinedTextField(
-            value = libraryQuery,
-            onValueChange = { libraryQuery = it.take(80) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("एजेंट या लाइब्रेरी खोजें — आवाज़, AI, कैमरा, OCR…") }
+        Text(
+            "जिस चीज़ की ज़रूरत है, वही चुनें। बाकी सेक्शन छिपे रहेंगे।",
+            color = colors.textSecondary,
+            fontSize = 13.sp
         )
-        val query = libraryQuery.trim()
-        val visibleAgents = builtInAgents.filter { agent ->
-            query.isBlank() || listOf(agent.name, agent.category, agent.purpose).any {
-                it.contains(query, ignoreCase = true)
+        androidx.compose.material3.TabRow(
+            selectedTabIndex = libraryTab,
+            containerColor = colors.surface,
+            contentColor = colors.accent
+        ) {
+            listOf("AI एजेंट", "डाउनलोड", "प्लगइन").forEachIndexed { index, label ->
+                androidx.compose.material3.Tab(
+                    selected = libraryTab == index,
+                    onClick = { libraryTab = index },
+                    text = { Text(label, maxLines = 1) }
+                )
             }
         }
-        Text("AI एजेंट लाइब्रेरी • ${visibleAgents.size} / ${builtInAgents.size} मॉड्यूल", color = colors.accent)
-        Text("ये एजेंट ऐप में पहले से उपलब्ध हैं। मॉड्यूल खोलने पर संबंधित सुविधा शुरू होगी; बाहरी कोड अपने-आप install या execute नहीं होगा।", color = colors.textSecondary, fontSize = 12.sp)
-        if (visibleAgents.isEmpty()) {
-            NovaGlassCard { Text("इस खोज से ऐप में पहले से मौजूद कोई एजेंट नहीं मिला।", color = colors.textSecondary) }
-        }
-        visibleAgents.forEach { agent ->
-            NovaGlassCard {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(agent.name, color = colors.textPrimary)
-                    Text(agent.category, color = colors.accent)
-                    Text(agent.purpose, color = colors.textSecondary)
-                    NovaButton(
-                        text = "मॉड्यूल खोलें",
-                        onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
-                        modifier = Modifier.fillMaxWidth(),
-                        type = NovaButtonType.PRIMARY
-                    )
-                }
-            }
-        }
-        Text("आधिकारिक लाइब्रेरी और मॉडल डाउनलोड", color = colors.accent)
-        val visibleLibraries = officialLibraries.filter { library ->
-            query.isBlank() || listOf(
-                library.name, library.category, library.platforms, library.purpose, library.installNote
-            ).any { it.contains(query, ignoreCase = true) }
-        }
-        Text("${visibleLibraries.size} / ${officialLibraries.size} लाइब्रेरी दिखाई जा रही हैं", color = colors.textSecondary, fontSize = 12.sp)
-        NovaButton(
-            text = "डाउनलोड हिस्ट्री देखें",
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(context, OfficialLibraryDownloadActivity::class.java)
-                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
-                            .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, "Library download history")
-                    )
-                }.onFailure { status = "डाउनलोड हिस्ट्री नहीं खुली: ${it.message}" }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            type = NovaButtonType.SECONDARY
-        )
-        NovaButton(
-            text = "सभी डाउनलोड स्थितियाँ refresh करें",
-            onClick = { libraryRefreshToken++ },
-            modifier = Modifier.fillMaxWidth(),
-            type = NovaButtonType.SECONDARY
-        )
-        if (visibleLibraries.isEmpty()) {
-            NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
-        }
-        visibleLibraries.forEach { library ->
-            val savedDownloadState by produceState(
-                initialValue = "डाउनलोड स्थिति जाँची जा रही है…",
-                key1 = library.name,
-                key2 = libraryRefreshToken
-            ) {
-                value = withContext(Dispatchers.IO) {
-                    OfficialLibraryDownloadActivity.libraryDownloadState(
-                        context,
-                        OfficialLibraryDownloadPolicy.catalogItemId(library.name)
-                    )
-                }
-            }
-            NovaGlassCard {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(library.name, color = colors.textPrimary)
-                Text("डाउनलोड स्थिति: $savedDownloadState", color = colors.textSecondary, fontSize = 12.sp)
-                Text("${library.category} • ${library.platforms}", color = colors.accent)
-                Text(library.purpose, color = colors.textSecondary)
-                Text("कैसे जोड़ें: ${library.installNote}", color = colors.textSecondary)
-                TextButton(
-                    onClick = {
-                        expandedLibraryName = if (expandedLibraryName == library.name) null else library.name
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (expandedLibraryName == library.name) "तकनीकी जानकारी छिपाएँ ▲" else "वर्ज़न, आकार, लाइसेंस और सुरक्षा जानकारी देखें ▼",
-                        color = colors.accent
-                    )
-                }
-                if (expandedLibraryName == library.name) {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("वर्ज़न: ${library.versionInfo}", color = colors.textSecondary)
-                        Text("आकार / अनुकूलता: ${library.sizeInfo}", color = colors.textSecondary)
-                        Text("लाइसेंस: ${library.licenseInfo}", color = colors.textSecondary)
-                        Text("अनुमतियाँ: ${library.permissionsInfo}", color = colors.textSecondary)
-                        Text("अखंडता जाँच: ${library.integrityInfo}", color = colors.textSecondary)
-                        Text("स्थिति: ${library.installState}", color = colors.textSecondary)
+
+        when (libraryTab) {
+            0 -> {
+                Text("AI एजेंट", color = colors.accent)
+                Text("ऐप में मौजूद सुविधा खोलें।", color = colors.textSecondary, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = libraryQuery,
+                    onValueChange = { libraryQuery = it.take(80) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("एजेंट खोजें — आवाज़, AI, कैमरा…") }
+                )
+                val query = libraryQuery.trim()
+                val visibleAgents = builtInAgents.filter { agent ->
+                    query.isBlank() || listOf(agent.name, agent.category, agent.purpose).any {
+                        it.contains(query, ignoreCase = true)
                     }
                 }
+                Text("${visibleAgents.size} एजेंट", color = colors.textSecondary, fontSize = 12.sp)
+                if (visibleAgents.isEmpty()) {
+                    NovaGlassCard { Text("कोई एजेंट नहीं मिला। दूसरा शब्द खोजें।", color = colors.textSecondary) }
+                }
+                visibleAgents.forEach { agent ->
+                    NovaGlassCard {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(agent.name, color = colors.textPrimary)
+                            Text(agent.category, color = colors.accent, fontSize = 12.sp)
+                            Text(agent.purpose, color = colors.textSecondary, fontSize = 12.sp)
+                            NovaButton(
+                                text = "खोलें",
+                                onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
+                                modifier = Modifier.fillMaxWidth(),
+                                type = NovaButtonType.PRIMARY
+                            )
+                        }
+                    }
+                }
+            }
+            1 -> {
+                Text("आधिकारिक डाउनलोड", color = colors.accent)
+                Text("केवल ज़रूरी लाइब्रेरी खोजें। डाउनलोड हमेशा आपकी पुष्टि से होगा।", color = colors.textSecondary, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = libraryQuery,
+                    onValueChange = { libraryQuery = it.take(80) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("नाम या काम खोजें — OCR, आवाज़, AI…") }
+                )
+                val query = libraryQuery.trim()
+                val visibleLibraries = officialLibraries.filter { library ->
+                    query.isBlank() || listOf(library.name, library.category, library.platforms, library.purpose).any {
+                        it.contains(query, ignoreCase = true)
+                    }
+                }
+                Text("${visibleLibraries.size} लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
                 NovaButton(
-                    text = "आधिकारिक डाउनलोड / इंस्टॉल पेज खोलें",
+                    text = "डाउनलोड हिस्ट्री",
                     onClick = {
                         runCatching {
                             context.startActivity(
                                 Intent(context, OfficialLibraryDownloadActivity::class.java)
-                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
-                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
-                                    .putExtra(
-                                        OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID,
-                                        OfficialLibraryDownloadPolicy.catalogItemId(library.name)
-                                    )
+                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
+                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, "Library download history")
                             )
-                        }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
+                        }.onFailure { status = "डाउनलोड हिस्ट्री नहीं खुली: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
-                NovaButton(
-                    text = "आधिकारिक लिंक कॉपी करें",
-                    onClick = {
-                        runCatching {
-                            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                                ?: error("Clipboard उपलब्ध नहीं है")
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(library.name, library.officialUrl))
-                            status = "${library.name} का आधिकारिक लिंक क्लिपबोर्ड पर कॉपी हो गया।"
-                        }.onFailure { status = "लिंक कॉपी नहीं हुआ: ${it.message}" }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    type = NovaButtonType.SECONDARY
-                )
-                }
-            }
-        }
-        NovaGlassCard {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("हस्ताक्षरित सुरक्षित प्लगइन", color = colors.accent)
-            Text("केवल Ed25519 से सत्यापित manifest और चार सीमित कार्रवाइयाँ समर्थित हैं: सुरक्षित स्थानीय नोट, Android सूचना, clipboard में copy और HTTPS पेज खोलना। Script, shell command, DEX/JAR या मनमानी permission नहीं चलाई जाती।", color = colors.textSecondary, fontSize = 12.sp)
-            OutlinedTextField(
-                value = rawManifest, onValueChange = { rawManifest = it.take(32_000) },
-                modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16,
-                placeholder = { Text("हस्ताक्षरित प्लगइन manifest JSON पेस्ट करें") }
-            )
-            NovaButton(text = if (busy) "काम जारी…" else "हस्ताक्षर सत्यापित करें", onClick = { verify() }, enabled = !busy && rawManifest.isNotBlank(), modifier = Modifier.fillMaxWidth())
-            }
-        }
-        plugin?.let { verified ->
-            NovaGlassCard {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(verified.optString("name"), color = colors.textPrimary)
-                Text("ID: ${verified.optString("id")} • वर्ज़न: ${verified.optString("version")}", color = colors.textSecondary)
-                val actions = verified.optJSONArray("actions")
-                if (actions != null) {
-                    for (i in 0 until actions.length()) {
-                        val action = actions.optJSONObject(i) ?: continue
-                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                            Text("${i + 1}. ${action.optString("type")}", color = colors.textPrimary)
-                            Text(action.optString("title") + " — " + action.optString("body") + if (action.has("url")) " — " + action.optString("url") else "", color = colors.textSecondary)
+                visibleLibraries.forEach { library ->
+                    val savedDownloadState by produceState(
+                        initialValue = "स्थिति जाँची जा रही है…",
+                        key1 = library.name,
+                        key2 = libraryRefreshToken
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            OfficialLibraryDownloadActivity.libraryDownloadState(
+                                context,
+                                OfficialLibraryDownloadPolicy.catalogItemId(library.name)
+                            )
+                        }
+                    }
+                    NovaGlassCard {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(library.name, color = colors.textPrimary)
+                            Text("${library.category} • ${library.platforms}", color = colors.accent, fontSize = 12.sp)
+                            Text(library.purpose, color = colors.textSecondary, fontSize = 12.sp)
+                            Text(savedDownloadState, color = colors.textSecondary, fontSize = 11.sp)
+                            TextButton(
+                                onClick = {
+                                    expandedLibraryName = if (expandedLibraryName == library.name) null else library.name
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (expandedLibraryName == library.name) "अधिक जानकारी छिपाएँ" else "अधिक जानकारी",
+                                    color = colors.accent
+                                )
+                            }
+                            if (expandedLibraryName == library.name) {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("जोड़ने का तरीका: ${library.installNote}", color = colors.textSecondary, fontSize = 12.sp)
+                                    Text("वर्ज़न: ${library.versionInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text("आकार: ${library.sizeInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text("लाइसेंस: ${library.licenseInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text("अनुमतियाँ: ${library.permissionsInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text("सुरक्षा: ${library.integrityInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                                                    ?: error("Clipboard उपलब्ध नहीं है")
+                                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(library.name, library.officialUrl))
+                                                status = "${library.name} का लिंक कॉपी हो गया।"
+                                            }.onFailure { status = "लिंक कॉपी नहीं हुआ: ${it.message}" }
+                                        }
+                                    ) { Text("लिंक कॉपी करें") }
+                                }
+                            }
                             NovaButton(
-                                text = "कार्रवाई की समीक्षा करें",
-                                onClick = { pendingIndex = i },
-                                enabled = !busy,
+                                text = "आधिकारिक पेज खोलें",
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(context, OfficialLibraryDownloadActivity::class.java)
+                                                .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
+                                                .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
+                                                .putExtra(
+                                                    OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID,
+                                                    OfficialLibraryDownloadPolicy.catalogItemId(library.name)
+                                                )
+                                        )
+                                    }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 type = NovaButtonType.SECONDARY
                             )
                         }
                     }
                 }
+                NovaButton(
+                    text = "डाउनलोड स्थिति refresh करें",
+                    onClick = { libraryRefreshToken++ },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
+            else -> {
+                NovaGlassCard {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("सुरक्षित प्लगइन", color = colors.accent)
+                        Text(
+                            "केवल हस्ताक्षरित manifest स्वीकार होगा। Script या बाहरी executable code नहीं चलेगा।",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        OutlinedTextField(
+                            value = rawManifest,
+                            onValueChange = { rawManifest = it.take(32_000) },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 5,
+                            maxLines = 10,
+                            placeholder = { Text("हस्ताक्षरित JSON manifest पेस्ट करें") }
+                        )
+                        NovaButton(
+                            text = if (busy) "जाँच जारी…" else "हस्ताक्षर सत्यापित करें",
+                            onClick = { verify() },
+                            enabled = !busy && rawManifest.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(status, color = colors.textSecondary, fontSize = 12.sp)
+                    }
+                }
+                plugin?.let { verified ->
+                    NovaGlassCard {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(verified.optString("name"), color = colors.textPrimary)
+                            Text("ID: ${verified.optString("id")} • वर्ज़न: ${verified.optString("version")}", color = colors.textSecondary)
+                            val actions = verified.optJSONArray("actions")
+                            if (actions != null) {
+                                for (i in 0 until actions.length()) {
+                                    val action = actions.optJSONObject(i) ?: continue
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                        Text("${i + 1}. ${action.optString("type")}", color = colors.textPrimary)
+                                        Text(
+                                            action.optString("title") + " — " + action.optString("body") +
+                                                if (action.has("url")) " — " + action.optString("url") else "",
+                                            color = colors.textSecondary
+                                        )
+                                        NovaButton(
+                                            text = "कार्रवाई की समीक्षा करें",
+                                            onClick = { pendingIndex = i },
+                                            enabled = !busy,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            type = NovaButtonType.SECONDARY
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        NovaGlassCard {
-            Column(Modifier.fillMaxWidth()) { Text(status, color = colors.textSecondary) }
         }
     }
 
