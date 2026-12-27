@@ -139,11 +139,11 @@ jobs:
             adb shell getprop ro.build.version.sdk
             adb install "$APK"
             adb logcat -c
-            adb shell monkey -p in.shraddha.ai 1
+            adb shell am start -W -n in.shraddha.ai/com.Lia.assistant.MainActivity
             sleep 25
-            adb shell pidof in.shraddha.ai
             adb logcat -d -t 8000 > "$RUNNER_TEMP/shraddha-launch-logcat.txt"
             adb logcat -d -t 8000 -s AndroidRuntime:E ActivityManager:E
+            adb shell pidof in.shraddha.ai
             if grep -Eq 'FATAL EXCEPTION|Process: in\\.shraddha\\.ai' "$RUNNER_TEMP/shraddha-launch-logcat.txt"; then echo "App launch produced a fatal crash."; exit 1; fi
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
             adb shell dumpsys package in.shraddha.ai | grep -q "versionName=0.19.2"
