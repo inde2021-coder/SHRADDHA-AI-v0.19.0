@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
 import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
+import com.Lia.assistant.data.LanguagePreference
 
 /** Local-only Indic microphone pipeline; no network client or cloud fallback exists here. */
 class OfflineIndicVoiceSession(
@@ -76,17 +77,39 @@ class OfflineIndicVoiceSession(
             val charviReady = charviLanguage != null && runCatching {
                 MithiTinyAssetManager.isInstalled(context.applicationContext)
             }.getOrDefault(false)
-            val result = if (charviReady) {
+            val localResult = if (charviReady) {
                 MithiTinyCharviRuntime.speak(context, text, charviLanguage!!) {
                     !muted && running.get() && sessionEpoch.get() == epoch
                 }
             } else {
                 OfflineShraddhaVoiceRuntime.speak(context, text, language)
             }
-            if (running.get() && sessionEpoch.get() == epoch) {
-                emitStatus(result.fold({ successMessage }, {
-                    failureMessage + ": " + (it.localizedMessage ?: "local voice pack unavailable")
-                }))
+            if (localResult.isSuccess) {
+                if (running.get() && sessionEpoch.get() == epoch) emitStatus(successMessage)
+                return@launch
+            }
+
+            // If the dedicated Shraddha/Piper pack is not installed, use Android's
+            // explicitly offline system voice as a local fallback. MobileSpeechOutput
+            // rejects network-only voices and never sends this text to an AI provider.
+            val preference = when (language) {
+                OfflineShraddhaVoiceRuntime.Language.HINDI -> LanguagePreference.HINDI
+                OfflineShraddhaVoiceRuntime.Language.ENGLISH -> LanguagePreference.ENGLISH
+                OfflineShraddhaVoiceRuntime.Language.MARATHI -> LanguagePreference.MARATHI
+                OfflineShraddhaVoiceRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
+            }
+            MobileSpeechOutput.speak(
+                context = context,
+                text = text,
+                detectedLanguage = language.name,
+                preferredLanguage = preference
+            ) { speechResult ->
+                if (running.get() && sessionEpoch.get() == epoch) {
+                    emitStatus(speechResult.fold(
+                        { successMessage + " • Android offline voice" },
+                        { failureMessage + ": " + (it.localizedMessage ?: "offline voice unavailable") }
+                    ))
+                }
             }
         }
     }
