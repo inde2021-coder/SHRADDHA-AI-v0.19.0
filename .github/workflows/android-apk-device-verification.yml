@@ -128,13 +128,12 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          disable-animations: true
           script: |
             set -eu
             printf "Checking APK: %s\n" "$APK"
             ls -la "$GITHUB_WORKSPACE/verified-apk"
             test -s "$APK"
-            (cd "$GITHUB_WORKSPACE/verified-apk" && sha256sum -c SHA256SUMS.txt)
+            (cd "$GITHUB_WORKSPACE" && sha256sum -c verified-apk/SHA256SUMS.txt)
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
             adb install "$APK"
