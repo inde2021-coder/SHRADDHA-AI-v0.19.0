@@ -199,6 +199,14 @@ class OfflineIndicVoiceSession(
                     return@launch
                 }
                 emitTranscript(transcript)
+                val gitaReply = GitaVoiceLesson.render(context, transcript)
+                if (gitaReply != null) {
+                    emitBrainResponse(gitaReply)
+                    speakLocally(context, gitaReply, OfflineShraddhaVoiceRuntime.Language.HINDI, epoch,
+                        "गीता का संस्कृत पाठ और उपलब्ध हिंदी भावार्थ सुनाया गया",
+                        "गीता का पाठ मिला, लेकिन स्थानीय आवाज़ उपलब्ध नहीं है")
+                    continue
+                }
                 val adultControlReply = onAdultModeControl(transcript)
                 if (adultControlReply != null) {
                     PersistentChatMemory.record(context, "User", transcript)
