@@ -109,8 +109,14 @@ internal object OfflineUniversalCommandParser {
             step = OperatorStep(OperatorActionType.OPEN_APP, target = sanskritApp),
             message = "Sanskrit offline app command recognized. Review and tap कमांड चलाएँ to confirm."
         )
+        // Strip only explicit polite wrappers, never arbitrary words from an app name.
+        // Voice recognition often returns "please" at the end or Hindi request wrappers.
+        val launchText = raw
+            .replace(Regex("^(?:मुझे\\s+|मेरे\\s+लिए\\s+)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+(?:please|प्लीज|कृपया)[.!?।]*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+(?:है|हैं)[.!?।]*$", RegexOption.IGNORE_CASE), "")
         val target = prefixes.firstNotNullOfOrNull { pattern ->
-            pattern.matchEntire(raw)?.groupValues?.getOrNull(1)?.trim()
+            pattern.matchEntire(launchText)?.groupValues?.getOrNull(1)?.trim()
         }?.trim(' ', '.', '!', '?', '"', '\'', '“', '”', '।')
             ?.replace(Regex("\\s+"), " ")
             .orEmpty()

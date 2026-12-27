@@ -61,6 +61,14 @@ class OfflineUniversalCommandParserTest {
         assertNull(OfflineUniversalCommandParser.parse("long press More options").step)
     }
 
+    @Test fun handlesPoliteVoiceAndTextAppRequestsWithoutCloud() {
+        assertEquals("Chrome", OfflineUniversalCommandParser.parse("open Chrome please").step?.target)
+        assertEquals("Camera", OfflineUniversalCommandParser.parse("मुझे कैमरा खोलना है").step?.target)
+        assertEquals("WhatsApp", OfflineUniversalCommandParser.parse("मेरे लिए व्हाट्सएप खोलो प्लीज").step?.target)
+        assertNull(OfflineUniversalCommandParser.parse("मुझे सेटिंग खोलना है").step)
+        assertNull(OfflineUniversalCommandParser.parse("please explain how to open Chrome").step)
+    }
+
     @Test fun rejectsAmbiguousOrDangerousCommands() {
         assertNull(OfflineUniversalCommandParser.parse("send message to Rahul").step)
         assertNull(OfflineUniversalCommandParser.parse("open Settings").step)
