@@ -310,11 +310,15 @@ fun PluginManagerScreen(navController: NavController) {
                         it.contains(query, ignoreCase = true)
                     }
                 }
-                Text("${visibleAgents.size} एजेंट", color = colors.textSecondary, fontSize = 12.sp)
+                if (query.isBlank()) {
+                    Text("एजेंट का नाम लिखें; पूरी सूची अपने-आप नहीं खुलेगी।", color = colors.textSecondary, fontSize = 12.sp)
+                } else {
+                    Text("${visibleAgents.size} एजेंट", color = colors.textSecondary, fontSize = 12.sp)
+                }
                 if (visibleAgents.isEmpty()) {
                     NovaGlassCard { Text("कोई एजेंट नहीं मिला। दूसरा शब्द खोजें।", color = colors.textSecondary) }
                 }
-                visibleAgents.forEach { agent ->
+                visibleAgents.filter { query.isNotBlank() }.forEach { agent ->
                     NovaGlassCard {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(agent.name, color = colors.textPrimary)
@@ -346,7 +350,11 @@ fun PluginManagerScreen(navController: NavController) {
                         it.contains(query, ignoreCase = true)
                     }
                 }
-                Text("${visibleLibraries.size} लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
+                if (query.isBlank()) {
+                    Text("लाइब्रेरी का नाम लिखें या श्रद्धा से डाउनलोड करने को कहें।", color = colors.textSecondary, fontSize = 12.sp)
+                } else {
+                    Text("${visibleLibraries.size} लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
+                }
                 NovaButton(
                     text = "डाउनलोड हिस्ट्री",
                     onClick = {
@@ -361,7 +369,7 @@ fun PluginManagerScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
-                visibleLibraries.forEach { library ->
+                visibleLibraries.filter { query.isNotBlank() }.forEach { library ->
                     val savedDownloadState by produceState(
                         initialValue = "स्थिति जाँची जा रही है…",
                         key1 = library.name,
