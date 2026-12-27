@@ -1,4 +1,6 @@
 package com.Lia.assistant.ui.screens.chat
+
+import com.Lia.assistant.voice.GitaVoiceLesson
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -130,6 +132,18 @@ fun ChatScreen(
 
         messages.add(ChatMessage(text = trimmed, isUser = true))
         inputText = ""
+
+        // Gita is a bundled, local command; speak Sanskrit and Hindi without a provider.
+        val gitaLesson = GitaVoiceLesson.render(context, trimmed)
+        if (gitaLesson != null) {
+            messages.add(ChatMessage(text = gitaLesson, isUser = false))
+            MobileSpeechOutput.speak(context, gitaLesson, "HINDI", LanguagePreference.HINDI) { result ->
+                result.exceptionOrNull()?.let { error ->
+                    android.widget.Toast.makeText(context, error.localizedMessage ?: "ऑफलाइन आवाज़ उपलब्ध नहीं है।", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
 
         // Run deterministic, explicitly supported device commands locally before
         // any provider routing. These commands never require Online AI consent and
