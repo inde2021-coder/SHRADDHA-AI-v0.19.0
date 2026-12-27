@@ -130,7 +130,9 @@ jobs:
           disable-animations: true
           script: |
             set -eu
-            APK=verified-apk/shraddha-ai-0.19.2-release.apk
+            APK="$GITHUB_WORKSPACE/verified-apk/shraddha-ai-0.19.2-release.apk"
+            export APK
+            test -s "$APK"
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
             adb install "$APK"
