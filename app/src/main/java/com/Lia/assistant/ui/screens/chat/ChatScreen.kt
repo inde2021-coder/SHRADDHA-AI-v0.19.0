@@ -2,6 +2,7 @@ package com.Lia.assistant.ui.screens.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,8 @@ import `in`.shraddha.ai.brain.LocalOfflineLlm
 import com.Lia.assistant.voice.ChatReplyResult
 import com.Lia.assistant.voice.ChatTurn
 import com.Lia.assistant.voice.NovaOrbState
+import `in`.shraddha.ai.operator.OfflineUniversalCommandParser
+import `in`.shraddha.ai.operator.OperatorActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -127,6 +130,38 @@ fun ChatScreen(
 
         messages.add(ChatMessage(text = trimmed, isUser = true))
         inputText = ""
+
+        // Run deterministic, explicitly supported device commands locally before
+        // any provider routing. These commands never require Online AI consent and
+        // are handed to Operator's confirmation screen rather than executed silently.
+        val offlineCommand = OfflineUniversalCommandParser.parse(trimmed)
+        if (offlineCommand.step != null) {
+            messages.add(
+                ChatMessage(
+                    text = offlineCommand.message.ifBlank {
+                        "ऑफलाइन कमांड पहचानी गई। कार्रवाई से पहले Operator स्क्रीन पर पुष्टि करें।"
+                    },
+                    isUser = false
+                )
+            )
+            runCatching {
+                context.startActivity(
+                    Intent(context, OperatorActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra("mobile_voice_command", trimmed)
+                    }
+                )
+            }.onFailure {
+                messages.add(
+                    ChatMessage(
+                        text = "कमांड पहचानी गई, लेकिन Operator स्क्रीन नहीं खुल सकी: ${it.localizedMessage ?: "अज्ञात त्रुटि"}",
+                        isUser = false,
+                        isError = true
+                    )
+                )
+            }
+            return
+        }
 
         // Check Website Forge intent
         val forgePrompt = ForgeIntent.extract(trimmed)
