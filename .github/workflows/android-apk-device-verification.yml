@@ -129,7 +129,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             APK=verified-apk/shraddha-ai-0.19.2-release.apk
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
