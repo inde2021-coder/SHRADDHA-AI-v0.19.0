@@ -93,6 +93,8 @@ jobs:
     needs: build-signed-apk
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     strategy:
       fail-fast: false
       matrix:
