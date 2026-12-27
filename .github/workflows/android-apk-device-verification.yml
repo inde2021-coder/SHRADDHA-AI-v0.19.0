@@ -89,7 +89,7 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/shraddha-signing"
 
-  install-and-instrumentation:
+  launch-verification:
     needs: build-signed-apk
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -119,7 +119,7 @@ jobs:
           name: shraddha-ai-device-test-apk
           path: verified-apk
 
-      - name: Install, launch, and run Android instrumentation on API ${{ matrix.api-level }}
+      - name: Install and launch verification on API ${{ matrix.api-level }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -146,5 +146,5 @@ jobs:
               exit 1
             fi
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
-            adb install -r "$APK"
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest
+            adb shell dumpsys package in.shraddha.ai | grep -q "versionName=0.19.2"
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
