@@ -111,7 +111,7 @@ fun VoiceScreen(
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
     // Surface the offline voice library and download controls immediately; online voice remains one tap away.
-    var showOfflinePanel by remember { mutableStateOf(true) }
+    var showOfflinePanel by remember { mutableStateOf(false) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
@@ -158,7 +158,6 @@ fun VoiceScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasKey = VoiceGatewaySettings.isConfigured(context)
-                if (!hasKey) showOfflinePanel = true
                 hasRecordAudioPermission = ContextCompat.checkSelfPermission(
                     context, Manifest.permission.RECORD_AUDIO
                 ) == PackageManager.PERMISSION_GRANTED
@@ -248,7 +247,7 @@ fun VoiceScreen(
                 }
             }
 
-            if (hasKey && !showOfflinePanel) {
+            if (!showOfflinePanel) {
                 NovaButton(
                     text = "ऑफ़लाइन आवाज़ लाइब्रेरी और डाउनलोड खोलें",
                     onClick = { showOfflinePanel = true },
@@ -262,7 +261,7 @@ fun VoiceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                if (!hasKey || showOfflinePanel) {
+                if (showOfflinePanel) {
                     LiaOrb3D(
                         state = NovaOrbState.IDLE,
                         size = orbSize * 0.54f,
@@ -555,7 +554,7 @@ fun VoiceScreen(
                 }
             }
 
-            if (hasKey && hasRecordAudioPermission && !showOfflinePanel) {
+            if (hasRecordAudioPermission && !showOfflinePanel) {
                 NovaButton(text = "ऑफ़लाइन आवाज़ उपयोग करें", onClick = { showOfflinePanel = true }, type = NovaButtonType.TEXT)
                 // One microphone control: tap once to end the active session,
                 // tap again to start it. The close control above only dismisses this screen.
@@ -567,7 +566,26 @@ fun VoiceScreen(
                         .background(colors.surfaceGlass)
                         .clickable {
                             if (isActive) VoiceForegroundService.stop(context)
-                            else if (hasKey && hasRecordAudioPermission) VoiceForegroundService.start(context)
+                            else if (hasRecordAudioPermission && hasKey) VoiceForegroundService.start(context)
+                            else if (hasRecordAudioPermission) {
+                                scope.launch {
+                                    val status = withContext(Dispatchers.IO) {
+                                        IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+                                    }
+                                    selectedModelStatus = status
+                                    offlineModelStatus = status.detail
+                                    if (status.availability == IndicConformerRuntime.Availability.READY) {
+                                        VoiceForegroundService.startOffline(context, offlineLanguage)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "पहले ${offlineLanguage.label} offline recognition model डाउनलोड करें।",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                        showOfflinePanel = true
+                                    }
+                                }
+                            }
                         }
                         .padding(horizontal = 28.dp, vertical = 14.dp),
                     contentAlignment = Alignment.Center
