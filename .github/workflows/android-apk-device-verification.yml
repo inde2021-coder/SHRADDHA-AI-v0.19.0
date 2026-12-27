@@ -95,6 +95,7 @@ jobs:
     timeout-minutes: 75
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
+      APK: ${{ github.workspace }}/verified-apk/shraddha-ai-0.19.2-release.apk
     strategy:
       fail-fast: false
       matrix:
@@ -130,9 +131,10 @@ jobs:
           disable-animations: true
           script: |
             set -eu
-            APK="$GITHUB_WORKSPACE/verified-apk/shraddha-ai-0.19.2-release.apk"
-            export APK
+            printf "Checking APK: %s\n" "$APK"
+            ls -la "$GITHUB_WORKSPACE/verified-apk"
             test -s "$APK"
+            (cd "$GITHUB_WORKSPACE/verified-apk" && sha256sum -c SHA256SUMS.txt)
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
             adb install "$APK"
