@@ -203,64 +203,63 @@ class AkkpsRunnerActivity : Activity() {
         }
         root.addView(command, LinearLayout.LayoutParams(-1, dp(82)))
         pendingAiCommand?.let { command.setText(it) }
+        // Keep the portal visible; advanced controls remain available on demand.
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolbar.addView(action("AI सहायता") { command.requestFocus() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        toolbar.addView(action("पेज जाँचें") { inspectPage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val advancedToggle = action("अधिक विकल्प ▾") {}
+        toolbar.addView(advancedToggle, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(toolbar)
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("किसान" to "/runner/farmers", "खेत" to "/runner/plots", "AWD" to "/runner/awd-reports").forEach { item ->
+            quick.addView(action(item.first) { web.loadUrl(AkkpsWebsiteProfile.CANONICAL_URL + item.second) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        }
+        root.addView(quick)
+        val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+        advancedToggle.setOnClickListener {
+            val opening = advanced.visibility != android.view.View.VISIBLE
+            advanced.visibility = if (opening) android.view.View.VISIBLE else android.view.View.GONE
+            advancedToggle.text = if (opening) "कम विकल्प ▴" else "अधिक विकल्प ▾"
+        }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(action("Inspect") { inspectPage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        actions.addView(action("Read Screen") { inspectVisibleScreen() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        actions.addView(action("Farmer Card OCR") { chooseFarmerCardImage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        actions.addView(action("Fill + Submit") { executeCommand() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        root.addView(actions)
+        actions.addView(action("स्क्रीन पढ़ें") { inspectVisibleScreen() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(action("किसान कार्ड OCR") { chooseFarmerCardImage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(action("फॉर्म चलाएँ") { executeCommand() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        advanced.addView(actions)
         val moduleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(
-            "Home" to "/runner",
-            "Farmers" to "/runner/farmers",
-            "Plots" to "/runner/plots",
-            "AWD Reports" to "/runner/awd-reports",
-            "Data Sync" to "/runner/sync",
-            "Profile" to "/runner/profile"
-        ).forEach { item ->
-            moduleRow.addView(action(item.first) {
-                web.loadUrl(AkkpsWebsiteProfile.CANONICAL_URL + item.second)
-            }, LinearLayout.LayoutParams(dp(132), dp(42)).apply {
-                marginEnd = dp(6)
-            })
+        listOf("Home" to "/runner", "Farmers" to "/runner/farmers", "Plots" to "/runner/plots", "AWD Reports" to "/runner/awd-reports", "Data Sync" to "/runner/sync", "Profile" to "/runner/profile").forEach { item ->
+            moduleRow.addView(action(item.first) { web.loadUrl(AkkpsWebsiteProfile.CANONICAL_URL + item.second) }, LinearLayout.LayoutParams(dp(132), dp(42)).apply { marginEnd = dp(6) })
         }
-        val moduleScroller = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(moduleRow)
-        }
-        root.addView(moduleScroller, LinearLayout.LayoutParams(-1, dp(46)))
-        val documentActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        documentActions.addView(action("Verify Document Upload") { verifyDocumentUploadResponse() },
-            LinearLayout.LayoutParams(0, dp(40), 1f))
-        root.addView(documentActions)
+        advanced.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(moduleRow) })
+        advanced.addView(action("दस्तावेज अपलोड जाँचें") { verifyDocumentUploadResponse() })
         plotIdInput = EditText(this).apply {
-            hint = "AKKPS Plot ID (जैसे PLOT-123)"
-            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(0xFF7896A8.toInt())
-            setPadding(dp(10), dp(6), dp(10), dp(6)); setBackgroundColor(0xFF142536.toInt())
+            hint = "AKKPS Plot ID (जैसे PLOT-123)"; setSingleLine(true); setTextColor(Color.WHITE)
+            setHintTextColor(0xFF7896A8.toInt()); setPadding(dp(10), dp(6), dp(10), dp(6))
+            setBackgroundColor(0xFF142536.toInt())
         }
-        root.addView(plotIdInput, LinearLayout.LayoutParams(-1, dp(46)))
-        val boundaryActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        boundaryActions.addView(action("GPS Walk शुरू") { startGpsWalk() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        boundaryActions.addView(action("Walk रोकें") { stopGpsWalk() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        boundaryActions.addView(action("Save Boundary") { saveBoundary() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        boundaryActions.addView(action("Reopen Saved") { reopenBoundary() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        root.addView(boundaryActions)
-        val exportActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        exportActions.addView(action("KML Import") { importBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        exportActions.addView(action("KML Export") { exportBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        exportActions.addView(action("नई Walk") { if (gpsWalkActive) stopGpsWalk(); boundaryPoints.clear(); perimeterTrack.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        root.addView(exportActions)
-        val candidateActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        candidateActions.addView(action("Satellite Candidate Import") { importSatelliteCandidate() },
-            LinearLayout.LayoutParams(0, dp(40), 1f))
-        root.addView(candidateActions)
-        val liveMapActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        liveMapActions.addView(action("Live Map Draw") { activateLiveMapTool("draw") }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        liveMapActions.addView(action("Live Map Edit") { activateLiveMapTool("edit") }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        liveMapActions.addView(action("Inspect Live Map") { inspectLiveMap() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        liveMapActions.addView(action("Save AKKPS Boundary") { saveLiveBoundaryToPortal() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        liveMapActions.addView(action("AKKPS Map Reopen") { reopenLiveBoundaryMap() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        root.addView(liveMapActions)
+        advanced.addView(plotIdInput, LinearLayout.LayoutParams(-1, dp(46)))
+        val boundary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        boundary.addView(action("GPS शुरू") { startGpsWalk() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        boundary.addView(action("GPS रोकें") { stopGpsWalk() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        boundary.addView(action("सीमा सेव") { saveBoundary() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        boundary.addView(action("फिर खोलें") { reopenBoundary() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        advanced.addView(boundary)
+        val files = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        files.addView(action("KML Import") { importBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        files.addView(action("KML Export") { exportBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        files.addView(action("नई Walk") { if (gpsWalkActive) stopGpsWalk(); boundaryPoints.clear(); perimeterTrack.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        advanced.addView(files)
+        advanced.addView(action("Satellite Candidate Import") { importSatelliteCandidate() })
+        val map = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        map.addView(action("Draw") { activateLiveMapTool("draw") }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        map.addView(action("Edit") { activateLiveMapTool("edit") }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        map.addView(action("Map जाँचें") { inspectLiveMap() }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        advanced.addView(map)
+        val saveMap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        saveMap.addView(action("Portal सीमा सेव") { saveLiveBoundaryToPortal() }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        saveMap.addView(action("Map फिर खोलें") { reopenLiveBoundaryMap() }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        advanced.addView(saveMap)
+        root.addView(advanced)
         status = TextView(this).apply {
             text = "AKKPS वेबसाइट खुल रही है…"; textSize = 12f
             setTextColor(0xFFBBD8E2.toInt()); setPadding(dp(7), dp(7), dp(7), dp(7))
