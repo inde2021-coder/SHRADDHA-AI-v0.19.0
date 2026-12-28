@@ -32,17 +32,27 @@ object GitaVoiceLesson {
             JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
         }.getOrNull() ?: return "गीता का स्थानीय पाठ उपलब्ध नहीं है।"
         val verses = data.getJSONArray("verses")
-        val entry = (0 until verses.length()).map { verses.getJSONObject(it) }.firstOrNull { it.optInt("verse") == verse }
-            ?: return "अध्याय $chapter में श्लोक $verse उपलब्ध नहीं है।"
-        val original = entry.getString("sanskrit")
-        val meaning = if (chapter == 2 && verse == 47)
-            "आपका अधिकार कर्म करने में है, फल पर नहीं। फल को ही कर्म का कारण मत बनाइए और अकर्मण्यता में भी आसक्ति मत रखिए।"
-        else null
-        return buildString {
-            append("श्रीमद्भगवद्गीता, अध्याय $chapter, श्लोक $verse। संस्कृत पाठ:\n")
-            append(original)
-            if (meaning != null) append("\nहिंदी भावार्थ: $meaning")
-            else append("\nहिंदी भावार्थ इस श्लोक के लिए सत्यापित नहीं है।")
+        val entries = (0 until verses.length()).map { verses.getJSONObject(it) }
+        val index = entries.indexOfFirst { it.optInt("verse") == verse }
+        if (index < 0) return "अध्याय $chapter में श्लोक $verse उपलब्ध नहीं है।"
+        val chapterMode = (chapterLabel.containsMatchIn(text) || text.contains("अध्याय", true) || text.contains("chapter", true)) &&
+            !verseLabel.containsMatchIn(text) && all.size <= 1
+        val selected = if (chapterMode) entries.drop(index).take(3) else listOf(entries[index])
+        val output = StringBuilder("श्रीमद्भगवद्गीता, अध्याय $chapter।\\n")
+        for (entry in selected) {
+            val n = entry.getInt("verse")
+            val original = entry.getString("sanskrit")
+            val meaning = if (chapter == 2 && n == 47)
+                "आपका अधिकार कर्म करने में है, फल पर नहीं। फल को ही कर्म का कारण मत बनाइए और अकर्मण्यता में भी आसक्ति मत रखिए।"
+            else null
+            output.append("श्लोक $n, संस्कृत पाठ:\\n$original\\n")
+            if (meaning != null) output.append("हिंदी भावार्थ: $meaning\\n")
+            else output.append("हिंदी भावार्थ इस श्लोक के लिए सत्यापित नहीं है।\\n")
         }
+        if (chapterMode && index + selected.size < entries.size) {
+            output.append("अगले पाठ के लिए बोलें: गीता अध्याय $chapter श्लोक ${selected.last().getInt("verse") + 1} सुनाओ।")
+        }
+        return output.toString().trim()
+
     }
 }
