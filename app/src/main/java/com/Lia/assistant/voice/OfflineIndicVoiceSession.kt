@@ -199,12 +199,21 @@ class OfflineIndicVoiceSession(
                     return@launch
                 }
                 emitTranscript(transcript)
+                if (GitaVoiceLesson.isStopCommand(transcript)) {
+                    MobileSpeechOutput.stop()
+                    GitaVoiceLesson.reset()
+                    emitBrainResponse("गीता का पाठ रोक दिया।")
+                    emitStatus("गीता का पाठ रोक दिया")
+                    return@launch
+                }
                 val gitaReply = GitaVoiceLesson.render(context, transcript)
                 if (gitaReply != null) {
                     emitBrainResponse(gitaReply)
-                    speakLocally(context, gitaReply, OfflineShraddhaVoiceRuntime.Language.HINDI, epoch,
-                        "गीता का संस्कृत पाठ और उपलब्ध हिंदी भावार्थ सुनाया गया",
-                        "गीता का पाठ मिला, लेकिन स्थानीय आवाज़ उपलब्ध नहीं है")
+                    MobileSpeechOutput.speak(context, gitaReply, "HINDI", LanguagePreference.HINDI) { result ->
+                        if (running.get() && sessionEpoch.get() == epoch) {
+                            emitStatus(if (result.isSuccess) "गीता का पाठ पूरा हुआ" else "गीता का पाठ रुका या स्थानीय आवाज़ उपलब्ध नहीं है")
+                        }
+                    }
                     return@launch
                 }
                 val adultControlReply = onAdultModeControl(transcript)
@@ -362,6 +371,7 @@ class OfflineIndicVoiceSession(
             }
             OfflineShraddhaVoiceRuntime.stop()
             MithiTinyCharviRuntime.stop()
+            MobileSpeechOutput.stop()
             emitStatus("Microphone muted")
         } else if (running.get()) {
             emitStatus("Microphone unmuted")
@@ -383,6 +393,8 @@ class OfflineIndicVoiceSession(
         // Stopping the microphone/session must also stop any in-progress local TTS playback.
         OfflineShraddhaVoiceRuntime.stop()
         MithiTinyCharviRuntime.stop()
+        MobileSpeechOutput.stop()
+        GitaVoiceLesson.reset()
         segmenter.reset()
         emitStatus("Offline microphone stopped")
     }
