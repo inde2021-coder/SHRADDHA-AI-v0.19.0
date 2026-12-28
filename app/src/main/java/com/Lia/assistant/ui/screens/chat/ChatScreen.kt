@@ -133,6 +133,13 @@ fun ChatScreen(
         messages.add(ChatMessage(text = trimmed, isUser = true))
         inputText = ""
 
+        if (GitaVoiceLesson.isStopCommand(trimmed)) {
+            MobileSpeechOutput.stop()
+            GitaVoiceLesson.reset()
+            messages.add(ChatMessage(text = "गीता का पाठ रोक दिया।", isUser = false))
+            return
+        }
+
         // Gita is a bundled, local command; speak Sanskrit and Hindi without a provider.
         val gitaLesson = GitaVoiceLesson.render(context, trimmed)
         if (gitaLesson != null) {
