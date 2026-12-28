@@ -21,7 +21,7 @@ object GitaVoiceLesson {
     @Volatile private var nextVerse: Int? = null
     fun isContinuation(text: String): Boolean = continuation.containsMatchIn(text) && nextVerse != null
     fun reset() { lastChapter = null; nextVerse = null }
-    fun isStopCommand(text: String): Boolean = Regex("(?i)^\\s*(?:(?:गीता|gita|geeta)(?:\\s*(?:का|पाठ))?\\s*)?(?:बंद\\s*(?:करो|करें|कीजिए)|रोक(?:ो|िए|ना)|stop(?:\\s+(?:gita|geeta|recitation))?)[।.!?\\s]*$").matches(text)
+    fun isStopCommand(text: String): Boolean = Regex("(?i)^\\s*(?:(?:गीता|gita|geeta)(?:\\s*का)?(?:\\s*(?:पाठ|सुनाना))?\\s*)?(?:बंद\\s*(?:करो|करें|कीजिए)|रोक(?:ो|िए|ना)|stop(?:\\s+(?:gita|geeta|recitation))?)[।.!?\\s]*$").matches(text)
     fun matches(text: String) = subject.containsMatchIn(text) && request.containsMatchIn(text)
     private fun intValue(raw: String): Int? {
         val normalized = raw.map { if (it in '०'..'९') ('0'.code + (it - '०')).toChar() else it }.joinToString("")
