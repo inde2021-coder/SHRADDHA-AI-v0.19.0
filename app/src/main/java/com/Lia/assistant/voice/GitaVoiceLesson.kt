@@ -16,10 +16,10 @@ object GitaVoiceLesson {
     private val spokenNumber = Regex("(?<![\\p{L}])($valuePattern)(?![\\p{L}])")
     private val chapterIntent = Regex("(?i)(अध्याय|chapter)")
     private val verseIntent = Regex("(?i)(श्लोक|verse)")
-    private val continuation = Regex("(?i)^\\s*(?:आगे\\s*(?:सुनाओ|सुनाइए|बोलो|बोलिए)|अगला\\s*(?:पाठ|श्लोक)\\s*(?:सुनाओ|सुनाइए)?|पाठ\\s*जारी\\s*(?:रखो|रखिए)|continue\\s+(?:the\\s+)?(?:gita|geeta)|next\\s+(?:gita|geeta)\\s+(?:verse|lesson))[।.!?\\s]*$")
+    private val continuation = Regex("(?i)^\\s*(?:(?:गीता|gita|geeta)\\s*(?:का\\s*)?)?(?:आगे\\s*(?:सुनाओ|सुनाइए|बोलो|बोलिए)|अगला\\s*(?:पाठ|श्लोक)\\s*(?:सुनाओ|सुनाइए)?|पाठ\\s*जारी\\s*(?:रखो|रखिए)|continue\\s+(?:the\\s+)?(?:gita|geeta)|next\\s+(?:gita|geeta)\\s+(?:verse|lesson))[।.!?\\s]*$")
     @Volatile private var lastChapter: Int? = null
     @Volatile private var nextVerse: Int? = null
-    fun isContinuation(text: String): Boolean = continuation.containsMatchIn(text) && !subject.containsMatchIn(text) && nextVerse != null
+    fun isContinuation(text: String): Boolean = continuation.containsMatchIn(text) && nextVerse != null
     fun reset() { lastChapter = null; nextVerse = null }
     fun matches(text: String) = subject.containsMatchIn(text) && request.containsMatchIn(text)
     private fun intValue(raw: String): Int? {
