@@ -205,6 +205,27 @@ private val officialLibraries = listOf(
         "https://square.github.io/okhttp/")
 )
 
+
+/** Opens a known catalog page; never installs or executes a package from a voice command. */
+fun openLibraryFromCommand(context: android.content.Context, text: String): String? {
+    val match = Regex("(?i)(?:डाउनलोड|download|install|इंस्टॉल)").find(text) ?: return null
+    val requested = text.removeRange(match.range).replace(Regex("(?i)(?:library|लाइब्रेरी|को|करो|करें|कीजिए|please)"), " ").trim()
+    if (requested.isBlank()) return "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है?"
+    val normalized = requested.lowercase(java.util.Locale.ROOT)
+    val candidates = officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT) == normalized }
+        .ifEmpty { officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT).contains(normalized) } }
+    if (candidates.size != 1) return if (candidates.isEmpty()) "इस नाम की लाइब्रेरी सूची में नहीं मिली। सही नाम बताइए।" else "कई लाइब्रेरी मिलीं। पूरा नाम बताइए: " + candidates.joinToString { it.name }
+    val library = candidates.single()
+    return runCatching {
+        context.startActivity(Intent(context, OfficialLibraryDownloadActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
+            .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
+            .putExtra(OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID, OfficialLibraryDownloadPolicy.catalogItemId(library.name)))
+        library.name + " का आधिकारिक पेज खोला। डाउनलोड या इंस्टॉल करने से पहले विवरण और पुष्टि देखें।"
+    }.getOrElse { "आधिकारिक पेज नहीं खुला। कृपया दोबारा प्रयास करें।" }
+}
+
 @Composable
 fun PluginManagerScreen(navController: NavController) {
     val context = LocalContext.current
