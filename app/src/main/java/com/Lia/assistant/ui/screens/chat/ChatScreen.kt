@@ -152,6 +152,12 @@ fun ChatScreen(
             return
         }
 
+        val libraryReply = com.Lia.assistant.ui.screens.plugins.openLibraryFromCommand(context, trimmed)
+        if (libraryReply != null) {
+            messages.add(ChatMessage(text = libraryReply, isUser = false))
+            return
+        }
+
         // Run deterministic, explicitly supported device commands locally before
         // any provider routing. These commands never require Online AI consent and
         // are handed to Operator's confirmation screen rather than executed silently.
