@@ -205,7 +205,7 @@ class OfflineIndicVoiceSession(
                     speakLocally(context, gitaReply, OfflineShraddhaVoiceRuntime.Language.HINDI, epoch,
                         "गीता का संस्कृत पाठ और उपलब्ध हिंदी भावार्थ सुनाया गया",
                         "गीता का पाठ मिला, लेकिन स्थानीय आवाज़ उपलब्ध नहीं है")
-                    continue
+                    return@launch
                 }
                 val adultControlReply = onAdultModeControl(transcript)
                 if (adultControlReply != null) {
