@@ -216,6 +216,13 @@ class OfflineIndicVoiceSession(
                     }
                     return@launch
                 }
+                val libraryReply = com.Lia.assistant.ui.screens.plugins.openLibraryFromCommand(context, transcript)
+                if (libraryReply != null) {
+                    emitBrainResponse(libraryReply)
+                    speakLocally(context, libraryReply, OfflineShraddhaVoiceRuntime.Language.HINDI, epoch,
+                        "Library command processed", "Library command processed; speech unavailable")
+                    return@launch
+                }
                 val adultControlReply = onAdultModeControl(transcript)
                 if (adultControlReply != null) {
                     PersistentChatMemory.record(context, "User", transcript)
