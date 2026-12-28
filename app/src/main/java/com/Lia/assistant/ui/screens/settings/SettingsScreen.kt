@@ -102,6 +102,32 @@ private fun SettingsScreenContent(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val settingsScopeForManual = rememberCoroutineScope()
+    var manualSaving by remember { mutableStateOf(false) }
+    val manualLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null && !manualSaving) {
+            manualSaving = true
+            settingsScopeForManual.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.assets.open("shraddha_hindi_manual.txt").use { input ->
+                            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                    }
+                }
+                manualSaving = false
+                android.widget.Toast.makeText(
+                    context,
+                    if (result.isSuccess) "हिंदी Manual सेव हो गया।" else "Manual सेव नहीं हुआ। दोबारा प्रयास करें।",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
     var proactiveReturnEnabled by remember { mutableStateOf(ProactiveReturnConsent.isEnabled(context)) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -258,6 +284,22 @@ private fun SettingsScreenContent(
                     )
                 }
             }
+        }
+
+        NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            NovaSettingsRow(
+                title = "हिंदी Manual डाउनलोड करें",
+                subtitle = if (manualSaving) "सेव हो रहा है…" else "फोन में सेव करें • ऑफलाइन उपलब्ध",
+                icon = Icons.Default.Build,
+                onClick = {
+                    if (!manualSaving) {
+                        runCatching { manualLauncher.launch("Shraddha_AI_Hindi_Manual.txt") }
+                            .onFailure {
+                                android.widget.Toast.makeText(context, "फाइल सेव करने का विकल्प नहीं खुला।", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }
+                }
+            )
         }
 
         // Shraddha AI settings, grouped around its own design system and capabilities.
