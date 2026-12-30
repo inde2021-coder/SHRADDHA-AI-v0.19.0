@@ -191,6 +191,8 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     modifier = Modifier.weight(1f).height(heroHeight - 30.dp).padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    val heroCircleSize = minOf(maxWidth, maxHeight).coerceAtLeast(1.dp)
+                    Box(Modifier.size(heroCircleSize), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize().padding(4.dp)) {
                         val stroke = 2.dp.toPx()
                         drawCircle(activeGlow.copy(alpha = 0.16f), style = Stroke(stroke * 3f))
@@ -215,9 +217,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         fallbackRes = R.drawable.shraddha_ai_avatar,
                         contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
-                            .size((minOf(maxWidth, maxHeight) - 20.dp).coerceAtLeast(1.dp))
-                            .clip(CircleShape)
+                             .size((heroCircleSize - 20.dp).coerceAtLeast(1.dp))
+                            .clip(CircleShape),
+                        fillFrame = true
                     )
+                    }
                 }
 
                 HomeAction(
