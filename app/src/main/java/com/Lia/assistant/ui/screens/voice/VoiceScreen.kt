@@ -247,15 +247,6 @@ fun VoiceScreen(
                 }
             }
 
-            if (!showOfflinePanel) {
-                NovaButton(
-                    text = "ऑफ़लाइन आवाज़ लाइब्रेरी और डाउनलोड खोलें",
-                    onClick = { showOfflinePanel = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    type = NovaButtonType.SECONDARY
-                )
-            }
-
             // Center: 70% width 3D Orb & Status
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -555,7 +546,6 @@ fun VoiceScreen(
             }
 
             if (hasRecordAudioPermission && !showOfflinePanel) {
-                NovaButton(text = "ऑफ़लाइन आवाज़ उपयोग करें", onClick = { showOfflinePanel = true }, type = NovaButtonType.TEXT)
                 // One microphone control: tap once to end the active session,
                 // tap again to start it. The close control above only dismisses this screen.
                 val micShape = RoundedCornerShape(50)
@@ -582,7 +572,7 @@ fun VoiceScreen(
                                             "पहले ${offlineLanguage.label} offline recognition model डाउनलोड करें।",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
-                                        showOfflinePanel = true
+                                        // Keep the setup library out of the normal microphone flow.
                                     }
                                 }
                             }
