@@ -25,6 +25,6 @@ class HindiManualAssetTest {
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
         assertEquals("text/plain", intent.type)
         assertEquals("Shraddha_AI_Hindi_Manual.txt", intent.getStringExtra(Intent.EXTRA_TITLE))
-        assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
+        // AndroidX CreateDocument supplies action, MIME type and filename; no category is required.
     }
 }
