@@ -86,8 +86,8 @@ fun PrivacyScreen(
                 Text(
                     "बातचीत की मेमोरी ऐप के एन्क्रिप्टेड स्टोरेज में स्थानीय रूप से रखी जा सकती है। वैकल्पिक क्लाउड मेमोरी सिंक के लिए कॉन्फ़िगर किया गया Firebase प्रोजेक्ट, अकाउंट/रूल्स सेटअप और आपकी अनुमति आवश्यक है। Gemini key, Android Keystore AES-GCM से एन्क्रिप्ट होती है; अन्य प्रदाताओं की key storage अलग से जाँची जानी चाहिए। API keys, बायोमेट्रिक टेम्पलेट और pairing secrets सामान्य बैकअप में शामिल नहीं होते।",
                     color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp
                 )
             }
         }
@@ -98,8 +98,8 @@ fun PrivacyScreen(
                 Text(
                     "आवाज़ का ऑडियो सक्रिय voice mode के लिए चुने गए प्रदाता/बैकएंड को उसके समर्थित सुरक्षित कनेक्शन से भेजा जाता है। Visual Lens, foreground service चालू रहने पर ही चुने गए कैमरा फ़्रेम कॉन्फ़िगर किए HTTPS AI बैकएंड को भेजता है। Accessibility actions डिवाइस पर चलते हैं, लेकिन आपके अनुरोध पर स्क्रीन/दृश्य साझा करने से एन्क्रिप्टेड फ़्रेम सत्यापित paired device को भेजे जा सकते हैं। कैप्चर सेवाएँ चलने के दौरान Android अनुमति संकेतक और foreground notifications दिखाई देते हैं।",
                     color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp
                 )
             }
         }
@@ -110,8 +110,8 @@ fun PrivacyScreen(
                 Text(
                     "फिंगरप्रिंट सत्यापन के बाद जुड़े डिवाइस के दृश्य फ़्रेम, क्लिपबोर्ड टेक्स्ट, क्विक-शेयर अटैचमेंट और बड़ी फ़ाइलों के हिस्से ECDH से बनी AES-GCM एन्क्रिप्शन का उपयोग करते हैं। रिले श्रेणी की अनुमतियाँ और एक बार की अनुमति लागू करता है, लेकिन एन्क्रिप्टेड अटैचमेंट की सामग्री नहीं पढ़ सकता। रिमोट एक्शन के लिए लक्ष्य डिवाइस की अनुमति आवश्यक है। सेव करने से पहले फ़ाइल ट्रांसफ़र में हिस्सों के क्रमांक, बाइट आकार और SHA-256 जाँचे जाते हैं; Android पर वर्तमान ट्रांसफ़र सीमा 100 MiB है। मैलवेयर स्कैनिंग और कई वास्तविक डिवाइसों पर बाधित ट्रांसफ़र की जाँच अभी सत्यापित नहीं है। इस फ़ोन को डिस्कनेक्ट करने से दूसरे डिवाइस की सेव फ़ाइलें नहीं मिटतीं।",
                     color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp
                 )
             }
         }
@@ -122,8 +122,8 @@ fun PrivacyScreen(
                 Text(
                     "स्थानीय audit trail एन्क्रिप्टेड event metadata रखती है और इसमें passwords, API tokens, raw biometrics, screen frames या संदेशों की सामग्री सेव नहीं की जाती। नीचे से capture रोकें और इस डिवाइस का relay session disconnect करें। किसी paired device को स्थायी रूप से हटाने के लिए Device Center का owner-authorized revoke विकल्प उपयोग करें।",
                     color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp
                 )
                 NovaButton(
                     text = "सभी स्थानीय लाइव सेशन रोकें",
