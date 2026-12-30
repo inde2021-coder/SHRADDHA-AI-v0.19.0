@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -186,7 +187,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     onClick = { navController.navigate("voice") }
                 )
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier.weight(1f).height(heroHeight - 30.dp).padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -214,8 +215,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         fallbackRes = R.drawable.shraddha_ai_avatar,
                         contentDescription = "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
-                            .size((screenWidth * 0.28f).coerceIn(96.dp, 116.dp))
-                            .padding(4.dp)
+                            .size((minOf(maxWidth, maxHeight) - 20.dp).coerceAtLeast(1.dp))
                             .clip(CircleShape)
                     )
                 }
