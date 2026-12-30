@@ -38,7 +38,8 @@ fun AssistantAvatarMedia(
     uri: String?,
     fallbackRes: Int,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fillFrame: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -97,7 +98,7 @@ fun AssistantAvatarMedia(
             factory = { viewContext ->
                 PlayerView(viewContext).apply {
                     useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = if (fillFrame) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                     this.player = player
                     layoutParams = FrameLayout.LayoutParams(
@@ -108,7 +109,7 @@ fun AssistantAvatarMedia(
             },
             update = { view ->
                 if (view.player !== player) view.player = player
-                view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                view.resizeMode = if (fillFrame) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             }
         )
     } else {
@@ -123,7 +124,7 @@ fun AssistantAvatarMedia(
             imageLoader = imageLoader,
             contentDescription = contentDescription,
             modifier = modifier,
-            contentScale = ContentScale.Fit
+            contentScale = if (fillFrame) ContentScale.Crop else ContentScale.Fit
         )
     }
 }
