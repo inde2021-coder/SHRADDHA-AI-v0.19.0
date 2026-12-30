@@ -66,7 +66,6 @@ import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.R
-import androidx.compose.foundation.layout.navigationBarsPadding
 
 /** Minimal voice-first home, matching the supplied Shraddha AI neon holographic reference. */
 @Composable
@@ -83,7 +82,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     // Keep the holographic hero proportional on short phones instead of forcing
     // a tall minimum that pushes the useful controls below the first viewport.
     val heroHeight = (screenHeight * if (compactHeight) 0.38f else 0.42f)
-        .coerceIn(if (compactHeight) 220.dp else 260.dp, 370.dp)
+        .coerceIn(if (compactHeight) 220.dp else 250.dp, 300.dp)
     val actionWidth = if (compactLayout) 58.dp else 66.dp
     val activeGlow = when (orbState) {
         NovaOrbState.LISTENING -> colors.success
@@ -107,10 +106,10 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
     )
 
     Column(
-        modifier = modifier.fillMaxSize().nightSky().navigationBarsPadding()
+        modifier = modifier.fillMaxSize().nightSky()
             .padding(horizontal = 14.dp)
-            .padding(bottom = 10.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
