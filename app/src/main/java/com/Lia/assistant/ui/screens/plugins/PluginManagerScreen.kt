@@ -237,7 +237,7 @@ fun PluginManagerScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
     var libraryQuery by remember { mutableStateOf("") }
-    var libraryTab by remember { mutableStateOf(0) }
+    var libraryTab by remember { mutableStateOf(1) }
     var libraryRefreshToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -303,7 +303,7 @@ fun PluginManagerScreen(navController: NavController) {
         Text(
             "जिस चीज़ की ज़रूरत है, वही चुनें। बाकी सेक्शन छिपे रहेंगे।",
             color = colors.textSecondary,
-            fontSize = 13.sp
+            fontSize = 14.sp
         )
         androidx.compose.material3.TabRow(
             selectedTabIndex = libraryTab,
@@ -313,7 +313,13 @@ fun PluginManagerScreen(navController: NavController) {
             listOf("AI एजेंट", "डाउनलोड", "प्लगइन").forEachIndexed { index, label ->
                 androidx.compose.material3.Tab(
                     selected = libraryTab == index,
-                    onClick = { libraryTab = index },
+                    onClick = {
+                        if (libraryTab != index) {
+                            libraryTab = index
+                            libraryQuery = ""
+                            expandedLibraryName = null
+                        }
+                    },
                     text = { Text(label, maxLines = 1) }
                 )
             }
