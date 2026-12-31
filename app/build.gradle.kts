@@ -293,6 +293,39 @@ val prepareOnnxRuntimeAar = tasks.register("prepareOnnxRuntimeAar") {
 
 // sherpa-onnx Android AAR bundles the Kotlin API itself. Exclude its JVM jar
 // across every configuration so no transitive path reintroduces duplicate classes.
+// Verified English Parakeet archive bundled with the APK.
+val bundledEnglishAsr = tasks.register("bundledEnglishAsr") {
+    val out = layout.buildDirectory.file("verified-english-asr/parakeet.tar.bz2")
+    outputs.file(out)
+    doLast {
+        val target = out.get().asFile
+        val expected = "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b"
+        fun digest(file: java.io.File): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(131072)
+                while (true) { val n = input.read(buffer); if (n < 0) break; md.update(buffer, 0, n) }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.isFile || digest(target) != expected) {
+            target.parentFile.mkdirs()
+            val tmp = java.io.File(target.parentFile, target.name + ".part")
+            try {
+                java.net.URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2").openConnection().apply {
+                    connectTimeout = 30000; readTimeout = 120000
+                }.getInputStream().use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
+                check(digest(tmp) == expected) { "English ASR archive checksum mismatch" }
+                java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally { tmp.delete() }
+        }
+    }
+}
+prepareMainAssets.configure {
+    dependsOn(bundledEnglishAsr)
+    from(layout.buildDirectory.dir("verified-english-asr")) { into("bundled-en-asr") }
+}
+
 configurations.configureEach {
     exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
 }
