@@ -102,6 +102,7 @@ private fun SettingsScreenContent(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val settingsScopeForManual = rememberCoroutineScope()
     var manualSaving by remember { mutableStateOf(false) }
     val manualLauncher = rememberLauncherForActivityResult(
@@ -333,7 +334,7 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
-            title = "आवाज़ और भाषा",
+            title = if (isEnglishUi) "Voice & Language" else "आवाज़ और भाषा",
             expanded = expandedSettingsGroup == "Voice & Language",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Voice & Language") null else "Voice & Language" }
         )
@@ -341,7 +342,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "बोलने की भाषा",
+                    title = if (isEnglishUi) "App language" else "ऐप की भाषा",
                     subtitle = appState.language.displayName,
                     icon = Icons.Default.Language,
                     onClick = { showLanguageDialog = true }
@@ -1251,7 +1252,7 @@ private fun SettingsScreenContent(
                 })
             },
             dismissButton = {
-                NovaButton(text = "बंद करें", onClick = { showCostBudgetDialog = false }, type = NovaButtonType.TEXT)
+                NovaButton(text = if (isEnglishUi) "Close" else "बंद करें", onClick = { showCostBudgetDialog = false }, type = NovaButtonType.TEXT)
             },
             containerColor = colors.surfaceRaised
         )
@@ -1289,7 +1290,7 @@ private fun SettingsScreenContent(
         )
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
-            title = { Text("बोलने की भाषा चुनें", color = colors.textPrimary) },
+            title = { Text(if (isEnglishUi) "Choose app language" else "ऐप की भाषा चुनें", color = colors.textPrimary) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
