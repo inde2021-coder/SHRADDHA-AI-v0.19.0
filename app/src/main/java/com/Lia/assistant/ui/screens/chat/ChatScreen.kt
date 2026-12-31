@@ -96,15 +96,8 @@ fun ChatScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val initialGreeting = when (appState.language) {
-        LanguagePreference.AUTO,
-        LanguagePreference.HINDI,
-        LanguagePreference.PAWARI -> "नमस्कार! मैं ${appState.assistantName} हूँ। आज मैं आपकी कैसे मदद कर सकती हूँ?"
-        LanguagePreference.HINGLISH -> "Hi! Main ${appState.assistantName} hoon. Aaj main aapki kis tarah madad kar sakti hoon?"
-        LanguagePreference.ENGLISH -> "Hello! I am ${appState.assistantName}. How can I assist you today?"
-        LanguagePreference.MARATHI -> "नमस्कार! मी ${appState.assistantName} आहे. आज मी तुमची कशी मदत करू शकते?"
-        LanguagePreference.SANSKRIT -> "नमस्ते! अहं ${appState.assistantName} अस्मि। अद्य किं साहाय्यम् आवश्यकम्?"
-    }
+    // Conversation language is auto-detected from the first user message, not the UI setting.
+    val initialGreeting = "नमस्कार! Hello! मैं ${appState.assistantName} हूँ। आप हिंदी या English में बात कर सकते हैं।
 
     val messages = remember {
         mutableStateListOf(
