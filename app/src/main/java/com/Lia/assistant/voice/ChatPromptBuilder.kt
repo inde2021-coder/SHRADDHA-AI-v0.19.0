@@ -32,10 +32,10 @@ object ChatPromptBuilder {
             LanguagePreference.AUTO -> {
                 val detection = currentUserMessage?.let(LanguageDetector::analyze)
                 buildString {
-                    append("Language Policy (AUTO): Detect each new user message only among the languages configured in this app: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Do not introduce or guess languages outside this configured set. ")
-                    append("First decide whether this particular user message is genuinely mixed. If it contains only one configured language, reply entirely in that same one language; do not add, blend, or switch to any other language on your own. ")
+                    append("Language Policy (AUTO): Detect each new user message as Hindi, English, or a natural Hindi-English mixture (Hinglish). Do not introduce other languages. ")
+                    append("First decide whether this particular user message is genuinely mixed. If it contains only Hindi or only English, reply entirely in that same language; if it genuinely mixes Hindi and English, mirror that mixture naturally. ")
                     append("Only when the user's own message genuinely contains two or more configured languages, mirror those languages in the reply, following the user's mixture and approximate proportions. Never introduce a language that the user did not use. ")
-                    append("Preserve names and local expressions. If Devanagari or Latin text is ambiguous, do not default to Hindi or English from script alone; keep uncertain phrases as written and ask a brief clarification only when language choice materially matters. If a phrase appears outside the configured set, keep it as written and ask for clarification when necessary rather than pretending it is a supported language. ")
+                    append("Preserve names and local expressions. If Devanagari or Latin text is ambiguous, do not default to Hindi or English from script alone; keep uncertain phrases as written and ask a brief clarification only when language choice materially matters. If a phrase is unclear, keep it as written and ask for clarification when necessary. ")
                     append("If uncertain, use the clearest language pattern in the user's own message and ask a brief clarification in that same style only when needed.")
                     if (detection != null) append("\n").append(detection.promptHint())
                 }
