@@ -784,7 +784,23 @@ object VoiceSessionManager {
             // or "हैं" must still receive the matching configured voice.
             LanguagePreference.AUTO -> _detectedLanguage.value
         }
-        val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(requestedLanguage)
+        // Select speech from the assistant reply itself. The user's input language
+        // can differ from the generated answer, and Hinglish needs a real Hindi or
+        // English voice rather than silently suppressing playback.
+        val replyDetection = LanguageDetector.analyze(text)
+        val replyHindiLetters = text.count { it in '\u0900'..'\u097F' }
+        val replyLatinLetters = text.count { it.isLetter() && it.code < 128 }
+        val speechLanguage = when {
+            requestedLanguage in setOf("POWARI", "MARATHI", "SANSKRIT") -> requestedLanguage
+            replyDetection.primaryLanguage == "HINDI" -> "HINDI"
+            replyDetection.primaryLanguage == "ENGLISH" -> "ENGLISH"
+            replyHindiLetters > 0 && replyHindiLetters >= replyLatinLetters -> "HINDI"
+            replyLatinLetters > 0 -> "ENGLISH"
+            requestedLanguage == "HINDI" -> "HINDI"
+            requestedLanguage == "ENGLISH" -> "ENGLISH"
+            else -> "ENGLISH"
+        }
+        val voiceModelLanguage = LanguageDetector.toVoiceModelLanguage(speechLanguage)
         if (voiceModelLanguage == null) {
             if (isTurnActive) {
                 isTurnActive = false
@@ -807,8 +823,8 @@ object VoiceSessionManager {
             // The live online voice session speaks assistant text here (not through
             // MobileSpeechOutput). Prefer Charvi for installed Hindi/English packs.
             val charviLanguage = when (voiceModelLanguage) {
-                "HINDI" -> "hi"
-                "ENGLISH" -> "en"
+                "hi" -> "hi"
+                "en" -> "en"
                 else -> null
             }
             val charviReady = charviLanguage != null && runCatching {
