@@ -162,6 +162,78 @@ prepareMainAssets.configure {
 
 tasks.named("preBuild").configure { dependsOn(prepareMainAssets) }
 
+val bundledMarathiAsr = tasks.register("prepareBundledMarathiAsr") {
+    val cache = layout.buildDirectory.dir("verified-mr-asr")
+    outputs.dir(cache)
+    doLast {
+        val dir = cache.get().asFile
+        dir.mkdirs()
+        val base = "https://github.com/saeedtechshop/transly-speech-packs/releases/download/indic-v1"
+        mapOf(
+            "model.int8.onnx" to ("indicconformer-mr-int8-matmul.onnx" to "2f175ac95ba94df5e70fb24a59619c4f0c892f62ac6dca353268f3d596a89289"),
+            "tokens.txt" to ("indicconformer-mr-tokens.txt" to "1fa2b1c57360011169a4c47d987b41662ab1187c11fcbfa2af2bd827560b2f65")
+        ).forEach { (name, spec) ->
+            val target = File(dir, name)
+            fun digest(file: File): String {
+                val md = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buf = ByteArray(65536)
+                    while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                }
+                return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            }
+            if (!target.isFile || digest(target) != spec.second) {
+                val temp = File(dir, "$name.part")
+                try {
+                    URL("$base/${spec.first}").openConnection().apply { connectTimeout=30000; readTimeout=180000 }
+                        .getInputStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                    check(digest(temp) == spec.second) { "Marathi ASR checksum mismatch: $name" }
+                    check(temp.renameTo(target)) { "Could not publish verified Marathi ASR: $name" }
+                } finally { temp.delete() }
+            }
+        }
+    }
+}
+prepareMainAssets.configure {
+    dependsOn(bundledMarathiAsr)
+    from(layout.buildDirectory.dir("verified-mr-asr")) { into("bundled-mr-asr") }
+}
+val bundledSanskritAsr = tasks.register("prepareBundledSanskritAsr") {
+    val cache = layout.buildDirectory.dir("verified-sa-asr")
+    outputs.dir(cache)
+    doLast {
+        val dir = cache.get().asFile
+        dir.mkdirs()
+        val base = "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/46e904e48b5fc622eaf99588f827744cc0ba8d76"
+        mapOf(
+            "model.int8.onnx" to ("sa/model.int8.onnx" to "08a878cdc31ef93c2a05545dbd0c44c5a95b3884d0754104beed984262a5b981"),
+            "tokens.txt" to ("https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/1a1e39e88931f4d6f19642085dcad5c47353d965/tokens.txt" to "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2")
+        ).forEach { (name, spec) ->
+            val target = File(dir, name)
+            fun digest(file: File): String {
+                val md = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buf = ByteArray(65536)
+                    while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                }
+                return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            }
+            if (!target.isFile || digest(target) != spec.second) {
+                val temp = File(dir, "$name.part")
+                try {
+                    URL("$base/${spec.first}").openConnection().apply { connectTimeout=30000; readTimeout=180000 }
+                        .getInputStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                    check(digest(temp) == spec.second) { "Sanskrit ASR checksum mismatch: $name" }
+                    check(temp.renameTo(target)) { "Could not publish verified Sanskrit ASR: $name" }
+                } finally { temp.delete() }
+            }
+        }
+    }
+}
+prepareMainAssets.configure {
+    dependsOn(bundledSanskritAsr)
+    from(layout.buildDirectory.dir("verified-sa-asr")) { into("bundled-sa-asr") }
+}
 // Sherpa-ONNX v2.0.1 is built against the upstream ONNX Runtime 1.28.2
 // Android bundle. That exact bundle is published as a GitHub release ZIP,
 // not as a Maven Central artifact, so verify and expose it as a local AAR.
