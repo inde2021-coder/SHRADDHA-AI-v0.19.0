@@ -94,6 +94,7 @@ fun ChatScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     // Conversation language is auto-detected from the first user message, not the UI setting.
@@ -401,7 +402,7 @@ fun ChatScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "वापस",
+                    contentDescription = if (isEnglishUi) "Back" else "वापस",
                     tint = colors.textPrimary
                 )
             }
@@ -559,7 +560,7 @@ fun ChatScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.Translate,
-                    contentDescription = "ऑफ़लाइन अनुवाद",
+                    contentDescription = if (isEnglishUi) "Offline translation" else "ऑफ़लाइन अनुवाद",
                     tint = if (inputText.isNotBlank() && !isTyping) colors.accent else colors.textSecondary
                 )
             }
@@ -576,7 +577,7 @@ fun ChatScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "भेजें",
+                    contentDescription = if (isEnglishUi) "Send" else "भेजें",
                     tint = colors.onAccent,
                     modifier = Modifier.size(20.dp)
                 )
