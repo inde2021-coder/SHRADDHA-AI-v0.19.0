@@ -1303,7 +1303,6 @@ private fun SettingsScreenContent(
                                     appState.applyLanguage(context, language)
                                     showLanguageDialog = false
                                     (context as? android.app.Activity)?.recreate()
-                                    (context as? android.app.Activity)?.recreate()
                                 }
                                 .padding(vertical = 5.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1313,6 +1312,7 @@ private fun SettingsScreenContent(
                                 onClick = {
                                     appState.applyLanguage(context, language)
                                     showLanguageDialog = false
+                                    (context as? android.app.Activity)?.recreate()
                                 }
                             )
                             Text(
