@@ -121,6 +121,45 @@ val prepareMainAssets = tasks.register<Sync>("prepareMainAssets") {
 }
 android.sourceSets.getByName("main").assets.setSrcDirs(listOf(filteredMainAssets))
 
+// Bundle only the pinned Hindi ASR assets; never publish an APK with a bad digest.
+val bundledHindiAsr = tasks.register("prepareBundledHindiAsr") {
+    val cache = layout.buildDirectory.dir("verified-hindi-asr")
+    outputs.dir(cache)
+    doLast {
+        val dir = cache.get().asFile
+        dir.mkdirs()
+        val base = "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/1a1e39e88931f4d6f19642085dcad5c47353d965"
+        mapOf(
+            "model.int8.onnx" to ("hi/model.int8.onnx" to "915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa"),
+            "tokens.txt" to ("tokens.txt" to "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2")
+        ).forEach { (name, spec) ->
+            val target = File(dir, name)
+            fun digest(file: File): String {
+                val md = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buf = ByteArray(65536)
+                    while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                }
+                return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            }
+            if (!target.isFile || digest(target) != spec.second) {
+                val temp = File(dir, "$name.part")
+                try {
+                    URL("$base/${spec.first}").openConnection().apply { connectTimeout=30000; readTimeout=180000 }
+                        .getInputStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                    check(digest(temp) == spec.second) { "Hindi ASR checksum mismatch: $name" }
+                    check(temp.renameTo(target)) { "Could not publish verified Hindi ASR: $name" }
+                } finally { temp.delete() }
+            }
+        }
+    }
+}
+prepareMainAssets.configure {
+    dependsOn(bundledHindiAsr)
+    from(layout.buildDirectory.dir("verified-hindi-asr")) { into("bundled-hindi-asr") }
+}
+
+
 tasks.named("preBuild").configure { dependsOn(prepareMainAssets) }
 
 // Sherpa-ONNX v2.0.1 is built against the upstream ONNX Runtime 1.28.2
