@@ -208,27 +208,9 @@ private val officialLibraries = listOf(
 
 /** Opens a known catalog page; never installs or executes a package from a voice command. */
 fun openLibraryFromCommand(context: android.content.Context, text: String): String? {
-    val raw = text.trim()
-    if (raw.isEmpty()) return null
+    val normalized = LibraryCommandIntent.requestedName(text) ?: return null
+    if (normalized.isBlank()) return "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है? उसका नाम बताइए।"
 
-    // A normal question or answer mentioning a library must stay in chat.
-    // Open the catalog only when the user explicitly asks to download/install
-    // a specifically named library.
-    val explicitlyLibrary = raw.contains("लाइब्रेरी") ||
-        Regex("(?i)\\blibrary\\b").containsMatchIn(raw)
-    val explicitlyDownload = Regex(
-        "(?i)(?:\\bdownload\\b|\\binstall\\b|डाउनलोड|इंस्टॉल)"
-    ).containsMatchIn(raw)
-    if (!explicitlyLibrary || !explicitlyDownload) return null
-
-    val requested = raw
-        .replace(Regex("(?i)\\blibrary\\b|\\bplease\\b|\\bdownload\\b|\\binstall\\b"), " ")
-        .replace(Regex("(?:लाइब्रेरी|डाउनलोड|इंस्टॉल|कीजिए|करो|करें|को|कृपया)"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-    if (requested.isBlank()) return "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है? उसका नाम बताइए।"
-
-    val normalized = requested.lowercase(java.util.Locale.ROOT)
     val candidates = officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT) == normalized }
         .ifEmpty { officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT).contains(normalized) } }
     if (candidates.size != 1) {
