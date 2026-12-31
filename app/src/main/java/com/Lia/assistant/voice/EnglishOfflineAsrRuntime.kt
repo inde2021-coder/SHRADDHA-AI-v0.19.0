@@ -50,7 +50,15 @@ object EnglishOfflineAsrRuntime {
 
     /** Blocking download/extraction. Call on Dispatchers.IO. */
     @Synchronized
-    fun download(context: Context, progress: (String) -> Unit = {}) {
+    fun download(context: Context, progress: (String) -> Unit = {}) =
+        install(context, false, progress)
+
+    @Synchronized
+    fun installBundled(context: Context) {
+        if (!isInstalled(context)) install(context, true) {}
+    }
+
+    private fun install(context: Context, bundled: Boolean, progress: (String) -> Unit) {
         val dir = modelDirectory(context)
         check(dir.exists() || dir.mkdirs()) { "English ASR model folder could not be created." }
         val archive = File(dir.parentFile, "english-parakeet.tar.bz2.part")
@@ -71,6 +79,23 @@ object EnglishOfflineAsrRuntime {
         }
         check(!staging.exists() || staging.deleteRecursively()) { "Cannot clear interrupted English ASR staging folder." }
         try {
+            if (bundled) {
+                context.assets.open("bundled-en-asr/parakeet.tar.bz2").use { input ->
+                    FileOutputStream(archive).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            check(total <= MAX_ARCHIVE_BYTES) { "Bundled English ASR archive exceeds limit." }
+                            output.write(buffer, 0, n)
+                        }
+                        check(total > 0L) { "Bundled English ASR archive is empty." }
+                        output.fd.sync()
+                    }
+                }
+            } else {
             val request = Request.Builder().url(ARCHIVE_URL).header("User-Agent", "ShraddhaAI-English-ASR").build()
             http.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "English ASR download failed (HTTP ${response.code})." }
@@ -95,6 +120,7 @@ object EnglishOfflineAsrRuntime {
                         } finally { buffer.fill(0) }
                     }
                 }
+            }
             }
             check(sha256(archive) == ARCHIVE_SHA256) { "English ASR archive SHA-256 verification failed." }
             check(staging.mkdirs()) { "Cannot create English ASR extraction folder." }
