@@ -325,11 +325,12 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                                 onClick = {
                                     appState.applyLanguage(context, language)
                                     showLanguageDialog = false
+                                    (context as? android.app.Activity)?.recreate()
                                 }
                             )
                             Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-                                Text(language.displayName, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-                                Text(language.description, color = colors.textSecondary, fontSize = 11.sp)
+                                Text(if (language == LanguagePreference.ENGLISH) "English" else "हिन्दी", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(if (isEnglishUi) { if (language == LanguagePreference.ENGLISH) "Use English for the app interface" else "Use Hindi for the app interface" } else { if (language == LanguagePreference.ENGLISH) "ऐप इंटरफ़ेस अंग्रेज़ी में रखें" else "ऐप इंटरफ़ेस हिन्दी में रखें" }, color = colors.textSecondary, fontSize = 11.sp)
                             }
                         }
                     }
@@ -337,7 +338,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             },
             confirmButton = {
                 Text(
-                    "बंद करें",
+                    if (isEnglishUi) "Close" else "बंद करें",
                     modifier = Modifier.clickable { showLanguageDialog = false }.padding(12.dp),
                     color = colors.accent
                 )
