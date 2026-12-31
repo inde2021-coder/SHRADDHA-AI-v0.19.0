@@ -397,7 +397,9 @@ object VoiceSessionManager {
         if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
 
         val personality = PersonalityRepository.getPersonality(currentContext)
-        val language = PersonalityRepository.getLanguage(currentContext)
+        // Conversation language is independent from the app UI language.
+        // Online voice follows the user's Hindi/English input on every turn.
+        val language = LanguagePreference.AUTO
         val assistantName = PersonalityRepository.getAssistantName(currentContext)
         val pawariProfile = PersonalityRepository.getPawariProfile(currentContext)
         synchronized(pendingTextLock) { pendingAssistantText.clear() }
