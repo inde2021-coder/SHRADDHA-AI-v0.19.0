@@ -302,7 +302,7 @@ object IndicConformerRuntime {
     /** Blocking APK asset provisioning. Invoke on a worker thread, never from status/UI. */
     @Synchronized
     fun installBundled(context: Context, language: Language) {
-        require(language != Language.ENGLISH)
+        require(language == Language.HINDI) { "Only Hindi Indic ASR is bundled" }
         val pack = packs.getValue(language)
         installBundledIndic(context, modelDirectory(context, language), pack)
     }
