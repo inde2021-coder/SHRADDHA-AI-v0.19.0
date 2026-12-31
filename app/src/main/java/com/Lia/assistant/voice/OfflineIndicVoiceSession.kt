@@ -219,7 +219,10 @@ class OfflineIndicVoiceSession(
                 val libraryReply = com.Lia.assistant.ui.screens.plugins.openLibraryFromCommand(context, transcript)
                 if (libraryReply != null) {
                     emitBrainResponse(libraryReply)
-                    speakLocally(context, libraryReply, OfflineShraddhaVoiceRuntime.Language.HINDI, epoch,
+                    val replyLanguage = if (libraryReply.any { it in '\\u0900'..'\\u097F' })
+                        OfflineShraddhaVoiceRuntime.Language.HINDI
+                    else OfflineShraddhaVoiceRuntime.Language.ENGLISH
+                    speakLocally(context, libraryReply, replyLanguage, epoch,
                         "Library command processed", "Library command processed; speech unavailable")
                     return@launch
                 }
