@@ -208,18 +208,33 @@ private val officialLibraries = listOf(
 
 /** Opens a known catalog page; never installs or executes a package from a voice command. */
 fun openLibraryFromCommand(context: android.content.Context, text: String): String? {
-    val match = Regex("(?i)(?:डाउनलोड|download|install|इंस्टॉल)").find(text) ?: return null
-    val requested = text.removeRange(match.range)
-        .replace(Regex("(?i)(?<![\\p{L}])(?:library|लाइब्रेरी|please|install|download)(?![\\p{L}])"), " ")
-        .replace(Regex("(?:लाइब्रेरी|डाउनलोड|इंस्टॉल|कीजिए|करो|करें|को)"), " ")
-        .replace(Regex("\\s+"), " ").trim()
-    val explicitlyLibrary = text.contains("लाइब्रेरी") || Regex("(?i)\\blibrary\\b").containsMatchIn(text)
-    if (!explicitlyLibrary && requested.isNotBlank() && officialLibraries.none { it.name.equals(requested, ignoreCase = true) || it.name.contains(requested, ignoreCase = true) }) return null
-    if (requested.isBlank()) return "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है?"
+    val raw = text.trim()
+    if (raw.isEmpty()) return null
+
+    // A normal question or answer mentioning a library must stay in chat.
+    // Open the catalog only when the user explicitly asks to download/install
+    // a specifically named library.
+    val explicitlyLibrary = raw.contains("लाइब्रेरी") ||
+        Regex("(?i)\\blibrary\\b").containsMatchIn(raw)
+    val explicitlyDownload = Regex(
+        "(?i)(?:\\bdownload\\b|\\binstall\\b|डाउनलोड|इंस्टॉल)"
+    ).containsMatchIn(raw)
+    if (!explicitlyLibrary || !explicitlyDownload) return null
+
+    val requested = raw
+        .replace(Regex("(?i)\\blibrary\\b|\\bplease\\b|\\bdownload\\b|\\binstall\\b"), " ")
+        .replace(Regex("(?:लाइब्रेरी|डाउनलोड|इंस्टॉल|कीजिए|करो|करें|को|कृपया)"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    if (requested.isBlank()) return "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है? उसका नाम बताइए।"
+
     val normalized = requested.lowercase(java.util.Locale.ROOT)
     val candidates = officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT) == normalized }
         .ifEmpty { officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT).contains(normalized) } }
-    if (candidates.size != 1) return if (candidates.isEmpty()) "इस नाम की लाइब्रेरी सूची में नहीं मिली। सही नाम बताइए।" else "कई लाइब्रेरी मिलीं। पूरा नाम बताइए: " + candidates.joinToString { it.name }
+    if (candidates.size != 1) {
+        return if (candidates.isEmpty()) "इस नाम की लाइब्रेरी सूची में नहीं मिली। सही नाम बताइए।"
+        else "कई लाइब्रेरी मिलीं। पूरा नाम बताइए: " + candidates.joinToString { it.name }
+    }
     val library = candidates.single()
     return runCatching {
         context.startActivity(Intent(context, OfficialLibraryDownloadActivity::class.java)
