@@ -546,7 +546,7 @@ fun ChatScreen(
             NovaTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = "${appState.assistantName} को संदेश लिखें...",
+                placeholder = if (isEnglishUi) "Message ${appState.assistantName}..." else "${appState.assistantName} को संदेश लिखें...",
                 modifier = Modifier.weight(1f)
             )
 
