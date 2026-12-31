@@ -5,7 +5,7 @@ import java.util.Locale
 /** Only an explicit download/install command at the start of an utterance may leave chat. */
 internal object LibraryCommandIntent {
     private val command = Regex(
-        "^(?:(?:please|कृपया)\\s+)?(?:download|install|डाउनलोड|इंस्टॉल)\\b",
+        "^(?:(?:please|कृपया)\\s+)?(?:download|install|डाउनलोड|इंस्टॉल)(?=\\s|$)",
         RegexOption.IGNORE_CASE
     )
     private val noun = Regex("(?i)\\blibrary\\b|लाइब्रेरी")
