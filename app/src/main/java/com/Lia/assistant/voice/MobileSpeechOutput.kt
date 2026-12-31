@@ -117,14 +117,6 @@ object MobileSpeechOutput {
             complete(request, Result.failure(IllegalArgumentException("Speech text is empty.")))
             return
         }
-        if (preferredLanguage == LanguagePreference.HINGLISH ||
-            ((preferredLanguage == null || preferredLanguage == LanguagePreference.AUTO) && detectedLanguage.equals("HINGLISH", true))) {
-            complete(request, Result.failure(IllegalStateException(
-                "A verified bilingual Hinglish voice is not installed. The mixed-language text reply remains available; a Hindi-only voice will not be substituted."
-            )))
-            return
-        }
-
         if (preferredLanguage == LanguagePreference.PAWARI) {
             complete(request, Result.failure(IllegalStateException(
                 "Dedicated Balaghat–Seoni Pawari TTS is not installed or verified. Text reply is available; Hindi/Marathi voice substitution is disabled."
@@ -132,7 +124,15 @@ object MobileSpeechOutput {
             return
         }
 
-        val language = resolveVoiceLanguage(preferredLanguage, detectedLanguage)
+        // Use the dominant script for mixed Hindi-English replies when a bilingual
+        // offline voice is unavailable; do not silently suppress AUTO speech.
+        val language = if (detectedLanguage.equals("HINGLISH", true) &&
+            preferredLanguage !in setOf(LanguagePreference.MARATHI, LanguagePreference.SANSKRIT, LanguagePreference.PAWARI)) {
+            val devanagariLetters = clean.count { it in '\u0900'..'\u097F' }
+            val latinLetters = clean.count { it.isLetter() && it.code < 128 }
+            if (devanagariLetters > 0 && devanagariLetters >= latinLetters) OfflineShraddhaVoiceRuntime.Language.HINDI
+            else OfflineShraddhaVoiceRuntime.Language.ENGLISH
+        } else resolveVoiceLanguage(preferredLanguage, detectedLanguage)
         if (language == null) {
             complete(request, Result.failure(IllegalStateException(
                 "Automatic voice language is ambiguous or not verified. Select Hindi, English, Marathi or Sanskrit; the text reply remains available."
