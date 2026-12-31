@@ -126,6 +126,10 @@ object IndicConformerRuntime {
         val dir = modelDirectory(context, language)
         val model = File(dir, "model.int8.onnx")
         val tokens = File(dir, "tokens.txt")
+        if (language == Language.HINDI &&
+            (!matchesPinnedDigest(model, pack.modelSha256!!) || !matchesPinnedDigest(tokens, pack.tokensSha256!!))) {
+            installBundledHindi(context, dir, pack)
+        }
         if (!model.isFile) return Status(language, Availability.MODEL_MISSING, "Offline model डाउनलोड नहीं हुआ है।")
         if (!tokens.isFile) return Status(language, Availability.TOKENS_MISSING, "Tokenizer file उपलब्ध नहीं है।")
         if (!matchesPinnedDigest(model, pack.modelSha256!!) || !matchesPinnedDigest(tokens, pack.tokensSha256!!))
@@ -296,6 +300,24 @@ object IndicConformerRuntime {
         }
         verifiedArtifactFingerprints[key] = fingerprint
         return true
+    }
+
+    @Synchronized
+    private fun installBundledHindi(context: Context, dir: File, pack: Pack) {
+        check(dir.isDirectory || dir.mkdirs()) { "Could not prepare private Hindi model storage." }
+        listOf("model.int8.onnx" to pack.modelSha256!!, "tokens.txt" to pack.tokensSha256!!).forEach { (name, expected) ->
+            val target = File(dir, name)
+            if (!matchesPinnedDigest(target, expected)) {
+                val temp = File(dir, "$name.bundled-part")
+                try {
+                    context.assets.open("bundled-hindi-asr/$name").use { input ->
+                        temp.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    check(sha256File(temp).equals(expected, true)) { "Bundled Hindi ASR checksum mismatch: $name" }
+                    check(temp.renameTo(target)) { "Could not install bundled Hindi ASR: $name" }
+                } finally { temp.delete() }
+            }
+        }
     }
 
     private fun modelDirectory(context: Context, language: Language) =
