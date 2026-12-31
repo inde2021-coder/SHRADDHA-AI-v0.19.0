@@ -18,15 +18,15 @@ object LanguageDetector {
             if (scripts.isNotEmpty()) append("; scripts=").append(scripts.joinToString(", "))
             append("; code-switched=").append(isCodeSwitched)
             append("; confidence=").append(confidence)
-            append(". Supported app languages only: Hindi, Hinglish, English, Marathi, Sanskrit, and Powari. Treat this as a hint, not ground truth.")
+            append(". Automatic conversation languages: Hindi and English, including their natural Hinglish mixture. Treat this as a hint, not ground truth.")
             val hasLatinAndDevanagari = scripts.contains("LATIN") && scripts.contains("DEVANAGARI")
             if (isCodeSwitched && (languages.size >= 2 || (hasLatinAndDevanagari && languages.isNotEmpty()))) {
                 append(" This message mixes supported language markers or scripts. Mirror the user's evident language mixture; preserve any unresolved phrase as written, do not force it into Hindi or English, and avoid requesting clarification when the mixture is clear.")
             } else if (primaryLanguage == "UNKNOWN" && scripts.contains("DEVANAGARI")) {
-                append(" Devanagari language is unresolved; it may be Hindi, Marathi, Sanskrit, or Powari. Do not assume Hindi from script alone; preserve uncertain wording and ask briefly only if the response language cannot otherwise be chosen.")
+                append(" Devanagari language is unresolved. Use Hindi only when the words and context support it; otherwise ask briefly.")
             }
             if (!isCodeSwitched && primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
-                append(" Latin-script language is unresolved; it may be English, Hinglish, Marathi/Powari transliteration, or another language. Do not assume English from script alone; preserve uncertain wording and ask briefly only if the response language cannot otherwise be chosen.")
+                append(" Latin-script language is unresolved between English and Romanized Hindi. Use the words and context; ask briefly if needed.")
             }
             if (primaryLanguage == "UNKNOWN" && scripts.any { it != "LATIN" && it != "DEVANAGARI" }) {
                 append(" This turn contains a script outside the app's supported automatic language markers. Do not infer the whole language from a recognized fragment; ask briefly if needed.")
@@ -138,11 +138,8 @@ object LanguageDetector {
             if (count > 0) markerScores[name] = (markerScores[name] ?: 0) + count
         }
         score("HINGLISH", latinWords, HINDI_LATIN_MARKERS)
-        score("MARATHI", latinWords, MARATHI_LATIN_MARKERS)
         score("ENGLISH", latinWords, ENGLISH_LATIN_MARKERS)
         score("HINDI", devanagariWords, HINDI_DEVANAGARI_MARKERS)
-        score("MARATHI", devanagariWords, MARATHI_DEVANAGARI_MARKERS)
-        score("SANSKRIT", devanagariWords, SANSKRIT_DEVANAGARI_MARKERS)
 
         val rankedMarkers = markerScores.entries.sortedByDescending { it.value }
         val topMarker = rankedMarkers.firstOrNull()
@@ -154,7 +151,7 @@ object LanguageDetector {
         val hasMultipleLanguageMarkers = markerScores.keys.size > 1
         val hasHindiEvidence = (markerScores["HINDI"] ?: 0) > 0 || (markerScores["HINGLISH"] ?: 0) > 0
         val hasEnglishEvidence = (markerScores["ENGLISH"] ?: 0) > 0
-        val hasThirdLanguageEvidence = (markerScores["MARATHI"] ?: 0) > 0 || (markerScores["SANSKRIT"] ?: 0) > 0
+        val hasThirdLanguageEvidence = false
         val clearHindiEnglishMix = hasHindiEvidence && hasEnglishEvidence && !hasThirdLanguageEvidence
         val primary = when {
             hasUnsupportedScript -> "UNKNOWN"
