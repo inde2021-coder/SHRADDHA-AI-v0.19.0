@@ -72,6 +72,7 @@ import `in`.shraddha.ai.R
 fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     var showLanguageDialog by remember { mutableStateOf(false) }
     val orbState by VoiceSessionManager.state.collectAsState()
     val assistantName = appState.assistantName.ifBlank { "Shraddha AI" }
@@ -139,7 +140,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     .clickable { navController.navigate("settings") },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Settings, contentDescription = "सेटिंग्स", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Settings, contentDescription = if (isEnglishUi) "Settings" else "सेटिंग्स", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -156,9 +157,9 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Translate, contentDescription = "भाषा बदलें", tint = colors.accentSecondary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Translate, contentDescription = if (isEnglishUi) "Change app language" else "भाषा बदलें", tint = colors.accentSecondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
-                Text("भाषा: ${appState.language.displayName}", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("${if (isEnglishUi) "Language" else "भाषा"}: ${appState.language.displayName}", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -181,7 +182,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 HomeAction(
                     modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Mic,
-                    label = "बोलें",
+                    label = if (isEnglishUi) "Speak" else "बोलें",
                     active = orbState == NovaOrbState.LISTENING,
                     onClick = { navController.navigate("voice") }
                 )
@@ -214,7 +215,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                     AssistantAvatarMedia(
                         uri = appState.assistantAvatarUri,
                         fallbackRes = R.drawable.shraddha_ai_avatar,
-                        contentDescription = "$assistantName होलोग्राफिक अवतार",
+                        contentDescription = if (isEnglishUi) "$assistantName holographic avatar" else "$assistantName होलोग्राफिक अवतार",
                         modifier = Modifier
                              .size((heroCircleSize - 20.dp).coerceAtLeast(1.dp))
                             .clip(CircleShape),
@@ -226,7 +227,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                 HomeAction(
                     modifier = Modifier.width(actionWidth).height(86.dp),
                     icon = Icons.Default.Keyboard,
-                    label = "लिखें",
+                    label = if (isEnglishUi) "Type" else "लिखें",
                     active = false,
                     onClick = { navController.navigate("chat") }
                 )
@@ -242,11 +243,11 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             Spacer(Modifier.width(8.dp))
             Text(
                 text = when (orbState) {
-                    NovaOrbState.LISTENING -> "सुन रही हूँ"
-                    NovaOrbState.THINKING -> "सोच रही हूँ"
-                    NovaOrbState.SPEAKING -> "जवाब दे रही हूँ"
-                    NovaOrbState.ERROR -> "कनेक्शन में समस्या"
-                    else -> "आपकी सहायता के लिए तैयार"
+                    NovaOrbState.LISTENING -> if (isEnglishUi) "Listening" else "सुन रही हूँ"
+                    NovaOrbState.THINKING -> if (isEnglishUi) "Thinking" else "सोच रही हूँ"
+                    NovaOrbState.SPEAKING -> if (isEnglishUi) "Replying" else "जवाब दे रही हूँ"
+                    NovaOrbState.ERROR -> if (isEnglishUi) "Connection problem" else "कनेक्शन में समस्या"
+                    else -> if (isEnglishUi) "Ready to help" else "आपकी सहायता के लिए तैयार"
                 },
                 color = colors.textSecondary,
                 fontSize = 12.sp,
@@ -257,7 +258,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
         }
 
         Text(
-            text = "शुरू करें",
+            text = if (isEnglishUi) "Get started" else "शुरू करें",
             color = colors.accent,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -270,14 +271,14 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             HomeAction(
                 modifier = Modifier.weight(1f).height(82.dp),
                 icon = Icons.Default.CameraAlt,
-                label = "कैमरे से पूछें",
+                label = if (isEnglishUi) "Ask with camera" else "कैमरे से पूछें",
                 active = false,
                 onClick = { navController.navigate("visual_lens") }
             )
             HomeAction(
                 modifier = Modifier.weight(1f).height(82.dp),
                 icon = Icons.Default.Devices,
-                label = "फोन से PC चलाएँ",
+                label = if (isEnglishUi) "Control PC from phone" else "फोन से PC चलाएँ",
                 active = false,
                 onClick = { navController.navigate("device_center") }
             )
@@ -290,7 +291,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             HomeAction(
                 modifier = Modifier.weight(1f).height(72.dp),
                 icon = Icons.Default.Translate,
-                label = "ऑफ़लाइन अनुवाद",
+                label = if (isEnglishUi) "Offline translation" else "ऑफ़लाइन अनुवाद",
                 active = false,
                 onClick = { navController.navigate("offline_translation") }
             )
@@ -304,7 +305,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
         )
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
-            title = { Text("Shraddha AI की भाषा चुनें", color = colors.textPrimary) },
+            title = { Text(if (isEnglishUi) "Choose app language" else "ऐप की भाषा चुनें", color = colors.textPrimary) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     languageOptions.forEach { language ->
@@ -314,6 +315,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                                 .clickable(role = Role.RadioButton) {
                                     appState.applyLanguage(context, language)
                                     showLanguageDialog = false
+                                    (context as? android.app.Activity)?.recreate()
                                 }
                                 .padding(vertical = 5.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
