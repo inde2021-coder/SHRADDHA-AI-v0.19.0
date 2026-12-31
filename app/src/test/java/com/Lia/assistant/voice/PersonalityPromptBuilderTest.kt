@@ -96,8 +96,8 @@ class PersonalityPromptBuilderTest {
             assistantName = "Shraddha AI",
             currentUserMessage = "mala pani pahije"
         )
-        assertTrue(prompt.contains("Best-effort language analysis: primary=MARATHI"))
-        assertTrue(prompt.contains("possible languages=MARATHI"))
+        assertFalse(prompt.contains("primary=MARATHI"))
+        assertFalse(prompt.contains("possible languages=MARATHI"))
     }
 
     @Test
@@ -123,10 +123,8 @@ class PersonalityPromptBuilderTest {
             assistantName = "Shraddha AI",
             currentUserMessage = "नमस्ते hello, kaise ho?"
         )
-        assertTrue(prompt.contains("only among the languages configured in this app"))
-        assertTrue(prompt.contains("genuinely contains two or more configured languages"))
-        assertTrue(prompt.contains("Never introduce a language that the user did not use"))
-        assertTrue(prompt.contains("do not default to Hindi or English from script alone"))
+        assertTrue(prompt.contains("Detect each new user message as Hindi, English, or a natural Hindi-English mixture"))
+        assertTrue(prompt.contains("Do not force Hinglish when the user writes in only Hindi or only English"))
         assertTrue(prompt.contains("Best-effort language analysis: primary=HINGLISH"))
         assertTrue(prompt.contains("possible languages=HINGLISH, ENGLISH"))
         assertTrue(prompt.contains("code-switched=true"))
@@ -138,10 +136,8 @@ class PersonalityPromptBuilderTest {
             Personality.NORMAL, LanguagePreference.AUTO,
             LanguageDetector.analyze("नमस्ते hello").promptHint(), null, "Shraddha AI"
         )
-        assertTrue(prompt.contains("First decide whether this user turn genuinely contains more than one configured language"))
-        assertTrue(prompt.contains("mirror only the languages the user used"))
-        assertTrue(prompt.contains("Never introduce a language absent from the user's turn"))
-        assertTrue(prompt.contains("Do not default unresolved Devanagari to Hindi or unresolved Latin text to English"))
+        assertTrue(prompt.contains("Detect each user turn as Hindi, English, or a natural Hindi-English mixture"))
+        assertTrue(prompt.contains("Do not introduce other languages or force Hinglish"))
     }
 
     @Test
