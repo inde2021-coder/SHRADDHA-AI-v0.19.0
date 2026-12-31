@@ -221,7 +221,7 @@ fun ChatScreen(
             PersistentChatMemory.record(context, "User", trimmed)
             val systemInstruction = ChatPromptBuilder.build(
                 personality = selectedPersonality,
-                language = selectedLanguage,
+                language = LanguagePreference.AUTO,
                 assistantName = selectedAssistantName,
                 currentUserMessage = trimmed
             )
@@ -352,7 +352,7 @@ fun ChatScreen(
                                 context,
                                 fullReply,
                                 LanguageDetector.detect(fullReply),
-                                selectedLanguage.takeIf { it != LanguagePreference.AUTO }
+                                null
                             ) { speechResult ->
                                 speechResult.exceptionOrNull()?.let { error ->
                                     android.widget.Toast.makeText(
@@ -513,7 +513,7 @@ fun ChatScreen(
                             context,
                             msg.text,
                             LanguageDetector.detect(msg.text),
-                            appState.language.takeIf { it != LanguagePreference.AUTO }
+                            null
                         ) { result ->
                             result.exceptionOrNull()?.let { error ->
                                 android.widget.Toast.makeText(context, error.localizedMessage ?: "Offline voice is not ready.", android.widget.Toast.LENGTH_LONG).show()
