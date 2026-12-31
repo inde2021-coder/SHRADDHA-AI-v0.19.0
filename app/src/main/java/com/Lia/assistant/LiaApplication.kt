@@ -33,6 +33,17 @@ class LiaApplication : Application() {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
         installCrashHandler()
+        // Provision bundled speech assets off the main thread.
+        Thread({
+            val app = applicationContext
+            val langs = com.Lia.assistant.voice.IndicConformerRuntime.Language
+            listOf(langs.HINDI, langs.ENGLISH, langs.MARATHI, langs.SANSKRIT).forEach { language ->
+                runCatching {
+                    if (language == langs.ENGLISH) com.Lia.assistant.voice.EnglishOfflineAsrRuntime.installBundled(app)
+                    else com.Lia.assistant.voice.IndicConformerRuntime.installBundled(app, language)
+                }.onFailure { android.util.Log.e("ShraddhaVoiceSetup", "Bundled ASR failed for $language; retry next launch.", it) }
+            }
+        }, "shraddha-bundled-asr").apply { isDaemon = true }.start()
         // Repair only the app-owned private files directory before attempting journal recovery.
         // No Android permissions, OS settings, user files or third-party app data are changed.
         AndroidStartupHealthSupervisor.repairOwnedStorage(this)
