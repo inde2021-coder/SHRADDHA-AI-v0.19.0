@@ -434,7 +434,7 @@ fun ChatScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isTyping) "जवाब तैयार हो रहा है" else "${appState.aiProvider}  •  तैयार",
+                    text = if (isTyping) { if (isEnglishUi) "Preparing reply" else "जवाब तैयार हो रहा है" } else "${appState.aiProvider}  •  ${if (isEnglishUi) "Ready" else "तैयार"}",
                     fontSize = 12.sp,
                     color = colors.textTertiary,
                     maxLines = 1,
@@ -459,21 +459,21 @@ fun ChatScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "आज किसमें मदद चाहिए?",
+                            text = if (isEnglishUi) "How can I help today?" else "आज किसमें मदद चाहिए?",
                             color = colors.textPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "कोई विषय चुनें या नीचे अपना सवाल लिखें।",
+                            text = if (isEnglishUi) "Choose a topic or type your question below." else "कोई विषय चुनें या नीचे अपना सवाल लिखें।",
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )
-                        listOf(
+                        (if (isEnglishUi) listOf("Help me organize my day", "Explain a topic in simple language", "Make a plan for my work") else listOf(
                             "आज का दिन व्यवस्थित करने में मदद करें",
                             "किसी विषय को आसान भाषा में समझाएँ",
                             "मेरे काम के लिए एक योजना बनाएँ"
-                        ).chunked(2).forEach { suggestions ->
+                        )).chunked(2).forEach { suggestions ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
