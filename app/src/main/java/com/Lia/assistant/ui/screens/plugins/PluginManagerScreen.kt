@@ -209,7 +209,8 @@ private val officialLibraries = listOf(
 /** Opens a known catalog page; never installs or executes a package from a voice command. */
 fun openLibraryFromCommand(context: android.content.Context, text: String): String? {
     val normalized = LibraryCommandIntent.requestedName(text) ?: return null
-    val english = !Regex("[\\u0900-\\u097F]").containsMatchIn(text)
+    val hindiIntent = Regex("[\\u0900-\\u097F]").containsMatchIn(text) || Regex("(?i)\\b(karo|kijiye|karein|karen|hai|kya|mujhe|batao)\\b").containsMatchIn(text)
+    val english = !hindiIntent
     fun reply(hindi: String, englishText: String): String = if (english) englishText else hindi
     if (normalized.isBlank()) return reply(
         "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है? उसका नाम बताइए।",
