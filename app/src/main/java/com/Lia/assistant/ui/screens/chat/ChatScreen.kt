@@ -97,7 +97,7 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     // Conversation language is auto-detected from the first user message, not the UI setting.
-    val initialGreeting = "नमस्कार! Hello! मैं ${appState.assistantName} हूँ। आप हिंदी या English में बात कर सकते हैं।
+    val initialGreeting = "नमस्कार! Hello! मैं ${appState.assistantName} हूँ। आप हिंदी या English में बात कर सकते हैं।"
 
     val messages = remember {
         mutableStateListOf(
