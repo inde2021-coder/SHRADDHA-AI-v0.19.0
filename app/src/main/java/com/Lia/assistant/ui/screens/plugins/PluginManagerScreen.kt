@@ -209,13 +209,21 @@ private val officialLibraries = listOf(
 /** Opens a known catalog page; never installs or executes a package from a voice command. */
 fun openLibraryFromCommand(context: android.content.Context, text: String): String? {
     val normalized = LibraryCommandIntent.requestedName(text) ?: return null
-    if (normalized.isBlank()) return "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है? उसका नाम बताइए।"
+    val english = !Regex("[\\u0900-\\u097F]").containsMatchIn(text)
+    fun reply(hindi: String, englishText: String): String = if (english) englishText else hindi
+    if (normalized.isBlank()) return reply(
+        "किस लाइब्रेरी का आधिकारिक डाउनलोड पेज खोलना है? उसका नाम बताइए।",
+        "Which library's official download page should I open? Please tell me its name."
+    )
 
     val candidates = officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT) == normalized }
         .ifEmpty { officialLibraries.filter { it.name.lowercase(java.util.Locale.ROOT).contains(normalized) } }
     if (candidates.size != 1) {
-        return if (candidates.isEmpty()) "इस नाम की लाइब्रेरी सूची में नहीं मिली। सही नाम बताइए।"
-        else "कई लाइब्रेरी मिलीं। पूरा नाम बताइए: " + candidates.joinToString { it.name }
+        return if (candidates.isEmpty()) reply(
+            "इस नाम की लाइब्रेरी सूची में नहीं मिली। सही नाम बताइए।",
+            "No library with that name was found. Please provide the correct name."
+        ) else reply("कई लाइब्रेरी मिलीं। पूरा नाम बताइए: ", "Multiple libraries found. Please provide the full name: ") +
+            candidates.joinToString { it.name }
     }
     val library = candidates.single()
     return runCatching {
@@ -224,8 +232,11 @@ fun openLibraryFromCommand(context: android.content.Context, text: String): Stri
             .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
             .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
             .putExtra(OfficialLibraryDownloadActivity.EXTRA_LIBRARY_ID, OfficialLibraryDownloadPolicy.catalogItemId(library.name)))
-        library.name + " का आधिकारिक पेज खोला। डाउनलोड या इंस्टॉल करने से पहले विवरण और पुष्टि देखें।"
-    }.getOrElse { "आधिकारिक पेज नहीं खुला। कृपया दोबारा प्रयास करें।" }
+        reply(
+            library.name + " का आधिकारिक पेज खोला। डाउनलोड या इंस्टॉल करने से पहले विवरण और पुष्टि देखें।",
+            "Opened the official page for " + library.name + ". Review the details and confirm before downloading or installing."
+        )
+    }.getOrElse { reply("आधिकारिक पेज नहीं खुला। कृपया दोबारा प्रयास करें।", "Could not open the official page. Please try again.") }
 }
 
 @Composable
