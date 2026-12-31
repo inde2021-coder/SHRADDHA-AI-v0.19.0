@@ -110,7 +110,7 @@ fun VoiceScreen(
     var isDownloadingPriyamvada by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
-    // Surface the offline voice library and download controls immediately; online voice remains one tap away.
+    // The model-management panel stays hidden; speech setup is automatic.
     var showOfflinePanel by remember { mutableStateOf(false) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
@@ -128,7 +128,7 @@ fun VoiceScreen(
     // main thread and refresh after an import instead of doing file I/O on every recomposition.
     LaunchedEffect(context, voicePackRefreshKey) {
         val refreshed = withContext(Dispatchers.IO) {
-            OfflineShraddhaVoiceRuntime.Language.entries.associateWith { language ->
+            listOf(OfflineShraddhaVoiceRuntime.Language.HINDI, OfflineShraddhaVoiceRuntime.Language.ENGLISH).associateWith { language ->
                 OfflineShraddhaVoiceRuntime.status(context.applicationContext, language)
             }
         }
