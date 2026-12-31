@@ -24,6 +24,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.Lia.assistant.action.MessageComposeActivity
 import com.Lia.assistant.action.WhatsAppMobileHandoff
+import com.Lia.assistant.data.AppLocale
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.license.AccessKeyManager
@@ -38,6 +39,10 @@ import `in`.shraddha.ai.future.ProactiveConversationHandoff
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     private lateinit var appState: NovaAppState
 
