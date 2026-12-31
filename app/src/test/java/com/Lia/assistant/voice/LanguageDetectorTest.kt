@@ -39,7 +39,7 @@ class LanguageDetectorTest {
     fun singleMarkerIsLowConfidenceButMultipleMarkersAreMediumConfidence() {
         assertEquals("low", LanguageDetector.analyze("hello").confidence)
         assertEquals("medium", LanguageDetector.analyze("what's the weather").confidence)
-        assertEquals("medium", LanguageDetector.analyze("मला पाणी पाहिजे").confidence)
+        assertEquals("low", LanguageDetector.analyze("मला पाणी पाहिजे").confidence)
     }
 
     @Test
@@ -127,37 +127,36 @@ class LanguageDetectorTest {
     }
 
     @Test
-    fun detectsMarathiRomanizedSpeechWithoutCallingItEnglish() {
-        assertEquals("MARATHI", LanguageDetector.detect("mala pani pahije"))
-        assertEquals("MARATHI", LanguageDetector.detect("majha ghar ithe ahe"))
-        assertEquals("MARATHI", LanguageDetector.detect("mala pani pahije nahi"))
+    fun romanizedHindiIsDetectedButUnsupportedRegionalLanguageIsNotGuessed() {
+        assertEquals("UNKNOWN", LanguageDetector.detect("mala pani pahije"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("majha ghar ithe ahe"))
         assertEquals("HINGLISH", LanguageDetector.detect("mujhe pani nahi chahiye"))
     }
 
     @Test
     fun keepsIndicVowelSignsAndViramaAttachedToLanguageWords() {
         assertEquals("HINDI", LanguageDetector.detect("हैं"))
-        assertEquals("MARATHI", LanguageDetector.detect("मला"))
-        assertEquals("SANSKRIT", LanguageDetector.detect("गच्छामि"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("मला"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("गच्छामि"))
     }
 
     @Test
-    fun detectsMarathiDevanagariUsingLanguageMarkers() {
-        assertEquals("MARATHI", LanguageDetector.detect("मला पाणी पाहिजे नाही"))
-        assertEquals("MARATHI", LanguageDetector.detect("तुम्ही कुठे आहात"))
+    fun unsupportedDevanagariLanguageIsNotMisclassifiedAsHindi() {
+        assertEquals("UNKNOWN", LanguageDetector.detect("मला पाणी पाहिजे नाही"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("तुम्ही कुठे आहात"))
     }
 
     @Test
-    fun detectsSanskritUsingDistinctLanguageMarkers() {
-        assertEquals("SANSKRIT", LanguageDetector.detect("अहम् विद्यालयं गच्छामि"))
-        assertEquals("SANSKRIT", LanguageDetector.detect("तत् अस्ति"))
+    fun SanskritIsNotSelectedAsAnAutomaticConversationLanguage() {
+        assertEquals("UNKNOWN", LanguageDetector.detect("अहम् विद्यालयं गच्छामि"))
+        assertEquals("UNKNOWN", LanguageDetector.detect("तत् अस्ति"))
     }
 
     @Test
     fun ambiguousPowariDevanagariIsNotAutomaticallyMislabelledHindi() {
         val detection = LanguageDetector.analyze("मी सोताहा टिकट आनुन")
         assertEquals("UNKNOWN", detection.primaryLanguage)
-        assertTrue(detection.promptHint().contains("may be Hindi, Marathi, Sanskrit, or Powari"))
+        assertTrue(detection.promptHint().contains("Devanagari language is unresolved"))
     }
 
     @Test
