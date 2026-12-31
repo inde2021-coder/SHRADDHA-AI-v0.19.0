@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -50,6 +51,7 @@ fun ShraddhaBottomNavigation(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
+    val isEnglish = LocalContext.current.resources.configuration.locales[0].language == "en"
     val navShape = RoundedCornerShape(28.dp)
 
     Box(
@@ -75,16 +77,16 @@ fun ShraddhaBottomNavigation(
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Home,
-                label = "होम",
-                accessibilityLabel = "Home",
+                label = if (isEnglish) "Home" else "होम",
+                accessibilityLabel = if (isEnglish) "Home" else "होम",
                 isSelected = currentRoute == "home",
                 onClick = { navigateTopLevel(navController, "home") }
             )
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.AutoMirrored.Filled.Chat,
-                label = "सहायक",
-                accessibilityLabel = "Assistant",
+                label = if (isEnglish) "Chat" else "सहायक",
+                accessibilityLabel = if (isEnglish) "Assistant" else "सहायक",
                 isSelected = currentRoute == "chat",
                 onClick = { navigateTopLevel(navController, "chat") }
             )
@@ -92,16 +94,16 @@ fun ShraddhaBottomNavigation(
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Psychology,
-                label = "विशेषज्ञ",
-                accessibilityLabel = "Experts",
+                label = if (isEnglish) "Experts" else "विशेषज्ञ",
+                accessibilityLabel = if (isEnglish) "Experts" else "विशेषज्ञ",
                 isSelected = currentRoute == "expert_studio",
                 onClick = { navigateTopLevel(navController, "expert_studio") }
             )
             NavItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.Apps,
-                label = "और",
-                accessibilityLabel = "More",
+                label = if (isEnglish) "More" else "और",
+                accessibilityLabel = if (isEnglish) "More" else "और",
                 isSelected = currentRoute == "quick_actions",
                 onClick = { navigateTopLevel(navController, "quick_actions") }
             )
@@ -122,7 +124,7 @@ fun ShraddhaBottomNavigation(
             )
             Image(
                 painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = "Shraddha AI voice",
+                contentDescription = if (isEnglish) "Shraddha AI voice" else "श्रद्धा AI की आवाज़",
                 modifier = Modifier.size(26.dp),
                 contentScale = ContentScale.Fit
             )
