@@ -14,7 +14,7 @@ internal object LibraryCommandIntent {
         if (!command.containsMatchIn(raw) || !noun.containsMatchIn(raw)) return null
         return raw.replace(command, " ")
             .replace(Regex("(?i)\\blibrary\\b|\\bplease\\b"), " ")
-            .replace(Regex("लाइब्रेरी|कीजिए|करो|करें|को|कृपया"), " ")
+            .replace(Regex("(?i)\\b(?:please|karo|kijiye|karein|karen|kar do|karna|the|please)\\b|लाइब्रेरी|कीजिए|करो|करें|को|कृपया"), " ")
             .replace(Regex("[\\s?!.]+"), " ")
             .trim().lowercase(Locale.ROOT)
     }
