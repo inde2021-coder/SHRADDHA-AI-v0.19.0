@@ -37,7 +37,7 @@ class LiaApplication : Application() {
         Thread({
             val app = applicationContext
             val langs = com.Lia.assistant.voice.IndicConformerRuntime.Language
-            listOf(langs.HINDI, langs.ENGLISH, langs.MARATHI, langs.SANSKRIT).forEach { language ->
+            listOf(langs.HINDI, langs.ENGLISH).forEach { language ->
                 runCatching {
                     if (language == langs.ENGLISH) com.Lia.assistant.voice.EnglishOfflineAsrRuntime.installBundled(app)
                     else com.Lia.assistant.voice.IndicConformerRuntime.installBundled(app, language)
