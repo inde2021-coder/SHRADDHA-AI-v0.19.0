@@ -321,7 +321,7 @@ fun PluginManagerScreen(navController: NavController) {
             containerColor = colors.surface,
             contentColor = colors.accent
         ) {
-            if (isEnglishUi) listOf("AI agents", "Downloads", "Plugins") else listOf("AI एजेंट", "डाउनलोड", "प्लगइन").forEachIndexed { index, label ->
+            (if (isEnglishUi) listOf("AI agents", "Downloads", "Plugins") else listOf("AI एजेंट", "डाउनलोड", "प्लगइन")).forEachIndexed { index, label ->
                 androidx.compose.material3.Tab(
                     selected = libraryTab == index,
                     onClick = {
