@@ -213,7 +213,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                 IconButton(onClick = { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
                 }
-                Text(if (isEnglishUi) "Unlock AI API keys", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (isEnglishUi) "Unlock AI API keys" else "AI API कुंजियाँ अनलॉक करें", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             ApiKeyVaultPanel(context) { vaultAccess = it }
         }
@@ -366,7 +366,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                                         Toast.makeText(context, if (isEnglishUi) "${provider.title} key removed." else "${provider.title} की कुंजी हटा दी गई।", Toast.LENGTH_SHORT).show()
                                     }
                                     .onFailure {
-                                        Toast.makeText(context, "Key हटाई नहीं जा सकी।", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, if (isEnglishUi) "Could not remove the key." else "Key हटाई नहीं जा सकी।", Toast.LENGTH_SHORT).show()
                                     }
                             }
                         )
@@ -425,7 +425,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (isEnglishUi) "Shraddha secure backend gateway", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(if (isEnglishUi) "Shraddha secure backend gateway" else "श्रद्धा सुरक्षित बैकएंड गेटवे", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Text(
                     if (isEnglishUi) "Android and Web use this shared central backend. The HTTPS URL is prefilled. Save the private GATEWAY_TOKEN from Render only in this encrypted phone setting; never put it in APK source or screenshots." else "Android और Web इसी साझा केंद्रीय बैकएंड का उपयोग करते हैं। HTTPS URL पहले से भरा है। Render से मिला निजी GATEWAY_TOKEN केवल इस एन्क्रिप्टेड फ़ोन सेटिंग में सेव करें; इसे APK सोर्स या स्क्रीनशॉट में न रखें।",
                     color = colors.textSecondary,
@@ -497,7 +497,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(14.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, elevation = 5.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(if (isEnglishUi) "API diagnostic report", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(if (isEnglishUi) "API diagnostic report" else "API डायग्नोस्टिक रिपोर्ट", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Text(if (isEnglishUi) "Share a safe report with the support team. It includes provider checks, app/device details, and backend status—API keys and gateway tokens are never included." else "सपोर्ट टीम के साथ सुरक्षित रिपोर्ट साझा करें। इसमें प्रदाता जाँच, ऐप/डिवाइस विवरण और बैकएंड स्थिति शामिल होगी—API keys या gateway tokens कभी शामिल नहीं होंगे।", color = colors.textSecondary, fontSize = 12.sp)
                 NovaButton(
                     text = "Generate & Share Diagnostic Report",
@@ -517,7 +517,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (diagnosticReport.isNotBlank()) Text("रिपोर्ट बन गई। शेयर करने से पहले इसकी समीक्षा करें।", color = colors.success, fontSize = 12.sp)
+                if (diagnosticReport.isNotBlank()) Text(if (isEnglishUi) "Report created. Review it before sharing." else "रिपोर्ट बन गई। शेयर करने से पहले इसकी समीक्षा करें।", color = colors.success, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(96.dp))
