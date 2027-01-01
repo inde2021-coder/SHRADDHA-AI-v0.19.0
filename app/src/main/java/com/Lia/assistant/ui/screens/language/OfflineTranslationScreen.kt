@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 fun OfflineTranslationScreen(navController: NavController) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     val languages = OfflineTranslationRuntime.Language.entries
     var sourceCode by remember { mutableStateOf("auto") }
@@ -52,7 +53,7 @@ fun OfflineTranslationScreen(navController: NavController) {
     var targetExpanded by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("पहले अपनी भाषा के मॉडल डाउनलोड करें। उसके बाद अनुवाद बिना इंटरनेट चलेगा।") }
+    var status by remember { mutableStateOf(if (isEnglishUi) "Download the required language models first. Translation will then work offline." else "पहले अपनी भाषा के मॉडल डाउनलोड करें। उसके बाद अनुवाद बिना इंटरनेट चलेगा।") }
     var installed by remember { mutableStateOf<Set<OfflineTranslationRuntime.Language>>(emptySet()) }
     var busy by remember { mutableStateOf(false) }
     val autoDetection = remember(input, sourceCode) {
@@ -68,7 +69,7 @@ fun OfflineTranslationScreen(navController: NavController) {
             navController.previousBackStackEntry?.savedStateHandle?.remove<String>("offline_translation_input")
         }
         runCatching { refreshPacks() }
-            .onFailure { status = "भाषा पैक स्थिति नहीं मिली: ${it.message ?: "अज्ञात त्रुटि"}" }
+            .onFailure { status = if (isEnglishUi) "Could not read language-pack status: ${it.message ?: "unknown error"}" else "भाषा पैक स्थिति नहीं मिली: ${it.message ?: "अज्ञात त्रुटि"}" }
     }
 
     Column(
@@ -76,22 +77,22 @@ fun OfflineTranslationScreen(navController: NavController) {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TextButton(onClick = { navController.popBackStack() }) { Text("← वापस", color = colors.accent) }
-        Text("ऑफ़लाइन अनुवाद", color = colors.textPrimary, fontSize = 22.sp)
-        Text("अनुवाद डिवाइस पर होता है। यदि आप परिणाम Chat में भेजते हैं, तो Chat आपकी सामान्य AI provider और privacy settings का उपयोग करेगा।", color = colors.textSecondary, fontSize = 12.sp)
+        TextButton(onClick = { navController.popBackStack() }) { Text(if (isEnglishUi) "← Back" else "← वापस", color = colors.accent) }
+        Text(if (isEnglishUi) "Offline Translation" else "ऑफ़लाइन अनुवाद", color = colors.textPrimary, fontSize = 22.sp)
+        Text(if (isEnglishUi) "Translation runs on this device. If you send the result to Chat, Chat will use your usual AI provider and privacy settings." else "अनुवाद डिवाइस पर होता है। यदि आप परिणाम Chat में भेजते हैं, तो Chat आपकी सामान्य AI provider और privacy settings का उपयोग करेगा।", color = colors.textSecondary, fontSize = 12.sp)
 
         NovaGlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("भाषा पैक", color = colors.accent)
-                Text("हर चुनी हुई भाषा का मॉडल Wi-Fi पर डाउनलोड करें। डाउनलोड पूरा होने के बाद उस भाषा का अनुवाद डिवाइस पर चलेगा।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "Language packs" else "भाषा पैक", color = colors.accent)
+                Text(if (isEnglishUi) "Download each required language model over Wi-Fi. After download, translation for that language runs on this device." else "हर चुनी हुई भाषा का मॉडल Wi-Fi पर डाउनलोड करें। डाउनलोड पूरा होने के बाद उस भाषा का अनुवाद डिवाइस पर चलेगा।", color = colors.textSecondary, fontSize = 12.sp)
                 languages.forEach { language ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(language.label, color = colors.textPrimary)
                             Text(
                                 when {
-                                    language in installed -> "डाउनलोड और तैयार"
-                                    else -> "डाउनलोड नहीं हुआ"
+                                    language in installed -> if (isEnglishUi) "Downloaded and ready" else "डाउनलोड और तैयार"
+                                    else -> if (isEnglishUi) "Not downloaded" else "डाउनलोड नहीं हुआ"
                                 },
                                 color = colors.textSecondary,
                                 fontSize = 12.sp
@@ -101,26 +102,26 @@ fun OfflineTranslationScreen(navController: NavController) {
                             TextButton(enabled = !busy, onClick = {
                                 busy = true
                                 scope.launch {
-                                    status = "${language.label} पैक हटाया जा रहा है…"
+                                    status = if (isEnglishUi) "Removing ${language.label} pack…" else "${language.label} पैक हटाया जा रहा है…"
                                     runCatching { withContext(Dispatchers.IO) { OfflineTranslationRuntime.delete(language) } }
-                                        .onSuccess { status = "${language.label} पैक हटा दिया गया।" }
-                                        .onFailure { status = "पैक नहीं हट पाया: ${it.message ?: "अज्ञात त्रुटि"}" }
+                                        .onSuccess { status = if (isEnglishUi) "${language.label} pack removed." else "${language.label} पैक हटा दिया गया।" }
+                                        .onFailure { status = if (isEnglishUi) "Could not remove pack: ${it.message ?: "unknown error"}" else "पैक नहीं हट पाया: ${it.message ?: "अज्ञात त्रुटि"}" }
                                     runCatching { refreshPacks() }
                                     busy = false
                                 }
-                            }) { Text("हटाएँ", color = colors.accent) }
+                            }) { Text(if (isEnglishUi) "Remove" else "हटाएँ", color = colors.accent) }
                         } else {
                             TextButton(enabled = !busy, onClick = {
                                 busy = true
                                 scope.launch {
-                                    status = "${language.label} मॉडल डाउनलोड हो रहा है…"
+                                    status = if (isEnglishUi) "Downloading ${language.label} model…" else "${language.label} मॉडल डाउनलोड हो रहा है…"
                                     runCatching { withContext(Dispatchers.IO) { OfflineTranslationRuntime.download(language) } }
-                                        .onSuccess { status = "${language.label} मॉडल डाउनलोड हो गया।" }
-                                        .onFailure { status = "डाउनलोड विफल: ${it.message ?: "अज्ञात त्रुटि"}" }
+                                        .onSuccess { status = if (isEnglishUi) "${language.label} model downloaded." else "${language.label} मॉडल डाउनलोड हो गया।" }
+                                        .onFailure { status = if (isEnglishUi) "Download failed: ${it.message ?: "unknown error"}" else "डाउनलोड विफल: ${it.message ?: "अज्ञात त्रुटि"}" }
                                     runCatching { refreshPacks() }
                                     busy = false
                                 }
-                            }) { Text("डाउनलोड", color = colors.accent) }
+                            }) { Text(if (isEnglishUi) "Download" else "डाउनलोड", color = colors.accent) }
                         }
                     }
                 }
@@ -129,22 +130,22 @@ fun OfflineTranslationScreen(navController: NavController) {
 
         NovaGlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("अनुवाद करें", color = colors.accent)
+                Text(if (isEnglishUi) "Translate" else "अनुवाद करें", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("से", color = colors.textSecondary, fontSize = 12.sp)
+                        Text(if (isEnglishUi) "From" else "से", color = colors.textSecondary, fontSize = 12.sp)
                         TextButton(onClick = { sourceExpanded = true }, enabled = !busy) {
-                            Text(if (sourceCode == "auto") "स्वतः पहचानें (Auto)" else languages.first { it.code == sourceCode }.label, color = colors.textPrimary)
+                            Text(if (sourceCode == "auto") if (isEnglishUi) "Detect automatically" else "स्वतः पहचानें (Auto)" else languages.first { it.code == sourceCode }.label, color = colors.textPrimary)
                         }
                         DropdownMenu(expanded = sourceExpanded, onDismissRequest = { sourceExpanded = false }) {
-                            DropdownMenuItem(text = { Text("स्वतः पहचानें (Auto)") }, onClick = { sourceCode = "auto"; sourceExpanded = false; output = "" })
+                            DropdownMenuItem(text = { Text(if (isEnglishUi) "Detect automatically" else "स्वतः पहचानें (Auto)") }, onClick = { sourceCode = "auto"; sourceExpanded = false; output = "" })
                             languages.filter { it != target }.forEach { language ->
                                 DropdownMenuItem(text = { Text(language.label) }, onClick = { sourceCode = language.code; sourceExpanded = false; output = "" })
                             }
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("में", color = colors.textSecondary, fontSize = 12.sp)
+                        Text(if (isEnglishUi) "To" else "में", color = colors.textSecondary, fontSize = 12.sp)
                         TextButton(onClick = { targetExpanded = true }, enabled = !busy) { Text(target.label, color = colors.textPrimary) }
                         DropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
                             languages.filter { sourceCode == "auto" || it.code != sourceCode }.forEach { language ->
@@ -155,13 +156,13 @@ fun OfflineTranslationScreen(navController: NavController) {
                 }
                 if (sourceCode == "auto" && input.isNotBlank()) {
                     val detectionLabel = when {
-                        autoDetection?.isCodeSwitched == true -> "मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
-                        autoDetection?.primaryLanguage == "ENGLISH" -> "English पहचानी गई"
-                        autoDetection?.primaryLanguage == "HINDI" -> "हिन्दी पहचानी गई"
-                        autoDetection?.primaryLanguage == "MARATHI" -> "मराठी पहचानी गई"
-                        autoDetection?.primaryLanguage == "SANSKRIT" -> "संस्कृत पहचानी गई, लेकिन इस अनुवाद इंजन में उपलब्ध नहीं"
-                        autoDetection?.primaryLanguage == "HINGLISH" -> "Hinglish / मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
-                        else -> "भाषा स्पष्ट नहीं — स्रोत भाषा स्वयं चुनें"
+                        autoDetection?.isCodeSwitched == true -> if (isEnglishUi) "Mixed language — choose the source language manually" else "मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
+                        autoDetection?.primaryLanguage == "ENGLISH" -> if (isEnglishUi) "English detected" else "English पहचानी गई"
+                        autoDetection?.primaryLanguage == "HINDI" -> if (isEnglishUi) "Hindi detected" else "हिन्दी पहचानी गई"
+                        autoDetection?.primaryLanguage == "MARATHI" -> if (isEnglishUi) "Marathi detected" else "मराठी पहचानी गई"
+                        autoDetection?.primaryLanguage == "SANSKRIT" -> if (isEnglishUi) "Sanskrit detected, but it is unavailable in this translation engine" else "संस्कृत पहचानी गई, लेकिन इस अनुवाद इंजन में उपलब्ध नहीं"
+                        autoDetection?.primaryLanguage == "HINGLISH" -> if (isEnglishUi) "Hinglish / mixed language — choose the source language manually" else "Hinglish / मिश्रित भाषा — स्रोत भाषा स्वयं चुनें"
+                        else -> if (isEnglishUi) "Language unclear — choose the source language manually" else "भाषा स्पष्ट नहीं — स्रोत भाषा स्वयं चुनें"
                     }
                     Text(detectionLabel, color = colors.textSecondary, fontSize = 11.sp)
                 }
@@ -171,11 +172,11 @@ fun OfflineTranslationScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 4,
                     maxLines = 7,
-                    label = { Text("अनुवाद के लिए टेक्स्ट") },
+                    label = { Text(if (isEnglishUi) "Text to translate" else "अनुवाद के लिए टेक्स्ट") },
                     supportingText = { Text("${input.length}/${OfflineTranslationRuntime.MAX_INPUT_CHARS}") }
                 )
                 NovaButton(
-                    text = if (busy) "कृपया प्रतीक्षा करें…" else "ऑफ़लाइन अनुवाद करें",
+                    text = if (busy) { if (isEnglishUi) "Please wait…" else "कृपया प्रतीक्षा करें…" } else if (isEnglishUi) "Translate offline" else "ऑफ़लाइन अनुवाद करें",
                     onClick = {
                         busy = true
                         output = ""
@@ -183,13 +184,13 @@ fun OfflineTranslationScreen(navController: NavController) {
                             runCatching {
                                 val resolvedCode = OfflineTranslationPolicy.resolveSourceCode(sourceCode, LanguageDetector.detect(input))
                                 val resolvedSource = languages.first { it.code == resolvedCode }
-                                require(resolvedSource != target) { "स्रोत और लक्ष्य भाषा अलग-अलग चुनें।" }
+                                require(resolvedSource != target) { if (isEnglishUi) "Choose different source and target languages." else "स्रोत और लक्ष्य भाषा अलग-अलग चुनें।" }
                                 withContext(Dispatchers.IO) { OfflineTranslationRuntime.translate(input, resolvedSource, target) }
                             }.onSuccess {
                                 output = it
-                                status = "अनुवाद डिवाइस पर पूरा हुआ।"
+                                status = if (isEnglishUi) "Translation completed on this device." else "अनुवाद डिवाइस पर पूरा हुआ।"
                             }.onFailure {
-                                status = it.message ?: "अनुवाद पूरा नहीं हो सका।"
+                                status = it.message ?: if (isEnglishUi) "Translation could not be completed." else "अनुवाद पूरा नहीं हो सका।"
                             }
                             busy = false
                         }
@@ -204,22 +205,22 @@ fun OfflineTranslationScreen(navController: NavController) {
                         TextButton(onClick = {
                             navController.previousBackStackEntry?.savedStateHandle?.set("translated_chat_text", output)
                             navController.popBackStack()
-                        }) { Text("अनुवादित टेक्स्ट Chat में उपयोग करें", color = colors.accent) }
+                        }) { Text(if (isEnglishUi) "Use translated text in Chat" else "अनुवादित टेक्स्ट Chat में उपयोग करें", color = colors.accent) }
                     }
-                    Text("परिणाम", color = colors.accent)
+                    Text(if (isEnglishUi) "Result" else "परिणाम", color = colors.accent)
                     Text(output, color = colors.textPrimary)
                     TextButton(onClick = {
                         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Shraddha AI translation", output))
-                        status = "अनुवाद कॉपी किया गया।"
-                    }) { Text("परिणाम कॉपी करें", color = colors.accent) }
+                        status = if (isEnglishUi) "Translation copied." else "अनुवाद कॉपी किया गया।"
+                    }) { Text(if (isEnglishUi) "Copy result" else "परिणाम कॉपी करें", color = colors.accent) }
                 }
             }
         }
         NovaGlassCard { Text(status, color = colors.textSecondary, fontSize = 12.sp) }
         Spacer(Modifier.height(8.dp))
         Text(
-            "अनुवाद इंजन: Google ML Kit on-device translation. यह सामान्य उपयोग के लिए है; गैर-अंग्रेज़ी भाषा जोड़ों में English मध्यवर्ती भाषा होती है, इसलिए गुणवत्ता बदल सकती है। कानूनी/चिकित्सा अनुवाद की विशेषज्ञ समीक्षा करें। Sanskrit और Pawari इस इंजन में उपलब्ध नहीं हैं।",
+            if (isEnglishUi) "Translation engine: Google ML Kit on-device translation. It is intended for general use; non-English language pairs use English as an intermediate language, so quality may vary. Have legal/medical translations reviewed by an expert. Sanskrit and Pawari are not available in this engine." else "अनुवाद इंजन: Google ML Kit on-device translation. यह सामान्य उपयोग के लिए है; गैर-अंग्रेज़ी भाषा जोड़ों में English मध्यवर्ती भाषा होती है, इसलिए गुणवत्ता बदल सकती है। कानूनी/चिकित्सा अनुवाद की विशेषज्ञ समीक्षा करें। Sanskrit और Pawari इस इंजन में उपलब्ध नहीं हैं।",
             color = colors.textSecondary,
             fontSize = 11.sp
         )
