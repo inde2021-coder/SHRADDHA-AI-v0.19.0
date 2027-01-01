@@ -166,10 +166,10 @@ object IndicConformerRuntime {
 
         val hindiText = runCatching { transcribe(context, Language.HINDI, pcm16kMono) }.getOrNull().orEmpty()
         val englishText = runCatching { transcribe(context, Language.ENGLISH, pcm16kMono) }.getOrNull().orEmpty()
-        val hindiScript = hindiText.count { it in '\\u0900'..'\\u097F' }
+        val hindiScript = hindiText.count { it in '\u0900'..'\u097F' }
         val hindiLatin = hindiText.count { it in 'A'..'Z' || it in 'a'..'z' }
         val englishLatin = englishText.count { it in 'A'..'Z' || it in 'a'..'z' }
-        val englishDevanagari = englishText.count { it in '\\u0900'..'\\u097F' }
+        val englishDevanagari = englishText.count { it in '\u0900'..'\u097F' }
 
         val hindiScore = if (hindiText.isBlank()) -1.0 else
             hindiScript.toDouble() / (hindiScript + hindiLatin).coerceAtLeast(1)
