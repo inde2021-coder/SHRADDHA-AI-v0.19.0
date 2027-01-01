@@ -11,8 +11,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Oomni native mobile graph pipeline. Graphs and speaker data are downloaded, never executable
- * scripts.
+ * Oomni native mobile graph pipeline. Pinned model graphs and speaker data are packaged as
+ * verified APK assets, copied to private storage, and expanded locally; no runtime model download.
  */
 class MithiTinyCharviEngine(private val context: Context) : TtsEngine {
     private val id = "mithi_tiny"
