@@ -201,6 +201,8 @@ fun VoiceScreen(
                     offlineModelStatus = status.detail
                     if (status.availability == IndicConformerRuntime.Availability.READY) {
                         VoiceForegroundService.startOffline(context, offlineLanguage)
+                    } else {
+                        android.widget.Toast.makeText(context, status.detail, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             } else if (hasKey && OnlineAiConsent.isAllowed(context)) {
@@ -583,10 +585,10 @@ fun VoiceScreen(
                                     } else {
                                         android.widget.Toast.makeText(
                                             context,
-                                            "पहले ${offlineLanguage.label} offline recognition model डाउनलोड करें।",
+                                            status.detail.ifBlank { "Offline Hindi-English speech models could not be prepared automatically." },
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
-                                        // Keep the setup library out of the normal microphone flow.
+                                        // Bundled model provisioning is automatic; do not send users to a hidden download library.
                                     }
                                 }
                             }
