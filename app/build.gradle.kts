@@ -154,7 +154,7 @@ val bundledCharviAssets = tasks.register("bundledCharviAssets") {
         )
         fun digest(file: File, size: Long, gitBlob: Boolean): String {
             val md = MessageDigest.getInstance(if (gitBlob) "SHA-1" else "SHA-256")
-            if (gitBlob) md.update("blob $size\\u0000".toByteArray(Charsets.UTF_8))
+            if (gitBlob) md.update("blob $size\u0000".toByteArray(Charsets.UTF_8))
             file.inputStream().buffered().use { input ->
                 val buffer = ByteArray(65536)
                 while (true) { val n = input.read(buffer); if (n < 0) break; md.update(buffer, 0, n) }
