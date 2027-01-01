@@ -123,7 +123,7 @@ private fun SettingsScreenContent(
                 manualSaving = false
                 android.widget.Toast.makeText(
                     context,
-                    if (result.isSuccess) "हिंदी Manual सेव हो गया।" else "Manual सेव नहीं हुआ। दोबारा प्रयास करें।",
+                    if (isEnglishUi) { if (result.isSuccess) "Hindi manual saved." else "Could not save the manual. Please try again." } else { if (result.isSuccess) "हिंदी Manual सेव हो गया।" else "Manual सेव नहीं हुआ। दोबारा प्रयास करें।" }",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
@@ -224,12 +224,12 @@ private fun SettingsScreenContent(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "वापस",
+                    contentDescription = if (isEnglishUi) "Back" else "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "सेटिंग्स",
+                text = if (isEnglishUi) "Settings" else "सेटिंग्स",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -264,7 +264,7 @@ private fun SettingsScreenContent(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (appState.userName.equals("Friend", ignoreCase = true)) "मित्र" else appState.userName,
+                        text = if (appState.userName.equals("Friend", ignoreCase = true)) { if (isEnglishUi) "Friend" else "मित्र" } else appState.userName,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary,
@@ -272,12 +272,12 @@ private fun SettingsScreenContent(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     val personalityLabel = when (appState.personality.displayName.trim().lowercase()) {
-                        "normal" -> "सामान्य"
-                        "friend" -> "मित्रवत"
+                        "normal" -> if (isEnglishUi) "Normal" else "सामान्य"
+                        "friend" -> if (isEnglishUi) "Friendly" else "मित्रवत"
                         else -> appState.personality.displayName
                     }
                     Text(
-                        text = "सहायक: ${appState.assistantName} ($personalityLabel)",
+                        text = if (isEnglishUi) "Assistant: ${appState.assistantName} ($personalityLabel)" else "सहायक: ${appState.assistantName} ($personalityLabel)",
                         fontSize = 13.sp,
                         color = colors.textSecondary,
                         maxLines = 2,
@@ -290,13 +290,13 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             NovaSettingsRow(
                 title = if (isEnglishUi) "Download Hindi manual" else "हिंदी Manual डाउनलोड करें",
-                subtitle = if (manualSaving) "सेव हो रहा है…" else "फोन में सेव करें • ऑफलाइन उपलब्ध",
+                subtitle = if (isEnglishUi) { if (manualSaving) "Saving…" else "Save to phone • available offline" } else { if (manualSaving) "सेव हो रहा है…" else "फोन में सेव करें • ऑफलाइन उपलब्ध" },
                 icon = Icons.Default.Build,
                 onClick = {
                     if (!manualSaving) {
                         runCatching { manualLauncher.launch("Shraddha_AI_Hindi_Manual.txt") }
                             .onFailure {
-                                android.widget.Toast.makeText(context, "फाइल सेव करने का विकल्प नहीं खुला।", android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(context, if (isEnglishUi) "Could not open the file save dialog." else "फाइल सेव करने का विकल्प नहीं खुला।", android.widget.Toast.LENGTH_LONG).show()
                             }
                     }
                 }
@@ -349,7 +349,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = "${appState.assistantName} Voice Engine",
-                    subtitle = "कस्टम हिंदी-अंग्रेज़ी आवाज़ • बैकएंड सेटअप आवश्यक",
+                    subtitle = if (isEnglishUi) "Custom Hindi-English voice • backend setup required" else "कस्टम हिंदी-अंग्रेज़ी आवाज़ • बैकएंड सेटअप आवश्यक",
                     icon = Icons.Default.RecordVoiceOver,
                     onClick = {
                         android.widget.Toast.makeText(
@@ -992,10 +992,10 @@ private fun SettingsScreenContent(
         )
         AlertDialog(
             onDismissRequest = { showHomeDesignDialog = false },
-            title = { Text("होम स्क्रीन डिज़ाइन चुनें", color = colors.textPrimary) },
+            title = { Text(if (isEnglishUi) "Choose home screen design" else "होम स्क्रीन डिज़ाइन चुनें", color = colors.textPrimary) },
             text = {
                 Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ये विकल्प केवल रंग नहीं, बल्कि स्क्रीन का लेआउट और कंपोनेंट की व्यवस्था भी बदलते हैं।", color = colors.textSecondary, fontSize = 13.sp)
+                    Text(if (isEnglishUi) "These options change the screen layout and component arrangement, not just the colors." else "ये विकल्प केवल रंग नहीं, बल्कि स्क्रीन का लेआउट और कंपोनेंट की व्यवस्था भी बदलते हैं।", color = colors.textSecondary, fontSize = 13.sp)
                     designs.forEach { (id, details) ->
                         NovaGlassCard(
                             modifier = Modifier.fillMaxWidth().clickable {
@@ -1015,7 +1015,7 @@ private fun SettingsScreenContent(
                     }
                 }
             },
-            confirmButton = { NovaButton(text = "हो गया", onClick = { showHomeDesignDialog = false }) }
+            confirmButton = { NovaButton(text = if (isEnglishUi) "Done" else "हो गया", onClick = { showHomeDesignDialog = false }) }
         )
     }
 
@@ -1152,7 +1152,7 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaButton(
-                        text = "सेव करें",
+                        text = if (isEnglishUi) "Save" else "सेव करें",
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             val result = VoiceGatewaySettings.login(context, gatewayUrlInput.trim().ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }, gatewayUsernameInput, gatewayPasswordInput)
@@ -1262,10 +1262,10 @@ private fun SettingsScreenContent(
     if (showVoiceActionConfirm) {
         AlertDialog(
             onDismissRequest = { showVoiceActionConfirm = false },
-            title = { Text("वॉइस कार्रवाई की पुष्टि करें") },
-            text = { Text("क्या आपने लक्ष्य ऐप में स्वयं जाँचकर पुष्टि की है कि पिछली कार्रवाई पूरी हुई? इससे केवल आपकी पुष्टि सेव होगी; कार्रवाई दोबारा नहीं चलेगी।") },
+            title = { Text(if (isEnglishUi) "Confirm voice action" else "वॉइस कार्रवाई की पुष्टि करें") },
+            text = { Text(if (isEnglishUi) "Have you checked the target app yourself and confirmed that the previous action completed? This only saves your confirmation; it will not run the action again." else "क्या आपने लक्ष्य ऐप में स्वयं जाँचकर पुष्टि की है कि पिछली कार्रवाई पूरी हुई? इससे केवल आपकी पुष्टि सेव होगी; कार्रवाई दोबारा नहीं चलेगी।") },
             confirmButton = {
-                NovaButton(text = "हाँ, मैंने जाँच लिया", onClick = {
+                NovaButton(text = if (isEnglishUi) "Yes, I checked" else "हाँ, मैंने जाँच लिया", onClick = {
                     showVoiceActionConfirm = false
                     val entry = voiceActionEntry
                     if (entry != null && voiceActionJournal.markManuallyVerified(entry.taskId)) {
@@ -1278,7 +1278,7 @@ private fun SettingsScreenContent(
                 })
             },
             dismissButton = {
-                NovaButton(text = "रद्द करें", onClick = { showVoiceActionConfirm = false }, type = NovaButtonType.TEXT)
+                NovaButton(text = if (isEnglishUi) "Cancel" else "रद्द करें", onClick = { showVoiceActionConfirm = false }, type = NovaButtonType.TEXT)
             }
         )
     }
@@ -1353,17 +1353,17 @@ private fun SettingsScreenContent(
     if (showNameDialog) {
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
-            title = { Text(text = "सहायक का नाम बदलें", color = colors.textPrimary) },
+            title = { Text(text = if (isEnglishUi) "Change assistant name" else "सहायक का नाम बदलें", color = colors.textPrimary) },
             text = {
                 NovaTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    placeholder = "अपना पसंदीदा नाम लिखें"
+                    placeholder = if (isEnglishUi) "Enter your preferred name" else "अपना पसंदीदा नाम लिखें"
                 )
             },
             confirmButton = {
                 NovaButton(
-                    text = "सेव करें",
+                    text = if (isEnglishUi) "Save" else "सेव करें",
                     onClick = {
                         appState.applyAssistantName(context, nameInput)
                         showNameDialog = false
@@ -1372,7 +1372,7 @@ private fun SettingsScreenContent(
             },
             dismissButton = {
                 NovaButton(
-                    text = "रद्द करें",
+                    text = if (isEnglishUi) "Cancel" else "रद्द करें",
                     onClick = { showNameDialog = false },
                     type = NovaButtonType.TEXT
                 )
