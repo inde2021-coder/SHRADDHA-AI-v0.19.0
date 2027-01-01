@@ -61,8 +61,8 @@ class OfflineIndicVoiceSession(
     private fun isEnglishUi(context: Context): Boolean =
         NovaPreferences.getString(context.applicationContext, NovaPreferences.Keys.LANGUAGE, LanguagePreference.HINDI.name) == LanguagePreference.ENGLISH.name
 
-    // Use the repository's verified, user-installed on-device voice pack. Do not
-    // reference an unavailable speech helper or silently route offline speech to cloud.
+    // Prefer the APK-bundled, checksum-verified Charvi Hindi-English voice. If it
+    // cannot initialize, fall back only to a verified local Piper/system voice.
     private fun speakLocally(
         context: Context,
         text: String,
