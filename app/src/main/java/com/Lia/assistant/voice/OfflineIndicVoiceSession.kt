@@ -79,7 +79,11 @@ class OfflineIndicVoiceSession(
                 else -> null
             }
             val charviReady = charviLanguage != null && runCatching {
-                MithiTinyAssetManager.isInstalled(context.applicationContext)
+                val appContext = context.applicationContext
+                if (!MithiTinyAssetManager.isInstalled(appContext)) {
+                    MithiTinyAssetManager.installBundled(appContext).getOrThrow()
+                }
+                MithiTinyAssetManager.isInstalled(appContext)
             }.getOrDefault(false)
             val localResult = if (charviReady) {
                 MithiTinyCharviRuntime.speak(context, text, charviLanguage!!) {
