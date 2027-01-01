@@ -76,6 +76,7 @@ fun PermissionsScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val lifecycleOwner = LocalLifecycleOwner.current
     var refreshKey by remember { mutableStateOf(0) }
 
@@ -97,7 +98,7 @@ fun PermissionsScreen(
     ) { granted ->
         Toast.makeText(
             context,
-            if (granted) "SMS अनुमति मिल गई।" else "SMS अनुमति अस्वीकृत है। Android/Play policy इसे रोक सकती है; Settings में उपलब्ध हो तो अनुमति बदलें या SMS ऐप से भेजें।",
+            if (granted) { if (isEnglishUi) "SMS permission granted." else "SMS अनुमति मिल गई।" } else if (isEnglishUi) "SMS permission was denied. Android/Play policy may restrict it; change it in Settings if available, or send via the SMS app." else "SMS अनुमति अस्वीकृत है। Android/Play policy इसे रोक सकती है; Settings में उपलब्ध हो तो अनुमति बदलें या SMS ऐप से भेजें।",
             Toast.LENGTH_LONG
         ).show()
         refresh()
@@ -112,7 +113,7 @@ fun PermissionsScreen(
             "accessibility_restricted" -> {
                 Toast.makeText(
                     context,
-                    "Android 13+ पर App info खोलें → ऊपर ⋮ → Allow restricted settings चुनें। फिर वापस आकर Accessibility में Shraddha Device Control चालू करें।",
+                    if (isEnglishUi) "On Android 13+, open App info → ⋮ at the top → Allow restricted settings. Then return and enable Shraddha Device Control under Accessibility." else "Android 13+ पर App info खोलें → ऊपर ⋮ → Allow restricted settings चुनें। फिर वापस आकर Accessibility में Shraddha Device Control चालू करें।",
                     Toast.LENGTH_LONG
                 ).show()
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
@@ -132,10 +133,10 @@ fun PermissionsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
             Column {
-                Text("अनुमति डैशबोर्ड", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (isEnglishUi) "Permissions dashboard", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("लाइव स्थिति • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     color = colors.textSecondary, fontSize = 12.sp)
             }
@@ -144,7 +145,7 @@ fun PermissionsScreen(
         Spacer(Modifier.height(12.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                "केवल उन्हीं सुविधाओं को अनुमति दें जिनका आप उपयोग करते हैं। विशेष अनुमति Android सेटिंग्स खोलेगी; सामान्य अनुमति के लिए Android का अनुमति पॉपअप आएगा।",
+                if (isEnglishUi) "Grant only the permissions for features you use. Special permissions open Android Settings; standard permissions use the Android permission prompt." else "केवल उन्हीं सुविधाओं को अनुमति दें जिनका आप उपयोग करते हैं। विशेष अनुमति Android सेटिंग्स खोलेगी; सामान्य अनुमति के लिए Android का अनुमति पॉपअप आएगा।",
                 color = colors.textSecondary,
                 fontSize = 12.sp
             )
@@ -167,7 +168,7 @@ fun PermissionsScreen(
                                     val permanentlyDenied = alreadyAsked && activity != null &&
                                         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
                                     if (permanentlyDenied) {
-                                        Toast.makeText(context, "SMS अनुमति पहले अस्वीकार हो चुकी है। ऐप जानकारी > अनुमतियाँ में जाकर उपलब्ध होने पर अनुमति दें।", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, if (isEnglishUi) "SMS permission was previously denied. Open App info > Permissions and grant it if available." else "SMS अनुमति पहले अस्वीकार हो चुकी है। ऐप जानकारी > अनुमतियाँ में जाकर उपलब्ध होने पर अनुमति दें।", Toast.LENGTH_LONG).show()
                                         openSettings("app")
                                     } else {
                                         prefs.edit().putBoolean("sms_requested_before", true).apply()
@@ -198,10 +199,10 @@ fun PermissionsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             when {
-                                row.state == AccessState.GRANTED -> "अनुमति मिली"
-                                row.state == AccessState.DENIED && row.runtimePermission != null -> "अनुमति दें"
-                                row.state == AccessState.DENIED -> "चालू करें"
-                                else -> "उपलब्ध नहीं"
+                                row.state == AccessState.GRANTED -> if (isEnglishUi) "Granted" else "अनुमति मिली"
+                                row.state == AccessState.DENIED && row.runtimePermission != null -> if (isEnglishUi) "Grant" else "अनुमति दें"
+                                row.state == AccessState.DENIED -> if (isEnglishUi) "Enable" else "चालू करें"
+                                else -> if (isEnglishUi) "Unavailable" else "उपलब्ध नहीं"
                             },
                             color = when (row.state) {
                                 AccessState.GRANTED -> colors.lagoon
@@ -220,8 +221,8 @@ fun PermissionsScreen(
                     else openSettings("accessibility")
                 }) {
                     Text(
-                        if (Build.VERSION.SDK_INT >= 33) "Accessibility बंद है? ऐप जानकारी → ⋮ → प्रतिबंधित सेटिंग्स की अनुमति दें"
-                        else "Accessibility सहायता",
+                        if (Build.VERSION.SDK_INT >= 33) { if (isEnglishUi) "Accessibility blocked? App info → ⋮ → Allow restricted settings" else "Accessibility बंद है? ऐप जानकारी → ⋮ → प्रतिबंधित सेटिंग्स की अनुमति दें" }
+                        else if (isEnglishUi) "Accessibility help" else "Accessibility सहायता",
                         color = colors.accent,
                         fontWeight = FontWeight.Bold
                     )
@@ -229,7 +230,7 @@ fun PermissionsScreen(
             }
             item {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth().clickable { openSettings("app") }) {
-                    Text("ऐप सेटिंग्स खोलें", color = colors.accent, fontWeight = FontWeight.Bold)
+                    Text(if (isEnglishUi) "Open app settings", color = colors.accent, fontWeight = FontWeight.Bold)
                 }
             }
         }
