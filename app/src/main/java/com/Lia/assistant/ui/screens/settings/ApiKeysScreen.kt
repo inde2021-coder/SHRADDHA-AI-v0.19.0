@@ -252,9 +252,9 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     val effectiveGatewayToken = gatewayToken.ifBlank { savedGateway.gatewayToken }
     var gatewayStatus by remember {
         mutableStateOf(savedGateway.readError ?: if (savedGateway.gatewayToken.isBlank()) {
-            "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
+            if (isEnglishUi) "Backend URL ready. Get your GATEWAY_TOKEN from Render and save it here." else "Backend URL ready. Render se GATEWAY_TOKEN lekar yahan save karein."
         } else {
-            "Saved gateway settings ready. Test Connection chalayein."
+            if (isEnglishUi) "Saved gateway settings ready. Run Test connection." else "Saved gateway settings ready. Test Connection chalayein."
         })
     }
     var gatewayTesting by remember { mutableStateOf(false) }
@@ -266,7 +266,7 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
             Column {
                 Text(if (isEnglishUi) "AI API Keys" else "AI API कुंजियाँ", color = colors.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -446,14 +446,14 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
                     placeholder = { Text(if (isEnglishUi) "Paste the private token from Render" else "Render से मिला निजी टोकन पेस्ट करें") },
                     visualTransformation = PasswordVisualTransformation()
                 )
-                Text(gatewayStatus, color = if (gatewayStatus.startsWith("कनेक्शन सफल") || gatewayStatus.startsWith("बैकएंड जुड़ गया")) colors.success else colors.textSecondary, fontSize = 12.sp)
+                Text(gatewayStatus, color = if (gatewayStatus.startsWith(if (isEnglishUi) "Connection successful" else "कनेक्शन सफल") || gatewayStatus.startsWith(if (isEnglishUi) "Backend connected" else "बैकएंड जुड़ गया")) colors.success else colors.textSecondary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
                         text = if (isEnglishUi) "Save gateway" else "गेटवे सेव करें",
                         onClick = {
                             VoiceGatewaySettings.save(context, effectiveGatewayBaseUrl, effectiveGatewayToken)
                                 .onSuccess { savedGateway = VoiceGatewaySettings.get(context); gatewayBaseUrl = ""; gatewayToken = ""; gatewayStatus = if (isEnglishUi) "Gateway settings were saved encrypted on this phone." else "गेटवे सेटिंग्स इस फ़ोन पर एन्क्रिप्ट करके सेव हुईं।" }
-                                .onFailure { gatewayStatus = "सेव विफल: " + (it.localizedMessage ?: "Invalid gateway settings") }
+                                .onFailure { gatewayStatus = if (isEnglishUi) "Save failed: " + (it.localizedMessage ?: "Invalid gateway settings") else "सेव विफल: " + (it.localizedMessage ?: "Invalid gateway settings") }
                         },
                         modifier = Modifier.weight(1f)
                     )
