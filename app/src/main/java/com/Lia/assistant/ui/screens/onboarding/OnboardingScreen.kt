@@ -55,6 +55,7 @@ fun OnboardingScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val compactLayout = screenHeightDp < 700
@@ -67,26 +68,26 @@ fun OnboardingScreen(
 
     val pages = listOf(
         OnboardingPageData(
-            title = "अँधेरी रात में रोशनी का मोती",
-            description = "$assistantName में आपका स्वागत है। हिंदी, Hinglish और English में बातचीत, personal memory और फोन की मदद—सब एक ही जगह।",
+            title = if (isEnglishUi) "A spark of light in the darkest night" else "अँधेरी रात में रोशनी का मोती",
+            description = if (isEnglishUi) "Welcome to $assistantName. Hindi, Hinglish and English conversations, personal memory, and phone assistance—all in one place." else "$assistantName में आपका स्वागत है। हिंदी, Hinglish और English में बातचीत, personal memory और फोन की मदद—सब एक ही जगह।",
             orbStyle = NovaOrbStyle.NOVA,
             orbState = NovaOrbState.IDLE
         ),
         OnboardingPageData(
-            title = "हिंदी, Hinglish या English में बात करें",
-            description = "आप जिस भाषा में बात करेंगे, $assistantName उसी भाषा और अंदाज़ में जवाब देने की कोशिश करेगा।",
+            title = if (isEnglishUi) "Speak in Hindi, Hinglish or English" else "हिंदी, Hinglish या English में बात करें",
+            description = if (isEnglishUi) "$assistantName tries to reply in the same language and style that you use." else "आप जिस भाषा में बात करेंगे, $assistantName उसी भाषा और अंदाज़ में जवाब देने की कोशिश करेगा।",
             orbStyle = NovaOrbStyle.AURORA,
             orbState = NovaOrbState.LISTENING
         ),
         OnboardingPageData(
-            title = "बिना हाथ लगाए फोन चलाएँ",
-            description = "आवाज़ से ऐप खोलें, कॉल करें और WhatsApp संदेश भेजें—अनुमति मिलने पर फोन पर ही voice assistance के साथ।",
+            title = if (isEnglishUi) "Control your phone hands-free" else "बिना हाथ लगाए फोन चलाएँ",
+            description = if (isEnglishUi) "Open apps, place calls, and prepare WhatsApp messages by voice—with on-device assistance when permissions allow." else "आवाज़ से ऐप खोलें, कॉल करें और WhatsApp संदेश भेजें—अनुमति मिलने पर फोन पर ही voice assistance के साथ।",
             orbStyle = NovaOrbStyle.ENERGY,
             orbState = NovaOrbState.SPEAKING
         ),
         OnboardingPageData(
             title = "3D Website Forge",
-            description = "कहें, '$assistantName, ek cafe ki website banao' और Forge Reactor में अपनी 3D animated website बनते देखें।",
+            description = if (isEnglishUi) "Say, '$assistantName, build a cafe website' and watch your 3D animated website take shape in Forge Reactor." else "कहें, '$assistantName, ek cafe ki website banao' और Forge Reactor में अपनी 3D animated website बनते देखें।",
             orbStyle = NovaOrbStyle.ARCHER,
             orbState = NovaOrbState.CONNECTING
         )
@@ -115,7 +116,7 @@ fun OnboardingScreen(
             horizontalArrangement = Arrangement.End
         ) {
             NovaButton(
-                text = "छोड़ें",
+                text = if (isEnglishUi) "Skip" else "छोड़ें",
                 onClick = { completeOnboarding() },
                 type = NovaButtonType.TEXT
             )
@@ -200,7 +201,7 @@ fun OnboardingScreen(
 
             val isLastPage = pagerState.currentPage == pages.size - 1
             NovaButton(
-                text = if (isLastPage) "शुरू करें" else "आगे बढ़ें",
+                text = if (isLastPage) { if (isEnglishUi) "Get started" else "शुरू करें" } else if (isEnglishUi) "Next" else "आगे बढ़ें",
                 onClick = {
                     if (isLastPage) {
                         completeOnboarding()
