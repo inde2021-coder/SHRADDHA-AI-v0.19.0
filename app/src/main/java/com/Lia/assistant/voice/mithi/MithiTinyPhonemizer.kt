@@ -72,6 +72,26 @@ class MithiTinyPhonemizer(private val context:Context) {
                 "https://raw.githubusercontent.com/siva-sub/NekoSpeak/758a327e60f99e5849eeaf5910432c73e964a1fc/app/src/main/assets/misaki/data/us_silver.json")
         )
 
+        internal fun installBundledDictionaries(context:Context) {
+            val dir=File(context.filesDir,"mithi_g2p")
+            check(dir.mkdirs()||dir.isDirectory) { "Cannot create bundled English G2P data folder." }
+            for(dict in dictionaries) {
+                val target=File(dir,dict.name)
+                if(!PinnedDownload.verify(target,dict.size,dict.sha,gitBlobSha1=true)) {
+                    val temp=File(dir,dict.name+".bundled")
+                    temp.delete()
+                    context.assets.open("mithi_tiny/g2p/"+dict.name).use { input ->
+                        temp.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                    check(PinnedDownload.verify(temp,dict.size,dict.sha,gitBlobSha1=true)) {
+                        "Bundled pronunciation dictionary checksum mismatch: ${dict.name}"
+                    }
+                    if(target.exists()) check(target.delete()) { "Cannot replace invalid pronunciation dictionary." }
+                    check(temp.renameTo(target)) { "Cannot activate bundled pronunciation dictionary." }
+                }
+            }
+        }
+
         internal fun areDictionariesInstalled(context:Context):Boolean {
             val dir=File(context.filesDir,"mithi_g2p")
             return dictionaries.all { PinnedDownload.verify(File(dir,it.name),it.size,it.sha,gitBlobSha1=true) }
