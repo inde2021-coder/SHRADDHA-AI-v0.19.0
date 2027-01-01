@@ -68,18 +68,19 @@ private data class BuiltInAgent(
     val name: String,
     val category: String,
     val purpose: String,
+    val purposeEnglish: String,
     val route: String
 )
 
 private val builtInAgents = listOf(
-    BuiltInAgent("Shraddha Assistant", "Core AI", "Gemini और configured backend providers के साथ बातचीत और सामान्य काम।", "chat"),
-    BuiltInAgent("Voice Agent", "Voice & Language", "Live Hindi voice conversation, offline speech recognition और installed voice packs।", "voice"),
-    BuiltInAgent("Expert Studio", "Research & Experts", "विषय-विशेषज्ञ सहायता, तकनीकी विश्लेषण और multi-agent reasoning।", "expert_studio"),
-    BuiltInAgent("Project Planner", "Planning & Automation", "बड़े कामों की योजना, चरण, प्रगति और project workspace।", "project_lab"),
-    BuiltInAgent("Device Operator", "Device & PC", "अनुमति और पुष्टि के साथ फोन तथा paired PC workflows।", "device_center"),
-    BuiltInAgent("Visual Agent", "Vision", "कैमरा/चित्र से सवाल, OCR और visual understanding।", "visual_lens"),
-    BuiltInAgent("Agent Council", "Multi-agent", "कई विशेषज्ञ एजेंटों से अलग-अलग विश्लेषण और समेकित उत्तर।", "agent_council"),
-    BuiltInAgent("Website & App Builder", "Creation", "वेबसाइट, ऐप और project generation workspace।", "forge")
+    BuiltInAgent("Shraddha Assistant", "Core AI", "Gemini और configured backend providers के साथ बातचीत और सामान्य काम।", "Chat and everyday assistance with Gemini and configured backend providers.", "chat"),
+    BuiltInAgent("Voice Agent", "Voice & Language", "Live Hindi voice conversation, offline speech recognition और installed voice packs।", "Live voice conversations, offline speech recognition and installed voice packs.", "voice"),
+    BuiltInAgent("Expert Studio", "Research & Experts", "विषय-विशेषज्ञ सहायता, तकनीकी विश्लेषण और multi-agent reasoning।", "Subject-matter help, technical analysis and multi-agent reasoning.", "expert_studio"),
+    BuiltInAgent("Project Planner", "Planning & Automation", "बड़े कामों की योजना, चरण, प्रगति और project workspace।", "Plan large tasks, organize steps and track progress in a project workspace.", "project_lab"),
+    BuiltInAgent("Device Operator", "Device & PC", "अनुमति और पुष्टि के साथ फोन तथा paired PC workflows।", "Phone and paired-PC workflows with permission and user confirmation.", "device_center"),
+    BuiltInAgent("Visual Agent", "Vision", "कैमरा/चित्र से सवाल, OCR और visual understanding।", "Ask questions about camera or image content, including OCR and visual understanding.", "visual_lens"),
+    BuiltInAgent("Agent Council", "Multi-agent", "कई विशेषज्ञ एजेंटों से अलग-अलग विश्लेषण और समेकित उत्तर।", "Get separate analyses from multiple expert agents and a combined answer.", "agent_council"),
+    BuiltInAgent("Website & App Builder", "Creation", "वेबसाइट, ऐप और project generation workspace।", "Create websites, apps and project workspaces.", "forge")
 )
 
 private val officialLibraries = listOf(
@@ -365,7 +366,7 @@ fun PluginManagerScreen(navController: NavController) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(agent.name, color = colors.textPrimary)
                             Text(agent.category, color = colors.accent, fontSize = 12.sp)
-                            Text(agent.purpose, color = colors.textSecondary, fontSize = 12.sp)
+                            Text(if (isEnglishUi) agent.purposeEnglish else agent.purpose, color = colors.textSecondary, fontSize = 12.sp)
                             NovaButton(
                                 text = if (isEnglishUi) "Open" else "खोलें",
                                 onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
