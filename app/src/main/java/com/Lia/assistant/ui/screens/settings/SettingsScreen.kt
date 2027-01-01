@@ -123,7 +123,7 @@ private fun SettingsScreenContent(
                 manualSaving = false
                 android.widget.Toast.makeText(
                     context,
-                    if (isEnglishUi) { if (result.isSuccess) "Hindi manual saved." else "Could not save the manual. Please try again." } else { if (result.isSuccess) "हिंदी Manual सेव हो गया।" else "Manual सेव नहीं हुआ। दोबारा प्रयास करें।" }",
+                    if (isEnglishUi) { if (result.isSuccess) "Hindi manual saved." else "Could not save the manual. Please try again." } else { if (result.isSuccess) "हिंदी Manual सेव हो गया।" else "Manual सेव नहीं हुआ। दोबारा प्रयास करें।" },
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
