@@ -225,17 +225,18 @@ object VoiceSessionManager {
         _lastError.value = null
         _offlineTranscript.value = ""
         _offlineBrainResponse.value = ""
-        _currentLanguage.value = when (language) {
-            IndicConformerRuntime.Language.HINDI -> LanguagePreference.HINDI
-            IndicConformerRuntime.Language.MARATHI -> LanguagePreference.MARATHI
-            IndicConformerRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
-            IndicConformerRuntime.Language.ENGLISH -> LanguagePreference.ENGLISH
-        }
+        _currentLanguage.value = LanguagePreference.AUTO
         _state.value = NovaOrbState.CONNECTING
-        _statusText.value = "Verifying offline ${language.label} model…"
+        _statusText.value = "Verifying Hindi-English offline speech models…"
 
         scope.launch {
-            val modelStatus = runCatching { IndicConformerRuntime.status(application, language) }
+            val modelStatus = runCatching {
+                val hindi = IndicConformerRuntime.status(application, IndicConformerRuntime.Language.HINDI)
+                check(hindi.availability == IndicConformerRuntime.Availability.READY) { hindi.detail }
+                val english = IndicConformerRuntime.status(application, IndicConformerRuntime.Language.ENGLISH)
+                check(english.availability == IndicConformerRuntime.Availability.READY) { english.detail }
+                IndicConformerRuntime.status(application, language)
+            }
             if (!_isActive.value || sessionEpoch.get() != startupEpoch) return@launch
             val status = modelStatus.getOrElse { error ->
                 _lastError.value = error.localizedMessage ?: "Offline model verification failed."
@@ -315,7 +316,7 @@ object VoiceSessionManager {
                     return@launch
                 }
                 offlineVoiceSession = session
-                runCatching { session.start(application, language, verifiedStatus = status) }.onFailure { error ->
+                runCatching { session.start(application, language, verifiedStatus = status, autoDetect = true) }.onFailure { error ->
                     if (VoiceSessionEpochPolicy.canCommitOfflineStartup(
                             startupEpoch, sessionEpoch.get(), _isActive.value
                         )
