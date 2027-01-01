@@ -148,6 +148,48 @@ object IndicConformerRuntime {
         return Status(language, Availability.READY, "Offline ${language.label} model verified और तैयार है।")
     }
 
+    data class AutoTranscript(val text: String, val language: Language)
+
+    /**
+     * Hindi/English offline auto-detection. Both bundled recognizers decode the same
+     * utterance; the output script is used as the language signal because sherpa's
+     * current Kotlin result API does not expose a calibrated cross-model confidence.
+     * This intentionally prefers an explicit script match over a guessed language.
+     */
+    @Synchronized
+    fun transcribeAuto(context: Context, pcm16kMono: FloatArray): AutoTranscript {
+        validateOfflineIndicPcm(pcm16kMono)
+        val hindiStatus = status(context, Language.HINDI)
+        check(hindiStatus.availability == Availability.READY) { hindiStatus.detail }
+        val englishStatus = status(context, Language.ENGLISH)
+        check(englishStatus.availability == Availability.READY) { englishStatus.detail }
+
+        val hindiText = runCatching { transcribe(context, Language.HINDI, pcm16kMono) }.getOrNull().orEmpty()
+        val englishText = runCatching { transcribe(context, Language.ENGLISH, pcm16kMono) }.getOrNull().orEmpty()
+        val hindiScript = hindiText.count { it in '\\u0900'..'\\u097F' }
+        val hindiLatin = hindiText.count { it in 'A'..'Z' || it in 'a'..'z' }
+        val englishLatin = englishText.count { it in 'A'..'Z' || it in 'a'..'z' }
+        val englishDevanagari = englishText.count { it in '\\u0900'..'\\u097F' }
+
+        val hindiScore = if (hindiText.isBlank()) -1.0 else
+            hindiScript.toDouble() / (hindiScript + hindiLatin).coerceAtLeast(1)
+        val englishScore = if (englishText.isBlank()) -1.0 else
+            englishLatin.toDouble() / (englishLatin + englishDevanagari).coerceAtLeast(1)
+
+        return when {
+            hindiScore < 0 && englishScore < 0 ->
+                throw IllegalStateException("Hindi और English दोनों offline models speech पहचान नहीं पाए।")
+            englishScore > hindiScore ->
+                AutoTranscript(englishText, Language.ENGLISH)
+            hindiScore > englishScore ->
+                AutoTranscript(hindiText, Language.HINDI)
+            // If scripts are tied, keep the Hindi result only when it contains
+            // actual Devanagari; otherwise prefer the English recognizer.
+            hindiScript > 0 -> AutoTranscript(hindiText, Language.HINDI)
+            else -> AutoTranscript(englishText, Language.ENGLISH)
+        }
+    }
+
     /** Downloads only files with source-controlled SHA-256 pins; .part is verified before rename. */
     /** Performs blocking network/file work; callers must dispatch this method to IO. */
     @Synchronized
