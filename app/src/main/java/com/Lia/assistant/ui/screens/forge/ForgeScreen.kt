@@ -47,6 +47,7 @@ fun ForgeScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val state by ForgeController.state.collectAsState()
 
     var showEditDialog by remember { mutableStateOf(false) }
@@ -65,8 +66,8 @@ fun ForgeScreen(
                         output.use { WebsiteProjectArchive.write(html, it, htmlFile.nameWithoutExtension).getOrThrow() }
                     }
                 }
-                result.onSuccess { Toast.makeText(context, "वेबसाइट प्रोजेक्ट ZIP एक्सपोर्ट हो गया।", Toast.LENGTH_SHORT).show() }
-                    .onFailure { Toast.makeText(context, it.localizedMessage ?: "ZIP एक्सपोर्ट विफल हुआ।", Toast.LENGTH_LONG).show() }
+                result.onSuccess { Toast.makeText(context, if (isEnglishUi) "Website project ZIP exported." else "वेबसाइट प्रोजेक्ट ZIP एक्सपोर्ट हो गया।", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(context, it.localizedMessage ?: if (isEnglishUi) "ZIP export failed." else "ZIP एक्सपोर्ट विफल हुआ।", Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -84,18 +85,18 @@ fun ForgeScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     NovaEmptyState(
-                        title = "वेबसाइट फ़ोर्ज",
-                        subtitle = "बताएँ कि श्रद्धा AI आपके लिए कैसी वेबसाइट या Android-अनुकूल वेब अनुभव बनाए।"
+                        title = if (isEnglishUi) "Website Forge" else "वेबसाइट फ़ोर्ज",
+                        subtitle = if (isEnglishUi) "Describe the website or Android-friendly web experience you want Shraddha AI to build." else "बताएँ कि श्रद्धा AI आपके लिए कैसी वेबसाइट या Android-अनुकूल वेब अनुभव बनाए।"
                     )
                     OutlinedTextField(
                         value = promptInput,
                         onValueChange = { promptInput = it.take(6000) },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("उदाहरण: प्रोडक्ट कैटलॉग, कार्ट और एडमिन डैशबोर्ड वाली responsive शॉप वेबसाइट बनाएँ…") },
+                        placeholder = { Text(if (isEnglishUi) "Example: Build a responsive shop website with a product catalog, cart and admin dashboard…" else "उदाहरण: प्रोडक्ट कैटलॉग, कार्ट और एडमिन डैशबोर्ड वाली responsive शॉप वेबसाइट बनाएँ…") },
                         minLines = 4
                     )
                     NovaButton(
-                        text = "वेबसाइट बनाएँ",
+                        text = if (isEnglishUi) "Build website" else "वेबसाइट बनाएँ",
                         onClick = {
                             val result = ForgeController.start(context, promptInput)
                             startMessage = result.message
@@ -153,18 +154,18 @@ fun ForgeScreen(
 
             ForgePhase.FAILED -> {
                 NovaEmptyState(
-                    title = "फ़ोर्ज प्रक्रिया रुक गई",
-                    subtitle = state.error ?: "वेबसाइट बनाते समय कुछ गड़बड़ हुई।",
-                    actionText = "फिर प्रयास करें",
+                    title = if (isEnglishUi) "Forge process stopped" else "फ़ोर्ज प्रक्रिया रुक गई",
+                    subtitle = state.error ?: if (isEnglishUi) "Something went wrong while building the website." else "वेबसाइट बनाते समय कुछ गड़बड़ हुई।",
+                    actionText = if (isEnglishUi) "Try again" else "फिर प्रयास करें",
                     onActionClick = { ForgeController.retry(context) }
                 )
             }
 
             ForgePhase.CANCELLED -> {
                 NovaEmptyState(
-                    title = "फ़ोर्ज रद्द किया गया",
-                    subtitle = "आपने वेबसाइट निर्माण रद्द किया।",
-                    actionText = "नया शुरू करें",
+                    title = if (isEnglishUi) "Forge cancelled" else "फ़ोर्ज रद्द किया गया",
+                    subtitle = if (isEnglishUi) "You cancelled website creation." else "आपने वेबसाइट निर्माण रद्द किया।",
+                    actionText = if (isEnglishUi) "Start new" else "नया शुरू करें",
                     onActionClick = { ForgeController.reset() }
                 )
             }
@@ -174,14 +175,14 @@ fun ForgeScreen(
         if (showEditDialog) {
             AlertDialog(
                 onDismissRequest = { showEditDialog = false },
-                title = { Text(text = "वेबसाइट में सुधार करें", color = colors.textPrimary) },
+                title = { Text(text = if (isEnglishUi) "Improve website" else "वेबसाइट में सुधार करें", color = colors.textPrimary) },
                 text = {
                     OutlinedTextField(
                         value = editInput,
                         onValueChange = { editInput = it.take(6_000) },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
-                            Text("उदाहरण: accent रंग emerald करें, कॉफ़ी की कीमतें जोड़ें...")
+                            Text(if (isEnglishUi) "Example: change the accent color to emerald, add coffee prices..." else "उदाहरण: accent रंग emerald करें, कॉफ़ी की कीमतें जोड़ें...")
                         },
                         minLines = 3,
                         maxLines = 5
@@ -189,7 +190,7 @@ fun ForgeScreen(
                 },
                 confirmButton = {
                     NovaButton(
-                        text = "बदलाव लागू करें",
+                        text = if (isEnglishUi) "Apply changes" else "बदलाव लागू करें",
                         onClick = {
                             showEditDialog = false
                             if (editInput.isNotBlank()) {
@@ -200,7 +201,7 @@ fun ForgeScreen(
                 },
                 dismissButton = {
                     NovaButton(
-                        text = "रद्द करें",
+                        text = if (isEnglishUi) "Cancel" else "रद्द करें",
                         onClick = { showEditDialog = false },
                         type = NovaButtonType.TEXT
                     )
