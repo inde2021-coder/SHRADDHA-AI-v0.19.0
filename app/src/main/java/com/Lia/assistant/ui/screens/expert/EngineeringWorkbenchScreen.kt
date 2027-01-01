@@ -113,7 +113,7 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                 val calculation = if (vs != null && vf != null && ma != null) EngineeringCalculations.ledSeriesResistor(vs, vf, ma) else null
                 result = if (calculation != null) {
                     if (isEnglishUi) "Required resistance: ${fmt.format(calculation.resistanceOhms)} Ω\nMinimum resistor power: ${fmt.format(calculation.resistorPowerWatts)} W\nChoose the next higher standard resistance and a suitable power rating." else "आवश्यक रेज़िस्टेंस: ${fmt.format(calculation.resistanceOhms)} Ω\nन्यूनतम रेज़िस्टर पावर: ${fmt.format(calculation.resistorPowerWatts)} W\nअगला बड़ा मानक रेज़िस्टेंस और उचित पावर रेटिंग चुनें।"
-                } else "सप्लाई वोल्टेज LED के फ़ॉरवर्ड वोल्टेज से अधिक होना चाहिए। करंट 0 से 1000 mA के बीच और सभी मान सीमित होने चाहिए।"
+                } else if (isEnglishUi) "Supply voltage must exceed the LED forward voltage. Current must be between 0 and 1000 mA, and all values must be finite." else "सप्लाई वोल्टेज LED के फ़ॉरवर्ड वोल्टेज से अधिक होना चाहिए। करंट 0 से 1000 mA के बीच और सभी मान सीमित होने चाहिए।"
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
         }
         NovaGlassCard {
@@ -125,25 +125,25 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                 val vin=dividerSupply.toDoubleOrNull(); val r1=topResistor.toDoubleOrNull(); val r2=bottomResistor.toDoubleOrNull()
                 val calculation = if (vin != null && r1 != null && r2 != null) EngineeringCalculations.voltageDivider(vin, r1, r2) else null
                 result = if (calculation != null) {
-                    "बिना लोड आउटपुट: ${fmt.format(calculation.outputVolts)} V\nडिवाइडर करंट: ${fmt.format(calculation.currentAmps)} A\nकुल रेज़िस्टेंस: ${fmt.format(calculation.totalResistanceOhms)} Ω\nवास्तविक डिज़ाइन में लोड इम्पीडेंस शामिल करें; लोड जुड़ने पर आउटपुट घटेगा।"
-                } else "सीमित इनपुट वोल्टेज और धनात्मक रेज़िस्टर मान दर्ज करें; कुल मान संख्यात्मक सीमा में होने चाहिए।"
+                    if (isEnglishUi) "Unloaded output: ${fmt.format(calculation.outputVolts)} V\nDivider current: ${fmt.format(calculation.currentAmps)} A\nTotal resistance: ${fmt.format(calculation.totalResistanceOhms)} Ω\nInclude load impedance in a real design; connecting a load will reduce the output." else "बिना लोड आउटपुट: ${fmt.format(calculation.outputVolts)} V\nडिवाइडर करंट: ${fmt.format(calculation.currentAmps)} A\nकुल रेज़िस्टेंस: ${fmt.format(calculation.totalResistanceOhms)} Ω\nवास्तविक डिज़ाइन में लोड इम्पीडेंस शामिल करें; लोड जुड़ने पर आउटपुट घटेगा।"
+                } else if (isEnglishUi) "Enter a finite input voltage and positive resistor values; the total must remain within the supported numeric range." else "सीमित इनपुट वोल्टेज और धनात्मक रेज़िस्टर मान दर्ज करें; कुल मान संख्यात्मक सीमा में होने चाहिए।"
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
         }
         NovaGlassCard {
             Text(if (isEnglishUi) "Local DC Circuit Simulator" else "लोकल DC सर्किट सिम्युलेटर", color = colors.accent)
-            Text("समर्थित: रेज़िस्टर (R), DC वोल्टेज स्रोत (V), DC करंट स्रोत (I), ग्राउंड नोड 0। यह सीमित DC ऑपरेटिंग-पॉइंट सॉल्वर है, ट्रांज़िएंट/AC SPICE नहीं।", color = colors.textSecondary)
+            Text(if (isEnglishUi) "Supported: resistors (R), DC voltage sources (V), DC current sources (I), and ground node 0. This is a limited DC operating-point solver, not transient or AC SPICE." else "समर्थित: रेज़िस्टर (R), DC वोल्टेज स्रोत (V), DC करंट स्रोत (I), ग्राउंड नोड 0। यह सीमित DC ऑपरेटिंग-पॉइंट सॉल्वर है, ट्रांज़िएंट/AC SPICE नहीं।", color = colors.textSecondary)
             OutlinedTextField(value = circuitNetlist, onValueChange = { circuitNetlist = it.take(32_000) }, placeholder = { Text(if (isEnglishUi) "Enter a SPICE-compatible DC netlist" else "SPICE-संगत DC नेटलिस्ट दर्ज करें") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
             NovaButton(text = if (isEnglishUi) "Run local DC simulation" else "लोकल DC सिमुलेशन चलाएँ", onClick = {
                 result = CircuitDcSolver.solve(circuitNetlist).fold(
                     onSuccess = { solved ->
-                        "DC ऑपरेटिंग पॉइंट\n" + solved.nodeVoltages.entries.joinToString("\n") { (node, volts) -> "V($node) = ${fmt.format(volts)} V" } +
+                        (if (isEnglishUi) "DC operating point\n" else "DC ऑपरेटिंग पॉइंट\n") + solved.nodeVoltages.entries.joinToString("\n") { (node, volts) -> "V($node) = ${fmt.format(volts)} V" } +
                             if (solved.voltageSourceCurrents.isEmpty()) "" else "\n\nVoltage source currents\n" +
                                 solved.voltageSourceCurrents.entries.joinToString("\n") { (name, amps) -> "I($name) = ${fmt.format(amps)} A" }
                     },
-                    onFailure = { "सिमुलेशन विफल: ${it.message ?: "सर्किट अमान्य है"}" }
+                    onFailure = { if (isEnglishUi) "Simulation failed: ${it.message ?: "Invalid circuit"}" else "सिमुलेशन विफल: ${it.message ?: "सर्किट अमान्य है"}" }
                 )
             }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "सिमुलेशन नेटलिस्ट एक्सपोर्ट करें", onClick = {
+            NovaButton(text = if (isEnglishUi) "Export simulation netlist" else "सिमुलेशन नेटलिस्ट एक्सपोर्ट करें", onClick = {
                 pendingNetlist = circuitNetlist
                 netlistLauncher.launch("shraddha-dc-circuit.cir")
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -155,11 +155,11 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
             NovaButton(text = if (isEnglishUi) "Generate SPICE netlist" else "SPICE नेटलिस्ट बनाएँ", onClick = {
                 val vs=ledSupply.toDoubleOrNull(); val vf=ledForward.toDoubleOrNull(); val ma=ledCurrent.toDoubleOrNull(); val count=seriesLedCount.toIntOrNull()
                 if (vs==null || vf==null || ma==null || count==null || count !in 1..10 || vf<0 || ma<=0 || vs<=count*vf) {
-                    result = "नेटलिस्ट नहीं बनी: सप्लाई वोल्टेज कुल LED फ़ॉरवर्ड वोल्टेज से अधिक होना चाहिए और करंट/संख्या सही होनी चाहिए।"
+                    result = if (isEnglishUi) "Netlist was not generated: supply voltage must exceed the combined forward voltage of all LEDs, and the current/count must be valid." else "नेटलिस्ट नहीं बनी: सप्लाई वोल्टेज कुल LED फ़ॉरवर्ड वोल्टेज से अधिक होना चाहिए और करंट/संख्या सही होनी चाहिए।"
                 } else {
                     val calculation = EngineeringCalculations.ledSeriesResistor(vs, vf, ma, count)
                     if (calculation == null) {
-                        result = "नेटलिस्ट नहीं बनी: गणना के मान समर्थित संख्यात्मक सीमा से बाहर हैं।"
+                        result = if (isEnglishUi) "Netlist was not generated: calculated values are outside the supported numeric range." else "नेटलिस्ट नहीं बनी: गणना के मान समर्थित संख्यात्मक सीमा से बाहर हैं।"
                         return@NovaButton
                     }
                     val r=calculation.resistanceOhms
@@ -172,13 +172,13 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                     lines += ".end"
                     netlist = lines.joinToString("\n")
                     pendingNetlist = netlist
-                    result = "$count सीरीज़ LED के लिए नेटलिस्ट बनी। गणना किया गया रेज़िस्टर: ${fmt.format(r)} Ω। सामान्य डायोड मॉडल केवल उदाहरण है।"
+                    result = if (isEnglishUi) "Netlist generated for $count series LEDs. Calculated resistor: ${fmt.format(r)} Ω. The generic diode model is illustrative only." else "$count सीरीज़ LED के लिए नेटलिस्ट बनी। गणना किया गया रेज़िस्टर: ${fmt.format(r)} Ω। सामान्य डायोड मॉडल केवल उदाहरण है।"
                 }
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             if (netlist.isNotBlank()) {
                 Text(netlist, color = colors.textSecondary)
-                NovaButton(text = ".CIR नेटलिस्ट एक्सपोर्ट करें", onClick = { netlistLauncher.launch(projectName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "circuit" } + ".cir") }, modifier = Modifier.fillMaxWidth())
-                NovaButton(text = "सर्किट BOM CSV एक्सपोर्ट करें", onClick = {
+                NovaButton(text = if (isEnglishUi) "Export .CIR netlist" else ".CIR नेटलिस्ट एक्सपोर्ट करें", onClick = { netlistLauncher.launch(projectName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "circuit" } + ".cir") }, modifier = Modifier.fillMaxWidth())
+                NovaButton(text = if (isEnglishUi) "Export circuit BOM CSV" else "सर्किट BOM CSV एक्सपोर्ट करें", onClick = {
                     val vs=ledSupply.toDoubleOrNull()
                     val vf=ledForward.toDoubleOrNull()
                     val ma=ledCurrent.toDoubleOrNull()
@@ -186,11 +186,11 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                     if (vs == null || vf == null || ma == null || count == null ||
                         count !in 1..10 || !vs.isFinite() || !vf.isFinite() || !ma.isFinite() ||
                         vf < 0.0 || ma <= 0.0 || vs <= count * vf) {
-                        result = "BOM एक्सपोर्ट से पहले सभी LED मान सही दर्ज करके वैध नेटलिस्ट बनाएँ।"
+                        result = if (isEnglishUi) "Enter valid LED values and generate a valid netlist before exporting the BOM." else "BOM एक्सपोर्ट से पहले सभी LED मान सही दर्ज करके वैध नेटलिस्ट बनाएँ।"
                     } else {
                         val calculation = EngineeringCalculations.ledSeriesResistor(vs, vf, ma, count)
                         if (calculation == null) {
-                            result = "गणना समर्थित संख्यात्मक सीमा से बाहर है; BOM एक्सपोर्ट रोक दिया गया।"
+                            result = if (isEnglishUi) "Calculation is outside the supported numeric range; BOM export was stopped." else "गणना समर्थित संख्यात्मक सीमा से बाहर है; BOM एक्सपोर्ट रोक दिया गया।"
                             return@NovaButton
                         }
                         val ohms=calculation.resistanceOhms
@@ -202,16 +202,16 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text(if (isEnglishUi) "Parametric CAD • PCB Export" else "पैरामेट्रिक CAD • PCB एक्सपोर्ट", color = colors.accent)
-            Text("संपादन योग्य OpenSCAD माउंटिंग प्लेट और KiCad-संगत कंपोनेंट प्लेसमेंट CSV बनाएँ। निर्माण से पहले माप, फ़ुटप्रिंट और क्लियरेंस जाँचें।", color = colors.textSecondary)
+            Text(if (isEnglishUi) "Create an editable OpenSCAD mounting plate and KiCad-compatible component-placement CSV. Verify dimensions, footprints, and clearances before fabrication." else "संपादन योग्य OpenSCAD माउंटिंग प्लेट और KiCad-संगत कंपोनेंट प्लेसमेंट CSV बनाएँ। निर्माण से पहले माप, फ़ुटप्रिंट और क्लियरेंस जाँचें।", color = colors.textSecondary)
             OutlinedTextField(value = boardWidthMm, onValueChange = { boardWidthMm = it.take(12) }, placeholder = { Text(if (isEnglishUi) "Board / plate width (mm)" else "बोर्ड / प्लेट की चौड़ाई (mm)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = boardHeightMm, onValueChange = { boardHeightMm = it.take(12) }, placeholder = { Text(if (isEnglishUi) "Board / plate height (mm)" else "बोर्ड / प्लेट की ऊँचाई (mm)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = plateThicknessMm, onValueChange = { plateThicknessMm = it.take(12) }, placeholder = { Text(if (isEnglishUi) "Plate thickness (mm)" else "प्लेट की मोटाई (mm)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = holeDiameterMm, onValueChange = { holeDiameterMm = it.take(12) }, placeholder = { Text(if (isEnglishUi) "Mounting hole diameter (mm)" else "माउंटिंग होल का व्यास (mm)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = holeOffsetMm, onValueChange = { holeOffsetMm = it.take(12) }, placeholder = { Text(if (isEnglishUi) "Hole center offset (mm)" else "होल सेंटर ऑफ़सेट (mm)") }, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "OpenSCAD .SCAD एक्सपोर्ट करें", onClick = {
+            NovaButton(text = if (isEnglishUi) "Export OpenSCAD .SCAD" else "OpenSCAD .SCAD एक्सपोर्ट करें", onClick = {
                 val values = listOf(boardWidthMm, boardHeightMm, plateThicknessMm, holeDiameterMm, holeOffsetMm).map { it.toDoubleOrNull() }
                 if (values.any { it == null }) {
-                    result = "सही संख्यात्मक CAD माप दर्ज करें।"
+                    result = if (isEnglishUi) "Enter valid numeric CAD dimensions." else "सही संख्यात्मक CAD माप दर्ज करें।"
                 } else {
                     val generated = EngineeringExports.openScadMountingPlate(
                         values[0]!!, values[1]!!, values[2]!!, values[3]!!, values[4]!!
@@ -219,21 +219,21 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                     generated.onSuccess {
                         pendingNetlist = it
                         netlistLauncher.launch("shraddha-mounting-plate.scad")
-                        result = "OpenSCAD source generated. Review tolerances before manufacturing."
-                    }.onFailure { result = it.message ?: "CAD export failed." }
+                        result = if (isEnglishUi) "OpenSCAD source generated. Review tolerances before manufacturing." else "OpenSCAD source तैयार है। निर्माण से पहले टॉलरेंस जाँचें।"
+                    }.onFailure { result = it.message ?: if (isEnglishUi) "CAD export failed." else "CAD एक्सपोर्ट विफल हुआ।" }
                 }
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-            NovaButton(text = "KiCad प्लेसमेंट CSV एक्सपोर्ट करें", onClick = {
+            NovaButton(text = if (isEnglishUi) "Export KiCad placement CSV" else "KiCad प्लेसमेंट CSV एक्सपोर्ट करें", onClick = {
                 val width = boardWidthMm.toDoubleOrNull()
                 val height = boardHeightMm.toDoubleOrNull()
                 val count = seriesLedCount.toIntOrNull()
                 if (width == null || height == null || count == null) {
-                    result = "बोर्ड के सही माप और LED संख्या दर्ज करें।"
+                    result = if (isEnglishUi) "Enter valid board dimensions and the LED count." else "बोर्ड के सही माप और LED संख्या दर्ज करें।"
                 } else {
                     EngineeringExports.kicadPlacementCsv(width, height, count).onSuccess {
                         exportText = it
                         exportLauncher.launch("shraddha-kicad-placement.csv")
-                    }.onFailure { result = it.message ?: "PCB placement export failed." }
+                    }.onFailure { result = it.message ?: if (isEnglishUi) "PCB placement export failed." else "PCB प्लेसमेंट एक्सपोर्ट विफल हुआ।" }
                 }
             }, modifier = Modifier.fillMaxWidth())
         }
@@ -245,6 +245,6 @@ fun EngineeringWorkbenchScreen(navController: NavController) {
                 exportLauncher.launch("shraddha-engineering-worksheet.csv")
             }, modifier = Modifier.fillMaxWidth())
         }
-        Text("यह कार्यक्षेत्र लोकल प्रथम-स्तरीय विद्युत गणनाएँ करता है। यह SPICE, PCB रूटिंग, थर्मल सिमुलेशन, सुरक्षा समीक्षा या प्रमाणित इंजीनियरिंग डिज़ाइन नहीं है। निर्माण से पहले कंपोनेंट टॉलरेंस, पावर डिरेटिंग, लोड प्रभाव और लागू मानकों की जाँच करें।", color = colors.textSecondary)
+        Text(if (isEnglishUi) "This workbench performs local first-level electrical calculations. It is not SPICE, PCB routing, thermal simulation, a safety review, or a certified engineering design. Check component tolerances, power derating, load effects, and applicable standards before fabrication." else "यह कार्यक्षेत्र लोकल प्रथम-स्तरीय विद्युत गणनाएँ करता है। यह SPICE, PCB रूटिंग, थर्मल सिमुलेशन, सुरक्षा समीक्षा या प्रमाणित इंजीनियरिंग डिज़ाइन नहीं है। निर्माण से पहले कंपोनेंट टॉलरेंस, पावर डिरेटिंग, लोड प्रभाव और लागू मानकों की जाँच करें।", color = colors.textSecondary)
     }
 }
