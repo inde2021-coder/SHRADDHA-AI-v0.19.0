@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +48,8 @@ fun HistoryScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
+    val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     var searchQuery by remember { mutableStateOf("") }
 
     val filtered = appState.conversations.filter {
@@ -68,12 +71,12 @@ fun HistoryScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "वापस",
+                    contentDescription = if (isEnglishUi) "Back" else "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "बातचीत का इतिहास",
+                text = if (isEnglishUi) "Conversation history" else "बातचीत का इतिहास",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
@@ -82,7 +85,7 @@ fun HistoryScreen(
                 IconButton(onClick = { appState.clearConversations() }) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "सब मिटाएँ",
+                        contentDescription = if (isEnglishUi) "Clear all" else "सब मिटाएँ",
                         tint = colors.error
                     )
                 }
@@ -95,7 +98,7 @@ fun HistoryScreen(
         NovaTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "बातचीत खोजें...",
+            placeholder = if (isEnglishUi) "Search conversations..." else "बातचीत खोजें...",
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -107,9 +110,9 @@ fun HistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 NovaEmptyState(
-                    title = "अभी कोई बातचीत नहीं है",
-                    subtitle = "${appState.assistantName} के साथ आवाज़ या लिखकर बातचीत शुरू करें।",
-                    actionText = "बात शुरू करें",
+                    title = if (isEnglishUi) "No conversations yet" else "अभी कोई बातचीत नहीं है",
+                    subtitle = if (isEnglishUi) "Start a voice or text conversation with ${appState.assistantName}." else "${appState.assistantName} के साथ आवाज़ या लिखकर बातचीत शुरू करें।",
+                    actionText = if (isEnglishUi) "Start a conversation" else "बात शुरू करें",
                     onActionClick = { navController.navigate("voice") }
                 )
             }
