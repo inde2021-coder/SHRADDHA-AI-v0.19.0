@@ -78,7 +78,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
             },
             enabled = !busy && goal.isNotBlank() && provider.isNotBlank(),
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) if (busy) { if (isEnglishUi) "Queuing…" else "कतार में जोड़ रहे हैं…" } else if (isEnglishUi) "Add background task" else "बैकग्राउंड टास्क जोड़ें") }
+        ) { Text(if (busy) { if (isEnglishUi) "Queuing…" else "कतार में जोड़ रहे हैं…" } else { if (isEnglishUi) "Add background task" else "बैकग्राउंड टास्क जोड़ें" }) }
         OutlinedButton(onClick = { refresh() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Refresh queue" else "कतार रीफ़्रेश करें") }
         Text(status)
         HorizontalDivider()
