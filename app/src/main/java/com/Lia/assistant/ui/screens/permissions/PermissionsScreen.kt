@@ -136,7 +136,7 @@ fun PermissionsScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
             Column {
-                Text(if (isEnglishUi) "Permissions dashboard", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (isEnglishUi) "Permissions dashboard" else "अनुमति डैशबोर्ड", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("लाइव स्थिति • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     color = colors.textSecondary, fontSize = 12.sp)
             }
@@ -230,7 +230,7 @@ fun PermissionsScreen(
             }
             item {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth().clickable { openSettings("app") }) {
-                    Text(if (isEnglishUi) "Open app settings", color = colors.accent, fontWeight = FontWeight.Bold)
+                    Text(if (isEnglishUi) "Open app settings" else "ऐप सेटिंग्स खोलें", color = colors.accent, fontWeight = FontWeight.Bold)
                 }
             }
         }
