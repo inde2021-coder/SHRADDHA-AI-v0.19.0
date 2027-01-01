@@ -39,6 +39,32 @@ object MithiTinyAssetManager {
     fun isInstalled(context: Context): Boolean =
         modelInstalled(context) && MithiTinyPhonemizer.areDictionariesInstalled(context)
 
+    /**
+     * Installs the checksum-pinned voice pack already packaged in the APK.
+     * No network request is made from the speech path.
+     */
+    fun installBundled(context: Context): Result<Unit> = runCatching {
+        val modelDir = File(context.filesDir, MODEL_ID)
+        check(modelDir.mkdirs() || modelDir.isDirectory) { "Cannot create bundled Charvi model folder." }
+        for (part in parts) {
+            val target = File(modelDir, part.name)
+            if (!PinnedDownload.verify(target, part.size.toLong(), part.sha256)) {
+                val temp = File(modelDir, part.name + ".bundled")
+                temp.delete()
+                context.assets.open("mithi_tiny/" + part.name).use { input ->
+                    temp.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+                check(PinnedDownload.verify(temp, part.size.toLong(), part.sha256)) {
+                    "Bundled Charvi model checksum mismatch: ${part.name}"
+                }
+                if (target.exists()) check(target.delete()) { "Cannot replace invalid Charvi model part." }
+                check(temp.renameTo(target)) { "Cannot activate bundled Charvi model part." }
+            }
+        }
+        MithiTinyPhonemizer.installBundledDictionaries(context)
+        check(isInstalled(context)) { "Bundled Charvi pack verification failed." }
+    }
+
     suspend fun install(context: Context, progress: (String) -> Unit = {}): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
