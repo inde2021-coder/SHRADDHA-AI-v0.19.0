@@ -567,13 +567,13 @@ private fun SettingsScreenContent(
                 }
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Chat history" else "चैट इतिहास",
-                    subtitle = "सेव की गई बातचीत देखें",
+                    subtitle = if (isEnglishUi) "View saved conversations" else "सेव की गई बातचीत देखें",
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("history") }
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "People memory" else "लोगों की मेमोरी",
-                    subtitle = "अनुमति-आधारित एन्क्रिप्टेड संपर्क नोट्स",
+                    subtitle = if (isEnglishUi) "Permission-based encrypted contact notes" else "अनुमति-आधारित एन्क्रिप्टेड संपर्क नोट्स",
                     icon = Icons.Default.Person,
                     onClick = { navController.navigate("people_memory") }
                 )
@@ -637,7 +637,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Assistant photo & profile" else "सहायक की तस्वीर और प्रोफ़ाइल",
-                    subtitle = "${appState.assistantName} का अवतार और प्रोफ़ाइल विवरण बदलें",
+                    subtitle = if (isEnglishUi) "Change ${appState.assistantName}’s avatar and profile details" else "${appState.assistantName} का अवतार और प्रोफ़ाइल विवरण बदलें",
                     icon = Icons.Default.Person,
                     onClick = { navController.navigate("profile") }
                 )
@@ -662,7 +662,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Reduce animations" else "कम एनिमेशन",
-                    subtitle = "पार्टिकल और पैरालैक्स मूवमेंट कम करें",
+                    subtitle = if (isEnglishUi) "Reduce particle and parallax movement" else "पार्टिकल और पैरालैक्स मूवमेंट कम करें",
                     icon = Icons.Default.Animation,
                     switch = appState.reducedMotion,
                     onCheckedChange = { appState.applyReducedMotion(context, it) }
@@ -682,13 +682,13 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = if (isEnglishUi) "API keys" else "API कीज़",
-                    subtitle = "Gemini, OpenAI, Groq, Claude और Perplexity की API keys सुरक्षित रूप से जोड़ें",
+                    subtitle = if (isEnglishUi) "Securely add API keys for Gemini, OpenAI, Groq, Claude and Perplexity" else "Gemini, OpenAI, Groq, Claude और Perplexity की API keys सुरक्षित रूप से जोड़ें",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("api_keys") }
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "AI provider" else "AI प्रदाता",
-                    subtitle = "उपलब्ध AI प्रदाताओं में बदलने के लिए टैप करें",
+                    subtitle = if (isEnglishUi) "Tap to switch between available AI providers" else "उपलब्ध AI प्रदाताओं में बदलने के लिए टैप करें",
                     icon = Icons.Default.Key,
                     value = appState.aiProvider,
                     onClick = {
@@ -796,7 +796,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Device permissions" else "डिवाइस अनुमतियाँ",
-                    subtitle = "माइक्रोफ़ोन, संपर्क, कैमरा और कॉल",
+                    subtitle = if (isEnglishUi) "Microphone, contacts, camera and calls" else "माइक्रोफ़ोन, संपर्क, कैमरा और कॉल",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("permissions") }
                 )
@@ -854,7 +854,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Privacy center" else "गोपनीयता केंद्र",
-                    subtitle = "गोपनीयता जानकारी और नियंत्रण देखें",
+                    subtitle = if (isEnglishUi) "View privacy information and controls" else "गोपनीयता जानकारी और नियंत्रण देखें",
                     icon = Icons.Default.Security,
                     onClick = { navController.navigate("privacy") }
                 )
@@ -893,13 +893,13 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Open live voice" else "लाइव वॉइस खोलें",
-                    subtitle = "वॉइस सत्र शुरू करें • कभी भी म्यूट या समाप्त करें",
+                    subtitle = if (isEnglishUi) "Start a voice session • mute or end it anytime" else "वॉइस सत्र शुरू करें • कभी भी म्यूट या समाप्त करें",
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("voice") }
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "WhatsApp, SMS & calls" else "WhatsApp, SMS और कॉल",
-                    subtitle = "संदेशों की समीक्षा कर पुष्टि करें या फ़ोन डायलर खोलें",
+                    subtitle = if (isEnglishUi) "Review and confirm messages, or open the phone dialer" else "संदेशों की समीक्षा कर पुष्टि करें या फ़ोन डायलर खोलें",
                     icon = Icons.Default.Call,
                     onClick = { navController.navigate("communication_hub") }
                 )
@@ -918,13 +918,13 @@ private fun SettingsScreenContent(
                 Column {
                     NovaSettingsRow(
                         title = if (isEnglishUi) "Offline task handoff" else "ऑफ़लाइन टास्क हैंडऑफ़",
-                        subtitle = "बैकग्राउंड AI कार्य कतार में रखें, ट्रैक करें और रद्द करें",
+                        subtitle = if (isEnglishUi) "Queue, track and cancel background AI tasks" else "बैकग्राउंड AI कार्य कतार में रखें, ट्रैक करें और रद्द करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("offline_task_handoff") }
                     )
                     NovaSettingsRow(
                         title = if (isEnglishUi) "Library & plugin center" else "लाइब्रेरी और प्लगइन केंद्र",
-                        subtitle = "OCR, वॉइस, लोकल AI और PC ऑटोमेशन लाइब्रेरी के आधिकारिक डाउनलोड",
+                        subtitle = if (isEnglishUi) "Official downloads for OCR, voice, local AI and PC automation libraries" else "OCR, वॉइस, लोकल AI और PC ऑटोमेशन लाइब्रेरी के आधिकारिक डाउनलोड",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("plugins") }
                     )
@@ -942,19 +942,19 @@ private fun SettingsScreenContent(
                 Column {
                     NovaSettingsRow(
                         title = if (isEnglishUi) "Website / app builder" else "वेबसाइट / ऐप बिल्डर",
-                        subtitle = "वेबसाइट प्रोजेक्ट बनाएँ और बेहतर करें",
+                        subtitle = if (isEnglishUi) "Create and improve website projects" else "वेबसाइट प्रोजेक्ट बनाएँ और बेहतर करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("forge") }
                     )
                     NovaSettingsRow(
                         title = if (isEnglishUi) "Publish YouTube video" else "YouTube वीडियो प्रकाशित करें",
-                        subtitle = "अपने Google OAuth प्राधिकरण से वीडियो अपलोड करें",
+                        subtitle = if (isEnglishUi) "Upload videos using your Google OAuth authorization" else "अपने Google OAuth प्राधिकरण से वीडियो अपलोड करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("youtube_publisher") }
                     )
                     NovaSettingsRow(
                         title = if (isEnglishUi) "CAD / 3D export" else "CAD / 3D एक्सपोर्ट",
-                        subtitle = "OBJ इम्पोर्ट करें और OBJ, STL या PLY फ़ाइल डिवाइस पर एक्सपोर्ट करें",
+                        subtitle = if (isEnglishUi) "Import OBJ and export OBJ, STL or PLY files to your device" else "OBJ इम्पोर्ट करें और OBJ, STL या PLY फ़ाइल डिवाइस पर एक्सपोर्ट करें",
                         icon = Icons.Default.Build,
                         onClick = { navController.navigate("cad_export") }
                     )
@@ -972,7 +972,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = "${appState.assistantName} के बारे में",
-                    subtitle = "वर्ज़न, डेवलपर संपर्क और कॉपीराइट",
+                    subtitle = if (isEnglishUi) "Version, developer contact and copyright" else "वर्ज़न, डेवलपर संपर्क और कॉपीराइट",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("about") }
                 )
