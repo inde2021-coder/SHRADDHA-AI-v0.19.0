@@ -361,7 +361,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Live voice backend" else "लाइव वॉइस बैकएंड",
-                    subtitle = if (gatewayConfigured) "सुरक्षित HTTPS बैकएंड कॉन्फ़िगर है" else "सुरक्षित लाइव वॉइस एक्सेस सेट करें",
+                    subtitle = if (gatewayConfigured) { if (isEnglishUi) "Secure HTTPS backend configured" else "सुरक्षित HTTPS बैकएंड कॉन्फ़िगर है" } else { if (isEnglishUi) "Set up secure live voice access" else "सुरक्षित लाइव वॉइस एक्सेस सेट करें" },
                     icon = Icons.Default.Security,
                     onClick = {
                         val current = VoiceGatewaySettings.get(context)
@@ -387,7 +387,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Encrypted conversation memory" else "एन्क्रिप्टेड बातचीत मेमोरी",
-                    subtitle = if (voiceMemoryEnabled) "हाल की वॉइस बातचीत इस फ़ोन पर एन्क्रिप्ट करके सेव होती है" else "बंद • वॉइस बातचीत केवल इसी सत्र में रहेगी",
+                    subtitle = if (voiceMemoryEnabled) { if (isEnglishUi) "Recent voice conversations are encrypted on this phone" else "हाल की वॉइस बातचीत इस फ़ोन पर एन्क्रिप्ट करके सेव होती है" } else { if (isEnglishUi) "Off • voice conversations stay in this session only" else "बंद • वॉइस बातचीत केवल इसी सत्र में रहेगी" },
                     icon = Icons.Default.Speed,
                     switch = voiceMemoryEnabled,
                     onCheckedChange = { enabled ->
@@ -435,13 +435,13 @@ private fun SettingsScreenContent(
                     }
                 )
                 Text(
-                    "लोकल मेमोरी बंद करने पर इस डिवाइस का सारांश मिट जाएगा। Firebase की कॉपी नीचे से अलग से मिटाने तक बनी रहेगी।",
+                    if (isEnglishUi) "Turning off local memory deletes this device’s summary. The Firebase copy remains until you delete it separately below." else "लोकल मेमोरी बंद करने पर इस डिवाइस का सारांश मिट जाएगा। Firebase की कॉपी नीचे से अलग से मिटाने तक बनी रहेगी।",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
                 Text(
-                    "बातचीत के सारांश का Firebase बैकअप",
+                    if (isEnglishUi) "Firebase conversation-summary backup" else "बातचीत के सारांश का Firebase बैकअप",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -449,7 +449,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Enable conversation cloud sync" else "बातचीत का क्लाउड सिंक चालू करें",
-                    subtitle = "अलग अनुमति • केवल मैन्युअल अपलोड/रिस्टोर • बैकग्राउंड सिंक नहीं",
+                    subtitle = if (isEnglishUi) "Separate consent • manual upload/restore only • no background sync" else "अलग अनुमति • केवल मैन्युअल अपलोड/रिस्टोर • बैकग्राउंड सिंक नहीं",
                     icon = Icons.Default.Security,
                     switch = memoryCloudConsent,
                     onCheckedChange = {
@@ -462,13 +462,13 @@ private fun SettingsScreenContent(
                         value = memoryCloudEmail,
                         onValueChange = { memoryCloudEmail = it.take(254) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        placeholder = "Firebase खाते का ईमेल"
+                        placeholder = if (isEnglishUi) "Firebase account email" else "Firebase खाते का ईमेल"
                     )
                     NovaTextField(
                         value = memoryCloudPassword,
                         onValueChange = { memoryCloudPassword = it.take(128) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        placeholder = "Firebase खाते का पासवर्ड",
+                        placeholder = if (isEnglishUi) "Firebase account password" else "Firebase खाते का पासवर्ड",
                         secret = true
                     )
                     Row(
@@ -476,22 +476,22 @@ private fun SettingsScreenContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         NovaButton(
-                            text = "सिंक करें",
+                            text = if (isEnglishUi) "Sync" else "सिंक करें",
                             modifier = Modifier.weight(1f),
                             enabled = !memoryCloudBusy && PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
                             onClick = {
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
                                 memoryCloudBusy = true
-                                memoryCloudStatus = "एन्क्रिप्टेड बातचीत का सारांश अपलोड हो रहा है…"
+                                memoryCloudStatus = if (isEnglishUi) "Uploading encrypted conversation summary…" else "एन्क्रिप्टेड बातचीत का सारांश अपलोड हो रहा है…"
                                 settingsScope.launch {
                                     try {
                                         val result = withContext(Dispatchers.IO) {
                                             PersistentChatMemory.syncToCloud(context.applicationContext, true, account, secret)
                                         }
                                         memoryCloudStatus = result.fold(
-                                            { "बातचीत का सारांश एन्क्रिप्ट करके Firebase में सेव किया गया।" },
-                                            { "सिंक विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
+                                            { if (isEnglishUi) "Conversation summary encrypted and saved to Firebase." else "बातचीत का सारांश एन्क्रिप्ट करके Firebase में सेव किया गया।" },
+                                            { if (isEnglishUi) "Sync failed: ${it.localizedMessage ?: "Unknown error"}" else "सिंक विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                         )
                                     } finally {
                                         memoryCloudBusy = false
@@ -501,7 +501,7 @@ private fun SettingsScreenContent(
                             }
                         )
                         NovaButton(
-                            text = "रिस्टोर करें",
+                            text = if (isEnglishUi) "Restore" else "रिस्टोर करें",
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
                             enabled = PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
@@ -509,15 +509,15 @@ private fun SettingsScreenContent(
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
                                 memoryCloudBusy = true
-                                memoryCloudStatus = "बातचीत का सारांश डाउनलोड और डिक्रिप्ट हो रहा है…"
+                                memoryCloudStatus = if (isEnglishUi) "Downloading and decrypting conversation summary…" else "बातचीत का सारांश डाउनलोड और डिक्रिप्ट हो रहा है…"
                                 settingsScope.launch {
                                     try {
                                         val result = withContext(Dispatchers.IO) {
                                             PersistentChatMemory.restoreFromCloud(context.applicationContext, true, account, secret)
                                         }
                                         memoryCloudStatus = result.fold(
-                                            { found -> if (found) "बातचीत का सारांश एन्क्रिप्टेड लोकल मेमोरी में वापस लाया गया।" else "इस Firebase खाते के लिए बातचीत का कोई सारांश नहीं मिला।" },
-                                            { "रिस्टोर विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
+                                            { found -> if (isEnglishUi) { if (found) "Conversation summary restored to encrypted local memory." else "No conversation summary was found for this Firebase account." } else { if (found) "बातचीत का सारांश एन्क्रिप्टेड लोकल मेमोरी में वापस लाया गया।" else "इस Firebase खाते के लिए बातचीत का कोई सारांश नहीं मिला।" } },
+                                            { if (isEnglishUi) "Restore failed: ${it.localizedMessage ?: "Unknown error"}" else "रिस्टोर विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                         )
                                     } finally {
                                         memoryCloudBusy = false
@@ -528,7 +528,7 @@ private fun SettingsScreenContent(
                         )
                     }
                     NovaButton(
-                        text = "FIREBASE खाता बनाएँ",
+                        text = if (isEnglishUi) "CREATE FIREBASE ACCOUNT" else "FIREBASE खाता बनाएँ",
                         type = NovaButtonType.SECONDARY,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         enabled = !memoryCloudBusy && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
@@ -544,8 +544,8 @@ private fun SettingsScreenContent(
                                             .createAccount(account, secret)
                                     }
                                     memoryCloudStatus = result.fold(
-                                        { "Firebase खाता बन गया। अब आप बातचीत का सारांश सिंक या रिस्टोर कर सकते हैं।" },
-                                        { "खाता बनाना विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
+                                        { if (isEnglishUi) "Firebase account created. You can now sync or restore your conversation summary." else "Firebase खाता बन गया। अब आप बातचीत का सारांश सिंक या रिस्टोर कर सकते हैं।" },
+                                        { if (isEnglishUi) "Account creation failed: ${it.localizedMessage ?: "Unknown error"}" else "खाता बनाना विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                     )
                                 } finally {
                                     memoryCloudBusy = false
@@ -555,7 +555,7 @@ private fun SettingsScreenContent(
                         }
                     )
                     NovaButton(
-                        text = "FIREBASE कॉपी मिटाएँ",
+                        text = if (isEnglishUi) "DELETE FIREBASE COPY" else "FIREBASE कॉपी मिटाएँ",
                         type = NovaButtonType.TEXT,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
@@ -583,11 +583,11 @@ private fun SettingsScreenContent(
         }
 
         if (voiceActionError != null || voiceActionEntry?.state in setOf("EXECUTING", "FAILED")) {
-            NovaSectionHeader(title = "वॉइस कार्रवाई की जाँच")
+            NovaSectionHeader(title = if (isEnglishUi) "Voice action review" else "वॉइस कार्रवाई की जाँच")
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column {
                     Text(
-                        text = voiceActionError ?: "पिछली वॉइस कार्रवाई का परिणाम अभी पुष्ट नहीं है।",
+                        text = voiceActionError ?: if (isEnglishUi) "The previous voice action has not been confirmed yet." else "पिछली वॉइस कार्रवाई का परिणाम अभी पुष्ट नहीं है।",
                         color = if (voiceActionError != null) colors.error else colors.textPrimary,
                         fontSize = 13.sp
                     )
@@ -599,7 +599,7 @@ private fun SettingsScreenContent(
                             fontSize = 12.sp
                         )
                         Text(
-                            text = "पुष्टि करने से पहले लक्ष्य ऐप में स्वयं जाँचें। इससे कार्रवाई दोबारा नहीं चलेगी।",
+                            text = if (isEnglishUi) "Check the target app yourself before confirming. This will not run the action again." else "पुष्टि करने से पहले लक्ष्य ऐप में स्वयं जाँचें। इससे कार्रवाई दोबारा नहीं चलेगी।",
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )
@@ -971,7 +971,7 @@ private fun SettingsScreenContent(
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
-                    title = "${appState.assistantName} के बारे में",
+                    title = if (isEnglishUi) "About ${appState.assistantName}" else "${appState.assistantName} के बारे में",
                     subtitle = if (isEnglishUi) "Version, developer contact and copyright" else "वर्ज़न, डेवलपर संपर्क और कॉपीराइट",
                     icon = Icons.Default.Key,
                     onClick = { navController.navigate("about") }
@@ -1171,7 +1171,7 @@ private fun SettingsScreenContent(
             },
             dismissButton = {
                 NovaButton(
-                    text = "हटाएँ",
+                    text = if (isEnglishUi) "Remove" else "हटाएँ",
                     onClick = {
                         runCatching { VoiceGatewaySettings.clear(context) }
                             .onSuccess {
@@ -1341,7 +1341,7 @@ private fun SettingsScreenContent(
             },
             confirmButton = {
                 NovaButton(
-                    text = "बंद करें",
+                    text = if (isEnglishUi) "Close" else "बंद करें",
                     onClick = { showLanguageDialog = false },
                     type = NovaButtonType.TEXT
                 )
