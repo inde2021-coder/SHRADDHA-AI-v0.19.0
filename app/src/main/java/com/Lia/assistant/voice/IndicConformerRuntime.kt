@@ -123,6 +123,16 @@ object IndicConformerRuntime {
         val pack = packs.getValue(language)
         if (!pack.checksumsPinned) return Status(language, Availability.CHECKSUM_NOT_PINNED,
             "इस भाषा के model/token files के verified SHA-256 अभी pin नहीं हैं। सुरक्षा के लिए download/load रोका गया है।")
+        // Hindi ASR ships inside the APK. Provision it into app-private storage on
+        // the existing IO status path so the first microphone tap never asks users
+        // to open a model library or download the recognition pack.
+        if (language == Language.HINDI) {
+            val bundledInstall = runCatching { installBundled(context.applicationContext, language) }
+            bundledInstall.exceptionOrNull()?.let { error ->
+                return Status(language, Availability.MODEL_MISSING,
+                    "APK में मौजूद Hindi offline recognition model install नहीं हो सका: ${error.localizedMessage ?: "अज्ञात त्रुटि"}")
+            }
+        }
         val dir = modelDirectory(context, language)
         val model = File(dir, "model.int8.onnx")
         val tokens = File(dir, "tokens.txt")
