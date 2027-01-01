@@ -80,7 +80,9 @@ fun VoiceScreen(
     val isActive by VoiceSessionManager.isActive.collectAsState()
     val statusText by VoiceSessionManager.statusText.collectAsState()
     val lastError by VoiceSessionManager.lastError.collectAsState()
-    val offlineLanguage = IndicConformerRuntime.Language.HINDI
+    // The selected app language is only the initial offline session preference;
+    // VoiceSessionManager still auto-detects Hindi vs English for every utterance.
+    val offlineLanguage = if (isEnglishUi) IndicConformerRuntime.Language.ENGLISH else IndicConformerRuntime.Language.HINDI
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     val configuration = LocalConfiguration.current
