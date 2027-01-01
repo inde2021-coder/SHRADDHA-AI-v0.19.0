@@ -82,6 +82,7 @@ fun VoiceScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasKey by remember { mutableStateOf(VoiceGatewaySettings.isConfigured(context)) }
 
@@ -257,7 +258,7 @@ fun VoiceScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "बंद करें",
+                        contentDescription = if (isEnglishUi) "Close" else "बंद करें",
                         tint = colors.textPrimary
                     )
                 }
@@ -504,7 +505,7 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Text(
-                        text = "माइक्रोफ़ोन की अनुमति आवश्यक है",
+                        text = if (isEnglishUi) "Microphone permission is required" else "माइक्रोफ़ोन की अनुमति आवश्यक है",
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = 18.sp,
@@ -512,7 +513,7 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     NovaButton(
-                        text = "अनुमति दें",
+                        text = if (isEnglishUi) "Allow microphone" else "अनुमति दें",
                         onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                     )
                 } else {
@@ -603,20 +604,20 @@ fun VoiceScreen(
                         Icon(
                             imageVector = Icons.Default.Mic,
                             contentDescription = when {
-                                !isActive -> "Turn microphone on"
-                                state == NovaOrbState.CONNECTING -> "Cancel voice connection"
-                                state == NovaOrbState.ERROR -> "Stop voice session with an error"
-                                else -> "Turn microphone off"
+                                !isActive -> if (isEnglishUi) "Turn microphone on" else "माइक्रोफ़ोन चालू करें"
+                                state == NovaOrbState.CONNECTING -> if (isEnglishUi) "Cancel voice connection" else "वॉइस कनेक्शन रद्द करें"
+                                state == NovaOrbState.ERROR -> if (isEnglishUi) "Stop voice session with an error" else "त्रुटि वाली वॉइस सेवा बंद करें"
+                                else -> if (isEnglishUi) "Turn microphone off" else "माइक्रोफ़ोन बंद करें"
                             },
                             tint = if (microphoneReady) colors.accent else colors.textPrimary,
                             modifier = Modifier.size(26.dp)
                         )
                         Text(
                             text = when {
-                                !isActive -> "MICROPHONE OFF · TAP TO TURN ON"
-                                state == NovaOrbState.CONNECTING -> "CONNECTING · TAP TO CANCEL"
-                                state == NovaOrbState.ERROR -> "VOICE SESSION ERROR · TAP TO STOP"
-                                else -> "MICROPHONE ON · TAP TO TURN OFF"
+                                !isActive -> if (isEnglishUi) "MICROPHONE OFF · TAP TO TURN ON" else "माइक्रोफ़ोन बंद · चालू करने के लिए दबाएँ"
+                                state == NovaOrbState.CONNECTING -> if (isEnglishUi) "CONNECTING · TAP TO CANCEL" else "कनेक्ट हो रहा है · रद्द करने के लिए दबाएँ"
+                                state == NovaOrbState.ERROR -> if (isEnglishUi) "VOICE SESSION ERROR · TAP TO STOP" else "वॉइस में त्रुटि · बंद करने के लिए दबाएँ"
+                                else -> if (isEnglishUi) "MICROPHONE ON · TAP TO TURN OFF" else "माइक्रोफ़ोन चालू · बंद करने के लिए दबाएँ"
                             },
                             modifier = Modifier.weight(1f),
                             color = colors.textPrimary,
