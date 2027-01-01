@@ -52,6 +52,7 @@ private const val DEVELOPER_EMAIL = "inde2021@gmail.com"
 fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val assistantName = NovaPreferences.getString(
         context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME
     ).trim().ifBlank { AssistantBrand.FULL_NAME }
@@ -74,9 +75,9 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
-            Text("श्रद्धा AI के बारे में", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(if (isEnglishUi) "About Shraddha AI" else "श्रद्धा AI के बारे में", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -87,16 +88,16 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(assistantName, fontFamily = SerifFontFamily, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                Text("आपकी निजी AI सहायक", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text(if (isEnglishUi) "YOUR PERSONAL AI ASSISTANT" else "आपकी निजी AI सहायक", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("संस्करण ${details.first}  •  बिल्ड ${details.second}", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "Version ${details.first}  •  Build ${details.second}" else "संस्करण ${details.first}  •  बिल्ड ${details.second}", color = colors.textSecondary, fontSize = 12.sp)
             }
         }
 
         Spacer(Modifier.height(14.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text("निर्माता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text(if (isEnglishUi) "CREATOR" else "निर्माता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth()
@@ -108,17 +109,17 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 ) {
                     Image(
                         painter = painterResource(R.drawable.shraddha_developer),
-                        contentDescription = "श्रद्धा AI डेवलपर का पूरा चित्र",
+                        contentDescription = if (isEnglishUi) "Full portrait of the Shraddha AI developer" else "श्रद्धा AI डेवलपर का पूरा चित्र",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(DEVELOPER_NAME, color = colors.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
-                Text("संस्थापक और डेवलपर • श्रद्धा AI", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text(if (isEnglishUi) "Founder & Developer • Shraddha AI" else "संस्थापक और डेवलपर • श्रद्धा AI", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "श्रद्धा AI के निर्माता — आवाज़ आधारित सहायता, उपयोगी AI टूल और कनेक्टेड डिवाइस सुविधाएँ एक ही ऐप में उपलब्ध कराने का प्रयास।",
+                    if (isEnglishUi) "Creator of Shraddha AI — bringing voice assistance, useful AI tools and connected-device features together in one app." else "श्रद्धा AI के निर्माता — आवाज़ आधारित सहायता, उपयोगी AI टूल और कनेक्टेड डिवाइस सुविधाएँ एक ही ऐप में उपलब्ध कराने का प्रयास।",
                     color = colors.textSecondary, fontSize = 13.sp, lineHeight = 20.sp
                 )
                 Spacer(Modifier.height(12.dp))
@@ -129,45 +130,45 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
                 ) {
                     Icon(Icons.Default.Email, contentDescription = null, tint = colors.accent)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("डेवलपर से संपर्क", color = colors.textSecondary, fontSize = 12.sp)
+                        Text(if (isEnglishUi) "Contact developer" else "डेवलपर से संपर्क", color = colors.textSecondary, fontSize = 12.sp)
                         Text(DEVELOPER_EMAIL, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Icon(Icons.Default.ContentCopy, contentDescription = "ईमेल कॉपी करें", tint = colors.accent)
+                    Icon(Icons.Default.ContentCopy, contentDescription = if (isEnglishUi) "Copy email" else "ईमेल कॉपी करें", tint = colors.accent)
                 }
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        InfoCard("श्रद्धा AI के बारे में", Icons.Default.Info) {
+        InfoCard(if (isEnglishUi) "About Shraddha AI" else "श्रद्धा AI के बारे में", Icons.Default.Info) {
             Text(
-                "श्रद्धा AI हिंदी, Hinglish और English के लिए एक निजी सहायक के रूप में बनाई गई है। इसमें आवाज़ से बातचीत, AI चैट, मेमोरी और वैकल्पिक फोन व PC टूल शामिल हैं।",
+                if (isEnglishUi) "Shraddha AI is a personal assistant for Hindi, Hinglish and English. It includes voice conversations, AI chat, memory and optional phone and PC tools." else "श्रद्धा AI हिंदी, Hinglish और English के लिए एक निजी सहायक के रूप में बनाई गई है। इसमें आवाज़ से बातचीत, AI चैट, मेमोरी और वैकल्पिक फोन व PC टूल शामिल हैं।",
                 color = colors.textPrimary, fontSize = 13.sp, lineHeight = 20.sp
             )
         }
 
         Spacer(Modifier.height(12.dp))
-        InfoCard("श्रद्धा की सुविधाएँ", Icons.Default.Security) {
-            AboutBullet("आवाज़ से बोलें और जवाब सुनें")
-            AboutBullet("उपलब्ध AI प्रदाताओं से चैट करें")
-            AboutBullet("हिंदी, Hinglish और English में उपयोग करें")
-            AboutBullet("बातचीत का इतिहास और वैकल्पिक मेमोरी सुरक्षित रखें")
-            AboutBullet("Visual Lens और कैमरे से सहायता लें")
-            AboutBullet("Accessibility अनुमति से फोन और ऐप नियंत्रित करें")
-            AboutBullet("सहायता प्राप्त PC सुविधाओं के लिए Windows companion जोड़ें")
-            AboutBullet("सहायक का नाम, अवतार, आवाज़ और orb शैली बदलें")
-            Text("कुछ सुविधाओं के लिए अनुमति, सेटअप, इंटरनेट या अनुकूल डिवाइस आवश्यक है।", color = colors.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
+        InfoCard(if (isEnglishUi) "Shraddha AI features" else "श्रद्धा की सुविधाएँ", Icons.Default.Security) {
+            AboutBullet(if (isEnglishUi) "Speak naturally and hear replies" else "आवाज़ से बोलें और जवाब सुनें")
+            AboutBullet(if (isEnglishUi) "Chat with supported AI providers" else "उपलब्ध AI प्रदाताओं से चैट करें")
+            AboutBullet(if (isEnglishUi) "Use Hindi, Hinglish and English in conversations" else "हिंदी, Hinglish और English में उपयोग करें")
+            AboutBullet(if (isEnglishUi) "Keep conversation history and optional memory" else "बातचीत का इतिहास और वैकल्पिक मेमोरी सुरक्षित रखें")
+            AboutBullet(if (isEnglishUi) "Get help with Visual Lens and the camera" else "Visual Lens और कैमरे से सहायता लें")
+            AboutBullet(if (isEnglishUi) "Control phone features and apps with Accessibility permission" else "Accessibility अनुमति से फोन और ऐप नियंत्रित करें")
+            AboutBullet(if (isEnglishUi) "Connect the Windows companion for supported PC features" else "सहायता प्राप्त PC सुविधाओं के लिए Windows companion जोड़ें")
+            AboutBullet(if (isEnglishUi) "Customize the assistant name, avatar, voice and orb style" else "सहायक का नाम, अवतार, आवाज़ और orb शैली बदलें")
+            Text(if (isEnglishUi) "Some features require permissions, setup, an internet connection or a compatible device." else "कुछ सुविधाओं के लिए अनुमति, सेटअप, इंटरनेट या अनुकूल डिवाइस आवश्यक है।", color = colors.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
         }
 
         Spacer(Modifier.height(12.dp))
-        InfoCard("तकनीक और ऐप की जानकारी", Icons.Default.Code) {
-            AboutDetail("AI प्रदाता", "Gemini • OpenAI • Groq • Claude • Perplexity")
-            AboutDetail("भाषाएँ", "Hindi • Hinglish • English")
-            AboutDetail("ऐप ID", details.third)
-            AboutDetail("Android समर्थन", "Android 8.0 (API 26) और उससे नए संस्करण")
+        InfoCard(if (isEnglishUi) "Technology & app information" else "तकनीक और ऐप की जानकारी", Icons.Default.Code) {
+            AboutDetail(if (isEnglishUi) "AI providers" else "AI प्रदाता", "Gemini • OpenAI • Groq • Claude • Perplexity")
+            AboutDetail(if (isEnglishUi) "Conversation languages" else "भाषाएँ", "Hindi • Hinglish • English")
+            AboutDetail(if (isEnglishUi) "App ID" else "ऐप ID", details.third)
+            AboutDetail(if (isEnglishUi) "Android support" else "Android समर्थन", "Android 8.0 (API 26) and later")
         }
 
         Spacer(Modifier.height(14.dp))
-        Text("भारत में स्नेह से बनाया गया", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text(if (isEnglishUi) "MADE WITH CARE IN INDIA" else "भारत में स्नेह से बनाया गया", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(5.dp))
         Text("© 2026 Shrad Patel • Shraddha AI", color = colors.textSecondary, fontSize = 12.sp)
     }
@@ -209,5 +210,5 @@ private fun AboutDetail(label: String, value: String) {
 private fun copyDeveloperEmail(context: Context) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha AI developer email", DEVELOPER_EMAIL))
-    Toast.makeText(context, "डेवलपर का ईमेल कॉपी हो गया", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, if (context.resources.configuration.locales[0].language == "en") "Developer email copied" else "डेवलपर का ईमेल कॉपी हो गया", Toast.LENGTH_SHORT).show()
 }
