@@ -7,15 +7,12 @@
 - No Google/Android system TTS fallback, paid TTS API, hosted TTS endpoint, or TTS API key is used.
 - Once the voice pack is downloaded, speech synthesis runs locally and continues to work without internet.
 
-## One-time setup
+## Installation and first use
 
-1. Open the Voice screen and expand Offline Voice Library.
-2. Tap **Download Free Charvi Voice**.
-3. The app downloads about 10.3 MB of compressed ONNX model files and about 6.1 MB of English pronunciation data (about 16.4 MB total).
-4. Every model file is checked against a pinned SHA-256 hash. English G2P dictionaries are checked against their pinned Git blob hashes.
-5. Use **Listen Hindi** and **Listen English** to audition the installed voice.
-
-The model and dictionary files are stored in app-private storage, not bundled in the APK. A failed download is reported and can be retried; incomplete model staging files are not activated.
+- The APK build bundles the pinned ONNX model and English pronunciation dictionaries.
+- On the first Hindi or English speech request, the app copies the bundled files into app-private storage and verifies every model SHA-256 and dictionary Git blob hash before enabling Charvi.
+- This first-use installation does not download voice files or require internet access. Later speech synthesis runs locally.
+- If a bundled asset is missing or fails verification, Charvi is not activated; the app reports the failure and uses another available offline speech path.
 
 ## Language and cost boundaries
 
