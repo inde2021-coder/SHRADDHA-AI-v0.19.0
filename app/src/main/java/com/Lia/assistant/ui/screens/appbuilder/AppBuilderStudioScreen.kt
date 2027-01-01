@@ -60,7 +60,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         components = components.toList()
     )
     val encoded = if (components.isNotEmpty()) AppBuilderProjectCodec.encode(project) else Result.failure(IllegalStateException(if (isEnglishUi) "Add at least one component." else "कम से कम एक कंपोनेंट जोड़ें।"))
-    val generated = if (components.isNotEmpty()) AppBuilderProjectCodec.generateCompose(project) else Result.failure(IllegalStateException("कम से कम एक कंपोनेंट जोड़ें।"))
+    val generated = if (components.isNotEmpty()) AppBuilderProjectCodec.generateCompose(project) else Result.failure(IllegalStateException(if (isEnglishUi) "Add at least one component." else "कम से कम एक कंपोनेंट जोड़ें।"))
     val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val payload = encoded.getOrNull()
         if (uri != null && payload != null) {
@@ -126,7 +126,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         Text(if (isEnglishUi) "Build your screen with reusable Android UI components." else "दोबारा उपयोग होने वाले Android UI कंपोनेंट से अपनी स्क्रीन बनाएँ।")
         OutlinedTextField(projectName, { projectName = it.take(80) }, placeholder = { Text(if (isEnglishUi) "App / project name" else "ऐप / प्रोजेक्ट का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(screenTitle, { screenTitle = it.take(80) }, placeholder = { Text(if (isEnglishUi) "Screen title" else "स्क्रीन शीर्षक") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(packageName, { packageName = it.take(100) }, placeholder = { Text("उदाहरण: in.example.generated") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(packageName, { packageName = it.take(100) }, placeholder = { Text(if (isEnglishUi) "Example: in.example.generated" else "उदाहरण: in.example.generated") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
@@ -146,7 +146,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 components.forEachIndexed { index, item ->
                     when (item.type) {
                         AppComponent.Type.TEXT -> Text(item.label)
-                        AppComponent.Type.BUTTON -> Button(onClick = { status = "यह केवल प्रीव्यू है: ${item.action} एक्शन को अपने ऐप की लॉजिक से जोड़ें।" }) { Text(item.label) }
+                        AppComponent.Type.BUTTON -> Button(onClick = { status = if (isEnglishUi) "Preview only: connect the ${item.action} action to your app logic." else "यह केवल प्रीव्यू है: ${item.action} एक्शन को अपने ऐप की लॉजिक से जोड़ें।" }) { Text(item.label) }
                         AppComponent.Type.TEXT_FIELD -> OutlinedTextField(value = item.value, onValueChange = {}, label = { Text(item.label) }, enabled = false, modifier = Modifier.fillMaxWidth())
                         AppComponent.Type.SPACER -> Spacer(Modifier.height(12.dp))
                         AppComponent.Type.DIVIDER -> HorizontalDivider()
@@ -202,7 +202,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 val json = encoded.getOrElse { status = it.message ?: if (isEnglishUi) "Project validation failed." else "प्रोजेक्ट सत्यापन विफल।"; return@OutlinedButton }
                 store.put("app_builder_project_v1", json).onSuccess { status = if (isEnglishUi) "Project saved to encrypted device storage." else "प्रोजेक्ट डिवाइस की एन्क्रिप्टेड स्टोरेज में सेव हो गया।" }
                     .onFailure { status = (if (isEnglishUi) "Project save failed: " else "प्रोजेक्ट सेव विफल: ") + it.message }
-            }, enabled = encoded.isSuccess, modifier = Modifier.fillMaxWidth()) { Text("डिवाइस पर सेव करें") }
+            }, enabled = encoded.isSuccess, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Save on device" else "डिवाइस पर सेव करें") }
             OutlinedButton(onClick = {
                 val raw = store.get("app_builder_project_v1").getOrElse { status = it.message ?: if (isEnglishUi) "Project load failed." else "प्रोजेक्ट लोड विफल।"; return@OutlinedButton }
                 if (raw.isBlank()) status = if (isEnglishUi) "No saved App Builder project was found." else "कोई सेव किया हुआ App Builder प्रोजेक्ट नहीं मिला।"
@@ -214,18 +214,18 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                     components.addAll(saved.components)
                     status = if (isEnglishUi) "Encrypted project loaded." else "एन्क्रिप्टेड प्रोजेक्ट लोड हो गया।"
                 }.onFailure { status = (if (isEnglishUi) "Saved project is invalid: " else "सेव किया गया प्रोजेक्ट अमान्य है: ") + it.message }
-            }, modifier = Modifier.fillMaxWidth()) { Text("सेव प्रोजेक्ट खोलें") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Open saved project" else "सेव प्रोजेक्ट खोलें") }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { showCode = !showCode }, modifier = Modifier.fillMaxWidth()) { Text(if (showCode) { if (isEnglishUi) "Hide code" else "कोड छिपाएँ" } else { if (isEnglishUi) "View code" else "कोड देखें" }) }
             Button(onClick = {
-                val json = encoded.getOrElse { status = it.message ?: "प्रोजेक्ट सत्यापन विफल।"; return@Button }
+                val json = encoded.getOrElse { status = it.message ?: if (isEnglishUi) "Project validation failed." else "प्रोजेक्ट सत्यापन विफल।"; return@Button }
                 val source = generated.getOrElse { status = it.message ?: if (isEnglishUi) "Could not generate code." else "कोड जनरेट नहीं हो सका।"; return@Button }
                 onExport(json, source)
                 jsonExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}.shraddha.json")
             }, enabled = encoded.isSuccess && generated.isSuccess, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Export JSON" else "JSON एक्सपोर्ट करें") }
             OutlinedButton(onClick = {
-                generated.getOrElse { status = it.message ?: "कोड जनरेट नहीं हो सका।"; return@OutlinedButton }
+                generated.getOrElse { status = it.message ?: if (isEnglishUi) "Could not generate code." else "कोड जनरेट नहीं हो सका।"; return@OutlinedButton }
                 sourceExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}Screen.kt")
             }, enabled = generated.isSuccess, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Export Kotlin" else "Kotlin एक्सपोर्ट करें") }
             Button(onClick = {
