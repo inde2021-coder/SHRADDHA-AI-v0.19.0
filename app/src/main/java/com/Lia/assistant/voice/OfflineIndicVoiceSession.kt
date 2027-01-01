@@ -72,6 +72,10 @@ class OfflineIndicVoiceSession(
         failureMessage: String
     ) {
         if (muted || !running.get() || sessionEpoch.get() != epoch) return
+        // Keep the voice orb in SPEAKING while Charvi/Piper/Android offline TTS
+        // is actually playing. VoiceSessionManager maps this shared status to the
+        // speaking state and returns to LISTENING on the completion status below.
+        emitStatus("Speaking with local Shraddha voice...")
         scope.launch {
             val charviLanguage = when (language) {
                 OfflineShraddhaVoiceRuntime.Language.HINDI -> "hi"
