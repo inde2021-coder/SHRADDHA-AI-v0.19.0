@@ -635,26 +635,26 @@ fun CadExportScreen(navController: NavController) {
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("4. मॉडल निरीक्षण")
+                Text(if (isEnglishUi) "4. Model Inspection" else "4. मॉडल निरीक्षण")
                 val current = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
-                if (current == null) Text(if (sceneObjects.isNotEmpty()) "इस सीन में कोई दिखाई देने वाला ऑब्जेक्ट नहीं है।" else "कोई मॉडल लोड नहीं है।")
+                if (current == null) Text(if (sceneObjects.isNotEmpty()) { if (isEnglishUi) "There are no visible objects in this scene." else "इस सीन में कोई दिखाई देने वाला ऑब्जेक्ट नहीं है।" } else { if (isEnglishUi) "No model is loaded." else "कोई मॉडल लोड नहीं है।" })
                 else {
-                    Text("कैमरा घुमाएँ / दृश्य रोटेशन")
+                    Text(if (isEnglishUi) "Rotate Camera / View" else "कैमरा घुमाएँ / दृश्य रोटेशन")
                     Slider(value = cameraYaw, onValueChange = { cameraYaw = it }, valueRange = 0f..360f)
                     CadMeshPreview(current, cameraYaw)
-                    Text("नाम: ${current.name}")
-                    Text("वर्टिस: ${current.vertices.size}")
-                    Text("ट्रायंगल: ${current.triangles.size}")
+                    Text(if (isEnglishUi) "Name: ${current.name}" else "नाम: ${current.name}")
+                    Text(if (isEnglishUi) "Vertices: ${current.vertices.size}" else "वर्टिस: ${current.vertices.size}")
+                    Text(if (isEnglishUi) "Triangles: ${current.triangles.size}" else "ट्रायंगल: ${current.triangles.size}")
                     val xs = current.vertices.map { it.x }; val ys = current.vertices.map { it.y }; val zs = current.vertices.map { it.z }
-                    Text("X सीमा: ${"%.3f".format(xs.minOrNull())} … ${"%.3f".format(xs.maxOrNull())}")
-                    Text("Y सीमा: ${"%.3f".format(ys.minOrNull())} … ${"%.3f".format(ys.maxOrNull())}")
-                    Text("Z सीमा: ${"%.3f".format(zs.minOrNull())} … ${"%.3f".format(zs.maxOrNull())}")
+                    Text(if (isEnglishUi) "X bounds: ${"%.3f".format(xs.minOrNull())} … ${"%.3f".format(xs.maxOrNull())}" else "X सीमा: ${"%.3f".format(xs.minOrNull())} … ${"%.3f".format(xs.maxOrNull())}")
+                    Text(if (isEnglishUi) "Y bounds: ${"%.3f".format(ys.minOrNull())} … ${"%.3f".format(ys.maxOrNull())}" else "Y सीमा: ${"%.3f".format(ys.minOrNull())} … ${"%.3f".format(ys.maxOrNull())}")
+                    Text(if (isEnglishUi) "Z bounds: ${"%.3f".format(zs.minOrNull())} … ${"%.3f".format(zs.maxOrNull())}" else "Z सीमा: ${"%.3f".format(zs.minOrNull())} … ${"%.3f".format(zs.maxOrNull())}")
                 }
             }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("5. एक्सपोर्ट")
+                Text(if (isEnglishUi) "5. Export" else "5. एक्सपोर्ट")
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                     CadExportFormat.values().forEach { format ->
                         if (pendingFormat == format) Button(onClick = { pendingFormat = format }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(format.extension.uppercase()) }
@@ -662,7 +662,7 @@ fun CadExportScreen(navController: NavController) {
                     }
                 }
                 Button(onClick = { saveExport.launch("${modelName.ifBlank { "shraddha_model" }}.${pendingFormat.extension}") }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("${pendingFormat.extension.uppercase()} एक्सपोर्ट करें")
+                    Text(if (isEnglishUi) "Export ${pendingFormat.extension.uppercase()}" else "${pendingFormat.extension.uppercase()} एक्सपोर्ट करें")
                 }
             }
         }
