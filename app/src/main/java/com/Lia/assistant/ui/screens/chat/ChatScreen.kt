@@ -142,7 +142,7 @@ fun ChatScreen(
             messages.add(ChatMessage(text = gitaLesson, isUser = false))
             MobileSpeechOutput.speak(context, gitaLesson, "HINDI", LanguagePreference.HINDI) { result ->
                 result.exceptionOrNull()?.let { error ->
-                    android.widget.Toast.makeText(context, error.localizedMessage ?: "ऑफलाइन आवाज़ उपलब्ध नहीं है।", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(context, error.localizedMessage ?: if (isEnglishUi) "Offline voice is unavailable." else "ऑफलाइन आवाज़ उपलब्ध नहीं है।", android.widget.Toast.LENGTH_LONG).show()
                 }
             }
             return
@@ -162,7 +162,7 @@ fun ChatScreen(
             messages.add(
                 ChatMessage(
                     text = offlineCommand.message.ifBlank {
-                        "ऑफलाइन कमांड पहचानी गई। कार्रवाई से पहले Operator स्क्रीन पर पुष्टि करें।"
+                        if (isEnglishUi) "Offline command recognized. Confirm it on the Operator screen before running it." else "ऑफलाइन कमांड पहचानी गई। कार्रवाई से पहले Operator स्क्रीन पर पुष्टि करें।"
                     },
                     isUser = false
                 )
@@ -177,7 +177,7 @@ fun ChatScreen(
             }.onFailure {
                 messages.add(
                     ChatMessage(
-                        text = "कमांड पहचानी गई, लेकिन Operator स्क्रीन नहीं खुल सकी: ${it.localizedMessage ?: "अज्ञात त्रुटि"}",
+                        text = if (isEnglishUi) "Command recognized, but the Operator screen could not be opened: ${it.localizedMessage ?: "Unknown error"}" else "कमांड पहचानी गई, लेकिन Operator स्क्रीन नहीं खुल सकी: ${it.localizedMessage ?: "अज्ञात त्रुटि"}",
                         isUser = false,
                         isError = true
                     )
@@ -191,7 +191,7 @@ fun ChatScreen(
         if (forgePrompt != null) {
             messages.add(
                 ChatMessage(
-                    text = "Website Forge खोला जा रहा है: \"$forgePrompt\"...",
+                    text = if (isEnglishUi) "Opening Website Forge: \"$forgePrompt\"..." else "Website Forge खोला जा रहा है: \"$forgePrompt\"...",
                     isUser = false
                 )
             )
@@ -353,7 +353,7 @@ fun ChatScreen(
                                 speechResult.exceptionOrNull()?.let { error ->
                                     android.widget.Toast.makeText(
                                         context,
-                                        error.localizedMessage ?: "ऑफलाइन आवाज़ अभी तैयार नहीं है। Install the phone voice data.",
+                                        error.localizedMessage ?: if (isEnglishUi) "Offline voice is not ready yet. Install the phone voice data." else "ऑफलाइन आवाज़ अभी तैयार नहीं है। फोन का voice data install करें।",
                                         android.widget.Toast.LENGTH_LONG
                                     ).show()
                                 }
