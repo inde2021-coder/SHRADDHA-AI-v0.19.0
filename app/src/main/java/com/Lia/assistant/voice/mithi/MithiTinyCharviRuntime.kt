@@ -61,7 +61,7 @@ object MithiTinyCharviRuntime {
         var local=engine
         if(local==null||!local.isInitialized()) {
             check(MithiTinyAssetManager.isInstalled(context)) {
-                "Free Charvi voice is not installed. Open Voice > Offline Voice Library and download the model first."
+                "Bundled Charvi Hindi-English voice is not installed or failed integrity verification."
             }
             local=MithiTinyCharviEngine(context)
             check(local.initialize()) { "Charvi ONNX model could not initialize." }
