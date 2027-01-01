@@ -253,11 +253,11 @@ class OfflineIndicVoiceSession(
                 val operatorCommand = OfflineUniversalCommandParser.parse(transcript)
                 if (commandProposal != null || operatorCommand.step != null) {
                     if (commandRepeatGate.shouldSuppress(transcript)) {
-                        emitStatus("यह command अभी-अभी पहचानी गई थी; duplicate review रोका गया है। Microphone चालू है।")
+                        emitStatus(if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) "This command was just recognized; duplicate review was suppressed. The microphone is still listening." else "यह command अभी-अभी पहचानी गई थी; duplicate review रोका गया है। Microphone चालू है।")
                         return@launch
                     }
                     val recognizedSummary = commandProposal?.summary ?: operatorCommand.message
-                    val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
+                    val proposalText = if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) "Offline command recognized: $recognizedSummary. Explicit permission and confirmation are required before it can run." else "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
                     emitBrainResponse(proposalText)
                     speakLocally(context, proposalText, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
@@ -273,7 +273,7 @@ class OfflineIndicVoiceSession(
                                 putExtra("mobile_voice_command", transcript)
                             })
                         }.onSuccess {
-                            emitStatus("Offline command ready • review it and tap कमांड चलाएँ to confirm")
+                            emitStatus(if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) "Offline command is ready • review it and tap Run Command to confirm" else "Offline command ready • review it and tap कमांड चलाएँ to confirm")
                         }.onFailure {
                             emitStatus("Offline command recognized • open Operator to review and confirm")
                         }
@@ -287,13 +287,10 @@ class OfflineIndicVoiceSession(
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
                     .getString(MODEL_PATH_KEY, "").orEmpty()
                 if (modelPath.isBlank() || !File(modelPath).isFile) {
-                    val notice = when (language) {
-                        IndicConformerRuntime.Language.MARATHI ->
-                            "तुमचे बोलणे मला ऐकू आले. माझे ऑफलाइन AI मॉडेल अजून स्थापित झालेले नाही. कृपया सेटिंग्जमधून मॉडेल स्थापित करा."
-                        IndicConformerRuntime.Language.SANSKRIT ->
-                            "भवतः वचनं मया श्रुतम्। मम स्थानीयं कृत्रिमबुद्धिमत्तामॉडेल अद्यापि स्थापितं नास्ति। कृपया तत् संस्थापयतु।"
-                        else ->
-                            "आपकी बात मुझे सुनाई दी। मेरा Offline AI model अभी install नहीं है। कृपया Settings में जाकर Offline AI model install करें, फिर मैं पूरा जवाब दे पाऊँगी।"
+                    val notice = if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) {
+                        "I heard you. Shraddha’s offline AI brain model is not installed yet, so I cannot prepare a full answer offline. Please install the offline AI model in Settings."
+                    } else {
+                        "आपकी बात मुझे सुनाई दी। Shraddha का Offline AI model अभी install नहीं है, इसलिए मैं पूरा जवाब तैयार नहीं कर पा रही हूँ। कृपया Settings में जाकर Offline AI model install करें।"
                     }
                     emitBrainResponse(notice)
                     speakLocally(context, notice, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
@@ -328,7 +325,7 @@ class OfflineIndicVoiceSession(
                 if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
                 if (!brainOutcome.successful || brainOutcome.usedCloud) {
                     val fallbackText = brainOutcome.text.ifBlank {
-                        "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
+                        if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) "Sorry, my offline AI model could not prepare an answer. Please try again." else "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
                     }
                     emitBrainResponse(fallbackText)
                     speakLocally(context, fallbackText, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
