@@ -19,14 +19,14 @@ Settings में App Language से Hindi या English चुनें। �
 
 ## 4. आवाज़ से बातचीत
 माइक्रोफोन दबाकर बोलें। पहली बार Android माइक्रोफोन अनुमति माँग सकता है। शांत जगह में स्पष्ट बोलें और मीडिया वॉल्यूम बढ़ा रखें।
-ऑफलाइन आवाज़ उपलब्ध होने के लिए संबंधित voice model या फोन की offline TTS voice installed होना आवश्यक है। नेटवर्क से चलने वाली आवाज़ के लिए Online AI/voice consent और सही provider configuration भी आवश्यक हो सकती है। केवल microphone दबाने से voice model डाउनलोड नहीं होता।
+ऐप के इस build में Hindi-English Charvi offline बोलने वाला मॉडल तथा Hindi और English offline speech-recognition मॉडल APK में शामिल हैं। पहली बार संबंधित सुविधा उपयोग करने पर ऐप उन्हें अपने private storage में कॉपी करके integrity जाँचता है; इसके लिए अलग voice-pack screen खोलने या मॉडल डाउनलोड करने की जरूरत नहीं होनी चाहिए। फोन पर पहली बार तैयारी में कुछ समय और storage लग सकता है। नेटवर्क से चलने वाली voice बातचीत के लिए Online AI consent और सही provider configuration अलग से आवश्यक हैं।
 
 ## 5. Online AI और Gemini
 Online AI बंद होने पर आपका संदेश किसी cloud provider को नहीं भेजा जाता। इसे चालू करने के लिए Settings → Connections → Allow Online AI में अपनी सहमति दें। चालू करने पर चुने गए provider को prompt भेजा जा सकता है और उसके शुल्क/सीमाएँ लागू हो सकती हैं।
 Gemini उत्तर न दे तो इंटरनेट, Online AI consent, चुना हुआ provider और API key/configuration जाँचें। निजी API key या token किसी को न भेजें।
 
 ## 6. Offline और online सुविधाओं का अंतर
-Offline सुविधा फोन में उपलब्ध मॉडल/डेटा से चलती है और नेटवर्क के बिना भी काम कर सकती है। Online सुविधा नेटवर्क और अनुमति पर निर्भर है। किसी voice model या library का नाम सूची में होना इस बात का प्रमाण नहीं कि वह फोन में install है।
+Offline सुविधा फोन में उपलब्ध मॉडल/डेटा से चलती है और नेटवर्क के बिना भी काम कर सकती है। इस build में Hindi-English offline voice और speech-recognition मॉडल APK में bundled हैं तथा पहली जरूरत पर private storage में integrity जाँच के साथ तैयार होते हैं। Online सुविधा नेटवर्क और स्पष्ट अनुमति पर निर्भर है।
 
 ## 7. Library
 Library में उपलब्ध संसाधनों को आवश्यकता होने पर खोजें। डाउनलोड/इंस्टॉल करने से पहले स्रोत, लाइसेंस, आवश्यक storage और network data जाँचें। उदाहरण: “OpenCV library download करो।” ऐप यदि आधिकारिक resource page खोले तो डाउनलोड पूरा करने के लिए उस पेज के निर्देश अलग से पूरे करें।
