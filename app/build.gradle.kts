@@ -34,8 +34,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "in.shraddha.ai.test.SandboxOnlyAndroidJUnitRunner"
-        versionCode = 22
-        versionName = "0.19.2"
+        versionCode = 23
+        versionName = "0.19.3"
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfigValue("FIREBASE_API_KEY").ifBlank { "AIzaSyA84S0TYemtRmhz81XmepCCsxkALjFM-rw" }}\"")
         // Public trust configuration only; private release keys remain outside the repository.
         buildConfigField("String", "RELEASE_ROOT_KEY_ID", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_KEY_ID")}\"")
