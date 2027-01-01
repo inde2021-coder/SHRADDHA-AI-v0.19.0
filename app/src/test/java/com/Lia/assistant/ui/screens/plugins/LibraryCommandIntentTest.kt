@@ -11,12 +11,21 @@ class LibraryCommandIntentTest {
         assertNull(LibraryCommandIntent.requestedName("लाइब्रेरी क्या होती है?"))
         assertNull(LibraryCommandIntent.requestedName("मुझे बताओ लाइब्रेरी डाउनलोड कैसे करें"))
         assertNull(LibraryCommandIntent.requestedName("Can you explain library download?"))
+        assertNull(LibraryCommandIntent.requestedName("How do I download OpenCV library"))
     }
+
     @Test fun explicitCommandsRequireName() {
         assertEquals("opencv", LibraryCommandIntent.requestedName("Download OpenCV library"))
         assertEquals("opencv", LibraryCommandIntent.requestedName("डाउनलोड OpenCV लाइब्रेरी करो"))
         assertEquals("opencv", LibraryCommandIntent.requestedName("Download OpenCV library karo"))
         assertEquals("opencv", LibraryCommandIntent.requestedName("Please download OpenCV library"))
         assertEquals("", LibraryCommandIntent.requestedName("Download library"))
+    }
+
+    @Test fun nounFirstHindiAndHinglishCommandsAreRecognized() {
+        assertEquals("opencv", LibraryCommandIntent.requestedName("OpenCV लाइब्रेरी डाउनलोड करो"))
+        assertEquals("opencv", LibraryCommandIntent.requestedName("लाइब्रेरी OpenCV डाउनलोड करो"))
+        assertEquals("opencv", LibraryCommandIntent.requestedName("OpenCV library download kar do"))
+        assertEquals("opencv", LibraryCommandIntent.requestedName("OpenCV library install kijiye"))
     }
 }
