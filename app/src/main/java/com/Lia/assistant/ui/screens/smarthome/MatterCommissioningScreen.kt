@@ -58,7 +58,7 @@ fun MatterCommissioningScreen(navController: NavController) {
             pairingPayload = ""
         }.onFailure { error ->
             status = if (error is ApiException) {
-                "Matter commissioning was not completed (Google Play services status " + error.statusCode + "). Check Wi-Fi, Bluetooth and device setup mode before retrying."
+                if (isEnglishUi) "Matter commissioning was not completed (Google Play services status " + error.statusCode + "). Check Wi-Fi, Bluetooth and device setup mode before retrying." else "Matter कमीशनिंग पूरी नहीं हुई (Google Play services स्थिति " + error.statusCode + ")। दोबारा प्रयास करने से पहले Wi-Fi, Bluetooth और डिवाइस का सेटअप मोड जाँचें।"
             } else {
                 (if (isEnglishUi) "Matter commissioning was cancelled or failed: " else "Matter कमीशनिंग रद्द हुई या विफल रही: ") + (error.localizedMessage ?: if (isEnglishUi) "Unknown error" else "अज्ञात त्रुटि")
             }
@@ -68,7 +68,7 @@ fun MatterCommissioningScreen(navController: NavController) {
     fun startCommissioning() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
             busy = false
-            status = "Native Matter commissioning requires Android 8.1 (API 27) or newer. This device's Android version is below the supported level."
+            status = if (isEnglishUi) "Native Matter commissioning requires Android 8.1 (API 27) or newer. This device's Android version is below the supported level." else "Native Matter commissioning के लिए Android 8.1 (API 27) या नया संस्करण चाहिए। इस डिवाइस का Android संस्करण समर्थित स्तर से पुराना है।"
             return
         }
         val payload = pairingPayload.trim().takeIf { it.isNotEmpty() }
@@ -88,7 +88,7 @@ fun MatterCommissioningScreen(navController: NavController) {
             builder.build()
         }.getOrElse {
             busy = false
-            status = "Could not create the Matter commissioning request: " + (it.localizedMessage ?: "invalid setup payload")
+            status = (if (isEnglishUi) "Could not create the Matter commissioning request: " else "Matter कमीशनिंग अनुरोध नहीं बन सका: ") + (it.localizedMessage ?: if (isEnglishUi) "invalid setup payload" else "अमान्य सेटअप कोड")
             return
         }
         Matter.getCommissioningClient(context)
@@ -98,12 +98,12 @@ fun MatterCommissioningScreen(navController: NavController) {
                     commissioningLauncher.launch(IntentSenderRequest.Builder(sender).build())
                 }.onFailure {
                     busy = false
-                    status = "Could not open the Google Play services commissioning screen: " + (it.localizedMessage ?: "unknown error")
+                    status = (if (isEnglishUi) "Could not open the Google Play services commissioning screen: " else "Google Play services की कमीशनिंग स्क्रीन नहीं खुली: ") + (it.localizedMessage ?: if (isEnglishUi) "unknown error" else "अज्ञात त्रुटि")
                 }
             }
             .addOnFailureListener { error ->
                 busy = false
-                status = "Google Matter service unavailable or commissioning failed: " + (error.localizedMessage ?: error.javaClass.simpleName)
+                status = (if (isEnglishUi) "Google Matter service unavailable or commissioning failed: " else "Google Matter सेवा उपलब्ध नहीं है या कमीशनिंग विफल हुई: ") + (error.localizedMessage ?: error.javaClass.simpleName)
             }
     }
 
