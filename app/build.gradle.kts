@@ -120,6 +120,66 @@ val prepareMainAssets = tasks.register<Sync>("prepareMainAssets") {
     into(filteredMainAssets)
 }
 
+/**
+ * Download the exact, license-noticed Charvi model and English G2P dictionaries
+ * at build time, verify their pinned digests, and package them as APK assets.
+ * Runtime installation copies these assets to app-private storage; speech never
+ * needs a network connection to acquire the voice pack.
+ */
+val bundledCharviAssets = tasks.register("bundledCharviAssets") {
+    val out = layout.buildDirectory.dir("verified-charvi-assets")
+    outputs.dir(out)
+    doLast {
+        val root = out.get().asFile
+        val model = File(root, "mithi_tiny")
+        val g2p = File(model, "g2p")
+        check(g2p.mkdirs() || g2p.isDirectory)
+        data class Asset(val path: String, val url: String, val size: Long, val hash: String, val gitBlob: Boolean = false)
+        val revision = "7015ece3e202cac76dfb12e1c73bf8225570666a"
+        val modelAssets = listOf(
+            Asset("config.json","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/config.json",3775,"289b6b49595d7620f3666b2b827fd627997ac4c0349cd32c6c2741bafee40b38"),
+            Asset("decoder.onnx.gz","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/decoder.onnx.gz",6915215,"79c4778baf7ba5fe7eb6e866302b7bd8ee40293e64d2816fa10ff107b3ae8d12"),
+            Asset("depth.bin.gz","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/depth.bin.gz",615166,"1b0ed26b1077b841014246949f5aeae2b26cb72facf6a67f563585ca4e64b84b"),
+            Asset("depth.json","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/depth.json",8596,"b3bdd65a8544a6abb143df1013857df71dcaa89c0767620c591dbd8c6d22f337"),
+            Asset("mithi.json","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/mithi.json",5118,"7d488d209a04528f19cd3e3d1dc410dcee12b87e8b9f37195415213c55836a59"),
+            Asset("reader.onnx.gz","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/reader.onnx.gz",934318,"bc7ecf52d343fb3a1fcc484c0124fd8de9cc4d49e44becf3c8d54c5b61680a17"),
+            Asset("voices.json","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/voices.json",5373,"5c7e1b11c6df8a28ef07040177d9213c16a2a46e2e5f4783c2175e54e7fc7090"),
+            Asset("word_encoder.onnx.gz","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/word_encoder.onnx.gz",494120,"04ef0bb28cf4b7167e6df0d52285636ce296df4934de245b86c69bf3beb7cd64"),
+            Asset("writer_kv.onnx.gz","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/writer_kv.onnx.gz",1168452,"df96fd864b7fb721538f5caf4d01c783e6d8e67e0ac2f120b0fc4af496b86229"),
+            Asset("writer_mem.onnx.gz","https://huggingface.co/Oomni/mithi-tiny/resolve/$revision/onnx/writer_mem.onnx.gz",147445,"2e69eb098a6de135f2351459189183961f55d9b2e7fc6994a32972561bfc9767")
+        )
+        val dictionaries = listOf(
+            Asset("us_gold.json","https://raw.githubusercontent.com/siva-sub/NekoSpeak/758a327e60f99e5849eeaf5910432c73e964a1fc/app/src/main/assets/misaki/data/us_gold.json",3000469,"8ef4bdc43cf8e29a8d259e674f3c3d60e1b0376b",true),
+            Asset("us_silver.json","https://raw.githubusercontent.com/siva-sub/NekoSpeak/758a327e60f99e5849eeaf5910432c73e964a1fc/app/src/main/assets/misaki/data/us_silver.json",3099517,"121ba0c4a4ed40d284a58f9fd1fcaa2003613df0",true)
+        )
+        fun digest(file: File, size: Long, gitBlob: Boolean): String {
+            val md = MessageDigest.getInstance(if (gitBlob) "SHA-1" else "SHA-256")
+            if (gitBlob) md.update("blob $size\\u0000".toByteArray(Charsets.UTF_8))
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) { val n = input.read(buffer); if (n < 0) break; md.update(buffer, 0, n) }
+            }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        (modelAssets + dictionaries).forEach { asset ->
+            val target = if (asset in dictionaries) File(g2p, asset.path) else File(model, asset.path)
+            if (!target.isFile || target.length() != asset.size || digest(target, asset.size, asset.gitBlob) != asset.hash) {
+                target.parentFile.mkdirs()
+                val temp = File(target.parentFile, target.name + ".part")
+                try {
+                    URL(asset.url).openConnection().apply { connectTimeout = 30000; readTimeout = 180000 }
+                        .getInputStream().use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                    check(temp.length() == asset.size && digest(temp, asset.size, asset.gitBlob) == asset.hash) {
+                        "Charvi asset verification failed: ${asset.path}"
+                    }
+                    if (target.exists()) check(target.delete())
+                    check(temp.renameTo(target))
+                } finally { temp.delete() }
+            }
+        }
+    }
+}
+
 /*
  * Charvi's model and English G2P dictionaries are bundled in the APK so the
  * first offline speech request never needs a network download. Every artifact
@@ -325,6 +385,11 @@ val bundledEnglishAsr = tasks.register("bundledEnglishAsr") {
 prepareMainAssets.configure {
     dependsOn(bundledEnglishAsr)
     from(layout.buildDirectory.dir("verified-english-asr")) { into("bundled-en-asr") }
+}
+
+prepareMainAssets.configure {
+    dependsOn(bundledCharviAssets)
+    from(layout.buildDirectory.dir("verified-charvi-assets"))
 }
 
 configurations.configureEach {
