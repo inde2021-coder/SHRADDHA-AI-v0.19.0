@@ -329,7 +329,7 @@ fun DeviceCenterScreen(navController: NavController) {
             NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = deviceUi(isEnglishUi, "इस डिवाइस का नाम", "Device name"))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
-                    text = if (busy) "कनेक्ट हो रहा है…" else "सेशन बनाएँ",
+                    text = if (busy) deviceUi(isEnglishUi, "कनेक्ट हो रहा है…", "Connecting…") else "सेशन बनाएँ",
                     onClick = {
                         if (!baseUrl.trim().startsWith("https://")) {
                             status = deviceUi(isEnglishUi, "केवल HTTPS relay URL स्वीकार किया जाता है।", "Only HTTPS relay URLs are accepted.")
@@ -419,10 +419,10 @@ fun DeviceCenterScreen(navController: NavController) {
                         Column(Modifier.weight(1f)) {
                             Text(peer.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             Text(peer.id, color = colors.textTertiary, fontSize = 12.sp)
-                            Text(if (peer.online) "ऑनलाइन" else "ऑफ़लाइन", color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
+                            Text(if (peer.online) deviceUi(isEnglishUi, "ऑनलाइन", "Online") else deviceUi(isEnglishUi, "ऑफ़लाइन", "Offline"), color = if (peer.online) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
                         }
                         NovaButton(
-                            text = if (selectedPeerId == peer.id) "चुना गया" else "चुनें",
+                            text = if (selectedPeerId == peer.id) deviceUi(isEnglishUi, "चुना गया", "Selected") else deviceUi(isEnglishUi, "चुनें", "Select"),
                             onClick = { selectedPeerId = peer.id },
                             type = if (selectedPeerId == peer.id) NovaButtonType.PRIMARY else NovaButtonType.SECONDARY
                         )
@@ -436,7 +436,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 Text(deviceUi(isEnglishUi, "कनेक्टेड डिवाइस", "Connected devices"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(peer.name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (peerTrusted) "सुरक्षित लिंक सत्यापित" else "पहले दोनों devices पर एक जैसा security fingerprint verify करें।",
+                    if (peerTrusted) deviceUi(isEnglishUi, "सुरक्षित लिंक सत्यापित", "Secure link verified") else deviceUi(isEnglishUi, "पहले दोनों devices पर एक जैसा security fingerprint verify करें।", "First verify that the security fingerprint matches on both devices."),
                     color = if (peerTrusted) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp
                 )
                 NovaButton(
@@ -519,7 +519,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                     for ((index, action) in actions.withIndex()) {
                                         while (pcWorkflowPaused && !pcWorkflowCancelled) delay(100)
                                         if (pcWorkflowCancelled) {
-                                            status = "PC workflow रद्द किया गया। आगे का कोई step नहीं भेजा गया।"
+                                            status = deviceUi(isEnglishUi, "PC workflow रद्द किया गया। आगे का कोई step नहीं भेजा गया।", "PC workflow cancelled. No further step was sent.")
                                             stopped = true
                                             break
                                         }
@@ -626,7 +626,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("हर टास्क एन्क्रिप्टेड डिवाइस चैनल से भेजा जाता है और 15 मिनट में समाप्त हो जाता है। दूसरे डिवाइस पर इसे अलग से स्वीकार या अस्वीकार करना होगा; कोई टास्क अपने-आप नहीं चलता।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(deviceUi(isEnglishUi, "हर टास्क एन्क्रिप्टेड डिवाइस चैनल से भेजा जाता है और 15 मिनट में समाप्त हो जाता है। दूसरे डिवाइस पर इसे अलग से स्वीकार या अस्वीकार करना होगा; कोई टास्क अपने-आप नहीं चलता।", "Each task is sent over an encrypted device channel and expires after 15 minutes. It must be separately accepted or declined on the other device; no task runs automatically."), color = colors.textSecondary, fontSize = 12.sp)
                 Text(deviceUi(isEnglishUi, "ऑफ़लाइन अनुवाद • WINDOWS PC", "OFFLINE TRANSLATION • WINDOWS PC"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = deviceUi(isEnglishUi, "अनुवाद के लिए टेक्स्ट लिखें (अधिकतम 5000 अक्षर)", "Enter text to translate (up to 5,000 characters)"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -636,8 +636,8 @@ fun DeviceCenterScreen(navController: NavController) {
                 NovaButton(text = if (translationBusy) deviceUi(isEnglishUi, "अनुवाद हो रहा है…", "Translating…") else deviceUi(isEnglishUi, "पेयर किए PC पर अनुवाद करें", "Translate on paired PC"), onClick = {
                     val requestId = DeviceLinkManager.requestPcTranslation(peer.id, translationInput, translationSource, translationTarget)
                     translationBusy = requestId != null
-                    status = if (requestId != null) "अनुवाद अनुरोध सुरक्षित रूप से भेजा गया। Windows PC की अनुमति आवश्यक है।"
-                        else "Request नहीं भेजा गया। Language codes hi/en/mr/sa, connection और text जाँचें।"
+                    status = if (requestId != null) deviceUi(isEnglishUi, "अनुवाद अनुरोध सुरक्षित रूप से भेजा गया। Windows PC की अनुमति आवश्यक है।", "Translation request sent securely. Windows PC approval is required.")
+                        else deviceUi(isEnglishUi, "Request नहीं भेजा गया। Language codes hi/en/mr/sa, connection और text जाँचें।", "Request was not sent. Check language codes hi/en/mr/sa, the connection, and the text.")
                 }, enabled = connected && peer.online && peerTrusted && !translationBusy && translationInput.isNotBlank() && translationSource != translationTarget, modifier = Modifier.fillMaxWidth())
                 if (translationOutput.isNotBlank()) {
                     NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = deviceUi(isEnglishUi, "अनुवाद का परिणाम यहाँ दिखेगा", "Translation result will appear here"))
@@ -744,7 +744,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 ) {
                     Text(deviceUi(isEnglishUi, "पेयर किया डिवाइस: ${proposal.sourceDeviceId}", "Paired device: ${proposal.sourceDeviceId}"))
                     Text(deviceUi(isEnglishUi, "प्राथमिक नंबर: ${proposal.primaryNumber}", "Primary number: ${proposal.primaryNumber}"))
-                    Text("वैकल्पिक नंबर: ${proposal.alternateNumber.ifBlank { "नहीं दिया गया" }}")
+                    Text(deviceUi(isEnglishUi, "वैकल्पिक नंबर: ${proposal.alternateNumber.ifBlank { "नहीं दिया गया" }}", "Alternate number: ${proposal.alternateNumber.ifBlank { "Not provided" }}"))
                     Text(deviceUi(isEnglishUi, "निष्क्रियता सीमा: ${proposal.thresholdHours} घंटे", "Inactivity threshold: ${proposal.thresholdHours} hours"))
                     Text("शांत समय: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
                     Text(deviceUi(isEnglishUi, "स्वीकार करने पर केवल नंबर और समय अपडेट होंगे। इससे फोन की मौजूदा चालू/बंद अनुमति या SIM caller चयन नहीं बदलेगा। कोई कॉल अपने-आप नहीं लगेगी।", "Accepting updates only the numbers and schedule. It does not change this phone’s existing permissions or SIM caller selection. No call will be placed automatically."))
