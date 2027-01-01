@@ -701,7 +701,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Prefer offline model in chat" else "चैट में ऑफ़लाइन मॉडल को प्राथमिकता दें",
-                    subtitle = if (preferLocalModelInChat) "क्लाउड AI से पहले डिवाइस का इम्पोर्ट किया मॉडल चलेगा; लोकल विफल होने पर प्रॉम्प्ट अपलोड नहीं होगा" else "लोकल जानकारी से उत्तर न मिलने पर चुना हुआ AI प्रदाता इस्तेमाल करें",
+                    subtitle = if (preferLocalModelInChat) { if (isEnglishUi) "The imported on-device model runs before cloud AI; if local inference fails, the prompt is not uploaded." else "क्लाउड AI से पहले डिवाइस का इम्पोर्ट किया मॉडल चलेगा; लोकल विफल होने पर प्रॉम्प्ट अपलोड नहीं होगा" } else { if (isEnglishUi) "Use the selected AI provider when local knowledge cannot answer." else "लोकल जानकारी से उत्तर न मिलने पर चुना हुआ AI प्रदाता इस्तेमाल करें" },
                     icon = Icons.Default.Speed,
                     switch = preferLocalModelInChat,
                     onCheckedChange = { enabled ->
@@ -710,19 +710,19 @@ private fun SettingsScreenContent(
                         if (saved) {
                             preferLocalModelInChat = enabled
                         } else {
-                            android.widget.Toast.makeText(context, "ऑफ़लाइन-प्राथमिकता सेटिंग सेव नहीं हो सकी।", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, if (isEnglishUi) "Could not save offline-priority setting." else "ऑफ़लाइन-प्राथमिकता सेटिंग सेव नहीं हो सकी।", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
                 )
                 Text(
-                    "मुफ़्त API वैकल्पिक प्रदाता",
+                    if (isEnglishUi) "Free API failover providers" else "मुफ़्त API वैकल्पिक प्रदाता",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
                 )
                 Text(
-                    "केवल उन्हीं प्रदाताओं को चुनें जिनका मुफ़्त कोटा आपने स्वयं जाँचा है। भुगतान वाले प्रदाता अपने-आप नहीं जुड़ेंगे।",
+                    if (isEnglishUi) "Select only providers whose free quota you have personally verified. Paid providers will not be added automatically." else "केवल उन्हीं प्रदाताओं को चुनें जिनका मुफ़्त कोटा आपने स्वयं जाँचा है। भुगतान वाले प्रदाता अपने-आप नहीं जुड़ेंगे।",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -736,7 +736,7 @@ private fun SettingsScreenContent(
                 listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY").forEach { provider ->
                     NovaSettingsRow(
                         title = provider,
-                        subtitle = if (provider in freeProviderSelection) "अस्थायी विफलता पर आपकी अनुमति से विकल्प के रूप में उपयोग होगा" else "मुफ़्त विकल्प के रूप में चयनित नहीं",
+                        subtitle = if (provider in freeProviderSelection) { if (isEnglishUi) "May be used as a fallback during a temporary failure, with your consent" else "अस्थायी विफलता पर आपकी अनुमति से विकल्प के रूप में उपयोग होगा" } else { if (isEnglishUi) "Not selected as a free fallback" else "मुफ़्त विकल्प के रूप में चयनित नहीं" },
                         switch = provider in freeProviderSelection,
                         onCheckedChange = { enabled ->
                             freeProviderSelection = if (enabled) freeProviderSelection + provider else freeProviderSelection - provider
@@ -745,17 +745,17 @@ private fun SettingsScreenContent(
                     )
                 }
                 NovaButton(
-                    text = "मुफ़्त प्रदाता चयन सेव करें",
+                    text = if (isEnglishUi) "Save free-provider selection" else "मुफ़्त प्रदाता चयन सेव करें",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     onClick = {
                         runCatching {
                             check(`in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(
                                 context,
                                 freeProviderSelection.toList()
-                            )) { "AI प्रदाता रूटिंग सेटिंग सेव नहीं हो सकी।" }
+                            )) { if (isEnglishUi) "Could not save AI provider routing settings." else "AI प्रदाता रूटिंग सेटिंग सेव नहीं हो सकी।" }
                         }.onSuccess {
                             freeProviderStatus = if (freeProviderSelection.isEmpty()) {
-                                "मुफ़्त प्रदाता विकल्प बंद है।"
+                                if (isEnglishUi) "Free-provider fallback is off." else "मुफ़्त प्रदाता विकल्प बंद है।"
                             } else if (freeProviderSelection.size == 1) {
                                 "Saved: ${freeProviderSelection.sorted().joinToString()}. Add another verified free provider to enable failover."
                             } else if (appState.aiProvider !in freeProviderSelection) {
@@ -773,7 +773,7 @@ private fun SettingsScreenContent(
                 }
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Allow online AI" else "ऑनलाइन AI की अनुमति",
-                    subtitle = "डिफ़ॉल्ट रूप से बंद। चालू करने पर क्लाउड AI सुविधा के लिए आवश्यक सामग्री चुने गए प्रदाता को भेजी जा सकती है। प्रदाता की कीमत और सीमा अलग-अलग होती है; यह अनुमति है, खर्च की सीमा नहीं।",
+                    subtitle = if (isEnglishUi) "Off by default. When enabled, content needed for cloud AI may be sent to the selected provider. Provider pricing and limits vary; this is consent, not a spending cap." else "डिफ़ॉल्ट रूप से बंद। चालू करने पर क्लाउड AI सुविधा के लिए आवश्यक सामग्री चुने गए प्रदाता को भेजी जा सकती है। प्रदाता की कीमत और सीमा अलग-अलग होती है; यह अनुमति है, खर्च की सीमा नहीं।",
                     icon = Icons.Default.Security,
                     switch = allowOnlineAi,
                     onCheckedChange = { enabled ->
@@ -788,7 +788,7 @@ private fun SettingsScreenContent(
                             }
                         } else {
                             android.widget.Toast.makeText(context,
-                                "ऑनलाइन AI की अनुमति सेव नहीं हो सकी। पिछली सेटिंग ही लागू है।",
+                                if (isEnglishUi) "Could not save online-AI consent. The previous setting remains active." else "ऑनलाइन AI की अनुमति सेव नहीं हो सकी। पिछली सेटिंग ही लागू है।",
                                 android.widget.Toast.LENGTH_LONG).show()
                             allowOnlineAi = `in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)
                         }
@@ -817,8 +817,8 @@ private fun SettingsScreenContent(
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Monthly API spending limit" else "मासिक API खर्च सीमा",
                     subtitle = if (monthlyBudgetInput.isBlank() || monthlyBudgetInput.toDoubleOrNull() == 0.0)
-                        "बंद • अनुरोध अपने-आप रोकने के लिए USD सीमा दर्ज करें"
-                    else "Limit: USD $monthlyBudgetInput • spent this month: USD ${"%.4f".format(CouncilCostBudget.monthlySpendUsd(context))}",
+                        if (isEnglishUi) "Off • enter a USD limit to automatically pause requests" else "बंद • अनुरोध अपने-आप रोकने के लिए USD सीमा दर्ज करें"
+                    else if (isEnglishUi) "Limit: USD $monthlyBudgetInput • spent this month: USD ${"%.4f".format(CouncilCostBudget.monthlySpendUsd(context))}" else "सीमा: USD $monthlyBudgetInput • इस महीने खर्च: USD ${"%.4f".format(CouncilCostBudget.monthlySpendUsd(context))}",
                     icon = Icons.Default.Speed,
                     onClick = {
                         val current = CouncilCostBudget.settings(context)
@@ -843,7 +843,7 @@ private fun SettingsScreenContent(
             Column {
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Read screen on device" else "डिवाइस पर स्क्रीन पढ़ना",
-                    subtitle = if (screenOcrEnabled) "हिंदी + अंग्रेज़ी • इसी फ़ोन पर प्रोसेस होगा" else "बंद • वैकल्पिक स्क्रीन टेक्स्ट पहचान",
+                    subtitle = if (screenOcrEnabled) { if (isEnglishUi) "Hindi + English • processed on this phone" else "हिंदी + अंग्रेज़ी • इसी फ़ोन पर प्रोसेस होगा" } else { if (isEnglishUi) "Off • optional on-device screen text recognition" else "बंद • वैकल्पिक स्क्रीन टेक्स्ट पहचान" },
                     icon = Icons.Default.Visibility,
                     switch = screenOcrEnabled,
                     onCheckedChange = {
