@@ -271,7 +271,7 @@ fun ExpertStudioScreen(navController: NavController) {
         provider = initialization.third.takeIf { it in EXPERT_PROVIDERS } ?: EXPERT_PROVIDERS.first()
         val initializationError = initialization.first.exceptionOrNull() ?: initialization.second.exceptionOrNull()
         if (initializationError != null) {
-            status = "Studio opened in safe mode: ${initializationError.localizedMessage ?: "local settings could not be loaded"}. Retry after checking Settings."
+            status = if (isEnglishUi) "Studio opened in safe mode: ${initializationError.localizedMessage ?: "local settings could not be loaded"}. Retry after checking Settings." else "Studio सुरक्षित मोड में खुला: ${initializationError.localizedMessage ?: "स्थानीय सेटिंग्स लोड नहीं हो सकीं"}। Settings जाँचकर फिर प्रयास करें।"
         }
     }
 
@@ -281,7 +281,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 ExpertProjectLibrary(context).save(title, content, workspace, task, usedProvider)
             }
             mainHandler.post {
-                saved.onSuccess { library = it; status = "परिणाम एन्क्रिप्टेड विशेषज्ञ प्रोजेक्ट लाइब्रेरी में सेव हो गया।" }
+                saved.onSuccess { library = it; status = if (isEnglishUi) "Result saved in the encrypted expert project library." else "परिणाम एन्क्रिप्टेड विशेषज्ञ प्रोजेक्ट लाइब्रेरी में सेव हो गया।" }
                     .onFailure { status = "Result received, but secure library save failed: ${it.message}" }
             }
         }
@@ -289,26 +289,26 @@ fun ExpertStudioScreen(navController: NavController) {
 
     fun runExpert() {
         if (!gatewayConfigured) {
-            status = "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
+            status = if (isEnglishUi) "Configure the secure backend URL and gateway token in Settings." else "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
             return
         }
         if (question.isBlank()) {
-            status = "पहले अपना सवाल या कार्य लिखें।"
+            status = if (isEnglishUi) "Enter your question or task first." else "पहले अपना सवाल या कार्य लिखें।"
             return
         }
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "कॉन्फ़िगर किए गए विशेषज्ञ API को अनुरोध भेजा जा रहा है…"
+        status = if (isEnglishUi) "Sending request to the configured expert API…" else "कॉन्फ़िगर किए गए विशेषज्ञ API को अनुरोध भेजा जा रहा है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.expertAssist(
             config.baseUrl, config.gatewayToken, apiProviderKey(provider), domain, mode, question.trim()
         ) { result ->
             result.onSuccess { rawAnswer ->
-                val answer = formatExpertResponse(rawAnswer)
+                val answer = formatExpertResponse(rawAnswer, isEnglishUi)
                 mainHandler.post {
                     response = answer
-                    status = "कॉन्फ़िगर किए गए बैकएंड से विशेषज्ञ का जवाब मिला।"
+                    status = if (isEnglishUi) "Received an expert response from the configured backend." else "कॉन्फ़िगर किए गए बैकएंड से विशेषज्ञ का जवाब मिला।"
                     isBusy = false
                 }
                 saveResult(question.trim().take(80).ifBlank { "Expert result" }, answer, domain, mode, provider)
@@ -323,26 +323,26 @@ fun ExpertStudioScreen(navController: NavController) {
 
     fun runStudio() {
         if (!gatewayConfigured) {
-            status = "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
+            status = if (isEnglishUi) "Configure the secure backend URL and gateway token in Settings." else "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
             return
         }
         if (question.isBlank()) {
-            status = "पहले प्रोजेक्ट का विवरण लिखें।"
+            status = if (isEnglishUi) "Enter the project description first." else "पहले प्रोजेक्ट का विवरण लिखें।"
             return
         }
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "स्टूडियो कार्य चल रहा है…"
+        status = if (isEnglishUi) "Studio task is running…" else "स्टूडियो कार्य चल रहा है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.studioWork(
             config.baseUrl, config.gatewayToken, apiProviderKey(provider), studioWorkspaceKey(domain), studioTaskKey(mode), question.trim()
         ) { result ->
             result.onSuccess { rawAnswer ->
-                val answer = formatExpertResponse(rawAnswer)
+                val answer = formatExpertResponse(rawAnswer, isEnglishUi)
                 mainHandler.post {
                     response = answer
-                    status = "कॉन्फ़िगर किए गए बैकएंड से Studio परिणाम मिला।"
+                    status = if (isEnglishUi) "Received the Studio result from the configured backend." else "कॉन्फ़िगर किए गए बैकएंड से Studio परिणाम मिला।"
                     isBusy = false
                 }
                 saveResult(question.trim().take(80).ifBlank { "Studio result" }, answer, studioWorkspaceKey(domain), studioTaskKey(mode), provider)
@@ -357,26 +357,26 @@ fun ExpertStudioScreen(navController: NavController) {
 
     fun compareSelectedProviders() {
         if (!gatewayConfigured) {
-            status = "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
+            status = if (isEnglishUi) "Configure the secure backend URL and gateway token in Settings." else "सेटिंग्स में सुरक्षित बैकएंड URL और गेटवे टोकन कॉन्फ़िगर करें।"
             return
         }
         if (question.isBlank() || compareSelection.size < 2) {
-            status = "तुलना के लिए कम से कम दो प्रदाता चुनें और सवाल लिखें।"
+            status = if (isEnglishUi) "Select at least two providers and enter a question to compare." else "तुलना के लिए कम से कम दो प्रदाता चुनें और सवाल लिखें।"
             return
         }
         if (isBusy) return
         isBusy = true
         response = ""
-        status = "चुने गए प्रदाताओं की तुलना की जा रही है…"
+        status = if (isEnglishUi) "Comparing the selected providers…" else "चुने गए प्रदाताओं की तुलना की जा रही है…"
         val config = VoiceGatewaySettings.get(context)
         DeviceLinkManager.compareProviders(
             config.baseUrl, config.gatewayToken, compareSelection.sorted().map(::apiProviderKey), question.trim()
         ) { result ->
             result.onSuccess { rawAnswer ->
-                val answer = formatExpertResponse(rawAnswer)
+                val answer = formatExpertResponse(rawAnswer, isEnglishUi)
                 mainHandler.post {
                     response = answer
-                    status = "प्रदाताओं की तुलना का परिणाम मिल गया।"
+                    status = if (isEnglishUi) "Provider comparison results received." else "प्रदाताओं की तुलना का परिणाम मिल गया।"
                     isBusy = false
                 }
                 saveResult(question.trim().take(80).ifBlank { "Provider comparison" }, answer, "comparison", "compare", compareSelection.sorted().joinToString(","))
@@ -395,10 +395,10 @@ fun ExpertStudioScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "विशेषज्ञ स्टूडियो",
+            title = if (isEnglishUi) "Expert Studio" else "विशेषज्ञ स्टूडियो",
             navigationIcon = {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
                 }
             }
         )
@@ -407,8 +407,8 @@ fun ExpertStudioScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                    Text("विशेषज्ञ कोर्स • रिपेयर • क्रिएटर स्टूडियो", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("वास्तविक बैकएंड अनुरोध • एन्क्रिप्टेड स्थानीय प्रोजेक्ट लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "Expert Courses • Repair • Creator Studio" else "विशेषज्ञ कोर्स • रिपेयर • क्रिएटर स्टूडियो", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (isEnglishUi) "Live backend requests • Encrypted local project library" else "वास्तविक बैकएंड अनुरोध • एन्क्रिप्टेड स्थानीय प्रोजेक्ट लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             Row(
@@ -417,7 +417,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (gatewayConfigured) "● सुरक्षित बैकएंड तैयार" else "● बैकएंड कॉन्फ़िगर नहीं है",
+                    if (gatewayConfigured) { if (isEnglishUi) "● Secure backend ready" else "● सुरक्षित बैकएंड तैयार" } else { if (isEnglishUi) "● Backend not configured" else "● बैकएंड कॉन्फ़िगर नहीं है" },
                     color = if (gatewayConfigured) Color(0xFF58D6A5) else Color(0xFFFFB86B),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -428,18 +428,18 @@ fun ExpertStudioScreen(navController: NavController) {
                             gatewayConfigured = withContext(Dispatchers.IO) { VoiceGatewaySettings.isConfigured(context) }
                         }
                     }
-                ) { Text("रीफ़्रेश करें") }
+                ) { Text(if (isEnglishUi) "Refresh" else "रीफ़्रेश करें") }
             }
             if (!gatewayConfigured) {
                 Text(
-                    "Expert अनुरोधों के लिए HTTPS backend URL और gateway token सेटिंग्स में जोड़ें।",
+                    if (isEnglishUi) "Add the HTTPS backend URL and gateway token in Settings to use Expert requests." else "Expert अनुरोधों के लिए HTTPS backend URL और gateway token सेटिंग्स में जोड़ें।",
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
-                NovaButton("सेटिंग्स में कॉन्फ़िगर करें", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+                NovaButton(if (isEnglishUi) "Configure in Settings" else "सेटिंग्स में कॉन्फ़िगर करें", onClick = { navController.navigate("settings") }, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             }
             NovaButton(
-                text = "इंजीनियरिंग वर्कबेंच खोलें",
+                text = if (isEnglishUi) "Open Engineering Workbench" else "इंजीनियरिंग वर्कबेंच खोलें",
                 onClick = { navController.navigate("engineering_workbench") },
                 type = NovaButtonType.SECONDARY,
                 modifier = Modifier.fillMaxWidth()
@@ -449,73 +449,73 @@ fun ExpertStudioScreen(navController: NavController) {
         EngineeringExportPanel()
 
         NovaGlassCard {
-            Text("AI प्रदाता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "AI Providers" else "AI प्रदाता", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.take(3).forEach { item ->
-                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
+                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(expertModeLabel(item, isEnglishUi)) })
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_PROVIDERS.drop(3).forEach { item ->
-                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(item) })
+                    FilterChip(selected = provider == item, onClick = { provider = item }, label = { Text(expertModeLabel(item, isEnglishUi)) })
                 }
             }
-            Text("चुने गए प्रदाता को सुरक्षित बैकएंड पर भी सक्षम करना होगा।", color = colors.textTertiary, fontSize = 12.sp)
-            Text("चिकित्सा संबंधी उत्तर केवल शिक्षा के लिए हैं; कानूनी उत्तर सामान्य जानकारी हैं; इंजीनियरिंग/सिविल डिज़ाइन केवल अवधारणात्मक हैं, पेशेवर प्रमाणन नहीं।", color = colors.textSecondary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "The selected provider must also be enabled on the secure backend." else "चुने गए प्रदाता को सुरक्षित बैकएंड पर भी सक्षम करना होगा।", color = colors.textTertiary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "Medical responses are for education only; legal responses are general information; engineering/civil designs are conceptual and are not professional certification." else "चिकित्सा संबंधी उत्तर केवल शिक्षा के लिए हैं; कानूनी उत्तर सामान्य जानकारी हैं; इंजीनियरिंग/सिविल डिज़ाइन केवल अवधारणात्मक हैं, पेशेवर प्रमाणन नहीं।", color = colors.textSecondary, fontSize = 12.sp)
         }
 
         NovaGlassCard {
-            Text("विशेषज्ञ क्षेत्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Expert Domain" else "विशेषज्ञ क्षेत्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             EXPERT_DOMAINS.chunked(2).forEach { row ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
                         FilterChip(
                             selected = domain == item,
                             onClick = { domain = item },
-                            label = { Text(expertDomainLabel(item), fontSize = 12.sp) }
+                            label = { Text(expertDomainLabel(item, isEnglishUi), fontSize = 12.sp) }
                         )
                     }
                 }
             }
-            Text("कार्य मोड", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Task Mode" else "कार्य मोड", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_MODES.take(3).forEach { item ->
-                    FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item) })
+                    FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(expertModeLabel(item, isEnglishUi)) })
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EXPERT_MODES.drop(3).forEach { item ->
-                    FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item) })
+                    FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(expertModeLabel(item, isEnglishUi)) })
                 }
             }
             NovaTextField(
                 value = question,
                 onValueChange = { question = it.take(16_000) },
                 modifier = Modifier.fillMaxWidth().height(150.dp),
-                placeholder = "अपना सवाल, प्रोजेक्ट विवरण या समस्या का वर्णन लिखें…",
+                placeholder = if (isEnglishUi) "Enter your question, project description, or problem…" else "अपना सवाल, प्रोजेक्ट विवरण या समस्या का वर्णन लिखें…",
                 singleLine = false
             )
             Text("${question.length}/16000", color = colors.textTertiary, fontSize = 12.sp)
         }
 
         NovaGlassCard {
-            Text("विशेषज्ञ कार्य शुरू करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Start Expert Task" else "विशेषज्ञ कार्य शुरू करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
-                    text = if (isBusy) "काम जारी…" else "विशेषज्ञ सहायता",
+                    text = if (isBusy) { if (isEnglishUi) "Working…" else "काम जारी…" } else { if (isEnglishUi) "Expert Help" else "विशेषज्ञ सहायता" },
                     onClick = { runExpert() },
                     modifier = Modifier.weight(1f),
                     enabled = !isBusy && gatewayConfigured
                 )
                 NovaButton(
-                    text = "स्टूडियो कार्य",
+                    text = if (isEnglishUi) "Studio Task" else "स्टूडियो कार्य",
                     onClick = { runStudio() },
                     modifier = Modifier.weight(1f),
                     enabled = !isBusy && gatewayConfigured,
                     type = NovaButtonType.SECONDARY
                 )
             }
-            Text("प्रदाताओं की तुलना करें (अधिकतम 3)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (isEnglishUi) "Compare Providers (up to 3)" else "प्रदाताओं की तुलना करें (अधिकतम 3)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             EXPERT_PROVIDERS.chunked(2).forEach { row ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { item ->
@@ -526,7 +526,7 @@ fun ExpertStudioScreen(navController: NavController) {
                                     item in compareSelection -> compareSelection - item
                                     compareSelection.size < 3 -> compareSelection + item
                                     else -> {
-                                        status = "एक अनुरोध में अधिकतम तीन प्रदाताओं की तुलना की जा सकती है।"
+                                        status = if (isEnglishUi) "You can compare up to three providers in one request." else "एक अनुरोध में अधिकतम तीन प्रदाताओं की तुलना की जा सकती है।"
                                         compareSelection
                                     }
                                 }
@@ -537,7 +537,7 @@ fun ExpertStudioScreen(navController: NavController) {
                 }
             }
             NovaButton(
-                text = "चुने गए प्रदाताओं की तुलना करें",
+                text = if (isEnglishUi) "Compare Selected Providers" else "चुने गए प्रदाताओं की तुलना करें",
                 onClick = { compareSelectedProviders() },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isBusy && gatewayConfigured && compareSelection.size >= 2,
@@ -553,16 +553,16 @@ fun ExpertStudioScreen(navController: NavController) {
 
         if (response.isNotBlank()) {
             NovaGlassCard {
-                Text("नवीनतम परिणाम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(if (isEnglishUi) "Latest Result" else "नवीनतम परिणाम", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(response, color = colors.textPrimary, fontSize = 12.sp)
-                Text("सुरक्षित लाइब्रेरी में सेव होने पर परिणाम स्थानीय रूप से सुरक्षित रहेगा।", color = colors.textTertiary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "When saved to the secure library, this result is stored locally." else "सुरक्षित लाइब्रेरी में सेव होने पर परिणाम स्थानीय रूप से सुरक्षित रहेगा।", color = colors.textTertiary, fontSize = 12.sp)
             }
         }
 
         NovaGlassCard {
-            Text("एन्क्रिप्टेड प्रोजेक्ट लाइब्रेरी", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Encrypted Project Library" else "एन्क्रिप्टेड प्रोजेक्ट लाइब्रेरी", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (library.isEmpty()) {
-                Text("अभी तक कोई विशेषज्ञ स्टूडियो परिणाम सेव नहीं है।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "No Expert Studio results have been saved yet." else "अभी तक कोई विशेषज्ञ स्टूडियो परिणाम सेव नहीं है।", color = colors.textSecondary, fontSize = 12.sp)
             } else {
                 library.forEach { entry ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
@@ -570,13 +570,13 @@ fun ExpertStudioScreen(navController: NavController) {
                         Text("${entry.workspace} • ${entry.task} • ${entry.provider}", color = colors.textTertiary, fontSize = 12.sp)
                         Text(entry.content, color = colors.textSecondary, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { expandedEntry = entry }) { Text("खोलें") }
+                            TextButton(onClick = { expandedEntry = entry }) { Text(if (isEnglishUi) "Open" else "खोलें") }
                             TextButton(onClick = {
                                 scope.launch {
                                     val updated = withContext(Dispatchers.IO) { ExpertProjectLibrary(context).delete(entry.id) }
-                                    updated.onSuccess { library = it }.onFailure { status = it.message ?: "सेव किया गया परिणाम हटाया नहीं जा सका।" }
+                                    updated.onSuccess { library = it }.onFailure { status = it.message ?: if (isEnglishUi) "Could not delete the saved result." else "सेव किया गया परिणाम हटाया नहीं जा सका।" }
                                 }
-                            }) { Text("हटाएँ") }
+                            }) { Text(if (isEnglishUi) "Delete" else "हटाएँ") }
                         }
                     }
                 }
@@ -594,7 +594,7 @@ fun ExpertStudioScreen(navController: NavController) {
                     Text(entry.content, color = LocalNovaColors.current.textPrimary)
                 }
             },
-            confirmButton = { TextButton(onClick = { expandedEntry = null }) { Text("बंद करें") } }
+            confirmButton = { TextButton(onClick = { expandedEntry = null }) { Text(if (isEnglishUi) "Close" else "बंद करें") } }
         )
     }
 }
