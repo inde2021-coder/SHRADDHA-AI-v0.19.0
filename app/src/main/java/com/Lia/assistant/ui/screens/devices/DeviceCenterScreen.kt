@@ -484,11 +484,11 @@ fun DeviceCenterScreen(navController: NavController) {
                                 val unsupported = actions.map { it.optString("kind") }
                                     .filterNot { it in supportedPcActions }.distinct()
                                 if (unsupported.isNotEmpty()) {
-                                    status = "इस PC companion build में ये action अभी उपलब्ध नहीं हैं: ${unsupported.joinToString()}। कोई command नहीं भेजी गई।"
+                                    status = deviceUi(isEnglishUi, "इस PC companion build में ये action अभी उपलब्ध नहीं हैं: ${unsupported.joinToString()}। कोई command नहीं भेजी गई।", "These actions are not available in this PC companion build: ${unsupported.joinToString()}. No command was sent.")
                                     return@onSuccess
                                 }
                                 if (!CommandExecutionJournalStartup.isReady()) {
-                                    status = "Secure command journal अभी तैयार नहीं है। कोई PC action नहीं भेजा गया।"
+                                    status = deviceUi(isEnglishUi, "Secure command journal अभी तैयार नहीं है। कोई PC action नहीं भेजा गया।", "Secure command journal is not ready. No PC action was sent.")
                                     return@onSuccess
                                 }
                                 val plan = runCatching {
@@ -504,7 +504,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                     )
                                 }.getOrNull()
                                 if (plan == null) {
-                                    status = "यह command हाल में चल चुका है या पिछला side effect unresolved है। पहले PC की स्थिति जाँचें; duplicate action नहीं भेजा गया।"
+                                    status = deviceUi(isEnglishUi, "यह command हाल में चल चुका है या पिछला side effect unresolved है। पहले PC की स्थिति जाँचें; duplicate action नहीं भेजा गया।", "This command ran recently or its previous side effect is unresolved. Check the PC state first; no duplicate action was sent.")
                                     return@onSuccess
                                 }
                                 busy = true
@@ -528,12 +528,12 @@ fun DeviceCenterScreen(navController: NavController) {
                                             pcCommandJournal.markRunning(plan.id, stepId) != null
                                         }
                                         if (!claimed) {
-                                            status = "Step ${index + 1} का durable claim नहीं बना। कोई action dispatch नहीं किया गया।"
+                                            status = deviceUi(isEnglishUi, "Step ${index + 1} का durable claim नहीं बना। कोई action dispatch नहीं किया गया।", "Could not create a durable claim for step ${index + 1}. No action was dispatched.")
                                             stopped = true
                                             break
                                         }
                                         pcWorkflowProgress = "${index + 1}/${actions.size}"
-                                        status = "PC workflow step ${index + 1}/${actions.size}: PC की local approval और authenticated result की प्रतीक्षा…"
+                                        status = deviceUi(isEnglishUi, "PC workflow step ${index + 1}/${actions.size}: PC की local approval और authenticated result की प्रतीक्षा…", "PC workflow step ${index + 1}/${actions.size}: waiting for local PC approval and authenticated result…")
                                         val result = withContext(Dispatchers.IO) {
                                             DeviceLinkManager.sendActionAndAwaitResult(targetPeer, action, 45_000)
                                         }
@@ -541,7 +541,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                             withContext(Dispatchers.IO) {
                                                 pcCommandJournal.finish(plan.id, stepId, CommandStepState.UNCERTAIN, "result_unknown")
                                             }
-                                            status = "Step ${index + 1} का result नहीं मिला। स्थिति अनिश्चित है; अगला step नहीं भेजा गया।"
+                                            status = deviceUi(isEnglishUi, "Step ${index + 1} का result नहीं मिला। स्थिति अनिश्चित है; अगला step नहीं भेजा गया।", "No result received for step ${index + 1}. Outcome is uncertain; no next step was sent.")
                                             stopped = true
                                             break
                                         }
@@ -555,9 +555,9 @@ fun DeviceCenterScreen(navController: NavController) {
                                                 )
                                             }
                                             status = when (result.outcome) {
-                                                "REVIEW_REQUIRED" -> "Step ${index + 1} पर PC evidence मिला, लेकिन Android independent verification उपलब्ध नहीं है। REVIEW REQUIRED; workflow रोक दिया।"
-                                                "UNCERTAIN_TIMEOUT" -> "Step ${index + 1} का outcome unknown है। Target PC जाँचें; workflow रोक दिया और retry नहीं किया।"
-                                                else -> "Step ${index + 1} असफल या unverified है: ${result.result.take(240)}. आगे के steps नहीं भेजे गए।"
+                                                "REVIEW_REQUIRED" -> deviceUi(isEnglishUi, "Step ${index + 1} पर PC evidence मिला, लेकिन Android independent verification उपलब्ध नहीं है। REVIEW REQUIRED; workflow रोक दिया।", "PC evidence was received for step ${index + 1}, but Android cannot independently verify it. REVIEW REQUIRED; workflow stopped.")
+                                                "UNCERTAIN_TIMEOUT" -> deviceUi(isEnglishUi, "Step ${index + 1} का outcome unknown है। Target PC जाँचें; workflow रोक दिया और retry नहीं किया।", "Outcome of step ${index + 1} is unknown. Check the target PC; workflow stopped and was not retried.")
+                                                else -> deviceUi(isEnglishUi, "Step ${index + 1} असफल या unverified है: ${result.result.take(240)}. आगे के steps नहीं भेजे गए।", "Step ${index + 1} failed or is unverified: ${result.result.take(240)}. No further steps were sent.")
                                             }
                                             stopped = true
                                             break
@@ -566,7 +566,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                             pcCommandJournal.finish(plan.id, stepId, CommandStepState.SUCCEEDED, "authenticated_pc_result") != null
                                         }
                                         if (!saved) {
-                                            status = "Step ${index + 1} का result आया, लेकिन journal में सुरक्षित नहीं हुआ। आगे का step नहीं भेजा गया।"
+                                            status = deviceUi(isEnglishUi, "Step ${index + 1} का result आया, लेकिन journal में सुरक्षित नहीं हुआ। आगे का step नहीं भेजा गया।", "A result arrived for step ${index + 1}, but it was not saved to the journal. No next step was sent.")
                                             stopped = true
                                             break
                                         }
@@ -577,7 +577,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                         withContext(Dispatchers.IO) { pcCommandJournal.cancelPending(plan.id) }
                                     }
                                     if (!stopped && completed == actions.size) {
-                                        status = "PC workflow के सभी ${actions.size} steps के authenticated results मिल गए। यह companion report है, independent visual verification नहीं।"
+                                        status = deviceUi(isEnglishUi, "PC workflow के सभी ${actions.size} steps के authenticated results मिल गए। यह companion report है, independent visual verification नहीं।", "Authenticated results were received for all ${actions.size} PC workflow steps. This is a companion report, not independent visual verification.")
                                     }
                                     busy = false
                                     pcWorkflowActive = false
@@ -585,7 +585,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                     pcWorkflowCancelled = false
                                     pcWorkflowProgress = ""
                                 }
-                            }.onFailure { status = it.message ?: "यह PC workflow समझ नहीं आया।" }
+                            }.onFailure { status = it.message ?: deviceUi(isEnglishUi, "यह PC workflow समझ नहीं आया।", "Could not understand this PC workflow.") }
                         },
                         modifier = Modifier.weight(1f),
                         enabled = connected && peer.online && peerTrusted && !busy && commandText.isNotBlank()
