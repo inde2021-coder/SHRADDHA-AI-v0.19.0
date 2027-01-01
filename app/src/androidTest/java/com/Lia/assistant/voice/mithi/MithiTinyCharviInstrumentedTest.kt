@@ -11,14 +11,14 @@ import kotlinx.coroutines.runBlocking
 @RunWith(AndroidJUnit4::class)
 class MithiTinyCharviInstrumentedTest {
     @Test
-    fun downloadsAndSynthesizesHindiAndEnglishOnDevice() = runBlocking(Dispatchers.IO) {
+    fun installsBundledPackAndSynthesizesHindiAndEnglishOffline() = runBlocking(Dispatchers.IO) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val progress = mutableListOf<String>()
-        val installed = MithiTinyAssetManager.install(context) { progress += it }
+        val installed = MithiTinyAssetManager.installBundled(context)
         assertTrue(
-            "Pinned Charvi model/G2P install failed: ${installed.exceptionOrNull()?.message}; progress=${progress.takeLast(8).joinToString()}",
+            "Bundled Charvi model/G2P install failed: ${installed.exceptionOrNull()?.message}",
             installed.isSuccess
         )
+        assertTrue("Bundled Charvi files failed integrity verification.", MithiTinyAssetManager.isInstalled(context))
 
         val engine = MithiTinyCharviEngine(context)
         try {
