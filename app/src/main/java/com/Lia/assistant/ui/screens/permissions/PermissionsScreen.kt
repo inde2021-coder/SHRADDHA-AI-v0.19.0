@@ -104,7 +104,7 @@ fun PermissionsScreen(
         refresh()
     }
 
-    val rows = remember(context, refreshKey) { buildPermissionRows(context) }
+    val rows = remember(context, refreshKey, isEnglishUi) { buildPermissionRows(context, isEnglishUi) }
 
     fun openSettings(action: String?) {
         val intent = when (action) {
@@ -137,7 +137,7 @@ fun PermissionsScreen(
             }
             Column {
                 Text(if (isEnglishUi) "Permissions dashboard" else "अनुमति डैशबोर्ड", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("लाइव स्थिति • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                Text(if (isEnglishUi) "Live status • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" else "लाइव स्थिति • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     color = colors.textSecondary, fontSize = 12.sp)
             }
         }
@@ -237,7 +237,7 @@ fun PermissionsScreen(
     }
 }
 
-private fun buildPermissionRows(context: Context): List<PermissionRow> {
+private fun buildPermissionRows(context: Context, isEnglishUi: Boolean): List<PermissionRow> {
     val pm = context.packageManager
     fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -306,9 +306,17 @@ private fun buildPermissionRows(context: Context): List<PermissionRow> {
         add(runtime("selected_media", "Selected photos access", "Limited photo access on Android 14+", Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, 34))
         add(runtime("legacy_storage", "Legacy shared storage", "Legacy media access on Android 12 and earlier", Manifest.permission.READ_EXTERNAL_STORAGE, 1, 32))
         add(special("overlay", "Display over other apps", "Required only for floating assistant overlay", overlay, "overlay"))
-        val accessibilityHelp = if (Build.VERSION.SDK_INT >= 33) "अगर switch grey/blocked है: नीचे ‘Accessibility help’ खोलें → App info → ⋮ → Allow restricted settings → वापस आकर Android Accessibility Settings में Shraddha Device Control चालू करें।" else "Android Accessibility Settings में Shraddha Device Control चालू करें।"
-        add(special("accessibility", "Shraddha Device Control", "मुख्य on-screen control service. $accessibilityHelp", shraddhaAccessibility, "accessibility"))
-        add(special("screen_reading", "Screen reading & capture", if (Build.VERSION.SDK_INT >= 30) "Android 11+ पर Shraddha Device Control चालू होने पर उपलब्ध; secure screens Android रोक सकता है" else "इस Android version पर Accessibility screenshot API समर्थित नहीं है", Build.VERSION.SDK_INT >= 30 && shraddhaAccessibility, "accessibility"))
+        val accessibilityHelp = if (Build.VERSION.SDK_INT >= 33) {
+            if (isEnglishUi) "If the switch is greyed out or blocked: open Accessibility help below → App info → ⋮ → Allow restricted settings → return to Android Accessibility Settings and enable Shraddha Device Control."
+            else "अगर switch grey/blocked है: नीचे ‘Accessibility help’ खोलें → App info → ⋮ → Allow restricted settings → वापस आकर Android Accessibility Settings में Shraddha Device Control चालू करें।"
+        } else if (isEnglishUi) "Enable Shraddha Device Control in Android Accessibility Settings."
+        else "Android Accessibility Settings में Shraddha Device Control चालू करें।"
+        add(special("accessibility", "Shraddha Device Control", if (isEnglishUi) "Main on-screen control service. $accessibilityHelp" else "मुख्य on-screen control service. $accessibilityHelp", shraddhaAccessibility, "accessibility"))
+        add(special("screen_reading", "Screen reading & capture", if (Build.VERSION.SDK_INT >= 30) {
+            if (isEnglishUi) "Available when Shraddha Device Control is enabled on Android 11+; Android may block secure screens."
+            else "Android 11+ पर Shraddha Device Control चालू होने पर उपलब्ध; secure screens Android रोक सकता है"
+        } else if (isEnglishUi) "Accessibility screenshot API is not supported on this Android version."
+        else "इस Android version पर Accessibility screenshot API समर्थित नहीं है", Build.VERSION.SDK_INT >= 30 && shraddhaAccessibility, "accessibility"))
         add(special("notification_listener", "Notification access", "Reads notifications only after special access is enabled", listener, "notification_listener"))
         add(declared(Manifest.permission.FOREGROUND_SERVICE, "Foreground services", "Android service runtime permission", Build.VERSION.SDK_INT >= 28))
         add(declared("android.permission.FOREGROUND_SERVICE_MICROPHONE", "Microphone foreground service", "Android 14+ service type permission", Build.VERSION.SDK_INT >= 34))
