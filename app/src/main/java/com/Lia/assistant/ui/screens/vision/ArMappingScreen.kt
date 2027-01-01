@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 @Composable
 fun ArMappingScreen(navController: NavController) {
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val colors = LocalNovaColors.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = context as? Activity
@@ -72,23 +73,23 @@ fun ArMappingScreen(navController: NavController) {
     var running by remember { mutableStateOf(false) }
     var surface by remember { mutableStateOf<GLSurfaceView?>(null) }
     var engine by remember { mutableStateOf<ArWorldMappingEngine?>(null) }
-    var status by remember { mutableStateOf("ARCore availability: checking…") }
-    var stats by remember { mutableStateOf("No AR tracking session.") }
+    var status by remember { mutableStateOf(if (isEnglishUi) "Checking ARCore availability…" else "ARCore उपलब्धता जाँची जा रही है…") }
+    var stats by remember { mutableStateOf(if (isEnglishUi) "No AR tracking session." else "कोई AR ट्रैकिंग सत्र नहीं है।") }
     var survey by remember { mutableStateOf("") }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraGranted = granted
-        status = if (granted) "Camera permission granted. Tap Start Mapping." else "Camera permission denied; AR mapping cannot start."
+        status = if (isEnglishUi) { if (granted) "Camera permission granted. Tap Start Mapping." else "Camera permission denied; AR mapping cannot start." } else { if (granted) "कैमरा अनुमति मिल गई। मैपिंग शुरू करें।" else "कैमरा अनुमति नहीं मिली; AR मैपिंग शुरू नहीं हो सकती।" }
     }
 
     LaunchedEffect(context) {
         status = runCatching {
             VisualEngineCapability.fromArCoreStatus(ArCoreApk.getInstance().checkAvailability(context).toString()).userMessage
-        }.getOrElse { "AR mapping status unavailable. Visual Lens camera + AI remains available without ARCore." }
+        }.getOrElse { if (isEnglishUi) "AR mapping status unavailable. Visual Lens camera + AI remains available without ARCore." else "AR मैपिंग की स्थिति उपलब्ध नहीं है। Visual Lens का कैमरा + AI ARCore के बिना भी काम करता है।" }
     }
 
     fun startMapping() {
-        val host = activity ?: run { status = "AR mapping requires an Android Activity."; return }
+        val host = activity ?: run { status = if (isEnglishUi) "AR mapping requires an Android Activity." else "AR मैपिंग के लिए Android Activity आवश्यक है।"; return }
         if (!cameraGranted) { permissionLauncher.launch(Manifest.permission.CAMERA); return }
         try {
             val capability = VisualEngineCapability.fromArCoreStatus(
@@ -102,7 +103,7 @@ fun ArMappingScreen(navController: NavController) {
             when (ArCoreApk.getInstance().requestInstall(host, !installRequested)) {
                 ArCoreApk.InstallStatus.INSTALL_REQUESTED -> {
                     installRequested = true
-                    status = "Install/update ARCore, then tap Start Mapping again."
+                    status = if (isEnglishUi) "Install or update ARCore, then tap Start Mapping again." else "ARCore इंस्टॉल या अपडेट करें, फिर मैपिंग शुरू करें।"
                     return
                 }
                 ArCoreApk.InstallStatus.INSTALLED -> Unit
@@ -111,9 +112,9 @@ fun ArMappingScreen(navController: NavController) {
             engine?.close()
             engine = mapper
             running = true
-            status = "ARCore starting. Move the phone slowly across the room."
+            status = if (isEnglishUi) "ARCore is starting. Move the phone slowly across the room." else "ARCore शुरू हो रहा है। फ़ोन को कमरे में धीरे-धीरे घुमाएँ।"
         } catch (error: Exception) {
-            status = "ARCore could not start: ${error.localizedMessage ?: "unknown error"}"
+            status = if (isEnglishUi) "ARCore could not start: ${error.localizedMessage ?: "unknown error"}" else "ARCore शुरू नहीं हो सका: ${error.localizedMessage ?: "अज्ञात त्रुटि"}"
             running = false
         }
     }
@@ -124,8 +125,8 @@ fun ArMappingScreen(navController: NavController) {
         survey = runCatching { engine?.exportSurveyJson().orEmpty() }.getOrDefault("")
         engine?.close()
         engine = null
-        stats = "Mapping stopped. Survey contains sparse pose, plane and depth metadata."
-        status = "Mapping stopped."
+        stats = if (isEnglishUi) "Mapping stopped. Survey contains sparse pose, plane and depth metadata." else "मैपिंग रुक गई। सर्वे में सीमित pose, plane और depth जानकारी है।"
+        status = if (isEnglishUi) "Mapping stopped." else "मैपिंग रोक दी गई।"
     }
 
     DisposableEffect(lifecycleOwner, surface, engine) {
@@ -151,17 +152,17 @@ fun ArMappingScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "AR वर्ल्ड मैपिंग", navigationIcon = {
+        NovaTopBar(title = if (isEnglishUi) "AR World Mapping" else "AR वर्ल्ड मैपिंग", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
         })
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("वैकल्पिक AR वर्ल्ड मैपिंग", color = colors.textPrimary)
+                Text(if (isEnglishUi) "Optional AR world mapping" else "वैकल्पिक AR वर्ल्ड मैपिंग", color = colors.textPrimary)
                 Text(status, color = colors.textSecondary)
                 Text(stats, color = colors.textSecondary)
-                Text("ARCore वैकल्पिक है और केवल 3D वर्ल्ड मैपिंग के लिए उपयोग होता है। Shraddha Visual Lens का कैमरा, OCR और AI दृश्य समझ ARCore के बिना भी काम करते हैं।", color = colors.textSecondary)
+                Text(if (isEnglishUi) "ARCore is optional and is used only for 3D world mapping. Shraddha Visual Lens camera, OCR and AI scene understanding also work without ARCore." else "ARCore वैकल्पिक है और केवल 3D वर्ल्ड मैपिंग के लिए उपयोग होता है। Shraddha Visual Lens का कैमरा, OCR और AI दृश्य समझ ARCore के बिना भी काम करते हैं।", color = colors.textSecondary)
             }
         }
         if (running) {
@@ -186,7 +187,7 @@ fun ArMappingScreen(navController: NavController) {
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 NovaButton(
-                    text = if (running) "सर्वे रोकें और सेव करें" else if (cameraGranted) "मैपिंग शुरू करें" else "कैमरा अनुमति दें",
+                    text = if (isEnglishUi) { if (running) "Stop and save survey" else if (cameraGranted) "Start mapping" else "Grant camera permission" } else { if (running) "सर्वे रोकें और सेव करें" else if (cameraGranted) "मैपिंग शुरू करें" else "कैमरा अनुमति दें" },
                     onClick = {
                         if (running) stopMapping() else startMapping()
                     },
@@ -195,11 +196,11 @@ fun ArMappingScreen(navController: NavController) {
                 )
                 if (survey.isNotBlank()) {
                     NovaButton(
-                        text = "सर्वे JSON कॉपी करें",
+                        text = if (isEnglishUi) "Copy survey JSON" else "सर्वे JSON कॉपी करें",
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("श्रद्धा AR सर्वे", survey))
-                            status = "सर्वे JSON क्लिपबोर्ड पर कॉपी हुआ।"
+                            clipboard.setPrimaryClip(ClipData.newPlainText(if (isEnglishUi) "Shraddha AR survey" else "श्रद्धा AR सर्वे", survey))
+                            status = if (isEnglishUi) "Survey JSON copied to clipboard." else "सर्वे JSON क्लिपबोर्ड पर कॉपी हुआ।"
                         },
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.SECONDARY
@@ -207,7 +208,7 @@ fun ArMappingScreen(navController: NavController) {
                 }
             }
         }
-        Text("यह स्क्रीन ARCore कैमरा पोज़, पहचाने गए प्लेन, पॉइंट-क्लाउड संख्या और समर्थित डेप्थ रेंज रिकॉर्ड करती है। यह घना टेक्सचर्ड 3D मेश या CAD-स्तर का स्कैन नहीं बनाती।", color = colors.textSecondary)
+        Text(if (isEnglishUi) "This screen records ARCore camera pose, detected planes, point-cloud count and supported depth range. It does not create a dense textured 3D mesh or a CAD-grade scan." else "यह स्क्रीन ARCore कैमरा पोज़, पहचाने गए प्लेन, पॉइंट-क्लाउड संख्या और समर्थित डेप्थ रेंज रिकॉर्ड करती है। यह घना टेक्सचर्ड 3D मेश या CAD-स्तर का स्कैन नहीं बनाती।", color = colors.textSecondary)
     }
 }
 
