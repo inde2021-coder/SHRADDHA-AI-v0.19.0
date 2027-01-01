@@ -116,7 +116,7 @@ fun VisualLensScreen(navController: NavController) {
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraGranted = granted
-        if (!granted) answer = "कैमरा अनुमति नहीं मिली। Android Settings में Shraddha AI के लिए Camera अनुमति दें।"
+        if (!granted) answer = if (isEnglishUi) "Camera permission was not granted. Allow Camera for Shraddha AI in Android Settings." else "कैमरा अनुमति नहीं मिली। Android Settings में Shraddha AI के लिए Camera अनुमति दें।"
     }
 
     DisposableEffect(cameraGranted, backgroundEyes, lifecycleOwner, controller) {
