@@ -1324,7 +1324,7 @@ private fun SettingsScreenContent(
                                     } else {
                                         android.widget.Toast.makeText(
                                             context,
-                                            "ऐप की भाषा save नहीं हो सकी। कृपया दोबारा प्रयास करें।",
+                                            if (isEnglishUi) "Could not save the app language. Please try again." else "ऐप की भाषा save नहीं हो सकी। कृपया दोबारा प्रयास करें।",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
                                     }
