@@ -58,6 +58,7 @@ fun CommandRecoveryScreen(navController: NavController) {
     LiaReferenceTheme {
         val context = LocalContext.current
         val colors = LocalNovaColors.current
+        val isEnglishUi = context.resources.configuration.locales[0].language == "en"
         val journal = remember(context) { CommandExecutionJournal(context.applicationContext) }
          var plans by remember { mutableStateOf<List<CommandTaskPlan>>(emptyList()) }
          var error by remember { mutableStateOf<String?>(null) }
@@ -77,7 +78,7 @@ fun CommandRecoveryScreen(navController: NavController) {
                 plans = it
                 error = null
             }.onFailure {
-                error = it.localizedMessage ?: "Task recovery data could not be read safely."
+                error = it.localizedMessage ?: if (isEnglishUi) "Task recovery data could not be read safely." else "टास्क रिकवरी डेटा सुरक्षित रूप से पढ़ा नहीं जा सका।"
             }
         }
 
@@ -96,17 +97,17 @@ fun CommandRecoveryScreen(navController: NavController) {
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
                 }
                 Column(modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Universal Task Recovery", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("Pending and uncertain actions", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "Universal Task Recovery" else "यूनिवर्सल टास्क रिकवरी", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isEnglishUi) "Pending and uncertain actions" else "लंबित और अनिश्चित कार्रवाइयाँ", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
 
             NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "यह स्क्रीन किसी action को दोबारा नहीं चलाती। पहले संबंधित app खोलकर खुद जाँचें। केवल तभी result दर्ज करें जब आपने target app में वास्तविक स्थिति देख ली हो।",
+                    if (isEnglishUi) "This screen never runs an action again. Open the relevant app and check it yourself first. Record a result only after you have verified the actual state in the target app." else "यह स्क्रीन किसी action को दोबारा नहीं चलाती। पहले संबंधित app खोलकर खुद जाँचें। केवल तभी result दर्ज करें जब आपने target app में वास्तविक स्थिति देख ली हो।",
                     color = colors.textPrimary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(12.dp)
@@ -121,20 +122,20 @@ fun CommandRecoveryScreen(navController: NavController) {
 
             if (plans.isEmpty() && error == null) {
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("कोई unresolved voice-tool task नहीं है। Android/Windows workflows ऊपर दिए Operator Recovery में देखें।", color = colors.textPrimary, modifier = Modifier.padding(12.dp))
+                    Text(if (isEnglishUi) "There are no unresolved voice-tool tasks. Review Android/Windows workflows in Operator Recovery above." else "कोई unresolved voice-tool task नहीं है। Android/Windows workflows ऊपर दिए Operator Recovery में देखें।", color = colors.textPrimary, modifier = Modifier.padding(12.dp))
                 }
             }
 
-            NovaSectionHeader(title = "Android / Windows workflow recovery")
+            NovaSectionHeader(title = if (isEnglishUi) "Android / Windows workflow recovery" else "Android / Windows वर्कफ़्लो रिकवरी")
             NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Paired device या Android Operator के interrupted workflows की review और safe resume/retry controls Operator panel में उपलब्ध हैं।",
+                        if (isEnglishUi) "Review interrupted workflows from a paired device or Android Operator and use the safe resume/retry controls in the Operator panel." else "Paired device या Android Operator के interrupted workflows की समीक्षा और सुरक्षित resume/retry नियंत्रण Operator panel में उपलब्ध हैं।",
                         color = colors.textPrimary,
                         fontSize = 13.sp
                     )
                     NovaButton(
-                        text = "Open Operator Recovery",
+                        text = if (isEnglishUi) "Open Operator Recovery" else "Operator Recovery खोलें",
                         onClick = {
                             context.startActivity(Intent(context, `in`.shraddha.ai.operator.OperatorActivity::class.java))
                         }
@@ -143,7 +144,7 @@ fun CommandRecoveryScreen(navController: NavController) {
             }
 
             plans.forEach { plan ->
-                NovaSectionHeader(title = "Task • ${plan.createdAt}")
+                NovaSectionHeader(title = if (isEnglishUi) "Task • ${plan.createdAt}" else "टास्क • ${plan.createdAt}")
                 NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         plan.steps.forEach { step ->
@@ -152,17 +153,17 @@ fun CommandRecoveryScreen(navController: NavController) {
                                 Text("${step.capability} • ${step.state.name}", color = colors.textSecondary, fontSize = 12.sp)
                                 if (step.state == CommandStepState.UNCERTAIN) {
                                     Text(
-                                        "बाहरी action हुआ या नहीं, यह निश्चित नहीं है। इसे अपने आप retry नहीं किया जाएगा।",
+                                        if (isEnglishUi) "It is uncertain whether the external action ran. It will not be retried automatically." else "बाहरी action हुआ या नहीं, यह निश्चित नहीं है। इसे अपने आप retry नहीं किया जाएगा।",
                                         color = colors.error,
                                         fontSize = 12.sp
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         NovaButton(
-                                            text = "App में पूरा हुआ",
+                                            text = if (isEnglishUi) "Completed in app" else "ऐप में पूरा हुआ",
                                             onClick = { selection = RecoverySelection(plan.id, step, true) }
                                         )
                                         NovaButton(
-                                            text = "नहीं हुआ",
+                                            text = if (isEnglishUi) "Did not happen" else "नहीं हुआ",
                                             type = NovaButtonType.TEXT,
                                             onClick = { selection = RecoverySelection(plan.id, step, false) }
                                         )
@@ -172,10 +173,10 @@ fun CommandRecoveryScreen(navController: NavController) {
                         }
                         if (plan.steps.any { it.state == CommandStepState.PENDING }) {
                             NovaButton(
-                                text = "बाकी steps रद्द करें",
+                                text = if (isEnglishUi) "Cancel remaining steps" else "बाकी steps रद्द करें",
                                 type = NovaButtonType.TEXT,
                                 onClick = {
-                                    if (journal.cancelPending(plan.id)) refreshToken++ else error = "Pending steps cancel नहीं हो सके।"
+                                    if (journal.cancelPending(plan.id)) refreshToken++ else error = if (isEnglishUi) "Pending steps could not be cancelled." else "Pending steps cancel नहीं हो सके।"
                                 }
                             )
                         }
@@ -188,17 +189,17 @@ fun CommandRecoveryScreen(navController: NavController) {
         selection?.let { chosen ->
             AlertDialog(
                 onDismissRequest = { selection = null },
-                title = { Text(if (chosen.completed) "Task पूरा verify करें" else "Task execute नहीं हुआ?") },
+                title = { Text(if (isEnglishUi) { if (chosen.completed) "Verify task completion" else "Was the task not executed?" } else { if (chosen.completed) "Task पूरा verify करें" else "Task execute नहीं हुआ?" }) },
                 text = {
                     Text(
                         if (chosen.completed)
-                            "क्या आपने target app में जाकर action का वास्तविक परिणाम देख लिया है? इससे केवल journal update होगा, कोई action नहीं चलेगा।"
+                            if (isEnglishUi) "Have you opened the target app and checked the actual result? This only updates the journal; it will not run any action." else "क्या आपने target app में जाकर action का वास्तविक परिणाम देख लिया है? इससे केवल journal update होगा, कोई action नहीं चलेगा।"
                         else
-                            "क्या आपने target app में जाँचकर पुष्टि की है कि action हुआ ही नहीं? इसे blocked दर्ज किया जाएगा; दोबारा execution अपने आप नहीं होगा।"
+                            if (isEnglishUi) "Have you checked the target app and confirmed that the action did not happen? It will be recorded as blocked; it will not run again automatically." else "क्या आपने target app में जाँचकर पुष्टि की है कि action हुआ ही नहीं? इसे blocked दर्ज किया जाएगा; दोबारा execution अपने आप नहीं होगा।"
                     )
                 },
                 confirmButton = {
-                    NovaButton(text = "हाँ, पुष्टि की", onClick = {
+                    NovaButton(text = if (isEnglishUi) "Yes, confirm" else "हाँ, पुष्टि की", onClick = {
                         val state = if (chosen.completed) CommandStepState.SUCCEEDED else CommandStepState.BLOCKED
                         val evidence = if (chosen.completed) "user_checked_target_app" else "user_confirmed_not_executed"
                         val saved = if (chosen.step.capability == "voice_tool") {
@@ -213,11 +214,11 @@ fun CommandRecoveryScreen(navController: NavController) {
                             journal.reconcile(chosen.planId, chosen.step.id, state, evidence)
                         }
                         selection = null
-                        if (saved == null) error = "Recovery update save नहीं हुआ। Task unresolved ही रहेगा।" else refreshToken++
+                        if (saved == null) error = if (isEnglishUi) "Recovery update could not be saved. The task remains unresolved." else "Recovery update save नहीं हुआ। Task unresolved ही रहेगा।" else refreshToken++
                     })
                 },
                 dismissButton = {
-                    NovaButton(text = "रद्द करें", type = NovaButtonType.TEXT, onClick = { selection = null })
+                    NovaButton(text = if (isEnglishUi) "Cancel" else "रद्द करें", type = NovaButtonType.TEXT, onClick = { selection = null })
                 }
             )
         }
