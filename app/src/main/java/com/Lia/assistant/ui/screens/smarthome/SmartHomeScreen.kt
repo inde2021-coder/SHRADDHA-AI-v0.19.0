@@ -74,8 +74,8 @@ fun SmartHomeScreen(navController: NavController) {
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { gateway.listEntities() }
-            result.onSuccess { entities = it; status = "Loaded ${it.size} supported devices from Home Assistant." }
-                .onFailure { status = it.localizedMessage ?: "Could not load smart-home devices." }
+            result.onSuccess { entities = it; status = if (isEnglishUi) "Loaded ${it.size} supported devices from Home Assistant." else "Home Assistant से ${it.size} समर्थित डिवाइस लोड हुए।" }
+                .onFailure { status = it.localizedMessage ?: if (isEnglishUi) "Could not load smart-home devices." else "स्मार्ट-होम डिवाइस लोड नहीं हो सके।" }
             busy = false
         }
     }
@@ -88,7 +88,7 @@ fun SmartHomeScreen(navController: NavController) {
         })
         NovaGlassCard {
             Text(if (isEnglishUi) "HOME ASSISTANT • SECURE CONNECTOR" else "HOME ASSISTANT • सुरक्षित कनेक्टर", color = colors.accent)
-            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://आपका-सर्वर") }, singleLine = true)
+            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (isEnglishUi) "https://your-server" else "https://आपका-सर्वर") }, singleLine = true)
             OutlinedTextField(value = token, onValueChange = { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (isEnglishUi) "Paste access token" else "एक्सेस टोकन पेस्ट करें") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
             NovaButton(text = if (isEnglishUi) "Save encrypted connection" else "एन्क्रिप्टेड कनेक्शन सेव करें", onClick = {
                 busy = true
@@ -154,7 +154,7 @@ fun SmartHomeScreen(navController: NavController) {
                     if (entity.deviceClass.isNotBlank()) {
                         Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
                     }
-                    NovaButton(text = if (selected?.entityId == entity.entityId) if (isEnglishUi) { if (selected?.entityId == entity.entityId) "Selected" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "Control" else "Details" } else if (selected?.entityId == entity.entityId) "चयनित" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "विवरण", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                    NovaButton(text = if (isEnglishUi) { if (selected?.entityId == entity.entityId) "Selected" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "Control" else "Details" } else if (selected?.entityId == entity.entityId) "चयनित" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "नियंत्रित करें" else "विवरण", onClick = { selected = entity }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
                 }
             }
         }
