@@ -354,7 +354,7 @@ private fun SettingsScreenContent(
                     onClick = {
                         android.widget.Toast.makeText(
                             context,
-                            "अपने सुरक्षित बैकएंड पर SHRADDHA_TTS_URL में लाइसेंस प्राप्त हिंदी-अंग्रेज़ी वॉइस मॉडल कॉन्फ़िगर करें।",
+                            if (isEnglishUi) "Configure a licensed Hindi-English voice model through SHRADDHA_TTS_URL on your secure backend." else "अपने सुरक्षित बैकएंड पर SHRADDHA_TTS_URL में लाइसेंस प्राप्त हिंदी-अंग्रेज़ी वॉइस मॉडल कॉन्फ़िगर करें।",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -626,11 +626,11 @@ private fun SettingsScreenContent(
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Home screen design" else "होम स्क्रीन डिज़ाइन",
                     subtitle = when (appState.homeDesign) {
-                        "ROYAL_3D" -> "रॉयल 3D • प्रीमियम लेयर्ड डैशबोर्ड"
-                        "COSMIC_ORB" -> "कॉस्मिक ऑर्ब • ऑर्ब-केंद्रित लेआउट"
-                        "AI_ROBOT" -> "AI रोबोट • अवतार और सहायक नियंत्रण"
-                        "EXECUTIVE" -> "एग्ज़ीक्यूटिव • कॉम्पैक्ट कमांड डैशबोर्ड"
-                        else -> "श्रद्धा सिग्नेचर • आकर्षक ग्लास लेआउट"
+                        "ROYAL_3D" -> if (isEnglishUi) "Royal 3D • premium layered dashboard" else "रॉयल 3D • प्रीमियम लेयर्ड डैशबोर्ड"
+                        "COSMIC_ORB" -> if (isEnglishUi) "Cosmic Orb • orb-focused layout" else "कॉस्मिक ऑर्ब • ऑर्ब-केंद्रित लेआउट"
+                        "AI_ROBOT" -> if (isEnglishUi) "AI Robot • avatar and assistant controls" else "AI रोबोट • अवतार और सहायक नियंत्रण"
+                        "EXECUTIVE" -> if (isEnglishUi) "Executive • compact command dashboard" else "एग्ज़ीक्यूटिव • कॉम्पैक्ट कमांड डैशबोर्ड"
+                        else -> if (isEnglishUi) "Shraddha Signature • elegant glass layout" else "श्रद्धा सिग्नेचर • आकर्षक ग्लास लेआउट"
                     },
                     icon = Icons.Default.ColorLens,
                     onClick = { showHomeDesignDialog = true }
@@ -1001,7 +1001,7 @@ private fun SettingsScreenContent(
                             modifier = Modifier.fillMaxWidth().clickable {
                                 appState.applyHomeDesign(context, id)
                                 showHomeDesignDialog = false
-                                android.widget.Toast.makeText(context, "${details.first} डिज़ाइन लागू हुआ", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, if (isEnglishUi) "${details.first} design applied" else "${details.first} डिज़ाइन लागू हुआ", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1009,7 +1009,7 @@ private fun SettingsScreenContent(
                                     Text(details.first, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                     Text(details.second, color = colors.textSecondary, fontSize = 12.sp)
                                 }
-                                if (appState.homeDesign == id) Text("✓ सक्रिय", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                if (appState.homeDesign == id) Text(if (isEnglishUi) "✓ Active" else "✓ सक्रिय", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1163,7 +1163,7 @@ private fun SettingsScreenContent(
                                 gatewayTestStatus = null
                                 showGatewayDialog = false
                             }.onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "बैकएंड सेटिंग सेव नहीं हो सकी"
+                                gatewaySaveError = it.localizedMessage ?: if (isEnglishUi) "Could not save backend settings." else "बैकएंड सेटिंग सेव नहीं हो सकी"
                             }
                         }
                     )
@@ -1273,7 +1273,7 @@ private fun SettingsScreenContent(
                         voiceActionEntry = refreshed.getOrNull()
                         voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
                     } else {
-                        voiceActionError = "मैन्युअल पुष्टि सेव नहीं हो सकी। पिछली कार्रवाई अभी अनसुलझी है।"
+                        voiceActionError = if (isEnglishUi) "Could not save manual confirmation. The previous action remains unresolved." else "मैन्युअल पुष्टि सेव नहीं हो सकी। पिछली कार्रवाई अभी अनसुलझी है।"
                     }
                 })
             },
