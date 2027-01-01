@@ -984,11 +984,11 @@ private fun SettingsScreenContent(
 
     if (showHomeDesignDialog) {
         val designs = listOf(
-            "SHRADDHA_SIGNATURE" to (if (isEnglishUi) "Shraddha Signature" else "श्रद्धा सिग्नेचर") to (if (isEnglishUi) "Layered glass cards and an open hero layout" else "खूबसूरत लेयर्ड ग्लास कार्ड और खुला हीरो लेआउट"),
-            "ROYAL_3D" to (if (isEnglishUi) "Royal 3D" else "रॉयल 3D") to (if (isEnglishUi) "Deep 3D panels, raised controls and a premium look" else "गहराई वाले 3D पैनल, उभरे हुए कंट्रोल और प्रीमियम लुक"),
-            "COSMIC_ORB" to (if (isEnglishUi) "Cosmic Orb" else "कॉस्मिक ऑर्ब") to (if (isEnglishUi) "Large animated orb and assistant-focused experience" else "बड़ा एनिमेटेड ऑर्ब और सहायक पर केंद्रित अनुभव"),
-            "AI_ROBOT" to (if (isEnglishUi) "AI Robot" else "AI रोबोट") to (if (isEnglishUi) "Avatar-based assistant layout with quick controls" else "अवतार आधारित सहायक लेआउट और तुरंत कंट्रोल"),
-            "EXECUTIVE" to (if (isEnglishUi) "Executive" else "एग्जीक्यूटिव") to (if (isEnglishUi) "Compact command dashboard with grouped tools" else "समूहों में व्यवस्थित टूल वाला कॉम्पैक्ट कमांड डैशबोर्ड")
+            "SHRADDHA_SIGNATURE" to ((if (isEnglishUi) "Shraddha Signature" else "श्रद्धा सिग्नेचर") to (if (isEnglishUi) "Layered glass cards and an open hero layout" else "खूबसूरत लेयर्ड ग्लास कार्ड और खुला हीरो लेआउट"),)
+            "ROYAL_3D" to ((if (isEnglishUi) "Royal 3D" else "रॉयल 3D") to (if (isEnglishUi) "Deep 3D panels, raised controls and a premium look" else "गहराई वाले 3D पैनल, उभरे हुए कंट्रोल और प्रीमियम लुक"),)
+            "COSMIC_ORB" to ((if (isEnglishUi) "Cosmic Orb" else "कॉस्मिक ऑर्ब") to (if (isEnglishUi) "Large animated orb and assistant-focused experience" else "बड़ा एनिमेटेड ऑर्ब और सहायक पर केंद्रित अनुभव"),)
+            "AI_ROBOT" to ((if (isEnglishUi) "AI Robot" else "AI रोबोट") to (if (isEnglishUi) "Avatar-based assistant layout with quick controls" else "अवतार आधारित सहायक लेआउट और तुरंत कंट्रोल"),)
+            "EXECUTIVE" to ((if (isEnglishUi) "Executive" else "एग्जीक्यूटिव") to (if (isEnglishUi) "Compact command dashboard with grouped tools" else "समूहों में व्यवस्थित टूल वाला कॉम्पैक्ट कमांड डैशबोर्ड"))
         )
         AlertDialog(
             onDismissRequest = { showHomeDesignDialog = false },
