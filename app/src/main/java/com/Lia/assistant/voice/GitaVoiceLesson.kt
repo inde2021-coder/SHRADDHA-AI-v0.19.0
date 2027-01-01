@@ -33,6 +33,9 @@ object GitaVoiceLesson {
         val labeledChapter = chapterLabel.find(text)?.groupValues?.get(1)?.let { intValue(it) ?: hindiNumbers[it] }
         val labeledVerse = verseLabel.find(text)?.groupValues?.get(1)?.let { intValue(it) ?: hindiNumbers[it] }
         val continuing = isContinuation(text)
+        // A fresh Gita request starts a new reading context. Do not let a previous
+        // chapter's "आगे सुनाओ" pointer leak into a later independent request.
+        if (!continuing) reset()
         val chapter = if (continuing) lastChapter ?: 1 else labeledChapter
             ?: if (verseIntent.containsMatchIn(text) && labeledVerse != null && nums.size == 1) 1 else nums.getOrNull(0) ?: 1
         val verse = if (continuing) nextVerse ?: 1 else labeledVerse
