@@ -58,6 +58,7 @@ fun ProfileScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val avatarSize = (screenWidth * 0.34f).coerceIn(104.dp, 132.dp)
     val assistantName = appState.assistantName.ifBlank { AssistantBrand.FULL_NAME }
@@ -80,9 +81,9 @@ fun ProfileScreen(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
-            Text("$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(if (isEnglishUi) "$assistantName Profile" else "$assistantName प्रोफ़ाइल", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -95,22 +96,22 @@ fun ProfileScreen(
             AssistantAvatarMedia(
                 uri = appState.assistantAvatarUri,
                 fallbackRes = R.drawable.shraddha_ai_hero,
-                contentDescription = "$assistantName अवतार",
+                contentDescription = if (isEnglishUi) "$assistantName avatar" else "$assistantName अवतार",
                 modifier = Modifier.fillMaxSize().clip(CircleShape)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "${assistantName.uppercase()} अवतार",
+            if (isEnglishUi) "${assistantName.uppercase()} AVATAR" else "${assistantName.uppercase()} अवतार",
             color = colors.accent,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NovaButton(text = "अवतार बदलें (इमेज / GIF / वीडियो)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.fillMaxWidth())
+        NovaButton(text = if (isEnglishUi) "Change avatar (image / GIF / video)" else "अवतार बदलें (इमेज / GIF / वीडियो)", onClick = { avatarPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.fillMaxWidth())
         NovaButton(
-            text = "$assistantName की डिफ़ॉल्ट इमेज इस्तेमाल करें",
+            text = if (isEnglishUi) "Use $assistantName's default image" else "$assistantName की डिफ़ॉल्ट इमेज इस्तेमाल करें",
             onClick = { appState.applyAssistantAvatar(context, null) },
             modifier = Modifier.fillMaxWidth(),
             type = NovaButtonType.TEXT
@@ -119,11 +120,11 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(18.dp))
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column {
-                Text("आपका डिस्प्ले नाम", fontSize = 13.sp, color = colors.textSecondary)
+                Text(if (isEnglishUi) "Your display name" else "आपका डिस्प्ले नाम", fontSize = 13.sp, color = colors.textSecondary)
                 Spacer(modifier = Modifier.height(8.dp))
-                NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = "अपना नाम लिखें")
+                NovaTextField(value = nameInput, onValueChange = { nameInput = it }, placeholder = if (isEnglishUi) "Enter your name" else "अपना नाम लिखें")
                 Spacer(modifier = Modifier.height(12.dp))
-                NovaButton(text = "नाम सेव करें", onClick = { appState.applyUserName(context, nameInput) })
+                NovaButton(text = if (isEnglishUi) "Save name" else "नाम सेव करें", onClick = { appState.applyUserName(context, nameInput) })
             }
         }
 
