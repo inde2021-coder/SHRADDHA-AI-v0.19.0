@@ -131,7 +131,7 @@ fun DataVaultScreen(navController: NavController) {
         }
         loaded.second.onSuccess { knowledgeDocuments = it }
         status = buildString {
-            append("Memory: ").append(memoryRecords.size).append(" records • Knowledge: ")
+            append(if (isEnglishUi) "Memory: " else "मेमोरी: ").append(memoryRecords.size).append(if (isEnglishUi) " records • Knowledge: " else " रिकॉर्ड • ज्ञान: ")
             append(knowledgeDocuments.size).append(" documents")
             loaded.first.exceptionOrNull()?.let { append(" • Memory load error: ").append(it.message) }
             loaded.second.exceptionOrNull()?.let { append(" • Knowledge load error: ").append(it.message) }
@@ -142,23 +142,23 @@ fun DataVaultScreen(navController: NavController) {
 
     val knowledgePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) {
-            status = "Knowledge PDF import cancelled."
+            status = if (isEnglishUi) "Knowledge PDF import cancelled." else "ज्ञान PDF इम्पोर्ट रद्द हुआ।"
         } else {
             scope.launch {
                 isBusy = true
                 val result = withContext(Dispatchers.IO) {
-                    val label = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.ifBlank { "इम्पोर्ट की गई PDF" } ?: "इम्पोर्ट की गई PDF"
+                    val label = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.ifBlank { if (isEnglishUi) "Imported PDF" else "इम्पोर्ट की गई PDF" } ?: if (isEnglishUi) "Imported PDF" else "इम्पोर्ट की गई PDF"
                     LocalKnowledgeDocumentStore(context.applicationContext).importPdf(
                         context = context.applicationContext,
                         consent = true,
                         id = java.util.UUID.randomUUID().toString().replace("-", ""),
-                        title = label.removeSuffix(".pdf").take(160).ifBlank { "इम्पोर्ट की गई PDF" },
+                        title = label.removeSuffix(".pdf").take(160).ifBlank { if (isEnglishUi) "Imported PDF" else "इम्पोर्ट की गई PDF" },
                         sourceLabel = label,
                         pdfUri = uri
                     )
                 }
-                status = result.fold({ "PDF OCR import complete. Text is stored in encrypted local Knowledge Brain." },
-                    { "PDF import failed: ${it.message}" })
+                status = result.fold({ if (isEnglishUi) "PDF OCR import complete. Text is stored in the encrypted local Knowledge Brain." else "PDF OCR इम्पोर्ट पूरा हुआ। टेक्स्ट एन्क्रिप्टेड लोकल Knowledge Brain में सेव है।" },
+                    { (if (isEnglishUi) "PDF import failed: " else "PDF इम्पोर्ट विफल: ") + it.message })
                 isBusy = false
                 if (result.isSuccess) knowledgeDocuments =
                     LocalKnowledgeDocumentStore(context.applicationContext).listDocuments().getOrDefault(emptyList())
@@ -170,7 +170,7 @@ fun DataVaultScreen(navController: NavController) {
         val envelope = pendingExport
         pendingExport = null
         if (uri == null || envelope == null) {
-            status = "बैकअप एक्सपोर्ट रद्द हुआ। कोई फ़ाइल नहीं लिखी गई।"
+            status = if (isEnglishUi) "Backup export cancelled. No file was written." else "बैकअप एक्सपोर्ट रद्द हुआ। कोई फ़ाइल नहीं लिखी गई।"
             isBusy = false
         } else {
             scope.launch {
@@ -198,7 +198,7 @@ fun DataVaultScreen(navController: NavController) {
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) {
-            status = "बैकअप इम्पोर्ट रद्द हुआ।"
+            status = if (isEnglishUi) "Backup import cancelled." else "बैकअप इम्पोर्ट रद्द हुआ।"
         } else {
             scope.launch {
                 isBusy = true
@@ -241,7 +241,7 @@ fun DataVaultScreen(navController: NavController) {
                 result.onSuccess {
                     pendingImport = it
                     showRestoreConfirmation = true
-                    status = "एन्क्रिप्टेड फ़ाइल खुल गई। केवल भरोसेमंद बैकअप और सही पासफ़्रेज़ होने पर ही रिस्टोर की पुष्टि करें।"
+                    status = if (isEnglishUi) "Encrypted file opened. Confirm restore only if this is a trusted backup and you have the correct passphrase." else "एन्क्रिप्टेड फ़ाइल खुल गई। केवल भरोसेमंद बैकअप और सही पासफ़्रेज़ होने पर ही रिस्टोर की पुष्टि करें।"
                 }.onFailure {
                     status = it.message ?: "Could not read the encrypted backup."
                 }
@@ -451,7 +451,7 @@ fun DataVaultScreen(navController: NavController) {
                     Text(hit.citation, color = colors.accent, fontSize = 12.sp)
                 }
             }
-            Text("दस्तावेज़: ${knowledgeDocuments.size}", color = colors.textSecondary, fontSize = 12.sp)
+            Text((if (isEnglishUi) "Documents: " else "दस्तावेज़: ") + knowledgeDocuments.size, color = colors.textSecondary, fontSize = 12.sp)
             knowledgeDocuments.forEach { document ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -459,12 +459,12 @@ fun DataVaultScreen(navController: NavController) {
                 ) {
                     Text(document.title, color = colors.textPrimary, fontSize = 12.sp)
                     Text(document.sourceLabel, color = colors.textTertiary, fontSize = 12.sp)
-                    NovaButton(text = "मिटाएँ", onClick = {
+                    NovaButton(text = if (isEnglishUi) "Delete" else "मिटाएँ", onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 LocalKnowledgeDocumentStore(context.applicationContext).delete(document.id)
                             }
-                            status = result.fold({ "Knowledge document deleted." }, { "मिटाएँ failed: ${it.message}" })
+                            status = result.fold({ if (isEnglishUi) "Knowledge document deleted." else "ज्ञान दस्तावेज़ हटा दिया गया।" }, { (if (isEnglishUi) "Delete failed: " else "मिटाना विफल: ") + it.message })
                             knowledgeDocuments = LocalKnowledgeDocumentStore(context.applicationContext).listDocuments().getOrDefault(emptyList())
                             knowledgeResults = emptyList()
                         }
@@ -480,9 +480,9 @@ fun DataVaultScreen(navController: NavController) {
             }
             if (knowledgeCloudConsent) {
                 NovaTextField(value = knowledgeCloudEmail, onValueChange = { knowledgeCloudEmail = it.take(254) },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "Firebase अकाउंट ईमेल")
+                    modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Firebase account email" else "Firebase अकाउंट ईमेल")
                 NovaTextField(value = knowledgeCloudPassword, onValueChange = { knowledgeCloudPassword = it.take(128) },
-                    modifier = Modifier.fillMaxWidth(), placeholder = "Firebase पासवर्ड", secret = true)
+                    modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Firebase password" else "Firebase पासवर्ड", secret = true)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NovaButton(text = "Sync", onClick = {
                         scope.launch {
@@ -565,7 +565,7 @@ fun DataVaultScreen(navController: NavController) {
                     value = cloudBackupPassword,
                     onValueChange = { cloudBackupPassword = it.take(128) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "Firebase खाते का पासवर्ड",
+                    placeholder = if (isEnglishUi) "Firebase account password" else "Firebase खाते का पासवर्ड",
                     secret = true
                 )
                 NovaButton(
@@ -694,7 +694,7 @@ fun DataVaultScreen(navController: NavController) {
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} अक्षर",
+                placeholder = if (isEnglishUi) "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} characters" else "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} अक्षर",
                 secret = true
             )
             NovaTextField(
@@ -730,7 +730,7 @@ fun DataVaultScreen(navController: NavController) {
                                 status = "Choose where to save the encrypted backup file."
                                 exportLauncher.launch(backupFileName)
                             }.onFailure {
-                                status = it.message ?: "बैकअप बनाना विफल हुआ।"
+                                status = it.message ?: if (isEnglishUi) "Backup creation failed." else "बैकअप बनाना विफल हुआ।"
                                 isBusy = false
                             }
                         }
@@ -814,7 +814,7 @@ fun DataVaultScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { showClearAllMemoriesConfirmation = false },
             title = { Text(if (isEnglishUi) "Delete all copies of memories?" else "मेमोरी की सभी कॉपियाँ मिटाएँ?") },
-            text = { Text("इससे इस खाते के Firebase vault (Firestore और कॉन्फ़िगर किए गए Realtime Database mirror) के सभी रिकॉर्ड और इस डिवाइस के सभी लोकल memory_ रिकॉर्ड स्थायी रूप से मिट जाएँगे। पहले एन्क्रिप्टेड बैकअप एक्सपोर्ट करें। इसे वापस नहीं किया जा सकता।") },
+            text = { Text(if (isEnglishUi) "This permanently deletes every record in this account’s Firebase vault (Firestore and any configured Realtime Database mirror) and every local memory_ record on this device. Export an encrypted backup first. This cannot be undone." else "इससे इस खाते के Firebase vault (Firestore और कॉन्फ़िगर किए गए Realtime Database mirror) के सभी रिकॉर्ड और इस डिवाइस के सभी लोकल memory_ रिकॉर्ड स्थायी रूप से मिट जाएँगे। पहले एन्क्रिप्टेड बैकअप एक्सपोर्ट करें। इसे वापस नहीं किया जा सकता।") },
             confirmButton = {
                 TextButton(onClick = {
                     showClearAllMemoriesConfirmation = false
@@ -831,7 +831,7 @@ fun DataVaultScreen(navController: NavController) {
                     }
                 }) { Text(if (isEnglishUi) "Delete everywhere" else "हर जगह से मिटाएँ") }
             },
-            dismissButton = { TextButton(onClick = { showClearAllMemoriesConfirmation = false }) { Text("रद्द करें") } }
+            dismissButton = { TextButton(onClick = { showClearAllMemoriesConfirmation = false }) { Text(if (isEnglishUi) "Cancel" else "रद्द करें") } }
         )
     }
 
@@ -840,7 +840,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showClearLocalMemoryConfirmation = false },
             title = { Text(if (isEnglishUi) "Permanently delete all local memories?" else "सभी लोकल मेमोरी स्थायी रूप से मिटाएँ?") },
             text = {
-                Text("इससे इस डिवाइस पर सेव हर एन्क्रिप्टेड memory_ रिकॉर्ड स्थायी रूप से मिटेगा। Firebase क्लाउड कॉपियाँ नहीं बदलेंगी। भविष्य में ज़रूरत हो सकती है तो पहले बैकअप एक्सपोर्ट करें।")
+                Text(if (isEnglishUi) "This permanently deletes every encrypted memory_ record saved on this device. Firebase cloud copies will not change. Export a backup first if you may need these records later." else "इससे इस डिवाइस पर सेव हर एन्क्रिप्टेड memory_ रिकॉर्ड स्थायी रूप से मिटेगा। Firebase क्लाउड कॉपियाँ नहीं बदलेंगी। भविष्य में ज़रूरत हो सकती है तो पहले बैकअप एक्सपोर्ट करें।")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -863,7 +863,7 @@ fun DataVaultScreen(navController: NavController) {
                 }) { Text(if (isEnglishUi) "Delete all local memories" else "सभी लोकल मेमोरी मिटाएँ") }
             },
             dismissButton = {
-                TextButton(onClick = { showClearLocalMemoryConfirmation = false }) { Text("रद्द करें") }
+                TextButton(onClick = { showClearLocalMemoryConfirmation = false }) { Text(if (isEnglishUi) "Cancel" else "रद्द करें") }
             }
         )
     }
@@ -892,15 +892,15 @@ fun DataVaultScreen(navController: NavController) {
                             try { UserBackupManager(context).restore(envelope, secret) } finally { secret.fill('\u0000') }
                         }
                         status = result.fold(
-                            onSuccess = { "बैकअप रिस्टोर हो गया। स्थिति रीफ़्रेश करने के लिए प्रभावित स्क्रीन दोबारा खोलें।" },
-                            onFailure = { it.message ?: "बैकअप रिस्टोर विफल हुआ। ऐप ने पिछला डेटा वापस रखने का प्रयास किया है; आगे बढ़ने से पहले लोकल डेटा और रिमाइंडर जाँचें।" }
+                            onSuccess = { if (isEnglishUi) "Backup restored. Reopen affected screens to refresh their status." else "बैकअप रिस्टोर हो गया। स्थिति रीफ़्रेश करने के लिए प्रभावित स्क्रीन दोबारा खोलें।" },
+                            onFailure = { it.message ?: if (isEnglishUi) "Backup restore failed. The app attempted to preserve the previous data; check local data and reminders before continuing." else "बैकअप रिस्टोर विफल हुआ। ऐप ने पिछला डेटा वापस रखने का प्रयास किया है; आगे बढ़ने से पहले लोकल डेटा और रिमाइंडर जाँचें।" }
                         )
                         isBusy = false
                     }
                 }) { Text(if (isEnglishUi) "Restore and replace" else "रिस्टोर करके बदलें") }
             },
             dismissButton = {
-                TextButton(onClick = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" }) { Text("रद्द करें") }
+                TextButton(onClick = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" }) { Text(if (isEnglishUi) "Cancel" else "रद्द करें") }
             }
         )
     }
