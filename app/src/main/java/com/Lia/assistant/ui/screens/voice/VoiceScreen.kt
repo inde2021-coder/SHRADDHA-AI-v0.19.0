@@ -69,6 +69,7 @@ import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
 import com.Lia.assistant.voice.IndicConformerRuntime
 import com.Lia.assistant.voice.OfflineShraddhaVoiceRuntime
+import `in`.shraddha.ai.future.OnlineAiConsent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -202,8 +203,21 @@ fun VoiceScreen(
                         VoiceForegroundService.startOffline(context, offlineLanguage)
                     }
                 }
-            } else {
+            } else if (hasKey && OnlineAiConsent.isAllowed(context)) {
                 VoiceForegroundService.start(context)
+            } else {
+                scope.launch {
+                    val status = withContext(Dispatchers.IO) {
+                        IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+                    }
+                    selectedModelStatus = status
+                    offlineModelStatus = status.detail
+                    if (status.availability == IndicConformerRuntime.Availability.READY) {
+                        VoiceForegroundService.startOffline(context, offlineLanguage)
+                    } else {
+                        android.widget.Toast.makeText(context, status.detail, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         } else {
             pendingOfflineStart = false
@@ -556,7 +570,7 @@ fun VoiceScreen(
                         .background(colors.surfaceGlass)
                         .clickable {
                             if (isActive) VoiceForegroundService.stop(context)
-                            else if (hasRecordAudioPermission && hasKey) VoiceForegroundService.start(context)
+                            else if (hasRecordAudioPermission && hasKey && OnlineAiConsent.isAllowed(context)) VoiceForegroundService.start(context)
                             else if (hasRecordAudioPermission) {
                                 scope.launch {
                                     val status = withContext(Dispatchers.IO) {
