@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
 import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
 import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
 import com.Lia.assistant.data.LanguagePreference
+import com.Lia.assistant.data.NovaPreferences
 
 /** Local-only Indic microphone pipeline; no network client or cloud fallback exists here. */
 class OfflineIndicVoiceSession(
@@ -56,6 +57,9 @@ class OfflineIndicVoiceSession(
     private fun emitTranscript(text: String) = mainHandler.post { onTranscript(text) }
     private fun emitBrainResponse(text: String) = mainHandler.post { onBrainResponse(text) }
     private fun emitError(message: String) = mainHandler.post { onError(message) }
+
+    private fun isEnglishUi(context: Context): Boolean =
+        NovaPreferences.getString(context.applicationContext, NovaPreferences.Keys.LANGUAGE, LanguagePreference.HINDI.name) == LanguagePreference.ENGLISH.name
 
     // Use the repository's verified, user-installed on-device voice pack. Do not
     // reference an unavailable speech helper or silently route offline speech to cloud.
@@ -153,7 +157,11 @@ class OfflineIndicVoiceSession(
                 emitError(message)
             }
         )
-        emitStatus(if (autoDetectLanguage) "Offline Hindi-English auto-detect ready • microphone stays on-device" else "Offline ${selectedLanguage.label} ready • microphone stays on-device")
+        emitStatus(if (isEnglishUi(context)) {
+            if (autoDetectLanguage) "Offline Hindi-English auto-detection is ready • microphone stays on this phone" else "Offline ${selectedLanguage.label} is ready • microphone stays on this phone"
+        } else {
+            if (autoDetectLanguage) "Hindi-English की ऑफलाइन भाषा पहचान तैयार है • आवाज़ फ़ोन पर ही रहेगी" else "ऑफलाइन ${selectedLanguage.label} तैयार है • आवाज़ फ़ोन पर ही रहेगी"
+        })
         runCatching { audio?.startRecording() }.onFailure {
             stop()
             emitError(it.localizedMessage ?: "Offline microphone could not start.")
@@ -183,7 +191,7 @@ class OfflineIndicVoiceSession(
             }
         }
         if (startNow) decodeSegment(completed, epoch, selectedLanguage)
-        else if (dropped) emitStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.")
+        else if (dropped) emitStatus(if (isEnglishUi(appContext ?: return)) "Offline decoder is busy • this utterance was discarded. Pause briefly and repeat." else "ऑफलाइन आवाज़ पहचान व्यस्त है • यह वाक्य छूट गया। थोड़ा रुककर दोबारा बोलें।")
     }
 
     private fun decodeSegment(pcm: FloatArray, epoch: Long, language: IndicConformerRuntime.Language) {
@@ -204,7 +212,7 @@ class OfflineIndicVoiceSession(
                 val transcript = recognition.text.trim()
                 if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
                 if (transcript.isBlank()) {
-                    emitStatus("No speech recognized • keep speaking")
+                    emitStatus(if (isEnglishUi(context)) "No speech recognized • keep speaking" else "आवाज़ समझ नहीं आई • बोलना जारी रखें")
                     return@launch
                 }
                 emitTranscript(transcript)
