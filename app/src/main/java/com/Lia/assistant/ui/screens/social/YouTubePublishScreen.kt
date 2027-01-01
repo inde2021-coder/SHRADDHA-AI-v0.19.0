@@ -30,6 +30,7 @@ import java.io.File
 @Composable
 fun YouTubePublishScreen(navController: NavController) {
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val recovery = remember(context) { YouTubeUploadRecovery(context) }
@@ -43,7 +44,7 @@ fun YouTubePublishScreen(navController: NavController) {
     var accessToken by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
-    var status by remember { mutableStateOf("वीडियो चुनें। अपलोड के लिए आपके अपने Google OAuth खाते की अनुमति उपयोग होगी।") }
+    var status by remember { mutableStateOf(if (isEnglishUi) "Choose a video. Uploading uses authorization from your own Google OAuth account." else "वीडियो चुनें। अपलोड के लिए आपके अपने Google OAuth खाते की अनुमति उपयोग होगी।") }
     var publishedUrl by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -144,22 +145,22 @@ fun YouTubePublishScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
-            Text("YouTube पर प्रकाशित करें", modifier = Modifier.weight(1f).padding(top = 8.dp), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            OutlinedButton(onClick = { navController.popBackStack() }) { Text(if (isEnglishUi) "Back" else "वापस") }
+            Text(if (isEnglishUi) "Publish to YouTube" else "YouTube पर प्रकाशित करें", modifier = Modifier.weight(1f).padding(top = 8.dp), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Text("YouTube Data API v3 • बाधित अपलोड फिर से जारी किया जा सकता है")
-        Text("आवश्यक Google OAuth scope: https://www.googleapis.com/auth/youtube.upload। Access token केवल मेमोरी में उपयोग होता है और सेव नहीं किया जाता।")
+        Text(if (isEnglishUi) "YouTube Data API v3 • interrupted uploads can be resumed" else "YouTube Data API v3 • बाधित अपलोड फिर से जारी किया जा सकता है")
+        Text(if (isEnglishUi) "Required Google OAuth scope: https://www.googleapis.com/auth/youtube.upload. The access token is used in memory only and is not saved." else "आवश्यक Google OAuth scope: https://www.googleapis.com/auth/youtube.upload। Access token केवल मेमोरी में उपयोग होता है और सेव नहीं किया जाता।")
         Button(onClick = { chooseVideo.launch(arrayOf("video/mp4", "video/webm", "video/quicktime")) }, enabled = !busy) {
-            Text(if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें")
+            Text(if (isEnglishUi) { if (videoFile == null) "Choose video" else "Change video" } else { if (videoFile == null) "वीडियो चुनें" else "वीडियो बदलें" })
         }
         videoFile?.let { Text("चुनी गई फ़ाइल: ${it.length() / (1024 * 1024)} MB") }
-        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, placeholder = { Text("वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, placeholder = { Text("वीडियो का विवरण लिखें…") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
-        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, placeholder = { Text("टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
-        Text("प्राइवेसी")
+        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, placeholder = { Text(if (isEnglishUi) "Video title" else "वीडियो का शीर्षक") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, placeholder = { Text(if (isEnglishUi) "Write a video description…" else "वीडियो का विवरण लिखें…") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
+        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, placeholder = { Text(if (isEnglishUi) "Tags (comma separated)" else "टैग (कॉमा से अलग करें)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        Text(if (isEnglishUi) "Privacy" else "प्राइवेसी")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("private", "unlisted", "public").forEach { value ->
-                val privacyLabel = when (value) { "private" -> "निजी"; "unlisted" -> "लिंक वाले"; else -> "सार्वजनिक" }
+                val privacyLabel = when (value) { "private" -> if (isEnglishUi) "Private" else "निजी"; "unlisted" -> if (isEnglishUi) "Unlisted" else "लिंक वाले"; else -> if (isEnglishUi) "Public" else "सार्वजनिक" }
                 if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(privacyLabel) }
                 else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(privacyLabel) }
             }
@@ -192,14 +193,14 @@ fun YouTubePublishScreen(navController: NavController) {
                     }
             },
             enabled = !busy
-        ) { Text(if (accessToken.length >= 20) "Google अकाउंट की अनुमति फिर लें" else "Google अकाउंट कनेक्ट करें") }
+        ) { Text(if (isEnglishUi) { if (accessToken.length >= 20) "Re-authorize Google account" else "Connect Google account" } else { if (accessToken.length >= 20) "Google अकाउंट की अनुमति फिर लें" else "Google अकाउंट कनेक्ट करें" }) }
         if (accessToken.length >= 20) {
-            Text("इस स्क्रीन सत्र के लिए Google अपलोड अनुमति मिल गई है।")
+            Text(if (isEnglishUi) "Google upload authorization is active for this screen session." else "इस स्क्रीन सत्र के लिए Google अपलोड अनुमति मिल गई है।")
             OutlinedButton(onClick = { accessToken = ""; status = "इस स्क्रीन से Google अकाउंट डिस्कनेक्ट हो गया।" }, enabled = !busy) {
-                Text("Google डिस्कनेक्ट करें")
+                Text(if (isEnglishUi) "Disconnect Google" else "Google डिस्कनेक्ट करें")
             }
         } else {
-            Text("कनेक्ट करते समय Google खाते की अनुमति सुरक्षित रूप से माँगी जाती है। Access token केवल मेमोरी में रहता है।")
+            Text(if (isEnglishUi) "Google account authorization is requested securely. The access token remains in memory only." else "कनेक्ट करते समय Google खाते की अनुमति सुरक्षित रूप से माँगी जाती है। Access token केवल मेमोरी में रहता है।")
         }
         if (pendingUpload != null) {
             OutlinedButton(
@@ -242,7 +243,7 @@ fun YouTubePublishScreen(navController: NavController) {
                 },
                 enabled = !busy && pendingUpload != null && videoFile != null && accessToken.length >= 20,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("रुका हुआ अपलोड जारी रखें") }
+            ) { Text(if (isEnglishUi) "Resume interrupted upload" else "रुका हुआ अपलोड जारी रखें") }
         }
         Button(
             onClick = {
@@ -303,10 +304,10 @@ fun YouTubePublishScreen(navController: NavController) {
             },
             enabled = !busy && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("वीडियो प्रकाशित करें") }
+        ) { Text(if (isEnglishUi) "Publish video" else "वीडियो प्रकाशित करें") }
         if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
         Text(status)
         if (publishedUrl.isNotBlank()) Text(publishedUrl)
-        Text("वीडियो प्रकाशित करना वास्तविक बाहरी कार्रवाई है। प्राइवेसी सोचकर चुनें; सार्वजनिक वीडियो कोई भी देख सकता है।")
+        Text(if (isEnglishUi) "Publishing is a real external action. Choose privacy carefully; anyone can watch a public video." else "वीडियो प्रकाशित करना वास्तविक बाहरी कार्रवाई है। प्राइवेसी सोचकर चुनें; सार्वजनिक वीडियो कोई भी देख सकता है।")
     }
 }
