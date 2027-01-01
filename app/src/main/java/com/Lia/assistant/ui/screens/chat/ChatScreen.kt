@@ -371,7 +371,7 @@ fun ChatScreen(
                                 }
                             rawError.contains("Gemini API key is missing", ignoreCase = true) ->
                                 if (isEnglishUi) "Gemini API key is missing. Add it in Settings → Connections, then try again." else "Gemini API key उपलब्ध नहीं है। Settings → Connections में key जोड़ें, फिर दोबारा प्रयास करें।"
-                            else -> "Error: $rawError"
+                            else -> if (isEnglishUi) "Error: $rawError" else "त्रुटि: $rawError"
                         }
                         messages.add(
                             ChatMessage(
@@ -524,7 +524,7 @@ fun ChatScreen(
                             null
                         ) { result ->
                             result.exceptionOrNull()?.let { error ->
-                                android.widget.Toast.makeText(context, error.localizedMessage ?: "Offline voice is not ready.", android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(context, error.localizedMessage ?: if (isEnglishUi) "Offline voice is not ready." else "ऑफ़लाइन आवाज़ अभी तैयार नहीं है।", android.widget.Toast.LENGTH_LONG).show()
                             }
                         }
                     },
