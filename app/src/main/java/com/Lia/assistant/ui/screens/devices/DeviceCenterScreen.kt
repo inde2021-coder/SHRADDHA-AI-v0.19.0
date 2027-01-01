@@ -70,6 +70,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.navigationBarsPadding
 
+private fun deviceUi(isEnglishUi: Boolean, hindi: String, english: String): String = if (isEnglishUi) english else hindi
+
 private data class LinkedPeer(
     val id: String,
     val name: String,
@@ -97,7 +99,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var deviceName by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
     var joinCode by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("इस फोन का कोई live relay status अभी उपलब्ध नहीं है।") }
+    var status by remember { mutableStateOf(deviceUi(isEnglishUi, "इस फोन का कोई live relay status अभी उपलब्ध नहीं है।", "No live relay status is available on this phone yet.")) }
     var connected by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var peers by remember { mutableStateOf(emptyList<LinkedPeer>()) }
@@ -264,7 +266,7 @@ fun DeviceCenterScreen(navController: NavController) {
     val speechIntent = remember {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Shraddha AI को PC command बोलें")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, deviceUi(isEnglishUi, "Shraddha AI को PC command बोलें", "Speak a PC command to Shraddha AI"))
         }
     }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -285,10 +287,10 @@ fun DeviceCenterScreen(navController: NavController) {
         PairedPhoneVoiceCallCard()
 
         NovaTopBar(
-            title = "PC कंट्रोल सेंटर",
+            title = deviceUi(isEnglishUi, "PC कंट्रोल सेंटर", "PC Control Center"),
             navigationIcon = {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = deviceUi(isEnglishUi, "वापस", "Back"), tint = colors.textPrimary)
                 }
             }
         )
@@ -298,7 +300,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 Icon(Icons.Default.Devices, contentDescription = null, tint = colors.accent)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
-                        "$assistantName • PC कंट्रोल",
+                        "$assistantName • ${deviceUi(isEnglishUi, "PC कंट्रोल", "PC Control")}",
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -306,7 +308,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "सुरक्षित रिमोट एक्सेस • इंटरनेट के ज़रिए भी कनेक्शन",
+                        deviceUi(isEnglishUi, "सुरक्षित रिमोट एक्सेस • इंटरनेट के ज़रिए भी कनेक्शन", "Secure remote access • internet connection supported"),
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 2,
@@ -316,15 +318,15 @@ fun DeviceCenterScreen(navController: NavController) {
             }
             Text(status, color = if (connected) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 12.sp)
             Text(
-                "पहले PC पेयर करें। PC पर Remote Control चालू रखें और हर कार्रवाई की स्थानीय अनुमति आवश्यक है।",
+                deviceUi(isEnglishUi, "पहले PC पेयर करें। PC पर Remote Control चालू रखें और हर कार्रवाई की स्थानीय अनुमति आवश्यक है।", "Pair your PC first. Keep Remote Control enabled on the PC; every action requires local approval."),
                 color = colors.textSecondary, fontSize = 12.sp
             )
         }
 
         NovaGlassCard {
-            Text("डिवाइस पेयर करें या सेशन से जुड़ें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(deviceUi(isEnglishUi, "डिवाइस पेयर करें या सेशन से जुड़ें", "Pair a device or join a session"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(value = baseUrl, onValueChange = { baseUrl = it.trim() }, modifier = Modifier.fillMaxWidth(), placeholder = "https://your-secure-relay.example.com")
-            NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = "इस डिवाइस का नाम")
+            NovaTextField(value = deviceName, onValueChange = { deviceName = it.take(80) }, modifier = Modifier.fillMaxWidth(), placeholder = deviceUi(isEnglishUi, "इस डिवाइस का नाम", "Device name"))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(
                     text = if (busy) "कनेक्ट हो रहा है…" else "सेशन बनाएँ",
@@ -352,7 +354,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     type = NovaButtonType.PRIMARY
                 )
                 NovaButton(
-                    text = "पुनर्स्थापित करें",
+                    text = deviceUi(isEnglishUi, "पुनर्स्थापित करें", "Restore pairing"),
                     onClick = {
                         busy = true
                         DeviceLinkManager.restore(context) { result ->
@@ -369,10 +371,10 @@ fun DeviceCenterScreen(navController: NavController) {
                 )
             }
             if (pairingCode.isNotBlank()) {
-                Text("पेयरिंग कोड", color = colors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(deviceUi(isEnglishUi, "पेयरिंग कोड", "Pairing code"), color = colors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(pairingCode, color = colors.accent, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 NovaButton(
-                    text = "पेयरिंग कोड कॉपी करें",
+                    text = deviceUi(isEnglishUi, "पेयरिंग कोड कॉपी करें", "Copy pairing code"),
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Device pairing code", pairingCode))
@@ -381,9 +383,9 @@ fun DeviceCenterScreen(navController: NavController) {
                     type = NovaButtonType.SECONDARY
                 )
             }
-            NovaTextField(value = joinCode, onValueChange = { joinCode = it.filter(Char::isLetterOrDigit).take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "जुड़ने के लिए पेयरिंग कोड लिखें")
+            NovaTextField(value = joinCode, onValueChange = { joinCode = it.filter(Char::isLetterOrDigit).take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = deviceUi(isEnglishUi, "जुड़ने के लिए पेयरिंग कोड लिखें", "Enter pairing code to join"))
             NovaButton(
-                text = "मौजूदा सेशन से जुड़ें",
+                text = deviceUi(isEnglishUi, "मौजूदा सेशन से जुड़ें", "Join existing session"),
                 onClick = {
                     if (!baseUrl.trim().startsWith("https://") || joinCode.isBlank() || deviceName.isBlank()) {
                         status = "HTTPS relay URL, डिवाइस का नाम और पेयरिंग कोड आवश्यक हैं।"
@@ -405,9 +407,9 @@ fun DeviceCenterScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("पेयर किए गए डिवाइस", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(deviceUi(isEnglishUi, "पेयर किए गए डिवाइस", "Paired devices"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (peers.isEmpty()) {
-                Text("Relay ने अभी किसी पेयर किए गए डिवाइस की जानकारी नहीं दी है। Companion चालू रखें और रीफ़्रेश या दोबारा कनेक्ट करें।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(deviceUi(isEnglishUi, "Relay ने अभी किसी पेयर किए गए डिवाइस की जानकारी नहीं दी है। Companion चालू रखें और रीफ़्रेश या दोबारा कनेक्ट करें।", "The relay has not reported any paired devices yet. Keep the companion running, then refresh or reconnect."), color = colors.textSecondary, fontSize = 12.sp)
             } else {
                 peers.forEach { peer ->
                     Row(
