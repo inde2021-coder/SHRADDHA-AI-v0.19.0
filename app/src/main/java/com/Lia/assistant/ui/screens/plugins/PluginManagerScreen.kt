@@ -244,6 +244,7 @@ fun openLibraryFromCommand(context: android.content.Context, text: String): Stri
 fun PluginManagerScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     var libraryQuery by remember { mutableStateOf("") }
     var libraryTab by remember { mutableStateOf(1) }
@@ -262,12 +263,12 @@ fun PluginManagerScreen(navController: NavController) {
     var plugin by remember { mutableStateOf<JSONObject?>(null) }
     var pendingIndex by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Import a signed JSON manifest. Unsigned or executable plugins are rejected.") }
+    var status by remember { mutableStateOf(if (isEnglishUi) "Import a signed JSON manifest. Unsigned or executable plugins are rejected." else "हस्ताक्षरित JSON manifest जोड़ें। बिना हस्ताक्षर या executable plugin स्वीकार नहीं होंगे।") }
 
     fun verify() {
         if (busy) return
         val parsed = runCatching { JSONObject(rawManifest) }.getOrElse {
-            status = "Manifest JSON is invalid: ${it.message}"
+            status = if (isEnglishUi) "Manifest JSON is invalid: ${it.message}" else "Manifest JSON सही नहीं है: ${it.message}"
             return
         }
         busy = true
@@ -276,8 +277,8 @@ fun PluginManagerScreen(navController: NavController) {
             result.onSuccess { response ->
                 manifest = parsed
                 plugin = response.optJSONObject("plugin")
-                status = "Signature verified. Only the listed local actions can be approved; no plugin code is downloaded."
-            }.onFailure { status = it.message ?: "Plugin verification failed." }
+                status = if (isEnglishUi) "Signature verified. Only listed local actions can be approved; no plugin code is downloaded." else "हस्ताक्षर सत्यापित। केवल सूचीबद्ध स्थानीय कार्रवाइयों की अनुमति दी जा सकती है; कोई plugin code डाउनलोड नहीं होता।"
+            }.onFailure { status = it.message ?: if (isEnglishUi) "Plugin verification failed." else "प्लगइन सत्यापन विफल हुआ।" }
             busy = false
         }
     }
@@ -294,7 +295,7 @@ fun PluginManagerScreen(navController: NavController) {
                     DeclarativePluginRuntime.execute(context, action, userConfirmed = true).getOrThrow()
                 }
             }
-            status = result.fold({ it }, { "Action not executed: ${it.message ?: "unknown error"}" })
+            status = result.fold({ it }, { if (isEnglishUi) "Action not executed: ${it.message ?: "unknown error"}" else "कार्रवाई नहीं हुई: ${it.message ?: "अज्ञात त्रुटि"}" })
             busy = false
             pendingIndex = null
         }
@@ -304,13 +305,13 @@ fun PluginManagerScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "लाइब्रेरी", navigationIcon = {
+        NovaTopBar(title = if (isEnglishUi) "Library" else "लाइब्रेरी", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
         })
         Text(
-            "जिस चीज़ की ज़रूरत है, वही चुनें। बाकी सेक्शन छिपे रहेंगे।",
+            if (isEnglishUi) "Choose only what you need. Other sections stay hidden." else "जिस चीज़ की ज़रूरत है, वही चुनें। बाकी सेक्शन छिपे रहेंगे।",
             color = colors.textSecondary,
             fontSize = 14.sp
         )
@@ -319,7 +320,7 @@ fun PluginManagerScreen(navController: NavController) {
             containerColor = colors.surface,
             contentColor = colors.accent
         ) {
-            listOf("AI एजेंट", "डाउनलोड", "प्लगइन").forEachIndexed { index, label ->
+            if (isEnglishUi) listOf("AI agents", "Downloads", "Plugins") else listOf("AI एजेंट", "डाउनलोड", "प्लगइन").forEachIndexed { index, label ->
                 androidx.compose.material3.Tab(
                     selected = libraryTab == index,
                     onClick = {
@@ -336,14 +337,14 @@ fun PluginManagerScreen(navController: NavController) {
 
         when (libraryTab) {
             0 -> {
-                Text("AI एजेंट", color = colors.accent)
-                Text("ऐप में मौजूद सुविधा खोलें।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "AI agents" else "AI एजेंट", color = colors.accent)
+                Text(if (isEnglishUi) "Open a feature already included in the app." else "ऐप में मौजूद सुविधा खोलें।", color = colors.textSecondary, fontSize = 12.sp)
                 OutlinedTextField(
                     value = libraryQuery,
                     onValueChange = { libraryQuery = it.take(80) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("एजेंट खोजें — आवाज़, AI, कैमरा…") }
+                    placeholder = { Text(if (isEnglishUi) "Search agents — voice, AI, camera…" else "एजेंट खोजें — आवाज़, AI, कैमरा…") }
                 )
                 val query = libraryQuery.trim()
                 val visibleAgents = builtInAgents.filter { agent ->
@@ -352,12 +353,12 @@ fun PluginManagerScreen(navController: NavController) {
                     }
                 }
                 if (query.isBlank()) {
-                    Text("एजेंट का नाम लिखें; पूरी सूची अपने-आप नहीं खुलेगी।", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "Enter an agent name; the full list stays hidden by default." else "एजेंट का नाम लिखें; पूरी सूची अपने-आप नहीं खुलेगी।", color = colors.textSecondary, fontSize = 12.sp)
                 } else {
-                    Text("${visibleAgents.size} एजेंट", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "${visibleAgents.size} agents" else "${visibleAgents.size} एजेंट", color = colors.textSecondary, fontSize = 12.sp)
                 }
                 if (visibleAgents.isEmpty()) {
-                    NovaGlassCard { Text("कोई एजेंट नहीं मिला। दूसरा शब्द खोजें।", color = colors.textSecondary) }
+                    NovaGlassCard { Text(if (isEnglishUi) "No agents found. Try another search." else "कोई एजेंट नहीं मिला। दूसरा शब्द खोजें।", color = colors.textSecondary) }
                 }
                 visibleAgents.filter { query.isNotBlank() }.forEach { agent ->
                     NovaGlassCard {
@@ -366,7 +367,7 @@ fun PluginManagerScreen(navController: NavController) {
                             Text(agent.category, color = colors.accent, fontSize = 12.sp)
                             Text(agent.purpose, color = colors.textSecondary, fontSize = 12.sp)
                             NovaButton(
-                                text = "खोलें",
+                                text = if (isEnglishUi) "Open" else "खोलें",
                                 onClick = { navController.navigate(agent.route) { launchSingleTop = true } },
                                 modifier = Modifier.fillMaxWidth(),
                                 type = NovaButtonType.PRIMARY
@@ -376,14 +377,14 @@ fun PluginManagerScreen(navController: NavController) {
                 }
             }
             1 -> {
-                Text("आधिकारिक डाउनलोड", color = colors.accent)
-                Text("केवल ज़रूरी लाइब्रेरी खोजें। डाउनलोड हमेशा आपकी पुष्टि से होगा।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "Official downloads" else "आधिकारिक डाउनलोड", color = colors.accent)
+                Text(if (isEnglishUi) "Search only for the library you need. Downloads always require your confirmation." else "केवल ज़रूरी लाइब्रेरी खोजें। डाउनलोड हमेशा आपकी पुष्टि से होगा।", color = colors.textSecondary, fontSize = 12.sp)
                 OutlinedTextField(
                     value = libraryQuery,
                     onValueChange = { libraryQuery = it.take(80) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("नाम या काम खोजें — OCR, आवाज़, AI…") }
+                    placeholder = { Text(if (isEnglishUi) "Search by name or purpose — OCR, voice, AI…" else "नाम या काम खोजें — OCR, आवाज़, AI…") }
                 )
                 val query = libraryQuery.trim()
                 val visibleLibraries = officialLibraries.filter { library ->
@@ -392,12 +393,12 @@ fun PluginManagerScreen(navController: NavController) {
                     }
                 }
                 if (query.isBlank()) {
-                    Text("लाइब्रेरी का नाम लिखें या श्रद्धा से डाउनलोड करने को कहें।", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "Enter a library name or ask Shraddha to download it." else "लाइब्रेरी का नाम लिखें या श्रद्धा से डाउनलोड करने को कहें।", color = colors.textSecondary, fontSize = 12.sp)
                 } else {
-                    Text("${visibleLibraries.size} लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "${visibleLibraries.size} libraries" else "${visibleLibraries.size} लाइब्रेरी", color = colors.textSecondary, fontSize = 12.sp)
                 }
                 NovaButton(
-                    text = "डाउनलोड हिस्ट्री",
+                    text = if (isEnglishUi) "Download history" else "डाउनलोड हिस्ट्री",
                     onClick = {
                         runCatching {
                             context.startActivity(
@@ -405,14 +406,14 @@ fun PluginManagerScreen(navController: NavController) {
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_SHOW_HISTORY, true)
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, "Library download history")
                             )
-                        }.onFailure { status = "डाउनलोड हिस्ट्री नहीं खुली: ${it.message}" }
+                        }.onFailure { status = if (isEnglishUi) "Could not open download history: ${it.message}" else "डाउनलोड हिस्ट्री नहीं खुली: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
                 )
                 visibleLibraries.filter { query.isNotBlank() }.forEach { library ->
                     val savedDownloadState by produceState(
-                        initialValue = "स्थिति जाँची जा रही है…",
+                        initialValue = if (isEnglishUi) "Checking status…" else "स्थिति जाँची जा रही है…",
                         key1 = library.name,
                         key2 = libraryRefreshToken
                     ) {
@@ -436,32 +437,32 @@ fun PluginManagerScreen(navController: NavController) {
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    if (expandedLibraryName == library.name) "अधिक जानकारी छिपाएँ" else "अधिक जानकारी",
+                                    if (isEnglishUi) { if (expandedLibraryName == library.name) "Hide details" else "More details" } else { if (expandedLibraryName == library.name) "अधिक जानकारी छिपाएँ" else "अधिक जानकारी" },
                                     color = colors.accent
                                 )
                             }
                             if (expandedLibraryName == library.name) {
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text("जोड़ने का तरीका: ${library.installNote}", color = colors.textSecondary, fontSize = 12.sp)
-                                    Text("वर्ज़न: ${library.versionInfo}", color = colors.textSecondary, fontSize = 11.sp)
-                                    Text("आकार: ${library.sizeInfo}", color = colors.textSecondary, fontSize = 11.sp)
-                                    Text("लाइसेंस: ${library.licenseInfo}", color = colors.textSecondary, fontSize = 11.sp)
-                                    Text("अनुमतियाँ: ${library.permissionsInfo}", color = colors.textSecondary, fontSize = 11.sp)
-                                    Text("सुरक्षा: ${library.integrityInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(if (isEnglishUi) "How to add: ${library.installNote}" else "जोड़ने का तरीका: ${library.installNote}", color = colors.textSecondary, fontSize = 12.sp)
+                                    Text(if (isEnglishUi) "Version: ${library.versionInfo}" else "वर्ज़न: ${library.versionInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(if (isEnglishUi) "Size: ${library.sizeInfo}" else "आकार: ${library.sizeInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(if (isEnglishUi) "License: ${library.licenseInfo}" else "लाइसेंस: ${library.licenseInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(if (isEnglishUi) "Permissions: ${library.permissionsInfo}" else "अनुमतियाँ: ${library.permissionsInfo}", color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(if (isEnglishUi) "Security: ${library.integrityInfo}" else "सुरक्षा: ${library.integrityInfo}", color = colors.textSecondary, fontSize = 11.sp)
                                     TextButton(
                                         onClick = {
                                             runCatching {
                                                 val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                                                    ?: error("Clipboard उपलब्ध नहीं है")
+                                                    ?: error(if (isEnglishUi) "Clipboard is unavailable" else "Clipboard उपलब्ध नहीं है")
                                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText(library.name, library.officialUrl))
-                                                status = "${library.name} का लिंक कॉपी हो गया।"
-                                            }.onFailure { status = "लिंक कॉपी नहीं हुआ: ${it.message}" }
+                                                status = if (isEnglishUi) "Copied link for ${library.name}." else "${library.name} का लिंक कॉपी हो गया।"
+                                            }.onFailure { status = if (isEnglishUi) "Could not copy link: ${it.message}" else "लिंक कॉपी नहीं हुआ: ${it.message}" }
                                         }
-                                    ) { Text("लिंक कॉपी करें") }
+                                    ) { Text(if (isEnglishUi) "Copy link" else "लिंक कॉपी करें") }
                                 }
                             }
                             NovaButton(
-                                text = "आधिकारिक पेज खोलें",
+                                text = if (isEnglishUi) "Open official page" else "आधिकारिक पेज खोलें",
                                 onClick = {
                                     runCatching {
                                         context.startActivity(
@@ -473,7 +474,7 @@ fun PluginManagerScreen(navController: NavController) {
                                                     OfficialLibraryDownloadPolicy.catalogItemId(library.name)
                                                 )
                                         )
-                                    }.onFailure { status = "आधिकारिक पेज नहीं खुला: ${it.message}" }
+                                    }.onFailure { status = if (isEnglishUi) "Could not open official page: ${it.message}" else "आधिकारिक पेज नहीं खुला: ${it.message}" }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 type = NovaButtonType.SECONDARY
@@ -482,7 +483,7 @@ fun PluginManagerScreen(navController: NavController) {
                     }
                 }
                 NovaButton(
-                    text = "डाउनलोड स्थिति refresh करें",
+                    text = if (isEnglishUi) "Refresh download status" else "डाउनलोड स्थिति refresh करें",
                     onClick = { libraryRefreshToken++ },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
@@ -491,9 +492,9 @@ fun PluginManagerScreen(navController: NavController) {
             else -> {
                 NovaGlassCard {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("सुरक्षित प्लगइन", color = colors.accent)
+                        Text(if (isEnglishUi) "Secure plugins" else "सुरक्षित प्लगइन", color = colors.accent)
                         Text(
-                            "केवल हस्ताक्षरित manifest स्वीकार होगा। Script या बाहरी executable code नहीं चलेगा।",
+                            if (isEnglishUi) "Only signed manifests are accepted. Scripts and external executable code will not run." else "केवल हस्ताक्षरित manifest स्वीकार होगा। Script या बाहरी executable code नहीं चलेगा।",
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )
@@ -503,10 +504,10 @@ fun PluginManagerScreen(navController: NavController) {
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 5,
                             maxLines = 10,
-                            placeholder = { Text("हस्ताक्षरित JSON manifest पेस्ट करें") }
+                            placeholder = { Text(if (isEnglishUi) "Paste signed JSON manifest" else "हस्ताक्षरित JSON manifest पेस्ट करें") }
                         )
                         NovaButton(
-                            text = if (busy) "जाँच जारी…" else "हस्ताक्षर सत्यापित करें",
+                            text = if (busy) { if (isEnglishUi) "Verifying…" else "जाँच जारी…" } else if (isEnglishUi) "Verify signature" else "हस्ताक्षर सत्यापित करें",
                             onClick = { verify() },
                             enabled = !busy && rawManifest.isNotBlank(),
                             modifier = Modifier.fillMaxWidth()
@@ -518,7 +519,7 @@ fun PluginManagerScreen(navController: NavController) {
                     NovaGlassCard {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(verified.optString("name"), color = colors.textPrimary)
-                            Text("ID: ${verified.optString("id")} • वर्ज़न: ${verified.optString("version")}", color = colors.textSecondary)
+                            Text(if (isEnglishUi) "ID: ${verified.optString("id")} • Version: ${verified.optString("version")}" else "ID: ${verified.optString("id")} • वर्ज़न: ${verified.optString("version")}", color = colors.textSecondary)
                             val actions = verified.optJSONArray("actions")
                             if (actions != null) {
                                 for (i in 0 until actions.length()) {
@@ -531,7 +532,7 @@ fun PluginManagerScreen(navController: NavController) {
                                             color = colors.textSecondary
                                         )
                                         NovaButton(
-                                            text = "कार्रवाई की समीक्षा करें",
+                                            text = if (isEnglishUi) "Review action" else "कार्रवाई की समीक्षा करें",
                                             onClick = { pendingIndex = i },
                                             enabled = !busy,
                                             modifier = Modifier.fillMaxWidth(),
@@ -552,16 +553,16 @@ fun PluginManagerScreen(navController: NavController) {
         val action = manifest?.optJSONArray("actions")?.optJSONObject(index)
         AlertDialog(
             onDismissRequest = { if (!busy) pendingIndex = null },
-            title = { Text("क्या प्लगइन कार्रवाई की अनुमति दें?") },
+            title = { Text(if (isEnglishUi) "Allow this plugin action?" else "क्या प्लगइन कार्रवाई की अनुमति दें?") },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
                 ) {
-                    Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: "कार्रवाई उपलब्ध नहीं है")
+                    Text(action?.let { it.optString("type") + "\n" + it.optString("title") + "\n" + it.optString("body") + if (it.has("url")) "\n" + it.optString("url") else "" } ?: if (isEnglishUi) "Action unavailable" else "कार्रवाई उपलब्ध नहीं है")
                 }
             },
-            confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text("अनुमति दें और चलाएँ") } },
-            dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text("रद्द करें") } }
+            confirmButton = { TextButton(onClick = { execute(index) }, enabled = !busy) { Text(if (isEnglishUi) "Approve and run" else "अनुमति दें और चलाएँ") } },
+            dismissButton = { TextButton(onClick = { pendingIndex = null }, enabled = !busy) { Text(if (isEnglishUi) "Cancel" else "रद्द करें") } }
         )
     }
 }
