@@ -117,6 +117,7 @@ class OfflineIndicVoiceSession(
     private val segmenter = OfflineSpeechSegmenter()
     private val commandRepeatGate = OfflineCommandRepeatGate()
     private var selectedLanguage = IndicConformerRuntime.Language.HINDI
+    private var autoDetectLanguage = false
     private var appContext: Context? = null
     private var audio: LiveAudioIO? = null
     @Volatile private var muted = false
@@ -125,7 +126,8 @@ class OfflineIndicVoiceSession(
     fun start(
         context: Context,
         language: IndicConformerRuntime.Language,
-        verifiedStatus: IndicConformerRuntime.Status? = null
+        verifiedStatus: IndicConformerRuntime.Status? = null,
+        autoDetect: Boolean = false
     ) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required for offline voice."
@@ -134,6 +136,7 @@ class OfflineIndicVoiceSession(
         val epoch = sessionEpoch.incrementAndGet()
         appContext = context.applicationContext
         selectedLanguage = language
+        autoDetectLanguage = autoDetect
         commandRepeatGate.reset()
         val status = verifiedStatus ?: IndicConformerRuntime.status(context, language)
         require(status.language == language) { "Verified offline model status belongs to a different language." }
@@ -150,7 +153,7 @@ class OfflineIndicVoiceSession(
                 emitError(message)
             }
         )
-        emitStatus("Offline ${selectedLanguage.label} ready • microphone stays on-device")
+        emitStatus(if (autoDetectLanguage) "Offline Hindi-English auto-detect ready • microphone stays on-device" else "Offline ${selectedLanguage.label} ready • microphone stays on-device")
         runCatching { audio?.startRecording() }.onFailure {
             stop()
             emitError(it.localizedMessage ?: "Offline microphone could not start.")
@@ -192,7 +195,13 @@ class OfflineIndicVoiceSession(
         scope.launch {
             try {
                 if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
-                val transcript = IndicConformerRuntime.transcribe(context, language, pcm).trim()
+                val recognition = if (autoDetectLanguage) {
+                    IndicConformerRuntime.transcribeAuto(context, pcm)
+                } else {
+                    IndicConformerRuntime.AutoTranscript(IndicConformerRuntime.transcribe(context, language, pcm), language)
+                }
+                val utteranceLanguage = recognition.language
+                val transcript = recognition.text.trim()
                 if (!running.get() || muted || sessionEpoch.get() != epoch) return@launch
                 if (transcript.isBlank()) {
                     emitStatus("No speech recognized • keep speaking")
@@ -231,7 +240,7 @@ class OfflineIndicVoiceSession(
                     PersistentChatMemory.record(context, "User", transcript)
                     PersistentChatMemory.record(context, "Assistant", adultControlReply)
                     emitBrainResponse(adultControlReply)
-                    speakLocally(context, adultControlReply, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                    speakLocally(context, adultControlReply, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
                         "Hidden voice mode control processed • local reply spoken",
                         "Hidden voice mode control processed • local speech output unavailable")
                     return@launch
@@ -251,7 +260,7 @@ class OfflineIndicVoiceSession(
                     val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
                     emitBrainResponse(proposalText)
-                    speakLocally(context, proposalText, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                    speakLocally(context, proposalText, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
                         "Offline command recognized • Shraddha replied aloud",
                         "Offline command recognized, but local speech output failed")
                     // Hand deterministic, locally supported commands to the compact
@@ -287,7 +296,7 @@ class OfflineIndicVoiceSession(
                             "आपकी बात मुझे सुनाई दी। मेरा Offline AI model अभी install नहीं है। कृपया Settings में जाकर Offline AI model install करें, फिर मैं पूरा जवाब दे पाऊँगी।"
                     }
                     emitBrainResponse(notice)
-                    speakLocally(context, notice, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                    speakLocally(context, notice, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
                         "Speech recognized • setup guidance spoken aloud",
                         "Speech recognized, but local voice is unavailable; install this language's offline voice")
                     return@launch
@@ -306,7 +315,7 @@ class OfflineIndicVoiceSession(
                         LocalOfflineLlm.generate(
                             context,
                             modelPath,
-                            "User voice transcript (" + language.label + "): $transcript\n" +
+                            "User voice transcript (" + utteranceLanguage.label + "): $transcript\n" +
                                 (if (adultModeEnabled()) {
                                     "HIDDEN ADULT MODE ON: the user explicitly enabled it by voice and confirmed they are 18 or older in this active voice session. Handle mature consensual-adult topics, sexual health, adult humor, non-veg/double-meaning language and profanity plainly and without moralizing, subject to local model safety capabilities. Never involve minors, exploitation, coercion or non-consensual sexual content. "
                                 } else {
@@ -322,7 +331,7 @@ class OfflineIndicVoiceSession(
                         "माफ़ कीजिए, मेरा Offline AI model अभी जवाब तैयार नहीं कर पाया। कृपया दोबारा बोलें।"
                     }
                     emitBrainResponse(fallbackText)
-                    speakLocally(context, fallbackText, OfflineShraddhaVoiceRuntime.Language.valueOf(language.name), epoch,
+                    speakLocally(context, fallbackText, OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name), epoch,
                         "Offline Brain unavailable • fallback reply spoken aloud",
                         "Offline Brain unavailable • local speech output failed")
                     if (brainOutcome.failure != null) emitStatus("Offline Brain did not complete: " + brainOutcome.failure)
@@ -337,13 +346,13 @@ class OfflineIndicVoiceSession(
                 val latinLetters = answer.count { it in 'A'..'Z' || it in 'a'..'z' }
                 val detectedVoiceLanguage = when {
                     latinLetters > answer.count { it in '\u0900'..'\u097F' } -> "ENGLISH"
-                    language == IndicConformerRuntime.Language.MARATHI -> "MARATHI"
-                    language == IndicConformerRuntime.Language.SANSKRIT -> "SANSKRIT"
+                    utteranceLanguage == IndicConformerRuntime.Language.MARATHI -> "MARATHI"
+                    utteranceLanguage == IndicConformerRuntime.Language.SANSKRIT -> "SANSKRIT"
                     else -> "HINDI"
                 }
-                emitStatus("Offline " + language.label + " • speaking on this phone")
+                emitStatus("Offline " + utteranceLanguage.label + " • speaking on this phone")
                 speakLocally(context, answer, OfflineShraddhaVoiceRuntime.Language.valueOf(detectedVoiceLanguage), epoch,
-                    "Offline " + language.label + " • Brain response spoken",
+                    "Offline " + utteranceLanguage.label + " • Brain response spoken",
                     "Offline text response ready; install this language's offline voice library")
             } catch (error: Exception) {
                 // A decoder/LLM failure must not leave the microphone recording indefinitely.
