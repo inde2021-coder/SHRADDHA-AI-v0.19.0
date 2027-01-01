@@ -8,8 +8,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Device-only native smoke checks. Download the selected model in Voice > Offline ASR
- * before running; absent packs are skipped rather than fetched by the test.
+ * Device-only native smoke checks. Bundled Hindi ASR is provisioned automatically
+ * from APK assets; optional languages without bundled assets are skipped when absent.
+ * These checks never fetch model files from the network.
  */
 @RunWith(AndroidJUnit4::class)
 class IndicConformerDeviceSmokeTest {
