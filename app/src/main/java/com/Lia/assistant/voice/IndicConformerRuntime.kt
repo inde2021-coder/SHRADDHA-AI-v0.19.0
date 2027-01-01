@@ -166,32 +166,9 @@ object IndicConformerRuntime {
 
         val hindiText = runCatching { transcribe(context, Language.HINDI, pcm16kMono) }.getOrNull().orEmpty()
         val englishText = runCatching { transcribe(context, Language.ENGLISH, pcm16kMono) }.getOrNull().orEmpty()
-        val hindiScript = hindiText.count { it in '\u0900'..'\u097F' }
-        val hindiLatin = hindiText.count { it in 'A'..'Z' || it in 'a'..'z' }
-        val englishLatin = englishText.count { it in 'A'..'Z' || it in 'a'..'z' }
-        val englishDevanagari = englishText.count { it in '\u0900'..'\u097F' }
-
-        val hindiWords = setOf("है", "हैं", "और", "मैं", "आप", "क्या", "को", "का", "की", "से", "में", "नहीं", "करो", "बताओ", "मुझे", "यह", "वह", "हो", "था", "थी", "थे", "कृपया")
-        val englishWords = setOf("the", "a", "an", "is", "are", "you", "i", "we", "please", "what", "how", "can", "could", "open", "close", "show", "play", "turn", "off", "on", "hello", "hi", "thanks", "tell", "me", "about", "do", "does", "where", "when", "why")
-        val hindiLexical = hindiText.split(Regex("\\s+")).count { it.trim('।', ',', '.', '?', '!') in hindiWords }
-        val englishLexical = englishText.lowercase().split(Regex("\\s+")).count { it.trim(',', '.', '?', '!', '\\'', '"') in englishWords }
-        val hindiScore = if (hindiText.isBlank()) -1.0 else
-            hindiScript.toDouble() / (hindiScript + hindiLatin).coerceAtLeast(1) + (hindiLexical * 0.2).coerceAtMost(0.8)
-        val englishScore = if (englishText.isBlank()) -1.0 else
-            englishLatin.toDouble() / (englishLatin + englishDevanagari).coerceAtLeast(1) + (englishLexical * 0.2).coerceAtMost(0.8)
-
-        return when {
-            hindiScore < 0 && englishScore < 0 ->
-                throw IllegalStateException("Hindi और English दोनों offline models speech पहचान नहीं पाए।")
-            englishScore > hindiScore ->
-                AutoTranscript(englishText, Language.ENGLISH)
-            hindiScore > englishScore ->
-                AutoTranscript(hindiText, Language.HINDI)
-            // If scripts are tied, keep the Hindi result only when it contains
-            // actual Devanagari; otherwise prefer the English recognizer.
-            hindiScript > 0 -> AutoTranscript(hindiText, Language.HINDI)
-            else -> AutoTranscript(englishText, Language.ENGLISH)
-        }
+        val language = OfflineSpeechLanguageSelector.select(hindiText, englishText)
+            ?: throw IllegalStateException("Hindi और English दोनों offline models speech पहचान नहीं पाए।")
+        return AutoTranscript(if (language == Language.HINDI) hindiText else englishText, language)
     }
 
     /** Downloads only files with source-controlled SHA-256 pins; .part is verified before rename. */
