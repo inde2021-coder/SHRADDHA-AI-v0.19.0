@@ -332,9 +332,9 @@ fun DeviceCenterScreen(navController: NavController) {
                     text = if (busy) "कनेक्ट हो रहा है…" else "सेशन बनाएँ",
                     onClick = {
                         if (!baseUrl.trim().startsWith("https://")) {
-                            status = "केवल HTTPS relay URL स्वीकार किया जाता है।"
+                            status = deviceUi(isEnglishUi, "केवल HTTPS relay URL स्वीकार किया जाता है।", "Only HTTPS relay URLs are accepted.")
                         } else if (deviceName.isBlank()) {
-                            status = "इस डिवाइस का नाम लिखें।"
+                            status = deviceUi(isEnglishUi, "इस डिवाइस का नाम लिखें।", "Enter a name for this device.")
                         } else {
                             busy = true
                             DeviceLinkManager.createSession(context, baseUrl.trim(), deviceName.trim()) { result ->
@@ -342,8 +342,8 @@ fun DeviceCenterScreen(navController: NavController) {
                                     result.onSuccess { pair ->
                                         pairingCode = pair.code
                                         connected = true
-                                        status = "सेशन बन गया। नीचे दिए कोड से अपना Windows companion पेयर करें।"
-                                    }.onFailure { status = it.message ?: "सुरक्षित सेशन नहीं बन सका।" }
+                                        status = deviceUi(isEnglishUi, "सेशन बन गया। नीचे दिए कोड से अपना Windows companion पेयर करें।", "Session created. Pair your Windows companion using the code below.")
+                                    }.onFailure { status = it.message ?: deviceUi(isEnglishUi, "सुरक्षित सेशन नहीं बन सका।", "Could not create a secure session.") }
                                     busy = false
                                 }
                             }
@@ -359,8 +359,8 @@ fun DeviceCenterScreen(navController: NavController) {
                         busy = true
                         DeviceLinkManager.restore(context) { result ->
                             mainHandler.post {
-                                result.onSuccess { pairingCode = it.code; connected = true; status = "सेव की गई डिवाइस पेयरिंग वापस मिल गई।" }
-                                    .onFailure { status = it.message ?: "कोई सेव की गई पेयरिंग उपलब्ध नहीं है।" }
+                                result.onSuccess { pairingCode = it.code; connected = true; status = deviceUi(isEnglishUi, "सेव की गई डिवाइस पेयरिंग वापस मिल गई।", "Saved device pairing restored.") }
+                                    .onFailure { status = it.message ?: deviceUi(isEnglishUi, "कोई सेव की गई पेयरिंग उपलब्ध नहीं है।", "No saved pairing is available.") }
                                 busy = false
                             }
                         }
@@ -378,7 +378,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Device pairing code", pairingCode))
-                        status = "पेयरिंग कोड कॉपी हो गया। इसे केवल उसी डिवाइस के साथ साझा करें जिसे पेयर करना है।"
+                        status = deviceUi(isEnglishUi, "पेयरिंग कोड कॉपी हो गया। इसे केवल उसी डिवाइस के साथ साझा करें जिसे पेयर करना है।", "Pairing code copied. Share it only with the device you intend to pair.")
                     },
                     type = NovaButtonType.SECONDARY
                 )
@@ -388,13 +388,13 @@ fun DeviceCenterScreen(navController: NavController) {
                 text = deviceUi(isEnglishUi, "मौजूदा सेशन से जुड़ें", "Join existing session"),
                 onClick = {
                     if (!baseUrl.trim().startsWith("https://") || joinCode.isBlank() || deviceName.isBlank()) {
-                        status = "HTTPS relay URL, डिवाइस का नाम और पेयरिंग कोड आवश्यक हैं।"
+                        status = deviceUi(isEnglishUi, "HTTPS relay URL, डिवाइस का नाम और पेयरिंग कोड आवश्यक हैं।", "HTTPS relay URL, device name, and pairing code are required.")
                     } else {
                         busy = true
                         DeviceLinkManager.joinSession(context, baseUrl.trim(), deviceName.trim(), joinCode.trim()) { result ->
                             mainHandler.post {
-                                result.onSuccess { connected = true; status = "सेशन से जुड़ गए। दूसरे डिवाइस के fingerprint सत्यापन की प्रतीक्षा है।" }
-                                    .onFailure { status = it.message ?: "सेशन से जुड़ना संभव नहीं हुआ।" }
+                                result.onSuccess { connected = true; status = deviceUi(isEnglishUi, "सेशन से जुड़ गए। दूसरे डिवाइस के fingerprint सत्यापन की प्रतीक्षा है।", "Session joined. Waiting for verification of the other device’s fingerprint.") }
+                                    .onFailure { status = it.message ?: deviceUi(isEnglishUi, "सेशन से जुड़ना संभव नहीं हुआ।", "Could not join the session.") }
                                 busy = false
                             }
                         }
@@ -592,7 +592,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 if (pcWorkflowActive) {
-                    Text("PC कार्यप्रवाह • $pcWorkflowProgress", color = colors.accent, fontSize = 12.sp)
+                    Text(deviceUi(isEnglishUi, "PC कार्यप्रवाह • $pcWorkflowProgress", "PC workflow • $pcWorkflowProgress"), color = colors.accent, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
                             text = if (pcWorkflowPaused) "फिर शुरू करें" else "रोकें",
@@ -620,7 +620,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
                         val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
                         status = if (sent) "टास्क सुरक्षित रूप से भेजा गया। पेयर किया डिवाइस इसकी समीक्षा करके स्वीकार करे।"
-                            else "टास्क नहीं भेजा गया। शीर्षक, विवरण और सुरक्षित कनेक्शन जाँचें।"
+                            else deviceUi(isEnglishUi, "टास्क नहीं भेजा गया। शीर्षक, विवरण और सुरक्षित कनेक्शन जाँचें।", "Task was not sent. Check the title, description, and secure connection.")
                         if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
                     },
                     enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
@@ -644,7 +644,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     NovaButton(text = deviceUi(isEnglishUi, "अनुवाद कॉपी करें", "Copy translation"), onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha translation", translationOutput))
-                        status = "अनुवाद कॉपी हो गया।"
+                        status = deviceUi(isEnglishUi, "अनुवाद कॉपी हो गया।", "Translation copied.")
                     }, type = NovaButtonType.SECONDARY)
                 }
                 Text(
@@ -717,7 +717,7 @@ fun DeviceCenterScreen(navController: NavController) {
             onDismissRequest = { showWellbeingShareConfirmation = false },
             title = { Text(deviceUi(isEnglishUi, "वेलबीइंग सेटिंग्स साझा करें?", "Share wellbeing settings?")) },
             text = {
-                Text("यह एन्क्रिप्टेड लिंक से इस पेयर किए डिवाइस को आपके सेव किए प्राथमिक/वैकल्पिक फोन नंबर और रिमाइंडर का समय भेजेगा। आपकी स्थानीय अनुमति और SIM caller-device चयन साझा नहीं होंगे। दूसरी ओर सेटिंग्स लागू करने से पहले अलग अनुमति माँगी जाएगी।")
+                Text(deviceUi(isEnglishUi, "यह एन्क्रिप्टेड लिंक से इस पेयर किए डिवाइस को आपके सेव किए प्राथमिक/वैकल्पिक फोन नंबर और रिमाइंडर का समय भेजेगा। आपकी स्थानीय अनुमति और SIM caller-device चयन साझा नहीं होंगे। दूसरी ओर सेटिंग्स लागू करने से पहले अलग अनुमति माँगी जाएगी।", "This sends your saved primary/alternate phone numbers and reminder time to this paired device over an encrypted link. Your local permissions and SIM caller-device selection are not shared. The receiving device must separately approve applying the settings."))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -766,7 +766,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     status = if (accepted) "Wellbeing settings update saved locally; caller consent unchanged."
                         else "Settings update rejected. Existing local settings were kept."
                     WellbeingSettingsProposalHandoff.clear()
-                }) { Text("सेटिंग्स स्वीकार करें") }
+                }) { Text(deviceUi(isEnglishUi, "सेटिंग्स स्वीकार करें", "Accept settings")) }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -786,7 +786,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text(deviceUi(isEnglishUi, "डिवाइस ID: $peerId", "Device ID: $peerId"))
                     Text(deviceUi(isEnglishUi, "सुरक्षा फ़िंगरप्रिंट:", "Security fingerprint:"), fontWeight = FontWeight.Bold)
                     Text(fingerprint, color = colors.accent)
-                    Text("इस फ़िंगरप्रिंट की तुलना किसी विश्वसनीय माध्यम से पेयर किए डिवाइस से करें। पुष्टि तभी करें जब दोनों डिवाइस पर एक जैसा मान दिखाई दे।")
+                    Text(deviceUi(isEnglishUi, "इस फ़िंगरप्रिंट की तुलना किसी विश्वसनीय माध्यम से पेयर किए डिवाइस से करें। पुष्टि तभी करें जब दोनों डिवाइस पर एक जैसा मान दिखाई दे।", "Compare this fingerprint with the paired device using a trusted channel. Confirm only when the value matches on both devices."))
                 }
             },
             confirmButton = {
@@ -807,7 +807,7 @@ fun DeviceCenterScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { showClearPairing = false },
             title = { Text(deviceUi(isEnglishUi, "इस फोन की सेव पेयरिंग मिटाएँ?", "Clear this phone’s saved pairing?")) },
-            text = { Text("इससे यह फोन डिस्कनेक्ट होगा और इसके स्थानीय एन्क्रिप्टेड क्रेडेंशियल मिट जाएँगे। Relay session से अन्य पेयर किए डिवाइस की अनुमति रद्द नहीं होगी।") },
+            text = { Text(deviceUi(isEnglishUi, "इससे यह फोन डिस्कनेक्ट होगा और इसके स्थानीय एन्क्रिप्टेड क्रेडेंशियल मिट जाएँगे। Relay session से अन्य पेयर किए डिवाइस की अनुमति रद्द नहीं होगी।", "This disconnects this phone and deletes its local encrypted credentials. It does not revoke access for other paired devices in the relay session.")) },
             confirmButton = {
                 TextButton(onClick = {
                     DeviceLinkManager.disconnect(context, clearSavedCredentials = true)
