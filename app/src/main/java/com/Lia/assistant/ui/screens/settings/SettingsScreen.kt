@@ -1022,11 +1022,11 @@ private fun SettingsScreenContent(
     if (showDeleteConversationCloudConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConversationCloudConfirm = false },
-            title = { Text("Firebase में सेव बातचीत की कॉपी मिटाएँ?", color = colors.textPrimary) },
-            text = { Text("इससे केवल Firebase में सेव एन्क्रिप्टेड बातचीत का सारांश स्थायी रूप से मिटेगा। इस फ़ोन की लोकल एन्क्रिप्टेड मेमोरी नहीं बदलेगी।", color = colors.textSecondary) },
+            title = { Text(if (isEnglishUi) "Delete the saved Firebase conversation copy?" else "Firebase में सेव बातचीत की कॉपी मिटाएँ?", color = colors.textPrimary) },
+            text = { Text(if (isEnglishUi) "This permanently deletes only the encrypted conversation summary saved in Firebase. The encrypted local memory on this phone will not change." else "इससे केवल Firebase में सेव एन्क्रिप्टेड बातचीत का सारांश स्थायी रूप से मिटेगा। इस फ़ोन की लोकल एन्क्रिप्टेड मेमोरी नहीं बदलेगी।", color = colors.textSecondary) },
             confirmButton = {
                 NovaButton(
-                    text = "क्लाउड कॉपी मिटाएँ",
+                    text = if (isEnglishUi) "Delete cloud copy" else "क्लाउड कॉपी मिटाएँ",
                     enabled = !memoryCloudBusy,
                     onClick = {
                         showDeleteConversationCloudConfirm = false
@@ -1040,8 +1040,8 @@ private fun SettingsScreenContent(
                                     PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
                                 }
                                 memoryCloudStatus = result.fold(
-                                    { deleted -> if (deleted) "Firebase में बातचीत की कॉपी मिटा दी गई। लोकल एन्क्रिप्टेड मेमोरी नहीं बदली।" else "Firebase में बातचीत की कोई कॉपी नहीं मिली।" },
-                                    { "क्लाउड से मिटाना विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
+                                    { deleted -> if (isEnglishUi) { if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No conversation copy was found in Firebase." } else { if (deleted) "Firebase में बातचीत की कॉपी मिटा दी गई। लोकल एन्क्रिप्टेड मेमोरी नहीं बदली।" else "Firebase में बातचीत की कोई कॉपी नहीं मिली।" } },
+                                    { if (isEnglishUi) "Could not delete cloud copy: ${it.localizedMessage ?: "Unknown error"}" else "क्लाउड से मिटाना विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                 )
                             } finally {
                                 memoryCloudBusy = false
@@ -1052,7 +1052,7 @@ private fun SettingsScreenContent(
                 )
             },
             dismissButton = {
-                NovaButton(text = "रद्द करें", type = NovaButtonType.TEXT, onClick = { showDeleteConversationCloudConfirm = false })
+                NovaButton(text = if (isEnglishUi) "Cancel" else "रद्द करें", type = NovaButtonType.TEXT, onClick = { showDeleteConversationCloudConfirm = false })
             },
             containerColor = colors.surfaceRaised
         )
@@ -1062,13 +1062,13 @@ private fun SettingsScreenContent(
     if (showGatewayDialog) {
         AlertDialog(
             onDismissRequest = { showGatewayDialog = false },
-            title = { Text(text = "सुरक्षित वॉइस बैकएंड", color = colors.textPrimary) },
+            title = { Text(text = if (isEnglishUi) "Secure voice backend" else "सुरक्षित वॉइस बैकएंड", color = colors.textPrimary) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
                 ) {
                     Text(
-                        text = "सुरक्षित HTTPS बैकएंड पर अपने यूज़रनेम और पासवर्ड से लॉगिन करें। पासवर्ड केवल सत्यापन के लिए सुरक्षित बैकएंड को भेजा जाता है; ऐप इस डिवाइस पर केवल हस्ताक्षरित, सीमित अवधि का सेशन टोकन एन्क्रिप्ट करके रखता है। Gemini Live वॉइस के लिए सर्वर पर GEMINI_API_KEY आवश्यक है।",
+                        text = if (isEnglishUi) "Sign in to the secure HTTPS backend with your username and password. Your password is sent only to the backend for verification; this app stores only a signed, short-lived session token encrypted on this device. The server needs GEMINI_API_KEY for Gemini Live voice." else "सुरक्षित HTTPS बैकएंड पर अपने यूज़रनेम और पासवर्ड से लॉगिन करें। पासवर्ड केवल सत्यापन के लिए सुरक्षित बैकएंड को भेजा जाता है; ऐप इस डिवाइस पर केवल हस्ताक्षरित, सीमित अवधि का सेशन टोकन एन्क्रिप्ट करके रखता है। Gemini Live वॉइस के लिए सर्वर पर GEMINI_API_KEY आवश्यक है।",
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
@@ -1083,7 +1083,7 @@ private fun SettingsScreenContent(
                         value = gatewayUsernameInput,
                         onValueChange = { gatewayUsernameInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("लॉगिन यूज़रनेम") },
+                        placeholder = { Text(if (isEnglishUi) "Login username" else "लॉगिन यूज़रनेम") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1091,7 +1091,7 @@ private fun SettingsScreenContent(
                         value = gatewayPasswordInput,
                         onValueChange = { gatewayPasswordInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("लॉगिन पासवर्ड") },
+                        placeholder = { Text(if (isEnglishUi) "Login password" else "लॉगिन पासवर्ड") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
@@ -1103,7 +1103,7 @@ private fun SettingsScreenContent(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             status,
-                            color = if (status.startsWith("बैकएंड जुड़ गया")) colors.success else colors.error,
+                            color = if (status.startsWith("बैकएंड जुड़ गया") || status.startsWith("Backend connected")) colors.success else colors.error,
                             fontSize = 12.sp
                         )
                     }
@@ -1115,14 +1115,14 @@ private fun SettingsScreenContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     NovaButton(
-                        text = if (gatewayTesting) "जाँच जारी…" else "बैकएंड जाँचें",
+                        text = if (isEnglishUi) { if (gatewayTesting) "Checking…" else "Test backend" } else { if (gatewayTesting) "जाँच जारी…" else "बैकएंड जाँचें" },
                         modifier = Modifier.fillMaxWidth(),
                         type = NovaButtonType.SECONDARY,
                         enabled = !gatewayTesting,
                         onClick = {
                             val saved = VoiceGatewaySettings.login(context, gatewayUrlInput.trim().ifBlank { VoiceGatewaySettings.DEFAULT_BASE_URL }, gatewayUsernameInput, gatewayPasswordInput)
                             saved.onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "बैकएंड सेटिंग सेव नहीं हो सकी"
+                                gatewaySaveError = it.localizedMessage ?: if (isEnglishUi) "Could not save backend settings." else "बैकएंड सेटिंग सेव नहीं हो सकी"
                             }.onSuccess {
                                 gatewayConfigured = true
                                 gatewayPasswordInput = ""
@@ -1135,16 +1135,16 @@ private fun SettingsScreenContent(
                                             val diagnostic = VoiceGatewaySettings.testConnection(context)
                                             val providers = VoiceGatewaySettings.configuredProviders(context).orEmpty()
                                             check("GEMINI" in providers) {
-                                                "बैकएंड लॉगिन सफल, लेकिन सर्वर पर GEMINI_API_KEY कॉन्फ़िगर नहीं है। " + diagnostic
+                                                (if (isEnglishUi) "Backend login succeeded, but GEMINI_API_KEY is not configured on the server. " else "बैकएंड लॉगिन सफल, लेकिन सर्वर पर GEMINI_API_KEY कॉन्फ़िगर नहीं है। ") + diagnostic
                                             }
                                             diagnostic
                                         }
                                     }
                                     gatewayTestStatus = result.fold(
                                         onSuccess = { diagnostic ->
-                                            "बैकएंड जुड़ गया. Gemini Live is configured. $diagnostic"
+                                            if (isEnglishUi) "Backend connected. Gemini Live is configured. $diagnostic" else "बैकएंड जुड़ गया. Gemini Live कॉन्फ़िगर है। $diagnostic"
                                         },
-                                        onFailure = { "बैकएंड कनेक्शन विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
+                                        onFailure = { if (isEnglishUi) "Backend connection failed: ${it.localizedMessage ?: "Unknown error"}" else "बैकएंड कनेक्शन विफल: ${it.localizedMessage ?: "अज्ञात त्रुटि"}" }
                                     )
                                     gatewayTesting = false
                                 }
@@ -1183,7 +1183,7 @@ private fun SettingsScreenContent(
                                 showGatewayDialog = false
                             }
                             .onFailure {
-                                gatewaySaveError = it.localizedMessage ?: "सेव की गई बैकएंड सेटिंग हटाई नहीं जा सकी"
+                                gatewaySaveError = it.localizedMessage ?: if (isEnglishUi) "Could not remove saved backend settings." else "सेव की गई बैकएंड सेटिंग हटाई नहीं जा सकी"
                             }
                     },
                     type = NovaButtonType.TEXT
@@ -1196,13 +1196,13 @@ private fun SettingsScreenContent(
     if (showCostBudgetDialog) {
         AlertDialog(
             onDismissRequest = { showCostBudgetDialog = false },
-            title = { Text("मुख्य AI API खर्च बजट", color = colors.textPrimary) },
+            title = { Text(if (isEnglishUi) "Main AI API spending budget" else "मुख्य AI API खर्च बजट", color = colors.textPrimary) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
                 ) {
                     Text(
-                        "Main Brain के टेक्स्ट प्रदाता कॉल के लिए अनुमानित मासिक USD खर्च सीमा तय करें। हर जवाब के बाद प्रदाता से मिले टोकन के आधार पर लागत जोड़ी जाती है। अनुमानित खर्च सीमा तक पहुँचने पर आगे के मापे जाने वाले कॉल रोक दिए जाते हैं। जिस जवाब से सीमा पार होती है, उसका शुल्क पहले ही लग सकता है। जिन कॉल में भरोसेमंद टोकन गणना उपलब्ध नहीं है (जैसे Live Voice और कस्टम TTS), वे सीमा चालू रहने पर रोक दिए जाएँगे। शून्य या खाली सीमा से नियंत्रण बंद रहता है। यह प्रदाता की ओर से लागू की गई कठोर खर्च सीमा नहीं है।",
+                        if (isEnglishUi) "Set an estimated monthly USD limit for Main Brain text-provider calls. Costs are added after each response using provider-reported tokens. Further metered calls are paused when the estimate reaches the limit, but a response that crosses the limit may already incur a charge. Calls without reliable token counts (such as Live Voice and custom TTS) are blocked while a limit is active. A blank or zero limit disables this control. This is not a hard spending cap enforced by the provider." else "Main Brain के टेक्स्ट प्रदाता कॉल के लिए अनुमानित मासिक USD खर्च सीमा तय करें। हर जवाब के बाद प्रदाता से मिले टोकन के आधार पर लागत जोड़ी जाती है। अनुमानित खर्च सीमा तक पहुँचने पर आगे के मापे जाने वाले कॉल रोक दिए जाते हैं। जिस जवाब से सीमा पार होती है, उसका शुल्क पहले ही लग सकता है। जिन कॉल में भरोसेमंद टोकन गणना उपलब्ध नहीं है (जैसे Live Voice और कस्टम TTS), वे सीमा चालू रहने पर रोक दिए जाएँगे। शून्य या खाली सीमा से नियंत्रण बंद रहता है। यह प्रदाता की ओर से लागू की गई कठोर खर्च सीमा नहीं है।",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
@@ -1211,13 +1211,13 @@ private fun SettingsScreenContent(
                         value = monthlyBudgetInput,
                         onValueChange = { monthlyBudgetInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("मासिक सीमा (USD)") },
+                        placeholder = { Text(if (isEnglishUi) "Monthly limit (USD)" else "मासिक सीमा (USD)") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("मॉडल की कीमतें (JSON)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(if (isEnglishUi) "Model prices (JSON)" else "मॉडल की कीमतें (JSON)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "प्रदाता और मॉडल का सटीक नाम तथा प्रति 10 लाख टोकन की USD कीमत दें। उदाहरण: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]",
+                        if (isEnglishUi) "Enter the exact provider and model name with USD prices per million tokens. Example: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]" else "प्रदाता और मॉडल का सटीक नाम तथा प्रति 10 लाख टोकन की USD कीमत दें। उदाहरण: [{\"provider\":\"OPENAI\",\"model\":\"gpt-4.1-mini\",\"inputUsdPerMillionTokens\":0.4,\"outputUsdPerMillionTokens\":1.6}]",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
@@ -1226,7 +1226,7 @@ private fun SettingsScreenContent(
                         value = modelPricesInput,
                         onValueChange = { modelPricesInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("कीमत तालिका JSON") },
+                        placeholder = { Text(if (isEnglishUi) "Model price table JSON" else "कीमत तालिका JSON") },
                         minLines = 4,
                         maxLines = 8
                     )
@@ -1237,17 +1237,17 @@ private fun SettingsScreenContent(
                 }
             },
             confirmButton = {
-                NovaButton(text = "बजट सेव करें", onClick = {
+                NovaButton(text = if (isEnglishUi) "Save budget" else "बजट सेव करें", onClick = {
                     val limit = monthlyBudgetInput.trim().ifBlank { "0" }.toDoubleOrNull()
                     if (limit == null) {
-                        costBudgetError = "मासिक USD सीमा की सही राशि दर्ज करें।"
+                        costBudgetError = if (isEnglishUi) "Enter a valid monthly USD limit." else "मासिक USD सीमा की सही राशि दर्ज करें।"
                     } else {
                         runCatching { CouncilCostBudget.saveSettings(context, limit, modelPricesInput) }
                             .onSuccess {
                                 costBudgetError = null
                                 showCostBudgetDialog = false
                             }
-                            .onFailure { costBudgetError = it.localizedMessage ?: "API खर्च सेटिंग सेव नहीं हो सकी।" }
+                            .onFailure { costBudgetError = it.localizedMessage ?: if (isEnglishUi) "Could not save API spending settings." else "API खर्च सेटिंग सेव नहीं हो सकी।" }
                     }
                 })
             },
