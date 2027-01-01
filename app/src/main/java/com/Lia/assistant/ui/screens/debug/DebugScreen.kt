@@ -19,6 +19,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +39,7 @@ fun DebugScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
+    val isEnglishUi = LocalContext.current.resources.configuration.locales[0].language == "en"
 
     val state by VoiceSessionManager.state.collectAsState()
     val personality by VoiceSessionManager.currentPersonality.collectAsState()
@@ -62,12 +64,12 @@ fun DebugScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "वापस",
+                    contentDescription = if (isEnglishUi) "Back" else "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "वॉइस सिस्टम जाँच",
+                text = if (isEnglishUi) "Voice system diagnostics" else "वॉइस सिस्टम जाँच",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
@@ -80,14 +82,14 @@ fun DebugScreen(
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DebugRow("लाइव कनेक्शन स्थिति", state.name)
-                DebugRow("सक्रिय व्यक्तित्व", personality.displayName)
-                DebugRow("चुनी गई भाषा", configuredLang.displayName)
-                DebugRow("पहचानी गई बोली की भाषा", detectedLang)
-                DebugRow("आवाज़ पहचान (VAD)", if (vadActive) "सक्रिय" else "निष्क्रिय")
-                DebugRow("माइक्रोफ़ोन स्थिति", if (muted) "म्यूट" else "अनम्यूट")
-                DebugRow("पिछले जवाब की देरी", "$lastLatency ms")
-                DebugRow("सेशन दोबारा कनेक्शन", "$reconnectCount")
+                DebugRow(if (isEnglishUi) "Live connection status" else "लाइव कनेक्शन स्थिति", state.name)
+                DebugRow(if (isEnglishUi) "Active personality" else "सक्रिय व्यक्तित्व", personality.displayName)
+                DebugRow(if (isEnglishUi) "Selected language" else "चुनी गई भाषा", configuredLang.displayName)
+                DebugRow(if (isEnglishUi) "Detected speech language" else "पहचानी गई बोली की भाषा", detectedLang)
+                DebugRow(if (isEnglishUi) "Voice activity detection (VAD)" else "आवाज़ पहचान (VAD)", if (vadActive) { if (isEnglishUi) "Active" else "सक्रिय" } else { if (isEnglishUi) "Inactive" else "निष्क्रिय" })
+                DebugRow(if (isEnglishUi) "Microphone status" else "माइक्रोफ़ोन स्थिति", if (muted) { if (isEnglishUi) "Muted" else "म्यूट" } else { if (isEnglishUi) "Unmuted" else "अनम्यूट" })
+                DebugRow(if (isEnglishUi) "Last response latency" else "पिछले जवाब की देरी", "$lastLatency ms")
+                DebugRow(if (isEnglishUi) "Session reconnections" else "सेशन दोबारा कनेक्शन", "$reconnectCount")
             }
         }
     }
