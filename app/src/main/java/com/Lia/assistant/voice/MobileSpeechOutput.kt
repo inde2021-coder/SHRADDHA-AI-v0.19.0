@@ -19,7 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Phone-only speech output: verified local Piper first, then installed offline Android voice. */
+/** Phone-only speech output: verified Piper, installed Charvi, then installed Android offline TTS. */
 object MobileSpeechOutput {
     private data class PendingSpeech(
         val epoch: Long,
