@@ -7,4 +7,4 @@
 
 The full Apache License 2.0 text is included in LICENSE-APACHE-2.0.txt; the NekoSpeak MIT license is included separately.
 
-First installation downloads about 10.3 MB of compressed model files and about 6.1 MB of English pronunciation dictionaries. After installation, both Hindi and English speech synthesis run locally. Online AI supplies text only; the same local Charvi engine speaks it.
+The Android build packages about 10.3 MB of compressed model files and about 6.1 MB of English pronunciation dictionaries into the APK after checksum verification. On first use, the app copies the bundled files into private storage and verifies them again; no model download is needed on the phone. After successful installation, Hindi and English speech synthesis run locally. Online AI supplies text only; the same local Charvi engine speaks it.
