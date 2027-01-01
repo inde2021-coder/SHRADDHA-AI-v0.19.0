@@ -327,11 +327,6 @@ prepareMainAssets.configure {
     from(layout.buildDirectory.dir("verified-english-asr")) { into("bundled-en-asr") }
 }
 
-prepareMainAssets.configure {
-    dependsOn(bundledCharviAssets)
-    from(layout.buildDirectory.dir("verified-charvi-assets"))
-}
-
 configurations.configureEach {
     exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
 }
