@@ -361,9 +361,21 @@ fun ChatScreen(
                         }
                     }
                     is ChatReplyResult.Error -> {
+                        val rawError = result.message
+                        val displayError = when {
+                            rawError.contains("Online AI is disabled", ignoreCase = true) ->
+                                if (isEnglishUi) {
+                                    "Online AI is turned off. Your message was not sent. To use Gemini or another selected provider, open Settings → Connections → Allow Online AI and enable it yourself."
+                                } else {
+                                    "ऑनलाइन AI बंद है। आपका संदेश किसी provider को नहीं भेजा गया। Gemini या चुने हुए provider का उपयोग करने के लिए Settings → Connections → Allow Online AI खोलकर अपनी अनुमति से चालू करें।"
+                                }
+                            rawError.contains("Gemini API key is missing", ignoreCase = true) ->
+                                if (isEnglishUi) "Gemini API key is missing. Add it in Settings → Connections, then try again." else "Gemini API key उपलब्ध नहीं है। Settings → Connections में key जोड़ें, फिर दोबारा प्रयास करें।"
+                            else -> "Error: $rawError"
+                        }
                         messages.add(
                             ChatMessage(
-                                text = "Error: ${result.message}",
+                                text = displayError,
                                 isUser = false,
                                 isError = true
                             )
