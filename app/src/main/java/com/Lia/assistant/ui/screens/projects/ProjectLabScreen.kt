@@ -102,7 +102,7 @@ fun ProjectLabScreen(navController: NavController) {
                     runCatching {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error(if (isEnglishUi) "Could not open the selected backup." else "चुना गया बैकअप नहीं खुल सका।")
-                        val raw = input.use { readBoundedText(it, 1_000_000) }
+                        val raw = input.use { readBoundedText(it, 1_000_000, if (isEnglishUi) "Backup file exceeds the 1 MB limit." else "बैकअप फ़ाइल 1 MB की सीमा से बड़ी है।") }
                         ProjectPlanStore(context).importJson(raw).getOrThrow()
                     }
                 }
@@ -295,7 +295,7 @@ fun ProjectLabScreen(navController: NavController) {
                     val workflow = workflowSnapshots[plan.id]
                     val workflowStore = remember(plan.id) { ProjectWorkflowStore(context) }
                     Text(
-                        "Workflow: ${workflow?.state?.name ?: "NOT STARTED"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} checkpoints",
+                        if (isEnglishUi) "Workflow: ${workflow?.state?.name ?: "NOT STARTED"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} checkpoints" else "कार्यप्रवाह: ${workflow?.state?.name ?: "शुरू नहीं"} • ${workflow?.completedMilestoneIds?.size ?: 0}/${plan.milestones.size} चेकपॉइंट",
                         color = colors.textSecondary, fontSize = 12.sp
                     )
                     if (workflow?.message?.isNotBlank() == true) {
@@ -303,7 +303,7 @@ fun ProjectLabScreen(navController: NavController) {
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
-                            text = if (workflow == null || workflow.state == ProjectWorkflowState.IDLE) "Start workflow" else "Resume workflow",
+                            text = if (workflow == null || workflow.state == ProjectWorkflowState.IDLE) { if (isEnglishUi) "Start workflow" else "कार्यप्रवाह शुरू करें" } else { if (isEnglishUi) "Resume workflow" else "कार्यप्रवाह फिर शुरू करें" },
                             onClick = {
                                 if (workflow == null || workflow.state == ProjectWorkflowState.IDLE || workflow.state == ProjectWorkflowState.COMPLETED) {
                                     updateWorkflow(plan) { workflowStore.start(plan) }
@@ -313,7 +313,7 @@ fun ProjectLabScreen(navController: NavController) {
                             enabled = !isSaving && workflow?.state != ProjectWorkflowState.RUNNING
                         )
                         NovaButton(
-                            text = "Pause",
+                            text = if (isEnglishUi) "Pause" else "रोकें",
                             onClick = { updateWorkflow(plan) { workflowStore.pause(plan.id) } },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !isSaving && workflow?.state == ProjectWorkflowState.RUNNING,
@@ -322,7 +322,7 @@ fun ProjectLabScreen(navController: NavController) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         NovaButton(
-                            text = "Rollback checkpoint",
+                            text = if (isEnglishUi) "Rollback checkpoint" else "पिछला चेकपॉइंट वापस करें",
                             onClick = {
                                 scope.launch {
                                     isSaving = true
@@ -333,8 +333,8 @@ fun ProjectLabScreen(navController: NavController) {
                                             plans = it
                                             workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                             status = snapshot.message
-                                        }.onFailure { status = it.message ?: "Rollback plan save failed." }
-                                    }.onFailure { status = it.message ?: "Rollback failed." }
+                                        }.onFailure { status = it.message ?: if (isEnglishUi) "Rollback plan save failed." else "वापसी के बाद प्लान सेव नहीं हो सका।" }
+                                    }.onFailure { status = it.message ?: if (isEnglishUi) "Rollback failed." else "पिछला चेकपॉइंट वापस नहीं हो सका।" }
                                     isSaving = false
                                 }
                             },
@@ -344,7 +344,7 @@ fun ProjectLabScreen(navController: NavController) {
                         )
                     }
                     Text(
-                        "Workflow records checkpoints and recovers interrupted sessions as PAUSED. It does not silently replay external actions; milestone completion still needs explicit confirmation.",
+                        if (isEnglishUi) "Workflow records checkpoints and recovers interrupted sessions as PAUSED. It does not silently replay external actions; milestone completion still needs explicit confirmation." else "कार्यप्रवाह चेकपॉइंट सुरक्षित रखता है और बाधित सत्र को PAUSED स्थिति में लौटाता है। यह बाहरी कार्रवाइयों को चुपचाप दोबारा नहीं चलाता; हर माइलस्टोन पूरा होने की स्पष्ट पुष्टि आवश्यक है।",
                         color = colors.textTertiary, fontSize = 12.sp
                     )
 
@@ -356,14 +356,14 @@ fun ProjectLabScreen(navController: NavController) {
                             }
                             if (workflow?.state == ProjectWorkflowState.RUNNING && workflow.currentMilestoneId == milestone.id) {
                                 NovaButton(
-                                    text = "Confirm checkpoint • ${milestone.title.take(24)}",
+                                    text = if (isEnglishUi) "Confirm checkpoint • ${milestone.title.take(24)}" else "चेकपॉइंट की पुष्टि • ${milestone.title.take(24)}",
                                     onClick = {
                                         scope.launch {
                                             isSaving = true
                                             val result = withContext(Dispatchers.IO) {
                                                 runCatching {
-                                                    val updatedPlan = ProjectWorkspace.update(plan, milestone.id, MilestoneState.DONE, "Checkpoint confirmed by user at ${System.currentTimeMillis()}.")
-                                                    val snapshot = workflowStore.checkpoint(plan, milestone.id, "User confirmed milestone completion: ${milestone.title}").getOrThrow()
+                                                    val updatedPlan = ProjectWorkspace.update(plan, milestone.id, MilestoneState.DONE, if (isEnglishUi) "Checkpoint confirmed by user at ${System.currentTimeMillis()}." else "उपयोगकर्ता ने चेकपॉइंट की पुष्टि की: ${System.currentTimeMillis()}.")
+                                                    val snapshot = workflowStore.checkpoint(plan, milestone.id, if (isEnglishUi) "User confirmed milestone completion: ${milestone.title}" else "उपयोगकर्ता ने माइलस्टोन पूरा होने की पुष्टि की: ${milestone.title}").getOrThrow()
                                                     ProjectPlanStore(context).save(updatedPlan).getOrThrow()
                                                     updatedPlan to snapshot
                                                 }
@@ -372,7 +372,7 @@ fun ProjectLabScreen(navController: NavController) {
                                                 plans = ProjectPlanStore(context).loadAll().getOrElse { plans }
                                                 workflowSnapshots = workflowSnapshots + (plan.id to snapshot)
                                                 status = snapshot.message
-                                            }.onFailure { status = it.message ?: "Checkpoint could not be saved." }
+                                            }.onFailure { status = it.message ?: if (isEnglishUi) "Checkpoint could not be saved." else "चेकपॉइंट सेव नहीं हो सका।" }
                                             isSaving = false
                                         }
                                     },
@@ -394,7 +394,7 @@ fun ProjectLabScreen(navController: NavController) {
                                                 ProjectWorkspace.update(plan, milestone.id, state, milestone.note)
                                             }
                                             updated.onSuccess { persist(it) }
-                                                .onFailure { status = it.message ?: "Milestone update failed." }
+                                                .onFailure { status = it.message ?: if (isEnglishUi) "Milestone update failed." else "माइलस्टोन अपडेट विफल हुआ।" }
                                         },
                                         label = { Text(label, fontSize = 12.sp) },
                                         enabled = !isSaving
@@ -433,7 +433,7 @@ fun ProjectLabScreen(navController: NavController) {
 }
 
 /** Reads an untrusted backup with a strict byte cap before parsing it. */
-private fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
+private fun readBoundedText(input: java.io.InputStream, maxBytes: Int, tooLargeMessage: String): String {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8 * 1024)
     var total = 0
@@ -441,7 +441,7 @@ private fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "बैकअप फ़ाइल 1 MB की सीमा से बड़ी है।" }
+        require(total <= maxBytes) { tooLargeMessage }
         output.write(buffer, 0, count)
     }
     return output.toString(Charsets.UTF_8.name())
