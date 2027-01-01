@@ -78,6 +78,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 @Composable
 fun VisualLensScreen(navController: NavController) {
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalNovaColors.current
     val previewHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.28f).coerceIn(160.dp, 240.dp)
@@ -91,7 +92,7 @@ fun VisualLensScreen(navController: NavController) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("कैमरे को किसी वस्तु, जगह, लिखावट या समस्या की ओर करें और Shraddha से पूछें।") }
+    var answer by remember { mutableStateOf(if (isEnglishUi) "Point the camera at an object, place, text or problem and ask Shraddha." else "कैमरे को किसी वस्तु, जगह, लिखावट या समस्या की ओर करें और Shraddha से पूछें।") }
     var busy by remember { mutableStateOf(false) }
     var backgroundEyes by remember { mutableStateOf(LiveEyesCameraService.getState(context) == LiveEyesCameraService.STATE_ACTIVE) }
     var cloudAnalysisConsent by remember {
@@ -142,19 +143,19 @@ fun VisualLensScreen(navController: NavController) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
             return
         }
-        val prompt = question.trim().ifBlank { "इस तस्वीर में क्या दिखाई दे रहा है? महत्वपूर्ण वस्तुएँ, लिखावट और उपयोगी जानकारी हिंदी में बताओ।" }
+        val prompt = question.trim().ifBlank { if (isEnglishUi) "What is visible in this picture? Describe important objects, text and useful details in English." else "इस तस्वीर में क्या दिखाई दे रहा है? महत्वपूर्ण वस्तुएँ, लिखावट और उपयोगी जानकारी हिंदी में बताओ।" }
         val config = VoiceGatewaySettings.get(context)
         if (config.readError != null) {
-            answer = "AI कनेक्शन सेटिंग पढ़ने में समस्या: " + config.readError
+            answer = (if (isEnglishUi) "Could not read AI connection settings: " else "AI कनेक्शन सेटिंग पढ़ने में समस्या: ") + config.readError
             return
         }
         if (!config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
-            answer = "पहले Settings में सुरक्षित HTTPS AI backend URL और gateway token सेट करें।"
+            answer = if (isEnglishUi) "First configure the secure HTTPS AI backend URL and gateway token in Settings." else "पहले Settings में सुरक्षित HTTPS AI backend URL और gateway token सेट करें।"
             return
         }
         if (busy) return
         busy = true
-        answer = "कैमरा तस्वीर ले रहा है…"
+        answer = if (isEnglishUi) "Capturing camera image…" else "कैमरा तस्वीर ले रहा है…"
         val file = File(context.cacheDir, "shraddha-visual-lens-${System.currentTimeMillis()}.jpg")
         val output = ImageCapture.OutputFileOptions.Builder(file).build()
         controller.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
@@ -168,7 +169,7 @@ fun VisualLensScreen(navController: NavController) {
                     val sample = maxOf(1, maxOf(bounds.outWidth / 1280, bounds.outHeight / 1280))
                     val options = BitmapFactory.Options().apply { inSampleSize = sample }
                     bitmap = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, options)
-                        ?: throw IllegalStateException("तस्वीर पढ़ी नहीं जा सकी")
+                        ?: throw IllegalStateException(if (isEnglishUi) "The image could not be read." else "तस्वीर पढ़ी नहीं जा सकी")
                     val compressed = ByteArrayOutputStream().use { stream ->
                         bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)
                         stream.toByteArray()
@@ -179,7 +180,7 @@ fun VisualLensScreen(navController: NavController) {
                     sourceBytes = null
                     if (compressed.size > 2_500_000) {
                         compressed.fill(0)
-                        throw IllegalStateException("तस्वीर का आकार सुरक्षित सीमा से बड़ा है।")
+                        throw IllegalStateException(if (isEnglishUi) "The image exceeds the safe size limit." else "तस्वीर का आकार सुरक्षित सीमा से बड़ा है।")
                     }
                     val provider = NovaPreferences.getString(context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI")
                     DeviceLinkManager.analyzeScreen(
@@ -189,7 +190,7 @@ fun VisualLensScreen(navController: NavController) {
                         mainHandler.post {
                             answer = result.fold(
                                 onSuccess = { it },
-                                onFailure = { "AI से दृश्य समझने में समस्या: ${it.message ?: "नेटवर्क या provider त्रुटि"}" }
+                                onFailure = { if (isEnglishUi) "Could not analyze the scene with AI: ${it.message ?: "Network or provider error"}" else "AI से दृश्य समझने में समस्या: ${it.message ?: "नेटवर्क या provider त्रुटि"}" }
                             )
                             busy = false
                         }
@@ -198,7 +199,7 @@ fun VisualLensScreen(navController: NavController) {
                     sourceBytes?.fill(0)
                     bitmap?.recycle()
                     mainHandler.post {
-                        answer = "तस्वीर का विश्लेषण शुरू नहीं हो पाया: ${error.message ?: "अनजान त्रुटि"}"
+                        answer = if (isEnglishUi) "Could not start image analysis: ${error.message ?: "Unknown error"}" else "तस्वीर का विश्लेषण शुरू नहीं हो पाया: ${error.message ?: "अनजान त्रुटि"}"
                         busy = false
                     }
                 } finally {
@@ -209,7 +210,7 @@ fun VisualLensScreen(navController: NavController) {
             override fun onError(exception: ImageCaptureException) {
                 file.delete()
                 mainHandler.post {
-                    answer = "कैमरा तस्वीर नहीं ले पाया: ${exception.message ?: "कैमरा त्रुटि"}"
+                    answer = if (isEnglishUi) "Camera could not capture the image: ${exception.message ?: "Camera error"}" else "कैमरा तस्वीर नहीं ले पाया: ${exception.message ?: "कैमरा त्रुटि"}"
                     busy = false
                 }
             }
@@ -220,9 +221,9 @@ fun VisualLensScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "श्रद्धा विज़ुअल लेंस", navigationIcon = {
+        NovaTopBar(title = if (isEnglishUi) "Shraddha Visual Lens" else "श्रद्धा विज़ुअल लेंस", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
             }
         })
 
@@ -245,7 +246,7 @@ fun VisualLensScreen(navController: NavController) {
                     modifier = Modifier.fillMaxSize()
                 )
                 Text(
-                    "लाइव कैमरा • ARCore आवश्यक नहीं",
+                    if (isEnglishUi) "Live camera • ARCore not required" else "लाइव कैमरा • ARCore आवश्यक नहीं",
                     color = colors.textPrimary,
                     modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
                         .clip(RoundedCornerShape(10.dp)).background(colors.surface.copy(alpha = 0.92f)).padding(horizontal = 10.dp, vertical = 6.dp)
@@ -263,8 +264,8 @@ fun VisualLensScreen(navController: NavController) {
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null, tint = colors.accent)
-                    Text("विज़ुअल लेंस को कैमरे की अनुमति चाहिए", color = colors.textPrimary)
-                    Text("यह सामान्य कैमरा + AI पर चलता है। ARCore जरूरी नहीं है।", color = colors.textSecondary)
+                    Text(if (isEnglishUi) "Visual Lens needs camera permission" else "विज़ुअल लेंस को कैमरे की अनुमति चाहिए", color = colors.textPrimary)
+                    Text(if (isEnglishUi) "This uses the standard camera + AI. ARCore is not required." else "यह सामान्य कैमरा + AI पर चलता है। ARCore जरूरी नहीं है।", color = colors.textSecondary)
                 }
             }
         }
@@ -276,7 +277,7 @@ fun VisualLensScreen(navController: NavController) {
             enabled = !busy,
             singleLine = true,
             shape = RoundedCornerShape(18.dp),
-            placeholder = { Text("पूछें: यह क्या है? इसे कैसे ठीक करूँ?") },
+            placeholder = { Text(if (isEnglishUi) "Ask: What is this? How can I fix it?" else "पूछें: यह क्या है? इसे कैसे ठीक करूँ?") },
         )
 
         Text(
@@ -293,9 +294,9 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("लाइव आइज़ • बैकग्राउंड कैमरा", color = colors.textPrimary)
-                Text("स्क्रीन बंद होने पर भी दृश्य पहचान चालू रहेगी। Android की सूचना और कैमरा संकेतक दिखाई देते रहेंगे।", color = colors.textSecondary)
-                Text("आखिरी स्थानीय अवलोकन एन्क्रिप्टेड रहता है, 60 सेकंड में समाप्त होता है और Live Eyes बंद करने पर मिट जाता है।", color = colors.textSecondary)
+                Text(if (isEnglishUi) "Live Eyes • background camera" else "लाइव आइज़ • बैकग्राउंड कैमरा", color = colors.textPrimary)
+                Text(if (isEnglishUi) "Visual recognition continues while the screen is off. The Android notification and camera indicator remain visible." else "स्क्रीन बंद होने पर भी दृश्य पहचान चालू रहेगी। Android की सूचना और कैमरा संकेतक दिखाई देते रहेंगे।", color = colors.textSecondary)
+                Text(if (isEnglishUi) "The latest local observation is encrypted, expires after 60 seconds and is deleted when Live Eyes is stopped." else "आखिरी स्थानीय अवलोकन एन्क्रिप्टेड रहता है, 60 सेकंड में समाप्त होता है और Live Eyes बंद करने पर मिट जाता है।", color = colors.textSecondary)
             }
             Switch(
                 checked = backgroundEyes,
@@ -311,13 +312,13 @@ fun VisualLensScreen(navController: NavController) {
                             startForegroundService(context, Intent(context, LiveEyesCameraService::class.java).setAction(LiveEyesCameraService.ACTION_START))
                         }.onFailure {
                             backgroundEyes = false
-                            answer = "Live Eyes शुरू नहीं हो पाईं: " + (it.message ?: "अनजान त्रुटि")
+                            answer = (if (isEnglishUi) "Could not start Live Eyes: " else "Live Eyes शुरू नहीं हो पाईं: ") + (it.message ?: if (isEnglishUi) "Unknown error" else "अनजान त्रुटि")
                         }
                     } else {
                         backgroundEyes = false
                         runCatching {
                             context.startService(Intent(context, LiveEyesCameraService::class.java).setAction(LiveEyesCameraService.ACTION_STOP))
-                        }.onFailure { answer = "Live Eyes बंद नहीं हो पाईं: " + (it.message ?: "अनजान त्रुटि") }
+                        }.onFailure { answer = (if (isEnglishUi) "Could not stop Live Eyes: " else "Live Eyes बंद नहीं हो पाईं: ") + (it.message ?: if (isEnglishUi) "Unknown error" else "अनजान त्रुटि") }
                     }
                 }
             )
@@ -330,10 +331,9 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("क्लाउड दृश्य विश्लेषण • अलग अनुमति", color = colors.textPrimary)
+                Text(if (isEnglishUi) "Cloud scene analysis • separate consent" else "क्लाउड दृश्य विश्लेषण • अलग अनुमति", color = colors.textPrimary)
                 Text(
-                    if (cloudAnalysisConsent) "चुने गए कैमरा फ़्रेम और Live Eyes के नए टेक्स्ट अवलोकन आपके कॉन्फ़िगर किए HTTPS AI बैकएंड पर भेजे जा सकते हैं। Live Eyes चालू रहने पर ये चैट के संदर्भ में भी शामिल हो सकते हैं।"
-                    else "बंद: कैमरा OCR और ऑब्जेक्ट ट्रैकिंग इसी डिवाइस पर रहेंगी; बैकग्राउंड फ़्रेम अपलोड नहीं होंगे।",
+                    if (cloudAnalysisConsent) { if (isEnglishUi) "Selected camera frames and new Live Eyes text observations may be sent to your configured HTTPS AI backend. While Live Eyes is active, they may also be included as chat context." else "चुने गए कैमरा फ़्रेम और Live Eyes के नए टेक्स्ट अवलोकन आपके कॉन्फ़िगर किए HTTPS AI बैकएंड पर भेजे जा सकते हैं। Live Eyes चालू रहने पर ये चैट के संदर्भ में भी शामिल हो सकते हैं।" } else { if (isEnglishUi) "Off: camera OCR and object tracking stay on this device; background frames are not uploaded." else "बंद: कैमरा OCR और ऑब्जेक्ट ट्रैकिंग इसी डिवाइस पर रहेंगी; बैकग्राउंड फ़्रेम अपलोड नहीं होंगे।" },
                     color = colors.textSecondary
                 )
             }
@@ -343,24 +343,24 @@ fun VisualLensScreen(navController: NavController) {
                     if (enabled) {
                         val config = VoiceGatewaySettings.get(context)
                         if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
-                            answer = "क्लाउड विश्लेषण चालू करने से पहले सुरक्षित HTTPS AI बैकएंड सेट करें।"
+                            answer = if (isEnglishUi) "Configure the secure HTTPS AI backend before enabling cloud analysis." else "क्लाउड विश्लेषण चालू करने से पहले सुरक्षित HTTPS AI बैकएंड सेट करें।"
                         } else {
                             cloudAnalysisConsent = true
                             context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                                 .edit().putBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, true).apply()
-                            answer = "क्लाउड दृश्य विश्लेषण की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
+                            answer = if (isEnglishUi) "Cloud scene analysis consent is on. You can turn it off at any time." else "क्लाउड दृश्य विश्लेषण की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
                             if (backgroundEyes) {
                                 runCatching {
                                     startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
                                         .setAction(LiveEyesCameraService.ACTION_START))
-                                }.onFailure { answer = "Cloud अनुमति सेव हुई, लेकिन Live Eyes restart नहीं हो पाईं: " + (it.message ?: "अनजान त्रुटि") }
+                                }.onFailure { answer = (if (isEnglishUi) "Cloud consent was saved, but Live Eyes could not restart: " else "Cloud अनुमति सेव हुई, लेकिन Live Eyes restart नहीं हो पाईं: ") + (it.message ?: if (isEnglishUi) "Unknown error" else "अनजान त्रुटि") }
                             }
                         }
                     } else {
                         cloudAnalysisConsent = false
                         context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                             .edit().putBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, false).apply()
-                        answer = "क्लाउड विश्लेषण बंद है। Live Eyes केवल इसी डिवाइस पर OCR और ऑब्जेक्ट ट्रैकिंग करेंगी।"
+                        answer = if (isEnglishUi) "Cloud analysis is off. Live Eyes will perform OCR and object tracking only on this device." else "क्लाउड विश्लेषण बंद है। Live Eyes केवल इसी डिवाइस पर OCR और ऑब्जेक्ट ट्रैकिंग करेंगी।"
                     }
                 }
             )
@@ -372,10 +372,9 @@ fun VisualLensScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("लाइव अनुवाद ओवरले • हिंदी", color = colors.textPrimary)
+                Text(if (isEnglishUi) "Live translation overlay • Hindi" else "लाइव अनुवाद ओवरले • हिंदी", color = colors.textPrimary)
                 Text(
-                    if (liveTranslationConsent) "Live Eyes के कैमरा फ़्रेम सुरक्षित HTTPS AI बैकएंड पर भेजकर हिंदी में अनुवाद करेगी। सेटिंग्स > कनेक्शन में ऑनलाइन AI की अनुमति भी चालू होनी चाहिए। स्रोत भाषा अपने-आप पहचानी जाएगी।"
-                    else "बंद: बैकग्राउंड कैमरा फ़्रेम अनुवाद के लिए बैकएंड पर नहीं भेजे जाएँगे।",
+                    if (liveTranslationConsent) { if (isEnglishUi) "Live Eyes sends camera frames to the secure HTTPS AI backend for Hindi translation. Allow Online AI must also be enabled in Settings > Connections. The source language is detected automatically." else "Live Eyes के कैमरा फ़्रेम सुरक्षित HTTPS AI बैकएंड पर भेजकर हिंदी में अनुवाद करेगी। सेटिंग्स > कनेक्शन में ऑनलाइन AI की अनुमति भी चालू होनी चाहिए। स्रोत भाषा अपने-आप पहचानी जाएगी।" } else { if (isEnglishUi) "Off: background camera frames are not sent to the backend for translation." else "बंद: बैकग्राउंड कैमरा फ़्रेम अनुवाद के लिए बैकएंड पर नहीं भेजे जाएँगे।" },
                     color = colors.textSecondary
                 )
             }
@@ -385,31 +384,31 @@ fun VisualLensScreen(navController: NavController) {
                     if (enabled) {
                         val config = VoiceGatewaySettings.get(context)
                         if (!OnlineAiConsent.isAllowed(context)) {
-                            answer = "पहले सेटिंग्स > कनेक्शन में ऑनलाइन AI की अनुमति चालू करें। लाइव कैमरा फ़्रेम तभी क्लाउड पर भेजे जाएँगे।"
+                            answer = if (isEnglishUi) "First enable Allow Online AI in Settings > Connections. Live camera frames will be sent to the cloud only then." else "पहले सेटिंग्स > कनेक्शन में ऑनलाइन AI की अनुमति चालू करें। लाइव कैमरा फ़्रेम तभी क्लाउड पर भेजे जाएँगे।"
                         } else if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
-                            answer = "Live translation चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
+                            answer = if (isEnglishUi) "Configure the secure HTTPS AI backend before enabling live translation." else "Live translation चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
                         } else {
                             liveTranslationConsent = true
                             context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                                 .edit().putBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, true).apply()
-                            answer = "Live Hindi translation की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
+                            answer = if (isEnglishUi) "Live Hindi translation consent is on. You can turn it off at any time." else "Live Hindi translation की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
                             if (backgroundEyes) {
                                 runCatching {
                                     startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
                                         .setAction(LiveEyesCameraService.ACTION_START))
-                                }.onFailure { answer = "अनुमति सेव हुई, लेकिन Live Eyes restart नहीं हो पाईं: " + (it.message ?: "अनजान त्रुटि") }
+                                }.onFailure { answer = (if (isEnglishUi) "Consent was saved, but Live Eyes could not restart: " else "अनुमति सेव हुई, लेकिन Live Eyes restart नहीं हो पाईं: ") + (it.message ?: if (isEnglishUi) "Unknown error" else "अनजान त्रुटि") }
                             }
                         }
                     } else {
                         liveTranslationConsent = false
                         context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                             .edit().putBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, false).apply()
-                        answer = "लाइव अनुवाद बंद कर दिया गया है।"
+                        answer = if (isEnglishUi) "Live translation is off." else "लाइव अनुवाद बंद कर दिया गया है।"
                         if (backgroundEyes) {
                             runCatching {
                                 startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
                                     .setAction(LiveEyesCameraService.ACTION_START))
-                            }.onFailure { answer = "Live translation बंद हुआ, लेकिन service refresh नहीं हुई: " + (it.message ?: "अनजान त्रुटि") }
+                            }.onFailure { answer = (if (isEnglishUi) "Live translation was stopped, but the service did not refresh: " else "Live translation बंद हुआ, लेकिन service refresh नहीं हुई: ") + (it.message ?: if (isEnglishUi) "Unknown error" else "अनजान त्रुटि") }
                         }
                     }
                 }
@@ -418,14 +417,14 @@ fun VisualLensScreen(navController: NavController) {
 
         if (!cameraGranted) {
             NovaButton(
-                text = "कैमरा अनुमति दें",
+                text = if (isEnglishUi) "Grant camera permission" else "कैमरा अनुमति दें",
                 onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.PRIMARY
             )
         } else {
             NovaButton(
-                text = if (busy) "विश्लेषण हो रहा है…" else "तस्वीर लेकर श्रद्धा से पूछें",
+                text = if (isEnglishUi) { if (busy) "Analyzing…" else "Capture and ask Shraddha" } else { if (busy) "विश्लेषण हो रहा है…" else "तस्वीर लेकर श्रद्धा से पूछें" },
                 onClick = { captureAndAsk() },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
