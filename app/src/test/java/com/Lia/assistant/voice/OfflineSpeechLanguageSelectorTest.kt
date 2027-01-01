@@ -8,7 +8,7 @@ class OfflineSpeechLanguageSelectorTest {
     @Test fun prefersDevanagariHindiTranscript() {
         assertEquals(
             IndicConformerRuntime.Language.HINDI,
-            OfflineSpeechLanguageSelector.select("आप कैसे हैं", "you how are")
+            OfflineSpeechLanguageSelector.select("आप कैसे हैं", "greetings")
         )
     }
 
