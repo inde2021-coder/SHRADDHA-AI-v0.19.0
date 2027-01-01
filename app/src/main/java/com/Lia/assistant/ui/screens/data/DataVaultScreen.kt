@@ -78,6 +78,7 @@ private val BUILT_IN_CURRICULUM_FILES = listOf(
 fun DataVaultScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     val assistantName = NovaPreferences.getString(context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME)
         .trim().ifBlank { AssistantBrand.FULL_NAME }
@@ -255,19 +256,19 @@ fun DataVaultScreen(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         NovaTopBar(
-            title = "डेटा वॉल्ट",
+            title = if (isEnglishUi) "Data vault" else "डेटा वॉल्ट",
             navigationIcon = {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
                 }
             }
         )
 
         NovaGlassCard {
-            Text("लोगों की मेमोरी", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("Shraddha की सेव की गई यादें यहाँ दिखती हैं। सूची से याद चुनें और उसे हटाएँ। Cloud copy के लिए Firebase अनुमति अलग से चाहिए।", color = colors.textSecondary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "People memory" else "लोगों की मेमोरी", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Saved Shraddha memories appear here. Select a memory from the list to remove it. Separate Firebase consent is required for a cloud copy." else "Shraddha की सेव की गई यादें यहाँ दिखती हैं। सूची से याद चुनें और उसे हटाएँ। Cloud copy के लिए Firebase अनुमति अलग से चाहिए।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
-                text = if (isBusy) "लोड हो रहा है…" else "यादें रीफ़्रेश करें",
+                text = if (isBusy) { if (isEnglishUi) "Loading…" else "लोड हो रहा है…" } else { if (isEnglishUi) "Refresh memories" else "यादें रीफ़्रेश करें" },
                 onClick = {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
@@ -284,13 +285,13 @@ fun DataVaultScreen(navController: NavController) {
                 type = NovaButtonType.SECONDARY
             )
             if (memoryRecords.isEmpty()) {
-                Text("अभी कोई स्थानीय याद नहीं मिली। यादें रीफ़्रेश करें।", color = colors.textTertiary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "No local memories found. Refresh memories." else "अभी कोई स्थानीय याद नहीं मिली। यादें रीफ़्रेश करें।", color = colors.textTertiary, fontSize = 12.sp)
             } else {
                 memoryRecords.take(50).forEach { key ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(key, color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         NovaButton(
-                            text = if (selectedMemoryKey == key) "चुना गया" else "चुनें",
+                            text = if (selectedMemoryKey == key) { if (isEnglishUi) "Selected" else "चुना गया" } else { if (isEnglishUi) "Select" else "चुनें" },
                             onClick = { selectedMemoryKey = key },
                             type = NovaButtonType.TEXT
                         )
@@ -298,7 +299,7 @@ fun DataVaultScreen(navController: NavController) {
                 }
             }
             NovaButton(
-                text = "लोकल और क्लाउड कॉपी की तुलना करें",
+                text = if (isEnglishUi) "Compare local and cloud copies" else "लोकल और क्लाउड कॉपी की तुलना करें",
                 onClick = {
                     if (!cloudDeleteConsent) status = "Enable explicit Firebase consent and enter credentials before comparing cloud copies."
                     else if (!selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) status = "Select a valid memory record key first."
@@ -319,10 +320,10 @@ fun DataVaultScreen(navController: NavController) {
                 enabled = !isBusy && selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))
             )
             memoryConflict?.let { conflict ->
-                Text("डिवाइस पर: ${conflict.localValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
-                Text("क्लाउड पर: ${conflict.cloudValue?.take(180) ?: "अनुपलब्ध"}", color = colors.textSecondary, fontSize = 12.sp)
+                Text((if (isEnglishUi) "On device: " else "डिवाइस पर: ") + (conflict.localValue?.take(180) ?: if (isEnglishUi) "Unavailable" else "अनुपलब्ध"), color = colors.textSecondary, fontSize = 12.sp)
+                Text((if (isEnglishUi) "In cloud: " else "क्लाउड पर: ") + (conflict.cloudValue?.take(180) ?: if (isEnglishUi) "Unavailable" else "अनुपलब्ध"), color = colors.textSecondary, fontSize = 12.sp)
                 if (conflict.differs) {
-                    NovaButton(text = "लोकल रखें • क्लाउड पर अपलोड करें", onClick = {
+                    NovaButton(text = if (isEnglishUi) "Keep local • upload to cloud" else "लोकल रखें • क्लाउड पर अपलोड करें", onClick = {
                         scope.launch {
                             isBusy = true
                             val result = withContext(Dispatchers.IO) {
@@ -333,7 +334,7 @@ fun DataVaultScreen(navController: NavController) {
                             isBusy = false
                         }
                     }, modifier = Modifier.fillMaxWidth(), enabled = !isBusy)
-                    NovaButton(text = "क्लाउड रखें • डिवाइस पर रीस्टोर करें", onClick = {
+                    NovaButton(text = if (isEnglishUi) "Keep cloud • restore to device" else "क्लाउड रखें • डिवाइस पर रीस्टोर करें", onClick = {
                         scope.launch {
                             isBusy = true
                             val result = withContext(Dispatchers.IO) {
@@ -348,21 +349,21 @@ fun DataVaultScreen(navController: NavController) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = cloudDeleteConsent, onCheckedChange = { cloudDeleteConsent = it; if (!it) cloudPassword = "" })
-                Text("प्रमाणित Firebase कार्रवाई की अनुमति दें (तुलना, टकराव समाधान या क्लाउड कॉपी हटाना)", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "Allow authenticated Firebase actions (compare, resolve conflicts, or delete cloud copies)" else "प्रमाणित Firebase कार्रवाई की अनुमति दें (तुलना, टकराव समाधान या क्लाउड कॉपी हटाना)", color = colors.textSecondary, fontSize = 12.sp)
             }
             if (cloudDeleteConsent) {
-                NovaTextField(value = cloudEmail, onValueChange = { cloudEmail = it.take(254) }, modifier = Modifier.fillMaxWidth(), placeholder = "Firebase अकाउंट ईमेल")
-                NovaTextField(value = cloudPassword, onValueChange = { cloudPassword = it.take(128) }, modifier = Modifier.fillMaxWidth(), placeholder = "Firebase पासवर्ड", secret = true)
+                NovaTextField(value = cloudEmail, onValueChange = { cloudEmail = it.take(254) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Firebase account email" else "Firebase अकाउंट ईमेल")
+                NovaTextField(value = cloudPassword, onValueChange = { cloudPassword = it.take(128) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Firebase password" else "Firebase पासवर्ड", secret = true)
             }
             NovaButton(
-                text = "इस फोन की सभी यादें साफ़ करें",
+                text = if (isEnglishUi) "Clear all memories on this phone" else "इस फोन की सभी यादें साफ़ करें",
                 onClick = { showClearLocalMemoryConfirmation = true },
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.SECONDARY,
                 enabled = !isBusy && memoryRecords.isNotEmpty()
             )
             NovaButton(
-                text = "लोकल और Firebase की सभी यादें मिटाएँ",
+                text = if (isEnglishUi) "Delete all local and Firebase memories" else "लोकल और Firebase की सभी यादें मिटाएँ",
                 onClick = {
                     if (!cloudDeleteConsent || cloudEmail.isBlank() || cloudPassword.length < 8) {
                         status = "Enable Firebase operations and enter the account email/password before full cloud deletion."
@@ -373,7 +374,7 @@ fun DataVaultScreen(navController: NavController) {
                 enabled = !isBusy && cloudDeleteConsent && cloudEmail.isNotBlank() && cloudPassword.length >= 8
             )
             NovaButton(
-                text = "चुनी हुई याद हटाएँ",
+                text = if (isEnglishUi) "Delete selected memory" else "चुनी हुई याद हटाएँ",
                 onClick = { if (selectedMemoryKey.matches(Regex("[A-Za-z0-9_-]{1,64}"))) showMemoryDeleteConfirmation = true else status = "Select a valid memory record key first." },
                 modifier = Modifier.fillMaxWidth(),
                 type = NovaButtonType.SECONDARY,
@@ -382,8 +383,8 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("व्यक्तिगत ज्ञान केंद्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("Hindi/English OCR के साथ PDF इम्पोर्ट करें, स्रोत-आधारित एन्क्रिप्टेड नोट्स खोजें और चाहें तो रिकॉर्ड डिवाइसों के बीच सिंक करें।", color = colors.textSecondary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "Personal knowledge center" else "व्यक्तिगत ज्ञान केंद्र", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Import PDFs with Hindi/English OCR, search source-based encrypted notes, and optionally sync records across devices." else "Hindi/English OCR के साथ PDF इम्पोर्ट करें, स्रोत-आधारित एन्क्रिप्टेड नोट्स खोजें और चाहें तो रिकॉर्ड डिवाइसों के बीच सिंक करें।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
                 text = if (isBusy) "Installing curriculum…" else "INSTALL SHRADDHA TRAINING LIBRARY",
                 onClick = {
@@ -425,9 +426,9 @@ fun DataVaultScreen(navController: NavController) {
                 enabled = !isBusy,
                 type = NovaButtonType.SECONDARY
             )
-            NovaButton(text = "OCR के साथ PDF इम्पोर्ट करें", onClick = { knowledgePdfLauncher.launch(arrayOf("application/pdf")) },
+            NovaButton(text = if (isEnglishUi) "Import PDF with OCR" else "OCR के साथ PDF इम्पोर्ट करें", onClick = { knowledgePdfLauncher.launch(arrayOf("application/pdf")) },
                 modifier = Modifier.fillMaxWidth(), enabled = !isBusy)
-            NovaButton(text = "ज्ञान दस्तावेज़ रीफ़्रेश करें", onClick = {
+            NovaButton(text = if (isEnglishUi) "Refresh knowledge documents" else "ज्ञान दस्तावेज़ रीफ़्रेश करें", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { LocalKnowledgeDocumentStore(context.applicationContext).listDocuments() }
                     result.onSuccess { knowledgeDocuments = it; status = "Loaded ${it.size} knowledge document(s)." }
@@ -435,8 +436,8 @@ fun DataVaultScreen(navController: NavController) {
                 }
             }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             NovaTextField(value = knowledgeQuery, onValueChange = { knowledgeQuery = it.take(300) },
-                modifier = Modifier.fillMaxWidth(), placeholder = "हिंदी या अंग्रेज़ी में खोजें")
-            NovaButton(text = "ज्ञान खोजें", onClick = {
+                modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Search in Hindi or English" else "हिंदी या अंग्रेज़ी में खोजें")
+            NovaButton(text = if (isEnglishUi) "Search knowledge" else "ज्ञान खोजें", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { LocalKnowledgeDocumentStore(context.applicationContext).search(knowledgeQuery) }
                     result.onSuccess { knowledgeResults = it; status = "Found ${it.size} cited sections." }
@@ -475,7 +476,7 @@ fun DataVaultScreen(navController: NavController) {
                     knowledgeCloudConsent = it
                     if (!it) knowledgeCloudPassword = ""
                 })
-                Text("मैं एन्क्रिप्टेड Firebase ज्ञान सिंक की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "I explicitly consent to encrypted Firebase knowledge sync" else "मैं एन्क्रिप्टेड Firebase ज्ञान सिंक की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 12.sp)
             }
             if (knowledgeCloudConsent) {
                 NovaTextField(value = knowledgeCloudEmail, onValueChange = { knowledgeCloudEmail = it.take(254) },
@@ -515,8 +516,8 @@ fun DataVaultScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Security, contentDescription = null, tint = colors.accent)
                 Column(Modifier.padding(start = 10.dp)) {
-                    Text("एन्क्रिप्टेड बैकअप और रिस्टोर", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("पासफ़्रेज़ से सुरक्षित • फ़ाइल स्थान आपके नियंत्रण में", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(if (isEnglishUi) "Encrypted backup and restore" else "एन्क्रिप्टेड बैकअप और रिस्टोर", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isEnglishUi) "Passphrase protected • you choose the file location" else "पासफ़्रेज़ से सुरक्षित • फ़ाइल स्थान आपके नियंत्रण में", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
             Text(
@@ -534,7 +535,7 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("एन्क्रिप्टेड Firebase बैकअप", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Encrypted Firebase backup" else "एन्क्रिप्टेड Firebase बैकअप", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
                 "Optional off-device copy. The backup is first encrypted with your backup passphrase, then encrypted again before Firebase Storage upload. Firebase credentials and backup passphrase are never included in the backup.",
                 color = colors.textSecondary, fontSize = 12.sp
@@ -551,7 +552,7 @@ fun DataVaultScreen(navController: NavController) {
                         }
                     }
                 )
-                Text("मैं अपने Firebase खाते से एन्क्रिप्टेड बैकअप अपलोड/डाउनलोड की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "I explicitly consent to uploading/downloading encrypted backups with my Firebase account" else "मैं अपने Firebase खाते से एन्क्रिप्टेड बैकअप अपलोड/डाउनलोड की स्पष्ट अनुमति देता/देती हूँ", color = colors.textSecondary, fontSize = 12.sp)
             }
             if (cloudBackupConsent) {
                 NovaTextField(
@@ -688,7 +689,7 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("बैकअप पासफ़्रेज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Backup passphrase" else "बैकअप पासफ़्रेज़", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
@@ -700,13 +701,13 @@ fun DataVaultScreen(navController: NavController) {
                 value = confirmation,
                 onValueChange = { confirmation = it.take(128) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "एक्सपोर्ट के लिए पासफ़्रेज़ की पुष्टि करें",
+                placeholder = if (isEnglishUi) "Confirm passphrase for export" else "एक्सपोर्ट के लिए पासफ़्रेज़ की पुष्टि करें",
                 secret = true
             )
-            Text("पासफ़्रेज़ कभी सेव नहीं होता। SecureBackupCodec एन्क्रिप्शन/डिक्रिप्शन के बाद अपना CharArray साफ़ कर देता है।", color = colors.textTertiary, fontSize = 12.sp)
-            Text("सुरक्षा के लिए रिस्टोर सक्रिय माइक्रोफ़ोन सत्र रोकता है और माइक्रोफ़ोन या wake-word listener को अपने-आप शुरू नहीं करता। अनुमति जाँचने के बाद उन्हें स्वयं चालू करें।", color = colors.textSecondary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "The passphrase is never saved. SecureBackupCodec clears its CharArray after encryption/decryption." else "पासफ़्रेज़ कभी सेव नहीं होता। SecureBackupCodec एन्क्रिप्शन/डिक्रिप्शन के बाद अपना CharArray साफ़ कर देता है।", color = colors.textTertiary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "For safety, restore stops active microphone sessions and does not automatically restart the microphone or wake-word listener. Restart them yourself after checking permissions." else "सुरक्षा के लिए रिस्टोर सक्रिय माइक्रोफ़ोन सत्र रोकता है और माइक्रोफ़ोन या wake-word listener को अपने-आप शुरू नहीं करता। अनुमति जाँचने के बाद उन्हें स्वयं चालू करें।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
-                text = if (isBusy) "Preparing…" else "एन्क्रिप्टेड बैकअप बनाएँ",
+                text = if (isBusy) "Preparing…" else if (isEnglishUi) "Create encrypted backup" else "एन्क्रिप्टेड बैकअप बनाएँ",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                         status = "Passphrase must contain 12–128 characters."
@@ -741,10 +742,10 @@ fun DataVaultScreen(navController: NavController) {
         }
 
         NovaGlassCard {
-            Text("एन्क्रिप्टेड बैकअप रिस्टोर करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("पहले एक्सपोर्ट की गई .sba फ़ाइल चुनें। ऐप डेटा बदलने से पहले फ़ाइल डिक्रिप्ट और सत्यापित होगी।", color = colors.textSecondary, fontSize = 12.sp)
+            Text(if (isEnglishUi) "Restore encrypted backup" else "एन्क्रिप्टेड बैकअप रिस्टोर करें", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isEnglishUi) "Select a previously exported .sba file. The file will be decrypted and verified before app data is changed." else "पहले एक्सपोर्ट की गई .sba फ़ाइल चुनें। ऐप डेटा बदलने से पहले फ़ाइल डिक्रिप्ट और सत्यापित होगी।", color = colors.textSecondary, fontSize = 12.sp)
             NovaButton(
-                text = "बैकअप फ़ाइल चुनें",
+                text = if (isEnglishUi) "Choose backup file" else "बैकअप फ़ाइल चुनें",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
                         status = "Enter the backup passphrase first (12–128 characters)."
@@ -769,7 +770,7 @@ fun DataVaultScreen(navController: NavController) {
     if (showMemoryDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { showMemoryDeleteConfirmation = false },
-            title = { Text("मेमोरी रिकॉर्ड मिटाएँ?") },
+            title = { Text(if (isEnglishUi) "Delete memory record?" else "मेमोरी रिकॉर्ड मिटाएँ?") },
             text = {
                 Text(
                     if (cloudDeleteConsent) "This deletes the selected encrypted record from Firebase mirrors and this device. The remote account will be authenticated first."
@@ -803,16 +804,16 @@ fun DataVaultScreen(navController: NavController) {
                         }
                         isBusy = false
                     }
-                }) { Text("मिटाएँ") }
+                }) { Text(if (isEnglishUi) "Delete" else "मिटाएँ") }
             },
-            dismissButton = { TextButton(onClick = { showMemoryDeleteConfirmation = false }) { Text("रद्द करें") } }
+            dismissButton = { TextButton(onClick = { showMemoryDeleteConfirmation = false }) { Text(if (isEnglishUi) "Cancel" else "रद्द करें") } }
         )
     }
 
     if (showClearAllMemoriesConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearAllMemoriesConfirmation = false },
-            title = { Text("मेमोरी की सभी कॉपियाँ मिटाएँ?") },
+            title = { Text(if (isEnglishUi) "Delete all copies of memories?" else "मेमोरी की सभी कॉपियाँ मिटाएँ?") },
             text = { Text("इससे इस खाते के Firebase vault (Firestore और कॉन्फ़िगर किए गए Realtime Database mirror) के सभी रिकॉर्ड और इस डिवाइस के सभी लोकल memory_ रिकॉर्ड स्थायी रूप से मिट जाएँगे। पहले एन्क्रिप्टेड बैकअप एक्सपोर्ट करें। इसे वापस नहीं किया जा सकता।") },
             confirmButton = {
                 TextButton(onClick = {
@@ -828,7 +829,7 @@ fun DataVaultScreen(navController: NavController) {
                         )
                         isBusy = false
                     }
-                }) { Text("हर जगह से मिटाएँ") }
+                }) { Text(if (isEnglishUi) "Delete everywhere" else "हर जगह से मिटाएँ") }
             },
             dismissButton = { TextButton(onClick = { showClearAllMemoriesConfirmation = false }) { Text("रद्द करें") } }
         )
@@ -837,7 +838,7 @@ fun DataVaultScreen(navController: NavController) {
     if (showClearLocalMemoryConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearLocalMemoryConfirmation = false },
-            title = { Text("सभी लोकल मेमोरी स्थायी रूप से मिटाएँ?") },
+            title = { Text(if (isEnglishUi) "Permanently delete all local memories?" else "सभी लोकल मेमोरी स्थायी रूप से मिटाएँ?") },
             text = {
                 Text("इससे इस डिवाइस पर सेव हर एन्क्रिप्टेड memory_ रिकॉर्ड स्थायी रूप से मिटेगा। Firebase क्लाउड कॉपियाँ नहीं बदलेंगी। भविष्य में ज़रूरत हो सकती है तो पहले बैकअप एक्सपोर्ट करें।")
             },
@@ -859,7 +860,7 @@ fun DataVaultScreen(navController: NavController) {
                         )
                         isBusy = false
                     }
-                }) { Text("सभी लोकल मेमोरी मिटाएँ") }
+                }) { Text(if (isEnglishUi) "Delete all local memories" else "सभी लोकल मेमोरी मिटाएँ") }
             },
             dismissButton = {
                 TextButton(onClick = { showClearLocalMemoryConfirmation = false }) { Text("रद्द करें") }
@@ -870,7 +871,7 @@ fun DataVaultScreen(navController: NavController) {
     if (showRestoreConfirmation && pendingImport != null) {
         AlertDialog(
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
-            title = { Text("यह बैकअप रिस्टोर करें?") },
+            title = { Text(if (isEnglishUi) "Restore this backup?" else "यह बैकअप रिस्टोर करें?") },
             text = {
                 Text(
                     "इससे सहायक की प्राथमिकताएँ, कार्य, नॉलेज ग्राफ़, सक्रिय प्रोजेक्ट, डिजिटल-ट्विन सेटिंग्स, बातचीत की मेमोरी, आयात किए गए व्यक्तिगत ज्ञान दस्तावेज़, Expert Studio के परिणाम, Project Lab की योजनाएँ और वर्कफ़्लो चेकपॉइंट, मल्टी-एजेंट प्रमाण, पाठ्यक्रम की पूर्णता और सीखे गए ऐप प्रोफ़ाइल बदल सकते हैं। सेव किए गए ऐप वर्कफ़्लो केवल डेटा के रूप में रिस्टोर होंगे; वे अपने-आप नहीं चलेंगे। आपकी सहमति वाले दैनिक शोध विषय रिस्टोर होकर सुबह 08:00 बजे के लिए फिर शेड्यूल होंगे; प्रदाता क्रेडेंशियल इसी डिवाइस पर रहेंगे। बीच में चल रहे वर्कफ़्लो रुकी/विफल स्थिति में रिस्टोर होंगे और दोबारा नहीं चलेंगे; लंबित डिवाइस/नेटवर्क कार्रवाइयाँ शामिल नहीं होंगी। API keys, gateway tokens, guardian PIN, बायोमेट्रिक्स, डिवाइस-पेयरिंग सीक्रेट, Skill Factory पैक, ऑफ़लाइन वॉइस मॉडल फ़ाइलें, Firebase cloud-vault रिकॉर्ड, संपर्क, संदेश और निजी मीडिया रिस्टोर नहीं होंगे। केवल भरोसेमंद फ़ाइल होने पर आगे बढ़ें। स्टोरेज लिखने में विफलता होने पर ऐप पिछला डेटा और रिमाइंडर वापस रखने का प्रयास करेगा।",
@@ -896,7 +897,7 @@ fun DataVaultScreen(navController: NavController) {
                         )
                         isBusy = false
                     }
-                }) { Text("रिस्टोर करके बदलें") }
+                }) { Text(if (isEnglishUi) "Restore and replace" else "रिस्टोर करके बदलें") }
             },
             dismissButton = {
                 TextButton(onClick = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" }) { Text("रद्द करें") }
