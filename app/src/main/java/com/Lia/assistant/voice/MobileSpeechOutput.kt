@@ -7,6 +7,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import com.Lia.assistant.data.LanguagePreference
+import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
 import com.Lia.assistant.voice.mithi.MithiTinyCharviRuntime
 import java.util.UUID
 import java.util.concurrent.CancellationException
@@ -171,6 +172,9 @@ object MobileSpeechOutput {
                 else -> null
             }
             if (charviLanguage != null && runCatching {
+                    if (!MithiTinyCharviRuntime.isInstalled(appContext)) {
+                        MithiTinyAssetManager.installBundled(appContext).getOrThrow()
+                    }
                     MithiTinyCharviRuntime.isInstalled(appContext)
                 }.getOrDefault(false)) {
                 val charviResult = runCatching {
