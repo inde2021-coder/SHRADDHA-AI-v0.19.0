@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CadExportScreen(navController: NavController) {
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val scope = rememberCoroutineScope()
     var mesh by remember { mutableStateOf<CadMesh?>(null) }
     val sceneObjects = remember { mutableStateListOf<CadSceneObject>() }
@@ -64,7 +65,7 @@ fun CadExportScreen(navController: NavController) {
     var materialColor by remember { mutableStateOf("") }
     var materialMetallic by remember { mutableStateOf("") }
     var materialRoughness by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("आकृति बनाएँ या OBJ मॉडल इम्पोर्ट करें। ज्योमेट्री इसी डिवाइस पर प्रोसेस होती है।") }
+    var status by remember { mutableStateOf(if (isEnglishUi) "Create a shape or import an OBJ model. Geometry is processed on this device." else "आकृति बनाएँ या OBJ मॉडल इम्पोर्ट करें। ज्योमेट्री इसी डिवाइस पर प्रोसेस होती है।") }
     val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
         CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
     }
@@ -90,11 +91,11 @@ fun CadExportScreen(navController: NavController) {
         result.onSuccess { next ->
             val selected = sceneObjects.firstOrNull { it.id == selectedObjectId }
             if (selected?.locked == true) {
-                status = "यह ऑब्जेक्ट लॉक है। बदलाव करने से पहले इसे अनलॉक करें।"
+                status = if (isEnglishUi) "This object is locked. Unlock it before editing." else "यह ऑब्जेक्ट लॉक है। बदलाव करने से पहले इसे अनलॉक करें।"
                 return@onSuccess
             }
             if ((selected == null || createNextAsNewObject) && sceneObjects.size >= 256) {
-                status = "एक CAD सीन में अधिकतम 256 ऑब्जेक्ट हो सकते हैं।"
+                status = if (isEnglishUi) "A CAD scene can contain at most 256 objects." else "एक CAD सीन में अधिकतम 256 ऑब्जेक्ट हो सकते हैं।"
                 return@onSuccess
             }
             recordUndoSnapshot()
@@ -113,10 +114,10 @@ fun CadExportScreen(navController: NavController) {
                 )
                 updated.onSuccess { scene ->
                     sceneObjects.clear(); sceneObjects.addAll(scene.objects)
-                }.onFailure { status = it.message ?: "चुने गए ऑब्जेक्ट को अपडेट नहीं किया जा सका।"; return@onSuccess }
+                }.onFailure { status = it.message ?: if (isEnglishUi) "Could not update the selected object." else "चुने गए ऑब्जेक्ट को अपडेट नहीं किया जा सका।"; return@onSuccess }
             }
-            status = "मॉडल अपडेट: ${next.vertices.size} वर्टिस • ${next.triangles.size} ट्रायंगल।"
-        }.onFailure { status = "CAD प्रक्रिया विफल: ${it.localizedMessage ?: "अमान्य माप"}" }
+            status = if (isEnglishUi) "Model updated: ${next.vertices.size} vertices • ${next.triangles.size} triangles." else "मॉडल अपडेट: ${next.vertices.size} वर्टिस • ${next.triangles.size} ट्रायंगल।"
+        }.onFailure { status = if (isEnglishUi) "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" else "CAD प्रक्रिया विफल: ${it.localizedMessage ?: "अमान्य माप"}" }
     }
 
     fun selectObject(id: String, clearUndo: Boolean = true) {
@@ -130,7 +131,7 @@ fun CadExportScreen(navController: NavController) {
     }
 
     fun duplicateAsChild() {
-        val current = mesh ?: run { status = "पहले मॉडल बनाएँ या इम्पोर्ट करें।"; return }
+        val current = mesh ?: run { status = if (isEnglishUi) "Create or import a model first." else "पहले मॉडल बनाएँ या इम्पोर्ट करें।"; return }
         val parent = selectedObjectId
         val id = nextObjectId()
         val item = CadSceneObject(id, "${current.name} Copy", current.copy(name = "${current.name} Copy"), parentId = parent)
@@ -166,20 +167,20 @@ fun CadExportScreen(navController: NavController) {
     fun values(): Triple<Double, Double, Double>? {
         val x = a.toDoubleOrNull(); val y = b.toDoubleOrNull(); val z = c.toDoubleOrNull()
         if (x == null || y == null || z == null || listOf(x, y, z).any { !it.isFinite() }) {
-            status = "सही और सीमित संख्यात्मक माप दर्ज करें।"
+            status = if (isEnglishUi) "Enter valid finite numeric dimensions." else "सही और सीमित संख्यात्मक माप दर्ज करें।"
             return null
         }
         return Triple(x, y, z)
     }
 
     fun applyMaterial() {
-        val selected = mesh ?: run { status = "पहले मॉडल बनाएँ या इम्पोर्ट करें।"; return }
+        val selected = mesh ?: run { status = if (isEnglishUi) "Create or import a model first." else "पहले मॉडल बनाएँ या इम्पोर्ट करें।"; return }
         val color = materialColor.trim().removePrefix("#").toLongOrNull(16)
         val metallic = materialMetallic.toDoubleOrNull()
         val roughness = materialRoughness.toDoubleOrNull()
         if (color == null || materialColor.trim().removePrefix("#").length != 8 ||
             metallic == null || roughness == null) {
-            status = "8-अंकों का ARGB रंग और मेटैलिक/रफ़नेस के सही मान दर्ज करें।"
+            status = if (isEnglishUi) "Enter an 8-digit ARGB color and valid metallic/roughness values." else "8-अंकों का ARGB रंग और मेटैलिक/रफ़नेस के सही मान दर्ज करें।"
             return
         }
         val material = CadMaterial(materialName.trim().ifBlank { "Material" }, color, metallic, roughness)
@@ -204,8 +205,8 @@ fun CadExportScreen(navController: NavController) {
                         onFailure = { Result.failure(it) }
                     )
                 }
-                result.onSuccess { status = "मल्टी-ऑब्जेक्ट CAD सीन सेव हो गया।" }
-                    .onFailure { status = "सीन सेव विफल: ${it.localizedMessage ?: "स्टोरेज त्रुटि"}" }
+                result.onSuccess { status = if (isEnglishUi) "Multi-object CAD scene saved." else "मल्टी-ऑब्जेक्ट CAD सीन सेव हो गया।" }
+                    .onFailure { status = if (isEnglishUi) "Scene save failed: ${it.localizedMessage ?: "Storage error"}" else "सीन सेव विफल: ${it.localizedMessage ?: "स्टोरेज त्रुटि"}" }
                 busy = false
             }
         }
@@ -241,7 +242,7 @@ fun CadExportScreen(navController: NavController) {
                     objectCounter = scene.objects.size + 1
                     undo.clear()
                     status = "${scene.objects.size} ऑब्जेक्ट वाला सीन लोड हुआ।"
-                }.onFailure { status = "सीन लोड विफल: ${it.localizedMessage ?: "अमान्य सीन"}" }
+                }.onFailure { status = if (isEnglishUi) "Scene load failed: ${it.localizedMessage ?: "Invalid scene"}" else "सीन लोड विफल: ${it.localizedMessage ?: "अमान्य सीन"}" }
                 busy = false
             }
         }
@@ -287,7 +288,7 @@ fun CadExportScreen(navController: NavController) {
     val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val selected = mesh
-            if (selected == null) status = "पहले मॉडल बनाएँ या इम्पोर्ट करें।"
+            if (selected == null) status = if (isEnglishUi) "Create or import a model first." else "पहले मॉडल बनाएँ या इम्पोर्ट करें।"
             else {
                 busy = true
                 scope.launch {
@@ -299,7 +300,7 @@ fun CadExportScreen(navController: NavController) {
                         }
                     }
                     result.onSuccess { status = "Editable CAD project saved as JSON." }
-                        .onFailure { status = "CAD प्रोजेक्ट सेव विफल: ${it.localizedMessage ?: "स्टोरेज त्रुटि"}" }
+                        .onFailure { status = if (isEnglishUi) "CAD project save failed: ${it.localizedMessage ?: "Storage error"}" else "CAD प्रोजेक्ट सेव विफल: ${it.localizedMessage ?: "स्टोरेज त्रुटि"}" }
                     busy = false
                 }
             }
@@ -328,7 +329,7 @@ fun CadExportScreen(navController: NavController) {
                 }
                 result.onSuccess {
                     if (sceneObjects.size >= 256) {
-                        status = "एक CAD सीन में अधिकतम 256 ऑब्जेक्ट हो सकते हैं।"
+                        status = if (isEnglishUi) "A CAD scene can contain at most 256 objects." else "एक CAD सीन में अधिकतम 256 ऑब्जेक्ट हो सकते हैं।"
                         return@onSuccess
                     }
                     recordUndoSnapshot()
@@ -339,7 +340,7 @@ fun CadExportScreen(navController: NavController) {
                     selectedObjectId = id
                     syncObjectTransform(imported)
                     modelName = it.name
-                    status = "OBJ इम्पोर्ट होकर ऑब्जेक्ट $id बना: ${it.vertices.size} वर्टिस और ${it.triangles.size} ट्रायंगल।"
+                    status = if (isEnglishUi) "OBJ imported as object $id: ${it.vertices.size} vertices and ${it.triangles.size} triangles." else "OBJ इम्पोर्ट होकर ऑब्जेक्ट $id बना: ${it.vertices.size} वर्टिस और ${it.triangles.size} ट्रायंगल।"
                 }
                     .onFailure { status = "इम्पोर्ट विफल: ${it.localizedMessage ?: "अमान्य OBJ फ़ाइल"}" }
                 busy = false
@@ -350,7 +351,7 @@ fun CadExportScreen(navController: NavController) {
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val selected = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
-            if (selected == null) status = if (sceneObjects.isNotEmpty()) "एक्सपोर्ट करने के लिए कोई दिखाई देने वाला ऑब्जेक्ट नहीं है।" else "पहले मॉडल बनाएँ या इम्पोर्ट करें।"
+            if (selected == null) status = if (sceneObjects.isNotEmpty()) if (isEnglishUi) "There are no visible objects to export." else "एक्सपोर्ट करने के लिए कोई दिखाई देने वाला ऑब्जेक्ट नहीं है।" else if (isEnglishUi) "Create or import a model first." else "पहले मॉडल बनाएँ या इम्पोर्ट करें।"
             else {
                 busy = true
                 scope.launch {
@@ -362,12 +363,12 @@ fun CadExportScreen(navController: NavController) {
                                 CadExportFormat.PLY -> Cad3dExport.toAsciiPly(selected)
                             }
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
-                                ?: error("चुनी गई जगह पर फ़ाइल नहीं लिखी जा सकी।")
+                                ?: error(if (isEnglishUi) "Could not write to the selected destination." else "चुनी गई जगह पर फ़ाइल नहीं लिखी जा सकी।")
                             content.length
                         }
                     }
-                    result.onSuccess { status = "एक्सपोर्ट पूरा: ${selected.vertices.size} वर्टिस, ${selected.triangles.size} फेस (${it} अक्षर)।" }
-                        .onFailure { status = "एक्सपोर्ट विफल: ${it.localizedMessage ?: "स्टोरेज त्रुटि"}" }
+                    result.onSuccess { status = if (isEnglishUi) "Export complete: ${selected.vertices.size} vertices, ${selected.triangles.size} faces (${it} characters)." else "एक्सपोर्ट पूरा: ${selected.vertices.size} वर्टिस, ${selected.triangles.size} फेस (${it} अक्षर)।" }
+                        .onFailure { status = if (isEnglishUi) "Export failed: ${it.localizedMessage ?: "Storage error"}" else "एक्सपोर्ट विफल: ${it.localizedMessage ?: "स्टोरेज त्रुटि"}" }
                     busy = false
                 }
             }
@@ -376,53 +377,53 @@ fun CadExportScreen(navController: NavController) {
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { navController.popBackStack() }) { Text("वापस") }
-            Text("CAD / 3D स्टूडियो", modifier = Modifier.weight(1f).padding(top = 12.dp))
+            OutlinedButton(onClick = { navController.popBackStack() }) { Text(if (isEnglishUi) "Back" else "वापस") }
+            Text(if (isEnglishUi) "CAD / 3D Studio" else "CAD / 3D स्टूडियो", modifier = Modifier.weight(1f).padding(top = 12.dp))
         }
-        Text("लोकल पैरामीट्रिक मेश निर्माण • OBJ इम्पोर्ट • OBJ / STL / PLY एक्सपोर्ट")
-        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, placeholder = { Text("मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Text(if (isEnglishUi) "Local parametric mesh creation • OBJ import • OBJ / STL / PLY export" else "लोकल पैरामीट्रिक मेश निर्माण • OBJ इम्पोर्ट • OBJ / STL / PLY एक्सपोर्ट")
+        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, placeholder = { Text(if (isEnglishUi) "Model name" else "मॉडल का नाम") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 mesh?.let { current ->
             Cad3dExport.measure(current).onSuccess { dimensions ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("लाइव माप", style = MaterialTheme.typography.titleMedium)
-                        Text("चौड़ाई: ${dimensions.width} • ऊँचाई: ${dimensions.height} • गहराई: ${dimensions.depth}")
-                        Text("केंद्र: X ${dimensions.centerX} • Y ${dimensions.centerY} • Z ${dimensions.centerZ}")
-                        Text("मॉडल के अक्षों के अनुसार सीमाएँ; बदलाव के बाद अपने-आप अपडेट होंगी।", style = MaterialTheme.typography.bodySmall)
+                        Text(if (isEnglishUi) "Live Dimensions" else "लाइव माप", style = MaterialTheme.typography.titleMedium)
+                        Text(if (isEnglishUi) "Width: ${dimensions.width} • Height: ${dimensions.height} • Depth: ${dimensions.depth}" else "चौड़ाई: ${dimensions.width} • ऊँचाई: ${dimensions.height} • गहराई: ${dimensions.depth}")
+                        Text(if (isEnglishUi) "Center: X ${dimensions.centerX} • Y ${dimensions.centerY} • Z ${dimensions.centerZ}" else "केंद्र: X ${dimensions.centerX} • Y ${dimensions.centerY} • Z ${dimensions.centerZ}")
+                        Text(if (isEnglishUi) "Bounds follow the model axes and update automatically after edits." else "मॉडल के अक्षों के अनुसार सीमाएँ; बदलाव के बाद अपने-आप अपडेट होंगी।", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
-        Text("1. मूल आकृति बनाएँ")
-                Text("माप: चौड़ाई/त्रिज्या • ऊँचाई • गहराई (मॉडल यूनिट)")
+        Text(if (isEnglishUi) "1. Create a Base Shape" else "1. मूल आकृति बनाएँ")
+                Text(if (isEnglishUi) "Dimensions: width/radius • height • depth (model units)" else "माप: चौड़ाई/त्रिज्या • ऊँचाई • गहराई (मॉडल यूनिट)")
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Switch(checked = createNextAsNewObject, onCheckedChange = { createNextAsNewObject = it }, enabled = !busy)
-                    Text("अगली आकृति को नए ऑब्जेक्ट के रूप में बनाएँ")
+                    Text(if (isEnglishUi) "Create the next shape as a new object" else "अगली आकृति को नए ऑब्जेक्ट के रूप में बनाएँ")
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(a, { a = it.take(16) }, placeholder = { Text("चौड़ाई / त्रिज्या") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(b, { b = it.take(16) }, placeholder = { Text("ऊँचाई") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(c, { c = it.take(16) }, placeholder = { Text("गहराई") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(a, { a = it.take(16) }, placeholder = { Text(if (isEnglishUi) "Width / radius" else "चौड़ाई / त्रिज्या") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(b, { b = it.take(16) }, placeholder = { Text(if (isEnglishUi) "Height" else "ऊँचाई") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(c, { c = it.take(16) }, placeholder = { Text(if (isEnglishUi) "Depth" else "गहराई") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName.ifBlank { "Model" }, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("बॉक्स") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName.ifBlank { "Model" }, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("सिलेंडर") }
-                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName.ifBlank { "Model" }, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("गोला") }
-                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName.ifBlank { "Model" }, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("शंकु") }
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName.ifBlank { "Model" }, x,y,z)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Box" else "बॉक्स") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName.ifBlank { "Model" }, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Cylinder" else "सिलेंडर") }
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName.ifBlank { "Model" }, r)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Sphere" else "गोला") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName.ifBlank { "Model" }, r,h)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (isEnglishUi) "Cone" else "शंकु") }
                 }
-                OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("OBJ इम्पोर्ट करें") }
-                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("सिंगल-मेश प्रोजेक्ट खोलें") }
-                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text("सिंगल-मेश प्रोजेक्ट सेव करें") }
-                OutlinedButton(onClick = { openScene.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("सीन खोलें") }
-                OutlinedButton(onClick = { saveScene.launch("${modelName.ifBlank { "shraddha_scene" }}.shraddha-scene.json") }, enabled = sceneObjects.isNotEmpty() && !busy) { Text("सीन सेव करें") }
+                OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text(if (isEnglishUi) "Import OBJ" else "OBJ इम्पोर्ट करें") }
+                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text(if (isEnglishUi) "Open Single-Mesh Project" else "सिंगल-मेश प्रोजेक्ट खोलें") }
+                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text(if (isEnglishUi) "Save Single-Mesh Project" else "सिंगल-मेश प्रोजेक्ट सेव करें") }
+                OutlinedButton(onClick = { openScene.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text(if (isEnglishUi) "Open Scene" else "सीन खोलें") }
+                OutlinedButton(onClick = { saveScene.launch("${modelName.ifBlank { "shraddha_scene" }}.shraddha-scene.json") }, enabled = sceneObjects.isNotEmpty() && !busy) { Text(if (isEnglishUi) "Save Scene" else "सीन सेव करें") }
             }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ऑब्जेक्ट संरचना • ${sceneObjects.size} ऑब्जेक्ट", style = MaterialTheme.typography.titleMedium)
-                if (sceneObjects.isEmpty()) Text("पहला ऑब्जेक्ट जोड़ने के लिए मूल आकृति बनाएँ या OBJ इम्पोर्ट करें।")
+                Text(if (isEnglishUi) "Object Hierarchy • ${sceneObjects.size} objects" else "ऑब्जेक्ट संरचना • ${sceneObjects.size} ऑब्जेक्ट", style = MaterialTheme.typography.titleMedium)
+                if (sceneObjects.isEmpty()) Text(if (isEnglishUi) "Create a base shape or import an OBJ to add the first object." else "पहला ऑब्जेक्ट जोड़ने के लिए मूल आकृति बनाएँ या OBJ इम्पोर्ट करें।")
                 sceneObjects.forEach { item ->
                     Card(colors = CardDefaults.cardColors(
                         containerColor = if (item.id == selectedObjectId) MaterialTheme.colorScheme.secondaryContainer
