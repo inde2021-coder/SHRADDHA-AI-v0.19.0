@@ -111,7 +111,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                                 if (answer.isBlank()) status = if (isEnglishUi) "No verified final answer is saved for this task yet." else "इस टास्क के लिए अभी कोई सत्यापित अंतिम जवाब सेव नहीं है।"
                             }.onFailure { status = it.localizedMessage ?: if (isEnglishUi) "Could not read the encrypted task result." else "एन्क्रिप्टेड टास्क परिणाम पढ़ा नहीं जा सका।" }
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text(if (savedReport.isBlank()) if (savedReport.isBlank()) { if (isEnglishUi) "View saved result" else "सहेजा परिणाम देखें" } else if (isEnglishUi) "Refresh saved result" else "सहेजा परिणाम रीफ़्रेश करें") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (savedReport.isBlank()) { if (isEnglishUi) "View saved result" else "सहेजा परिणाम देखें" } else { if (isEnglishUi) "Refresh saved result" else "सहेजा परिणाम रीफ़्रेश करें" }) }
                     if (item.state == SharedTaskScheduler.State.PENDING || item.state == SharedTaskScheduler.State.RUNNING) {
                         OutlinedButton(onClick = {
                             val id = BackgroundTaskQueue.workIdFromSchedulerTaskId(item.task.id)
