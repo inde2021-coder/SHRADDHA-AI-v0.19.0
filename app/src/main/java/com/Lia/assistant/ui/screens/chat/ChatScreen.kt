@@ -98,7 +98,7 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     // Conversation language is auto-detected from the first user message, not the UI setting.
-    val initialGreeting = "नमस्कार! Hello! मैं ${appState.assistantName} हूँ। आप हिंदी या English में बात कर सकते हैं।"
+    val initialGreeting = if (isEnglishUi) "Hello! I’m ${appState.assistantName}. You can chat with me in Hindi or English." else "नमस्कार! मैं ${appState.assistantName} हूँ। आप हिंदी या English में बात कर सकते हैं।"
 
     val messages = remember {
         mutableStateListOf(
@@ -130,7 +130,8 @@ fun ChatScreen(
         if (GitaVoiceLesson.isStopCommand(trimmed)) {
             MobileSpeechOutput.stop()
             GitaVoiceLesson.reset()
-            messages.add(ChatMessage(text = "गीता का पाठ रोक दिया।", isUser = false))
+            val stoppedMessage = if (LanguageDetector.detect(trimmed) == "ENGLISH") "I stopped the Bhagavad Gita recitation." else "गीता का पाठ रोक दिया।"
+            messages.add(ChatMessage(text = stoppedMessage, isUser = false))
             return
         }
 
