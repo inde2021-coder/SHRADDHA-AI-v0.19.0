@@ -320,7 +320,7 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                                     } else {
                                         android.widget.Toast.makeText(
                                             context,
-                                            "Could not save the app language. Please try again.",
+                                            if (isEnglishUi) "Could not save the app language. Please try again." else "ऐप की भाषा save नहीं हो सकी। कृपया दोबारा प्रयास करें।",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
                                     }
