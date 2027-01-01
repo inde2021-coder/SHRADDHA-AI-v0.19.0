@@ -78,7 +78,18 @@ private fun studioWorkspaceKey(domain: String): String = when (domain) {
     else -> domain
 }
 
-private fun expertDomainLabel(domain: String): String = when (domain) {
+private fun expertDomainLabel(domain: String, isEnglishUi: Boolean): String = if (isEnglishUi) when (domain) {
+    "electronics" -> "Electronics"
+    "electrical" -> "Electrical"
+    "mechanical" -> "Mechanical"
+    "medical" -> "Medical"
+    "agriculture" -> "Agriculture"
+    "civil" -> "Civil engineering"
+    "law" -> "Law"
+    "repair" -> "Repair"
+    "creator" -> "Creator"
+    else -> "General"
+} else when (domain) {
     "electronics" -> "इलेक्ट्रॉनिक्स"
     "electrical" -> "इलेक्ट्रिकल"
     "mechanical" -> "मैकेनिकल"
@@ -91,7 +102,14 @@ private fun expertDomainLabel(domain: String): String = when (domain) {
     else -> "सामान्य"
 }
 
-private fun expertModeLabel(mode: String): String = when (mode) {
+private fun expertModeLabel(mode: String, isEnglishUi: Boolean): String = if (isEnglishUi) when (mode) {
+    "learn" -> "Learn"
+    "solve" -> "Solve"
+    "design" -> "Design"
+    "diagnose" -> "Diagnose"
+    "exam" -> "Exam"
+    else -> "Create"
+} else when (mode) {
     "learn" -> "सीखें"
     "solve" -> "समाधान"
     "design" -> "डिज़ाइन"
@@ -106,7 +124,7 @@ private fun studioTaskKey(mode: String): String = when (mode) {
     else -> mode
 }
 
-private fun formatExpertResponse(raw: String): String {
+private fun formatExpertResponse(raw: String, isEnglishUi: Boolean): String {
     val json = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return raw
     val answer = json.optString("answer")
     if (answer.isNotBlank()) return answer
@@ -114,7 +132,7 @@ private fun formatExpertResponse(raw: String): String {
     return (0 until results.length()).mapNotNull { index ->
         val item = results.optJSONObject(index) ?: return@mapNotNull null
         val providerName = item.optString("provider").uppercase()
-        val content = item.optString("answer").ifBlank { item.optString("error", "कोई परिणाम नहीं मिला।") }
+        val content = item.optString("answer").ifBlank { item.optString("error", if (isEnglishUi) "No result returned." else "कोई परिणाम नहीं मिला।") }
         "### $providerName\n$content"
     }.joinToString("\n\n").ifBlank { raw }
 }
@@ -122,6 +140,7 @@ private fun formatExpertResponse(raw: String): String {
 @Composable
 private fun EngineeringExportPanel() {
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     var plateWidth by remember { mutableStateOf("") }
     var plateHeight by remember { mutableStateOf("") }
     var plateThickness by remember { mutableStateOf("") }
@@ -133,24 +152,24 @@ private fun EngineeringExportPanel() {
     var pendingScad by remember { mutableStateOf("") }
     var pendingDxf by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf("") }
-    var exportStatus by remember { mutableStateOf("प्रोजेक्ट फ़ाइलें डिवाइस पर एक्सपोर्ट करें। निर्माण से पहले सभी माप जाँचें।") }
+    var exportStatus by remember { mutableStateOf(if (isEnglishUi) "Export project files to your device. Check all dimensions before fabrication." else "प्रोजेक्ट फ़ाइलें डिवाइस पर एक्सपोर्ट करें। निर्माण से पहले सभी माप जाँचें।") }
 
     val scadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pendingScad.toByteArray(Charsets.UTF_8)) }
-                    ?: error("चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
+                    ?: error(if (isEnglishUi) "Could not open the selected file destination." else "चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
             }
-            exportStatus = result.fold({ "OpenSCAD फ़ाइल सफलतापूर्वक सेव हुई।" }, { "SCAD एक्सपोर्ट विफल: ${it.message}" })
+            exportStatus = result.fold({ if (isEnglishUi) "OpenSCAD file saved successfully." else "OpenSCAD फ़ाइल सफलतापूर्वक सेव हुई।" }, { if (isEnglishUi) "SCAD export failed: ${it.message}" else "SCAD एक्सपोर्ट विफल: ${it.message}" })
         }
     }
     val dxfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/dxf")) { uri ->
         if (uri != null) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pendingDxf.toByteArray(Charsets.UTF_8)) }
-                    ?: error("चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
+                    ?: error(if (isEnglishUi) "Could not open the selected file destination." else "चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
             }
-            exportStatus = result.fold({ "DXF आउटलाइन सेव हुई। माप की इकाई: मिलीमीटर।" }, { "DXF एक्सपोर्ट विफल: ${it.message}" })
+            exportStatus = result.fold({ if (isEnglishUi) "DXF outline saved. Measurement unit: millimeters." else "DXF आउटलाइन सेव हुई। माप की इकाई: मिलीमीटर।" }, { if (isEnglishUi) "DXF export failed: ${it.message}" else "DXF एक्सपोर्ट विफल: ${it.message}" })
         }
     }
 
@@ -158,24 +177,24 @@ private fun EngineeringExportPanel() {
         if (uri != null) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pendingCsv.toByteArray(Charsets.UTF_8)) }
-                    ?: error("चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
+                    ?: error(if (isEnglishUi) "Could not open the selected file destination." else "चुनी गई जगह पर फ़ाइल नहीं खुल सकी।")
             }
-            exportStatus = result.fold({ "KiCad प्लेसमेंट CSV सफलतापूर्वक सेव हुई।" }, { "CSV एक्सपोर्ट विफल: ${it.message}" })
+            exportStatus = result.fold({ if (isEnglishUi) "KiCad placement CSV saved successfully." else "KiCad प्लेसमेंट CSV सफलतापूर्वक सेव हुई।" }, { if (isEnglishUi) "CSV export failed: ${it.message}" else "CSV एक्सपोर्ट विफल: ${it.message}" })
         }
     }
 
     NovaGlassCard {
-        Text("इंजीनियरिंग फ़ाइल एक्सपोर्ट", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text("एडिट की जा सकने वाली फ़ाइलें बनाएँ और OpenSCAD या KiCad में खोलें। ये शुरुआती डिज़ाइन हैं, प्रमाणित निर्माण ड्रॉइंग नहीं।", color = LocalNovaColors.current.textSecondary, fontSize = 12.sp)
-        Text("पैरामीट्रिक OpenSCAD माउंटिंग प्लेट (mm)", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(if (isEnglishUi) "Engineering File Export" else "इंजीनियरिंग फ़ाइल एक्सपोर्ट", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(if (isEnglishUi) "Create editable files and open them in OpenSCAD or KiCad. These are preliminary designs, not certified manufacturing drawings." else "एडिट की जा सकने वाली फ़ाइलें बनाएँ और OpenSCAD या KiCad में खोलें। ये शुरुआती डिज़ाइन हैं, प्रमाणित निर्माण ड्रॉइंग नहीं।", color = LocalNovaColors.current.textSecondary, fontSize = 12.sp)
+        Text(if (isEnglishUi) "Parametric OpenSCAD Mounting Plate (mm)" else "पैरामीट्रिक OpenSCAD माउंटिंग प्लेट (mm)", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = plateWidth, onValueChange = { plateWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "चौड़ाई", singleLine = true)
-            NovaTextField(value = plateHeight, onValueChange = { plateHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "ऊँचाई", singleLine = true)
-            NovaTextField(value = plateThickness, onValueChange = { plateThickness = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "मोटाई", singleLine = true)
-            NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "छेद का व्यास", singleLine = true)
-            NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "किनारे से दूरी", singleLine = true)
+            NovaTextField(value = plateWidth, onValueChange = { plateWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Width" else "चौड़ाई", singleLine = true)
+            NovaTextField(value = plateHeight, onValueChange = { plateHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Height" else "ऊँचाई", singleLine = true)
+            NovaTextField(value = plateThickness, onValueChange = { plateThickness = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Thickness" else "मोटाई", singleLine = true)
+            NovaTextField(value = holeDiameter, onValueChange = { holeDiameter = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Hole diameter" else "छेद का व्यास", singleLine = true)
+            NovaTextField(value = edgeOffset, onValueChange = { edgeOffset = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Edge offset" else "किनारे से दूरी", singleLine = true)
         }
-        NovaButton(text = ".SCAD एक्सपोर्ट करें", onClick = {
+        NovaButton(text = if (isEnglishUi) "Export .SCAD" else ".SCAD एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.openScadMountingPlate(
                 plateWidth.toDoubleOrNull() ?: Double.NaN,
                 plateHeight.toDoubleOrNull() ?: Double.NaN,
@@ -184,10 +203,10 @@ private fun EngineeringExportPanel() {
                 edgeOffset.toDoubleOrNull() ?: Double.NaN
             )
             result.onSuccess { pendingScad = it; scadLauncher.launch("shraddha-mounting-plate.scad") }
-                .onFailure { exportStatus = "SCAD एक्सपोर्ट रोका गया: ${it.message}" }
+                .onFailure { exportStatus = if (isEnglishUi) "SCAD export stopped: ${it.message}" else "SCAD एक्सपोर्ट रोका गया: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
-        NovaButton(text = "2D .DXF एक्सपोर्ट करें", onClick = {
+        NovaButton(text = if (isEnglishUi) "Export 2D .DXF" else "2D .DXF एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.dxfMountingPlate(
                 plateWidth.toDoubleOrNull() ?: Double.NaN,
                 plateHeight.toDoubleOrNull() ?: Double.NaN,
@@ -196,23 +215,23 @@ private fun EngineeringExportPanel() {
                 edgeOffset.toDoubleOrNull() ?: Double.NaN
             )
             result.onSuccess { pendingDxf = it; dxfLauncher.launch("shraddha-mounting-plate.dxf") }
-                .onFailure { exportStatus = "DXF एक्सपोर्ट रोका गया: ${it.message}" }
+                .onFailure { exportStatus = if (isEnglishUi) "DXF export stopped: ${it.message}" else "DXF एक्सपोर्ट रोका गया: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
-        Text("KiCad कंपोनेंट प्लेसमेंट CSV", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(if (isEnglishUi) "KiCad Component Placement CSV" else "KiCad कंपोनेंट प्लेसमेंट CSV", color = LocalNovaColors.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NovaTextField(value = boardWidth, onValueChange = { boardWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "बोर्ड की चौड़ाई", singleLine = true)
-            NovaTextField(value = boardHeight, onValueChange = { boardHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = "बोर्ड की ऊँचाई", singleLine = true)
-            NovaTextField(value = ledCount, onValueChange = { ledCount = it.take(3) }, modifier = Modifier.fillMaxWidth(), placeholder = "LED की संख्या", singleLine = true)
+            NovaTextField(value = boardWidth, onValueChange = { boardWidth = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Board width" else "बोर्ड की चौड़ाई", singleLine = true)
+            NovaTextField(value = boardHeight, onValueChange = { boardHeight = it.take(12) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Board height" else "बोर्ड की ऊँचाई", singleLine = true)
+            NovaTextField(value = ledCount, onValueChange = { ledCount = it.take(3) }, modifier = Modifier.fillMaxWidth(), placeholder = if (isEnglishUi) "Number of LEDs" else "LED की संख्या", singleLine = true)
         }
-        NovaButton(text = "KiCad .CSV एक्सपोर्ट करें", onClick = {
+        NovaButton(text = if (isEnglishUi) "Export KiCad .CSV" else "KiCad .CSV एक्सपोर्ट करें", onClick = {
             val result = EngineeringExports.kicadPlacementCsv(
                 boardWidth.toDoubleOrNull() ?: Double.NaN,
                 boardHeight.toDoubleOrNull() ?: Double.NaN,
                 ledCount.toIntOrNull() ?: -1
             )
             result.onSuccess { pendingCsv = it; csvLauncher.launch("shraddha-kicad-placement.csv") }
-                .onFailure { exportStatus = "CSV एक्सपोर्ट रोका गया: ${it.message}" }
+                .onFailure { exportStatus = if (isEnglishUi) "CSV export stopped: ${it.message}" else "CSV एक्सपोर्ट रोका गया: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
         Text(exportStatus, color = LocalNovaColors.current.textSecondary, fontSize = 12.sp)
     }
@@ -223,6 +242,7 @@ private fun EngineeringExportPanel() {
 fun ExpertStudioScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val scope = rememberCoroutineScope()
     var gatewayConfigured by remember { mutableStateOf(false) }
