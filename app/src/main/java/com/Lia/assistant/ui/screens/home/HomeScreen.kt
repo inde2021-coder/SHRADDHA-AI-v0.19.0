@@ -219,7 +219,8 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                         modifier = Modifier
                              .size((heroCircleSize - 20.dp).coerceAtLeast(1.dp))
                             .clip(CircleShape),
-                        fillFrame = true
+                        // Preserve the complete portrait inside the circular frame.
+                        fillFrame = false
                     )
                     }
                 }
