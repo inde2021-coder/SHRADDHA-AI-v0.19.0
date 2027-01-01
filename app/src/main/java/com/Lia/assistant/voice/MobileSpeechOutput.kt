@@ -135,7 +135,7 @@ object MobileSpeechOutput {
         } else resolveVoiceLanguage(preferredLanguage, detectedLanguage)
         if (language == null) {
             complete(request, Result.failure(IllegalStateException(
-                "Automatic voice language is ambiguous or not verified. Select Hindi, English, Marathi or Sanskrit; the text reply remains available."
+                "Automatic voice language is ambiguous or not verified. Select Hindi or English; the text reply remains available."
             )))
             return
         }
