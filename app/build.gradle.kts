@@ -119,6 +119,79 @@ val prepareMainAssets = tasks.register<Sync>("prepareMainAssets") {
     from("../docs/curriculum")
     into(filteredMainAssets)
 }
+
+/*
+ * Charvi's model and English G2P dictionaries are bundled in the APK so the
+ * first offline speech request never needs a network download. Every artifact
+ * is pinned to an immutable upstream revision and verified before packaging.
+ */
+val bundledCharviAssets = tasks.register("bundledCharviAssets") {
+    val out = layout.buildDirectory.dir("verified-charvi-assets")
+    outputs.dir(out)
+    doLast {
+        val root = out.get().asFile
+        fun sha256(file: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) { val n = input.read(buffer); if (n < 0) break; md.update(buffer, 0, n) }
+            }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        fun gitBlobSha1(file: File): String {
+            val md = MessageDigest.getInstance("SHA-1")
+            md.update("blob ${file.length()}\\u0000".toByteArray(Charsets.UTF_8))
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) { val n = input.read(buffer); if (n < 0) break; md.update(buffer, 0, n) }
+            }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        fun fetch(path: String, url: String, expectedSize: Long, expectedHash: String, gitBlob: Boolean = false) {
+            val target = File(root, path)
+            val valid = target.isFile && target.length() == expectedSize &&
+                (if (gitBlob) gitBlobSha1(target) else sha256(target)) == expectedHash
+            if (valid) return
+            target.parentFile.mkdirs()
+            val temp = File(target.parentFile, target.name + ".part")
+            try {
+                URL(url).openConnection().apply { connectTimeout = 30000; readTimeout = 180000 }
+                    .getInputStream().use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                check(temp.length() == expectedSize) { "Charvi asset size mismatch: $path" }
+                check((if (gitBlob) gitBlobSha1(temp) else sha256(temp)) == expectedHash) {
+                    "Charvi asset checksum mismatch: $path"
+                }
+                java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally { temp.delete() }
+        }
+        val modelRev = "7015ece3e202cac76dfb12e1c73bf8225570666a"
+        val modelBase = "https://huggingface.co/Oomni/mithi-tiny/resolve/$modelRev"
+        val model = listOf(
+            Triple("config.json", 3775L, "289b6b49595d7620f3666b2b827fd627997ac4c0349cd32c6c2741bafee40b38"),
+            Triple("decoder.onnx.gz", 6915215L, "79c4778baf7ba5fe7eb6e866302b7bd8ee40293e64d2816fa10ff107b3ae8d12"),
+            Triple("depth.bin.gz", 615166L, "1b0ed26b1077b841014246949f5aeae2b26cb72facf6a67f563585ca4e64b84b"),
+            Triple("depth.json", 8596L, "b3bdd65a8544a6abb143df1013857df71dcaa89c0767620c591dbd8c6d22f337"),
+            Triple("mithi.json", 5118L, "7d488d209a04528f19cd3e3d1dc410dcee12b87e8b9f37195415213c55836a59"),
+            Triple("reader.onnx.gz", 934318L, "bc7ecf52d343fb3a1fcc484c0124fd8de9cc4d49e44becf3c8d54c5b61680a17"),
+            Triple("voices.json", 5373L, "5c7e1b11c6df8a28ef07040177d9213c16a2a46e2e5f4783c2175e54e7fc7090"),
+            Triple("word_encoder.onnx.gz", 494120L, "04ef0bb28cf4b7167e6df0d52285636ce296df4934de245b86c69bf3beb7cd64"),
+            Triple("writer_kv.onnx.gz", 1168452L, "df96fd864b7fb721538f5caf4d01c783e6d8e67e0ac2f120b0fc4af496b86229"),
+            Triple("writer_mem.onnx.gz", 147445L, "2e69eb098a6de135f2351459189183961f55d9b2e7fc6994a32972561bfc9767")
+        )
+        model.forEach { (name, size, hash) ->
+            val relative = if (name == "config.json") name else "onnx/$name"
+            fetch("mithi_tiny/$name", "$modelBase/$relative", size, hash)
+        }
+        val dictRev = "758a327e60f99e5849eeaf5910432c73e964a1fc"
+        val dictBase = "https://raw.githubusercontent.com/siva-sub/NekoSpeak/$dictRev/app/src/main/assets/misaki/data"
+        fetch("mithi_tiny/g2p/us_gold.json", "$dictBase/us_gold.json", 3000469L, "8ef4bdc43cf8e29a8d259e674f3c3d60e1b0376b", true)
+        fetch("mithi_tiny/g2p/us_silver.json", "$dictBase/us_silver.json", 3099517L, "121ba0c4a4ed40d284a58f9fd1fcaa2003613df0", true)
+    }
+}
+prepareMainAssets.configure {
+    dependsOn(bundledCharviAssets)
+    from(layout.buildDirectory.dir("verified-charvi-assets"))
+}
 android.sourceSets.getByName("main").assets.setSrcDirs(listOf(filteredMainAssets))
 
 // Bundle only the pinned Hindi ASR assets; never publish an APK with a bad digest.
