@@ -114,10 +114,15 @@ object IndicConformerRuntime {
     /** May hash large model artifacts; always call from Dispatchers.IO, never from UI composition. */
     fun status(context: Context, language: Language): Status {
         if (language == Language.ENGLISH) {
+            val bundledInstall = runCatching { EnglishOfflineAsrRuntime.installBundled(context.applicationContext) }
+            bundledInstall.exceptionOrNull()?.let { error ->
+                return Status(language, Availability.MODEL_MISSING,
+                    "APK में मौजूद English offline recognition model install नहीं हो सका: ${error.localizedMessage ?: "अज्ञात त्रुटि"}")
+            }
             return if (EnglishOfflineAsrRuntime.isInstalled(context)) {
                 Status(language, Availability.READY, "Offline English Parakeet model verified और तैयार है।")
             } else {
-                Status(language, Availability.MODEL_MISSING, "English Parakeet offline model डाउनलोड नहीं हुआ है।")
+                Status(language, Availability.MODEL_MISSING, "English offline recognition model उपलब्ध नहीं है।")
             }
         }
         val pack = packs.getValue(language)
