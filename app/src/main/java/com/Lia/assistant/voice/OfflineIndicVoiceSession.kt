@@ -219,8 +219,21 @@ class OfflineIndicVoiceSession(
                 if (GitaVoiceLesson.isStopCommand(transcript)) {
                     MobileSpeechOutput.stop()
                     GitaVoiceLesson.reset()
-                    emitBrainResponse("गीता का पाठ रोक दिया।")
-                    emitStatus("गीता का पाठ रोक दिया")
+                    val stoppedReply = if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) {
+                        "I stopped the Bhagavad Gita recitation."
+                    } else {
+                        "गीता का पाठ रोक दिया।"
+                    }
+                    emitBrainResponse(stoppedReply)
+                    emitStatus(stoppedReply)
+                    speakLocally(
+                        context,
+                        stoppedReply,
+                        OfflineShraddhaVoiceRuntime.Language.valueOf(utteranceLanguage.name),
+                        epoch,
+                        if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) "Recitation stopped" else "पाठ रोक दिया",
+                        if (utteranceLanguage == IndicConformerRuntime.Language.ENGLISH) "Local voice unavailable" else "स्थानीय आवाज़ उपलब्ध नहीं है"
+                    )
                     return@launch
                 }
                 val gitaReply = GitaVoiceLesson.render(context, transcript)
