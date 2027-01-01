@@ -130,7 +130,8 @@ fun ChatScreen(
         if (GitaVoiceLesson.isStopCommand(trimmed)) {
             MobileSpeechOutput.stop()
             GitaVoiceLesson.reset()
-            val stoppedMessage = if (LanguageDetector.detect(trimmed) == "ENGLISH") "I stopped the Bhagavad Gita recitation." else "गीता का पाठ रोक दिया।"
+            val englishStopCommand = LanguageDetector.detect(trimmed) == "ENGLISH" || trimmed.trim().equals("stop", ignoreCase = true) || trimmed.trim().equals("stop gita", ignoreCase = true) || trimmed.trim().equals("stop geeta", ignoreCase = true) || trimmed.trim().equals("stop recitation", ignoreCase = true)
+            val stoppedMessage = if (englishStopCommand) "I stopped the Bhagavad Gita recitation." else "गीता का पाठ रोक दिया।"
             messages.add(ChatMessage(text = stoppedMessage, isUser = false))
             return
         }
