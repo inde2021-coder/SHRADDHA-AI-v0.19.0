@@ -6,13 +6,13 @@ import org.json.JSONObject
 /** Offline, explicit Gita requests only; never invent a Hindi translation. */
 object GitaVoiceLesson {
     private val subject = Regex("""(?i)(भगवद?्गीता|भगवत\s*गीता|भगवान\s*गीता|गीता|gita|geeta|bhagavad)""")
-    private val request = Regex("(?i)(सुन|बोल|बत|पढ़|पाठ|अर्थ|श्लोक|अध्याय|verse|chapter|read|recite|speak|tell|explain|\\\\b(?:suna?o|sunaiye|bolo|boliye|batao|padho|paath|arth|shlok|adhyay)\\\\b)")
+    private val request = Regex("(?i)(सुन|बोल|बत|पढ़|पाठ|अर्थ|श्लोक|अध्याय|verse|chapter|read|recite|speak|tell|explain|\\b(?:suna?o|sunaiye|bolo|boliye|batao|padho|paath|arth|shlok|adhyay)\\b)")
     private val words = listOf("शून्य","एक","दो","तीन","चार","पाँच","छह","सात","आठ","नौ","दस","ग्यारह","बारह","तेरह","चौदह","पंद्रह","सोलह","सत्रह","अठारह","उन्नीस","बीस","इक्कीस","बाईस","तेईस","चौबीस","पच्चीस","छब्बीस","सत्ताईस","अट्ठाईस","उनतीस","तीस","इकतीस","बत्तीस","तैंतीस","चौंतीस","पैंतीस","छत्तीस","सैंतीस","अड़तीस","उनतालीस","चालीस","इकतालीस","बयालीस","तैंतालीस","चवालीस","पैंतालीस","छियालीस","सैंतालीस","अड़तालीस","उनचास","पचास")
     private val hindiNumbers = words.withIndex().associate { it.value to it.index } + mapOf("पहला" to 1,"पहले" to 1,"दूसरा" to 2,"तीसरा" to 3,"चौथा" to 4,"पांच" to 5,"सातवां" to 7,"इकतालिस" to 41,"सैतालीस" to 47)
     private val tokenPattern = (words + hindiNumbers.keys).distinct().sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     private val valuePattern = "(?:[0-9०-९]+|$tokenPattern)"
-    private val chapterLabel = Regex("(?i)(?:अध्याय|chapter)\\s*($valuePattern)")
-    private val verseLabel = Regex("(?i)(?:श्लोक|verse)\\s*($valuePattern)")
+    private val chapterLabel = Regex("(?i)(?:अध्याय|adhyay|chapter)\\s*($valuePattern)")
+    private val verseLabel = Regex("(?i)(?:श्लोक|shlok|verse)\\s*($valuePattern)")
     private val spokenNumber = Regex("(?<![\\p{L}])($valuePattern)(?![\\p{L}])")
     private val chapterIntent = Regex("(?i)(अध्याय|adhyay|chapter)")
     private val verseIntent = Regex("(?i)(श्लोक|shlok|verse)")
