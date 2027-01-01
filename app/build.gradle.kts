@@ -128,6 +128,8 @@ val prepareMainAssets = tasks.register<Sync>("prepareMainAssets") {
 val bundledCharviAssets = tasks.register("bundledCharviAssets") {
     val out = layout.buildDirectory.dir("verified-charvi-assets")
     outputs.dir(out)
+    // Re-run integrity checks even when Gradle sees the output directory as present.
+    outputs.upToDateWhen { false }
     doLast {
         val root = out.get().asFile
         fun sha256(file: File): String {
@@ -198,6 +200,8 @@ android.sourceSets.getByName("main").assets.setSrcDirs(listOf(filteredMainAssets
 val bundledHindiAsr = tasks.register("prepareBundledHindiAsr") {
     val cache = layout.buildDirectory.dir("verified-hindi-asr")
     outputs.dir(cache)
+    // A present directory is not proof that both pinned ASR files are intact.
+    outputs.upToDateWhen { false }
     doLast {
         val dir = cache.get().asFile
         dir.mkdirs()
@@ -298,6 +302,8 @@ val prepareOnnxRuntimeAar = tasks.register("prepareOnnxRuntimeAar") {
 val bundledEnglishAsr = tasks.register("bundledEnglishAsr") {
     val out = layout.buildDirectory.file("verified-english-asr/parakeet.tar.bz2")
     outputs.file(out)
+    // Re-check the archive digest on every build; existence alone is insufficient.
+    outputs.upToDateWhen { false }
     doLast {
         val target = out.get().asFile
         val expected = "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b"
