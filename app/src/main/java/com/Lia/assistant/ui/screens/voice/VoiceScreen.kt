@@ -28,11 +28,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,8 +49,6 @@ import androidx.navigation.NavController
 import com.Lia.assistant.data.VoiceGatewaySettings
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.ui.components.NovaButton
-import com.Lia.assistant.ui.components.NovaButtonType
-import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaVoiceVisualizer
 import com.Lia.assistant.ui.fx.LiaOrb3D
 import com.Lia.assistant.ui.fx.ListeningEdgeGlow
@@ -66,9 +62,6 @@ import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
 import com.Lia.assistant.voice.IndicConformerRuntime
 import `in`.shraddha.ai.future.OnlineAiConsent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun VoiceScreen(
@@ -87,20 +80,8 @@ fun VoiceScreen(
     val isActive by VoiceSessionManager.isActive.collectAsState()
     val statusText by VoiceSessionManager.statusText.collectAsState()
     val lastError by VoiceSessionManager.lastError.collectAsState()
-    val scope = rememberCoroutineScope()
-    var offlineLanguage by remember { mutableStateOf(IndicConformerRuntime.Language.HINDI) }
-    var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
+    val offlineLanguage = IndicConformerRuntime.Language.HINDI
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
-
-    // SHA-256 verification can read hundreds of megabytes. Never hash model files during
-    // Compose rendering or on the main thread; refresh status asynchronously per language.
-    LaunchedEffect(context, offlineLanguage) {
-        val refreshed = withContext(Dispatchers.IO) {
-            IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
-        }
-        selectedModelStatus = refreshed
-        offlineModelStatus = refreshed.detail
-    }
 
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
@@ -142,18 +123,9 @@ fun VoiceScreen(
             if (hasKey && OnlineAiConsent.isAllowed(context)) {
                 VoiceForegroundService.start(context)
             } else {
-                scope.launch {
-                    val status = withContext(Dispatchers.IO) {
-                        IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
-                    }
-                    selectedModelStatus = status
-                    offlineModelStatus = status.detail
-                    if (status.availability == IndicConformerRuntime.Availability.READY) {
-                        VoiceForegroundService.startOffline(context, offlineLanguage)
-                    } else {
-                        android.widget.Toast.makeText(context, status.detail, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
+                // VoiceSessionManager verifies and provisions both bundled ASR models
+                // on its IO dispatcher; do not duplicate the large-file checks here.
+                VoiceForegroundService.startOffline(context, offlineLanguage)
             }
         }
     }
@@ -279,23 +251,9 @@ fun VoiceScreen(
                             if (isActive) VoiceForegroundService.stop(context)
                             else if (hasRecordAudioPermission && hasKey && OnlineAiConsent.isAllowed(context)) VoiceForegroundService.start(context)
                             else if (hasRecordAudioPermission) {
-                                scope.launch {
-                                    val status = withContext(Dispatchers.IO) {
-                                        IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
-                                    }
-                                    selectedModelStatus = status
-                                    offlineModelStatus = status.detail
-                                    if (status.availability == IndicConformerRuntime.Availability.READY) {
-                                        VoiceForegroundService.startOffline(context, offlineLanguage)
-                                    } else {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            status.detail.ifBlank { "Offline Hindi-English speech models could not be prepared automatically." },
-                                            android.widget.Toast.LENGTH_LONG
-                                        ).show()
-                                        // Bundled model provisioning is automatic; do not send users to a hidden download library.
-                                    }
-                                }
+                                // The session manager performs checksum verification and
+                                // first-use provisioning off the UI thread.
+                                VoiceForegroundService.startOffline(context, offlineLanguage)
                             }
                         }
                         .padding(horizontal = 28.dp, vertical = 14.dp),
