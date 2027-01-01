@@ -163,9 +163,9 @@ object MobileSpeechOutput {
             }
             if (speechEpoch.get() != request.epoch || activeCompletion.get() !== request) return@launch
 
-            // Charvi is a bundled-capable Hindi/English offline engine. Prefer it
-            // when its pinned model is already installed; never trigger a network
-            // download from a speech request.
+            // Charvi is the bundled Hindi/English offline engine. Its pinned
+            // APK assets are copied and checksum-verified on first use; speech
+            // requests never download voice files from the network.
             val charviLanguage = when (language) {
                 OfflineShraddhaVoiceRuntime.Language.HINDI -> "hi"
                 OfflineShraddhaVoiceRuntime.Language.ENGLISH -> "en"
