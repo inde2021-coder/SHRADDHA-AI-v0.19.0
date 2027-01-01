@@ -62,56 +62,55 @@ private data class ActionItem(
 fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current
         val context = LocalContext.current
+        val isEnglishUi = context.resources.configuration.locales[0].language == "en"
         val assistantName = NovaPreferences.getString(
             context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME
         ).trim().ifBlank { AssistantBrand.FULL_NAME }
         var showMore by remember { mutableStateOf(false) }
 
-        // Keep the two high-value download destinations visible instead of hiding them
-        // inside the collapsed secondary-tools accordion.
+        // Offline voice models are bundled with the app; no separate pack screen is needed.
         val libraryActions = listOf(
-            ActionItem("AI लाइब्रेरी और डाउनलोड", "आधिकारिक लाइब्रेरी देखें और सुरक्षित तरीके से फ़ाइल डाउनलोड करें", Icons.Default.Security) {
+            ActionItem(if (isEnglishUi) "AI libraries" else "AI लाइब्रेरी और डाउनलोड",
+                if (isEnglishUi) "Browse official libraries and download files safely" else "आधिकारिक लाइब्रेरी देखें और सुरक्षित तरीके से फ़ाइल डाउनलोड करें",
+                Icons.Default.Security) {
                 navController.navigate("plugins")
-            },
-            ActionItem("ऑफ़लाइन आवाज़ पैक", "हिंदी, मराठी, संस्कृत और अंग्रेज़ी आवाज़ पैक डाउनलोड करें", Icons.Default.Mic) {
-                navController.navigate("voice")
             }
         )
         val mainActions = listOf(
-            ActionItem("बात करें", "${assistantName} से आवाज़ में बात करें", Icons.Default.Mic) {
+            ActionItem(if (isEnglishUi) "Talk" else "बात करें", if (isEnglishUi) "Talk to ${assistantName} by voice" else "${assistantName} से आवाज़ में बात करें", Icons.Default.Mic) {
                 navController.navigate("voice")
             },
-            ActionItem("संदेश लिखें", "टेक्स्ट में सवाल या निर्देश दें", Icons.AutoMirrored.Filled.Message) {
+            ActionItem(if (isEnglishUi) "Type a message" else "संदेश लिखें", if (isEnglishUi) "Ask a question or give an instruction by text" else "टेक्स्ट में सवाल या निर्देश दें", Icons.AutoMirrored.Filled.Message) {
                 navController.navigate("chat")
             },
-            ActionItem("सीखें", "गीता के 18 अध्याय और अपनी पढ़ाई की प्रगति देखें", Icons.Default.School) {
+            ActionItem(if (isEnglishUi) "Learn" else "सीखें", if (isEnglishUi) "Explore the 18 chapters of the Gita and your learning progress" else "गीता के 18 अध्याय और अपनी पढ़ाई की प्रगति देखें", Icons.Default.School) {
                 context.startActivity(android.content.Intent(context, CurriculumLearningActivity::class.java))
             },
-            ActionItem("कैमरे से पूछें", "सामने की चीज़ को कैमरे से समझें", Icons.Default.CameraAlt) {
+            ActionItem(if (isEnglishUi) "Ask with camera" else "कैमरे से पूछें", if (isEnglishUi) "Understand what is in front of you using the camera" else "सामने की चीज़ को कैमरे से समझें", Icons.Default.CameraAlt) {
                 navController.navigate("visual_lens")
             },
-            ActionItem("फोन से PC चलाएँ", "पहले PC जोड़ें, फिर बोलकर या लिखकर आदेश दें", Icons.Default.Devices) {
+            ActionItem(if (isEnglishUi) "Control PC from phone" else "फोन से PC चलाएँ", if (isEnglishUi) "Pair your PC, then give commands by voice or text" else "पहले PC जोड़ें, फिर बोलकर या लिखकर आदेश दें", Icons.Default.Devices) {
                 navController.navigate("device_center")
             },
-            ActionItem("फोन ऐप चलाएँ", "अनुमति देकर फोन के ऐप्स पर काम करवाएँ", Icons.Default.AutoAwesome) {
+            ActionItem(if (isEnglishUi) "Control phone apps" else "फोन ऐप चलाएँ", if (isEnglishUi) "Grant permission to perform tasks in phone apps" else "अनुमति देकर फोन के ऐप्स पर काम करवाएँ", Icons.Default.AutoAwesome) {
                 context.startActivity(android.content.Intent(context, OperatorActivity::class.java))
             }
         )
         val moreActions = listOf(
-            ActionItem("विशेषज्ञ स्टूडियो", "विशेष सवालों और तकनीकी मदद के लिए", Icons.Default.AutoAwesome) {
+            ActionItem(if (isEnglishUi) "Expert Studio" else "विशेषज्ञ स्टूडियो", if (isEnglishUi) "For specialist questions and technical help" else "विशेष सवालों और तकनीकी मदद के लिए", Icons.Default.AutoAwesome) {
                 navController.navigate("expert_studio")
             },
-            ActionItem("प्रोजेक्ट लैब", "बड़े काम की योजना और प्रगति", Icons.Default.Web) {
+            ActionItem(if (isEnglishUi) "Project Lab" else "प्रोजेक्ट लैब", if (isEnglishUi) "Plan larger tasks and track progress" else "बड़े काम की योजना और प्रगति", Icons.Default.Web) {
                 navController.navigate("project_lab")
             },
-            ActionItem("यादें और बैकअप", "सहेजी गई यादें और सुरक्षित कॉपी", Icons.Default.Security) {
+            ActionItem(if (isEnglishUi) "Memory and backup" else "यादें और बैकअप", if (isEnglishUi) "Saved memories and secure backups" else "सहेजी गई यादें और सुरक्षित कॉपी", Icons.Default.Security) {
                 navController.navigate("data_vault")
             },
-            ActionItem("वेबसाइट बनाना", "वेबसाइट का काम शुरू करें", Icons.Default.Web) {
+            ActionItem(if (isEnglishUi) "Build a website" else "वेबसाइट बनाना", if (isEnglishUi) "Start a website project" else "वेबसाइट का काम शुरू करें", Icons.Default.Web) {
                 ForgeController.start(context, "Create a modern responsive website")
                 navController.navigate("forge")
             },
-            ActionItem("अन्य AI टूल", "अतिरिक्त सुविधाएँ", Icons.Default.Security) {
+            ActionItem(if (isEnglishUi) "Other AI tools" else "अन्य AI टूल", if (isEnglishUi) "Additional features" else "अतिरिक्त सुविधाएँ", Icons.Default.Security) {
                 navController.navigate("agent_council")
             }
         )
@@ -124,11 +123,11 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = colors.textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEnglishUi) "Back" else "वापस", tint = colors.textPrimary)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "आप क्या करना चाहते हैं?",
+                        if (isEnglishUi) "What would you like to do?" else "आप क्या करना चाहते हैं?",
                         color = colors.textPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
@@ -136,7 +135,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
-                        "काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।",
+                        if (isEnglishUi) "Choose a task — speak or type your instructions to Shraddha." else "काम चुनें — निर्देश श्रद्धा को बोलें या लिखें।",
                         color = colors.textSecondary,
                         fontSize = 13.sp,
                         maxLines = 2,
@@ -144,9 +143,9 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                     )
                 }
             }
-            Text("लाइब्रेरी और आवाज़", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(if (isEnglishUi) "Libraries" else "लाइब्रेरी", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             libraryActions.forEach { ActionCard(it) }
-            Text("रोज़ के काम", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(if (isEnglishUi) "Everyday tasks" else "रोज़ के काम", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             mainActions.forEach { ActionCard(it) }
             Column(
                 Modifier.fillMaxWidth().animateContentSize()
@@ -155,9 +154,9 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                     .border(1.dp, colors.accent.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
                     .clickable { showMore = !showMore }.padding(15.dp)
             ) {
-                Text(if (showMore) "कम उपयोग होने वाले टूल छिपाएँ  ▲" else "अन्य सुविधाएँ  ▼",
+                Text(if (showMore) { if (isEnglishUi) "Hide less-used tools  ▲" else "कम उपयोग होने वाले टूल छिपाएँ  ▲" } else { if (isEnglishUi) "More features  ▼" else "अन्य सुविधाएँ  ▼" },
                     color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 12.sp)
+                Text(if (isEnglishUi) "These tools are not needed for everyday use." else "ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 12.sp)
                 AnimatedVisibility(showMore) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
                         moreActions.forEach { ActionCard(it) }
