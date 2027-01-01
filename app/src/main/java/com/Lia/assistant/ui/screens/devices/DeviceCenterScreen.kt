@@ -272,7 +272,7 @@ fun DeviceCenterScreen(navController: NavController) {
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             commandText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (commandText.isBlank()) status = "आवाज़ समझ नहीं आई। फिर से बोलें या लिखें।"
+            if (commandText.isBlank()) status = deviceUi(isEnglishUi, "आवाज़ समझ नहीं आई। फिर से बोलें या लिखें।", "Could not understand the voice input. Speak again or type your command.")
         }
     }
     val selectedPeer = peers.firstOrNull { it.id == selectedPeerId }
@@ -471,7 +471,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         enabled = connected && peer.online && peerTrusted
                     )
                     NovaButton(
-                        text = if (busy) "कार्यप्रवाह चल रहा है…" else "कमांड भेजें",
+                        text = if (busy) deviceUi(isEnglishUi, "कार्यप्रवाह चल रहा है…", "Workflow running…") else deviceUi(isEnglishUi, "कमांड भेजें", "Send command"),
                         onClick = {
                             PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
                                 val supportedPcActions = setOf(
@@ -595,7 +595,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text(deviceUi(isEnglishUi, "PC कार्यप्रवाह • $pcWorkflowProgress", "PC workflow • $pcWorkflowProgress"), color = colors.accent, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NovaButton(
-                            text = if (pcWorkflowPaused) "फिर शुरू करें" else "रोकें",
+                            text = if (pcWorkflowPaused) deviceUi(isEnglishUi, "फिर शुरू करें", "Resume") else deviceUi(isEnglishUi, "रोकें", "Pause"),
                             onClick = { pcWorkflowPaused = !pcWorkflowPaused },
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
@@ -619,7 +619,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     onClick = {
                         val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
                         val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
-                        status = if (sent) "टास्क सुरक्षित रूप से भेजा गया। पेयर किया डिवाइस इसकी समीक्षा करके स्वीकार करे।"
+                        status = if (sent) deviceUi(isEnglishUi, "टास्क सुरक्षित रूप से भेजा गया। पेयर किया डिवाइस इसकी समीक्षा करके स्वीकार करे।", "Task sent securely. The paired device must review and accept it.")
                             else deviceUi(isEnglishUi, "टास्क नहीं भेजा गया। शीर्षक, विवरण और सुरक्षित कनेक्शन जाँचें।", "Task was not sent. Check the title, description, and secure connection.")
                         if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
                     },
@@ -633,7 +633,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = deviceUi(isEnglishUi, "मूल भाषा कोड: hi", "Source language code: hi"))
                     NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = deviceUi(isEnglishUi, "अनुवाद भाषा कोड: mr", "Target language code: mr"))
                 }
-                NovaButton(text = if (translationBusy) "अनुवाद हो रहा है…" else "पेयर किए PC पर अनुवाद करें", onClick = {
+                NovaButton(text = if (translationBusy) deviceUi(isEnglishUi, "अनुवाद हो रहा है…", "Translating…") else deviceUi(isEnglishUi, "पेयर किए PC पर अनुवाद करें", "Translate on paired PC"), onClick = {
                     val requestId = DeviceLinkManager.requestPcTranslation(peer.id, translationInput, translationSource, translationTarget)
                     translationBusy = requestId != null
                     status = if (requestId != null) "अनुवाद अनुरोध सुरक्षित रूप से भेजा गया। Windows PC की अनुमति आवश्यक है।"
@@ -644,7 +644,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     NovaButton(text = deviceUi(isEnglishUi, "अनुवाद कॉपी करें", "Copy translation"), onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha translation", translationOutput))
-                        status = deviceUi(isEnglishUi, "अनुवाद कॉपी हो गया।", "Translation copied.")
+                        status = deviceUi(isEnglishUi, deviceUi(isEnglishUi, "अनुवाद कॉपी हो गया।", "Translation copied."), "Translation copied.")
                     }, type = NovaButtonType.SECONDARY)
                 }
                 Text(
@@ -698,14 +698,14 @@ fun DeviceCenterScreen(navController: NavController) {
                 TextButton(onClick = {
                     val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, true, "Reviewed and accepted")
                     status = if (sent) "Task handoff accepted; no automatic execution was started."
-                        else "Task acceptance response नहीं भेजा जा सका।"
+                        else deviceUi(isEnglishUi, "Task acceptance response नहीं भेजा जा सका।", "Could not send the task acceptance response.")
                     incomingTask = null
                 }) { Text(deviceUi(isEnglishUi, "स्वीकार करें", "Accept")) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, false, "Declined by user")
-                    status = if (sent) "Task handoff declined." else "Task decline response नहीं भेजा जा सका।"
+                    status = if (sent) deviceUi(isEnglishUi, "Task handoff declined.", "Task handoff declined.") else deviceUi(isEnglishUi, "Task decline response नहीं भेजा जा सका।", "Could not send the task decline response.")
                     incomingTask = null
                 }) { Text(deviceUi(isEnglishUi, "अस्वीकार करें", "Decline")) }
             }
@@ -722,8 +722,8 @@ fun DeviceCenterScreen(navController: NavController) {
             confirmButton = {
                 TextButton(onClick = {
                     val sent = selectedPeer?.let { DeviceLinkManager.sendWellbeingSettingsProposal(it.id) } == true
-                    status = if (sent) "Encrypted wellbeing settings proposal भेजा गया; receiver की local approval बाकी है।"
-                        else "Settings proposal नहीं भेजा गया। Primary number, secure pairing और connection जाँचें।"
+                    status = if (sent) deviceUi(isEnglishUi, "Encrypted wellbeing settings proposal भेजा गया; receiver की local approval बाकी है।", "Encrypted wellbeing settings proposal sent; receiver approval is pending.")
+                        else deviceUi(isEnglishUi, "Settings proposal नहीं भेजा गया। Primary number, secure pairing और connection जाँचें।", "Settings proposal was not sent. Check the primary number, secure pairing, and connection.")
                     showWellbeingShareConfirmation = false
                 }) { Text(deviceUi(isEnglishUi, "सुरक्षित रूप से साझा करें", "Share securely")) }
             },
@@ -742,12 +742,12 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("पेयर किया डिवाइस: ${proposal.sourceDeviceId}")
-                    Text("प्राथमिक नंबर: ${proposal.primaryNumber}")
+                    Text(deviceUi(isEnglishUi, "पेयर किया डिवाइस: ${proposal.sourceDeviceId}", "Paired device: ${proposal.sourceDeviceId}"))
+                    Text(deviceUi(isEnglishUi, "प्राथमिक नंबर: ${proposal.primaryNumber}", "Primary number: ${proposal.primaryNumber}"))
                     Text("वैकल्पिक नंबर: ${proposal.alternateNumber.ifBlank { "नहीं दिया गया" }}")
-                    Text("निष्क्रियता सीमा: ${proposal.thresholdHours} घंटे")
+                    Text(deviceUi(isEnglishUi, "निष्क्रियता सीमा: ${proposal.thresholdHours} घंटे", "Inactivity threshold: ${proposal.thresholdHours} hours"))
                     Text("शांत समय: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
-                    Text("स्वीकार करने पर केवल नंबर और समय अपडेट होंगे। इससे फोन की मौजूदा चालू/बंद अनुमति या SIM caller चयन नहीं बदलेगा। कोई कॉल अपने-आप नहीं लगेगी।")
+                    Text(deviceUi(isEnglishUi, "स्वीकार करने पर केवल नंबर और समय अपडेट होंगे। इससे फोन की मौजूदा चालू/बंद अनुमति या SIM caller चयन नहीं बदलेगा। कोई कॉल अपने-आप नहीं लगेगी।", "Accepting updates only the numbers and schedule. It does not change this phone’s existing permissions or SIM caller selection. No call will be placed automatically."))
                 }
             },
             confirmButton = {
