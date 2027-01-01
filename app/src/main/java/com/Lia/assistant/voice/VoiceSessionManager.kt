@@ -10,6 +10,7 @@ import com.Lia.assistant.data.GatewayRequestException
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
+import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.PawariDialectProfile
 import com.Lia.assistant.data.PawariPhrasebook
 import com.Lia.assistant.voice.mithi.MithiTinyAssetManager
@@ -227,7 +228,7 @@ object VoiceSessionManager {
         _offlineBrainResponse.value = ""
         _currentLanguage.value = LanguagePreference.AUTO
         _state.value = NovaOrbState.CONNECTING
-        _statusText.value = "Verifying Hindi-English offline speech models…"
+        _statusText.value = if (NovaPreferences.getString(application, NovaPreferences.Keys.LANGUAGE, LanguagePreference.HINDI.name) == LanguagePreference.ENGLISH.name) "Verifying Hindi-English offline speech models…" else "Hindi और English ऑफलाइन आवाज़ मॉडल जाँचे जा रहे हैं…"
 
         scope.launch {
             val modelStatus = runCatching {
