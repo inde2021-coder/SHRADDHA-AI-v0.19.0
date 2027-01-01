@@ -44,6 +44,7 @@ fun PersonalityScreen(
 ) {
     val colors = LocalNovaColors.current
     val context = LocalContext.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
 
     Column(
         modifier = modifier
@@ -59,12 +60,12 @@ fun PersonalityScreen(
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "वापस",
+                    contentDescription = if (isEnglishUi) "Back" else "वापस",
                     tint = colors.textPrimary
                 )
             }
             Text(
-                text = "व्यक्तित्व चुनें",
+                text = if (isEnglishUi) "Choose personality" else "व्यक्तित्व चुनें",
                 style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -75,7 +76,7 @@ fun PersonalityScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "बदलाव वॉइस और चैट में तुरंत लागू होंगे।",
+            text = if (isEnglishUi) "Changes apply immediately to voice and chat." else "बदलाव वॉइस और चैट में तुरंत लागू होंगे।",
             fontSize = 13.sp,
             color = colors.accent,
             modifier = Modifier.padding(start = 12.dp)
