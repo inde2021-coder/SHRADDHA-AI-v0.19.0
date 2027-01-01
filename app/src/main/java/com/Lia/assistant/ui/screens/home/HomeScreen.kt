@@ -314,9 +314,16 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(role = Role.RadioButton) {
-                                    appState.applyLanguage(context, language)
-                                    showLanguageDialog = false
-                                    (context as? android.app.Activity)?.recreate()
+                                    if (appState.applyLanguage(context, language)) {
+                                        showLanguageDialog = false
+                                        (context as? android.app.Activity)?.recreate()
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Could not save the app language. Please try again.",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                                 .padding(vertical = 5.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -324,9 +331,16 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
                             RadioButton(
                                 selected = appState.language == language,
                                 onClick = {
-                                    appState.applyLanguage(context, language)
-                                    showLanguageDialog = false
-                                    (context as? android.app.Activity)?.recreate()
+                                    if (appState.applyLanguage(context, language)) {
+                                        showLanguageDialog = false
+                                        (context as? android.app.Activity)?.recreate()
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Could not save the app language. Please try again.",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                             )
                             Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
