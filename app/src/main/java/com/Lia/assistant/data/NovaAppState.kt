@@ -247,10 +247,18 @@ class NovaAppState(context: Context) {
     }
 
     fun applyLanguage(context: Context, lang: LanguagePreference) {
+        // Locale is applied immediately by Activity.recreate()/attachBaseContext().
+        // Persist synchronously first so the recreated Activity cannot read the old
+        // language while an asynchronous SharedPreferences write is still pending.
+        val saved = context.applicationContext
+            .getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString(NovaPreferences.Keys.LANGUAGE, lang.name)
+            .commit()
+        if (!saved) return
         language = lang
-        NovaPreferences.putString(context, NovaPreferences.Keys.LANGUAGE, lang.name)
         ioScope.launch {
-            PersonalityRepository.setLanguage(context, lang)
+            PersonalityRepository.setLanguage(context.applicationContext, lang)
         }
     }
 
