@@ -74,7 +74,7 @@ private data class BuiltInAgent(
 
 private val builtInAgents = listOf(
     BuiltInAgent("Shraddha Assistant", "Core AI", "Gemini और configured backend providers के साथ बातचीत और सामान्य काम।", "Chat and everyday assistance with Gemini and configured backend providers.", "chat"),
-    BuiltInAgent("Voice Agent", "Voice & Language", "Live Hindi voice conversation, offline speech recognition और installed voice packs।", "Live voice conversations, offline speech recognition and installed voice packs.", "voice"),
+    BuiltInAgent("Voice Agent", "Voice & Language", "हिंदी-अंग्रेज़ी लाइव बातचीत और ऐप में पहले से शामिल ऑफ़लाइन speech recognition मॉडल।", "Live Hindi-English conversations and offline speech recognition models bundled with the app.", "voice"),
     BuiltInAgent("Expert Studio", "Research & Experts", "विषय-विशेषज्ञ सहायता, तकनीकी विश्लेषण और multi-agent reasoning।", "Subject-matter help, technical analysis and multi-agent reasoning.", "expert_studio"),
     BuiltInAgent("Project Planner", "Planning & Automation", "बड़े कामों की योजना, चरण, प्रगति और project workspace।", "Plan large tasks, organize steps and track progress in a project workspace.", "project_lab"),
     BuiltInAgent("Device Operator", "Device & PC", "अनुमति और पुष्टि के साथ फोन तथा paired PC workflows।", "Phone and paired-PC workflows with permission and user confirmation.", "device_center"),
