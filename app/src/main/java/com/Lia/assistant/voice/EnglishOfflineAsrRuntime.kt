@@ -42,10 +42,27 @@ object EnglishOfflineAsrRuntime {
 
     fun isInstalled(context: Context): Boolean {
         val dir = modelDirectory(context)
-        return File(dir, "model.int8.onnx").isFile &&
-            File(dir, "model.int8.onnx").length() in 1..MAX_MODEL_BYTES &&
-            File(dir, "tokens.txt").isFile &&
-            File(dir, "tokens.txt").length() in 1..MAX_TOKENS_BYTES
+        val model = File(dir, "model.int8.onnx")
+        val tokens = File(dir, "tokens.txt")
+        if (!model.isFile || model.length() !in 1..MAX_MODEL_BYTES ||
+            !tokens.isFile || tokens.length() !in 1..MAX_TOKENS_BYTES
+        ) return false
+
+        // The pinned archive is authenticated before extraction. Persist hashes of
+        // the extracted payloads so later startups detect truncated or modified
+        // model files instead of trusting file length alone.
+        val manifest = runCatching {
+            File(dir, ".verified_sha256").readLines()
+                .mapNotNull { line ->
+                    val parts = line.split("=", limit = 2)
+                    if (parts.size == 2) parts[0] to parts[1] else null
+                }.toMap()
+        }.getOrNull() ?: return false
+        if (manifest.keys != setOf("model.int8.onnx", "tokens.txt")) return false
+        return runCatching {
+            sha256(model) == manifest["model.int8.onnx"] &&
+                sha256(tokens) == manifest["tokens.txt"]
+        }.getOrDefault(false)
     }
 
     /** Blocking download/extraction. Call on Dispatchers.IO. */
@@ -152,6 +169,11 @@ object EnglishOfflineAsrRuntime {
                 }
             }
             check(extracted == setOf("model.int8.onnx", "tokens.txt")) { "English ASR archive is missing required files." }
+            val manifest = buildString {
+                append("model.int8.onnx=").append(sha256(File(staging, "model.int8.onnx"))).append('\n')
+                append("tokens.txt=").append(sha256(File(staging, "tokens.txt"))).append('\n')
+            }
+            File(staging, ".verified_sha256").writeText(manifest, Charsets.US_ASCII)
             if (dir.exists()) check(dir.renameTo(backup)) { "Cannot preserve previous English ASR model." }
             if (!staging.renameTo(dir)) {
                 if (backup.exists()) backup.renameTo(dir)
