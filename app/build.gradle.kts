@@ -1,6 +1,8 @@
 import java.util.Properties
 import java.io.File
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import org.gradle.api.tasks.Sync
@@ -163,7 +165,7 @@ val bundledCharviAssets = tasks.register("bundledCharviAssets") {
                 check((if (gitBlob) gitBlobSha1(temp) else sha256(temp)) == expectedHash) {
                     "Charvi asset checksum mismatch: $path"
                 }
-                java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             } finally { temp.delete() }
         }
         val modelRev = "7015ece3e202cac76dfb12e1c73bf8225570666a"
@@ -308,22 +310,22 @@ val bundledEnglishAsr = tasks.register("bundledEnglishAsr") {
         val target = out.get().asFile
         val expected = "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b"
         fun digest(file: java.io.File): String {
-            val md = java.security.MessageDigest.getInstance("SHA-256")
+            val md = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
                 val buffer = ByteArray(131072)
                 while (true) { val n = input.read(buffer); if (n < 0) break; md.update(buffer, 0, n) }
             }
-            return md.digest().joinToString("") { "%02x".format(it) }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         }
         if (!target.isFile || digest(target) != expected) {
             target.parentFile.mkdirs()
-            val tmp = java.io.File(target.parentFile, target.name + ".part")
+            val tmp = File(target.parentFile, target.name + ".part")
             try {
-                java.net.URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2").openConnection().apply {
+                URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2").openConnection().apply {
                     connectTimeout = 30000; readTimeout = 120000
                 }.getInputStream().use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
                 check(digest(tmp) == expected) { "English ASR archive checksum mismatch" }
-                java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             } finally { tmp.delete() }
         }
     }
