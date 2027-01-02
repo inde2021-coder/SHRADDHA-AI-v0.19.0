@@ -150,7 +150,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
         InfoCard(if (isEnglishUi) "Shraddha AI features" else "श्रद्धा की सुविधाएँ", Icons.Default.Security) {
             AboutBullet(if (isEnglishUi) "Speak naturally and hear replies" else "आवाज़ से बोलें और जवाब सुनें")
             AboutBullet(if (isEnglishUi) "Chat with supported AI providers" else "उपलब्ध AI प्रदाताओं से चैट करें")
-            AboutBullet(if (isEnglishUi) "Automatically detect Hindi or English during conversations" else "हिंदी, Hinglish और English में उपयोग करें")
+            AboutBullet(if (isEnglishUi) "Automatically detect Hindi or English during conversations" else "बातचीत में हिन्दी या English अपने-आप पहचानें")
             AboutBullet(if (isEnglishUi) "Keep conversation history and optional memory" else "बातचीत का इतिहास और वैकल्पिक मेमोरी सुरक्षित रखें")
             AboutBullet(if (isEnglishUi) "Get help with Visual Lens and the camera" else "Visual Lens और कैमरे से सहायता लें")
             AboutBullet(if (isEnglishUi) "Control phone features and apps with Accessibility permission" else "Accessibility अनुमति से फोन और ऐप नियंत्रित करें")
