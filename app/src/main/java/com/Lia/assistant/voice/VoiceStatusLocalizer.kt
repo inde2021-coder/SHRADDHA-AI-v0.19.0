@@ -49,4 +49,10 @@ internal object VoiceStatusLocalizer {
         }
         return value
     }
+
+    fun localizeError(value: String?, isEnglish: Boolean): String? {
+        val localized = localize(value, isEnglish) ?: return null
+        if (isEnglish || hindiText.containsMatchIn(localized)) return localized
+        return "वॉइस त्रुटि: $localized"
+    }
 }
