@@ -141,7 +141,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(14.dp))
         InfoCard(if (isEnglishUi) "About Shraddha AI" else "श्रद्धा AI के बारे में", Icons.Default.Info) {
             Text(
-                if (isEnglishUi) "Shraddha AI is a personal assistant for Hindi, Hinglish and English. It includes voice conversations, AI chat, memory and optional phone and PC tools." else "श्रद्धा AI हिंदी, Hinglish और English के लिए एक निजी सहायक के रूप में बनाई गई है। इसमें आवाज़ से बातचीत, AI चैट, मेमोरी और वैकल्पिक फोन व PC टूल शामिल हैं।",
+                if (isEnglishUi) "Shraddha AI is a personal assistant for Hindi and English. Voice conversations automatically detect supported Hindi or English speech. It includes AI chat, memory and optional phone and PC tools." else "श्रद्धा AI हिन्दी और English के लिए एक निजी सहायक है। आवाज़ से बातचीत में यह हिन्दी या English को अपने-आप पहचानती है। इसमें AI चैट, मेमोरी और वैकल्पिक फोन व PC टूल शामिल हैं।",
                 color = colors.textPrimary, fontSize = 13.sp, lineHeight = 20.sp
             )
         }
@@ -150,7 +150,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
         InfoCard(if (isEnglishUi) "Shraddha AI features" else "श्रद्धा की सुविधाएँ", Icons.Default.Security) {
             AboutBullet(if (isEnglishUi) "Speak naturally and hear replies" else "आवाज़ से बोलें और जवाब सुनें")
             AboutBullet(if (isEnglishUi) "Chat with supported AI providers" else "उपलब्ध AI प्रदाताओं से चैट करें")
-            AboutBullet(if (isEnglishUi) "Use Hindi, Hinglish and English in conversations" else "हिंदी, Hinglish और English में उपयोग करें")
+            AboutBullet(if (isEnglishUi) "Automatically detect Hindi or English during conversations" else "हिंदी, Hinglish और English में उपयोग करें")
             AboutBullet(if (isEnglishUi) "Keep conversation history and optional memory" else "बातचीत का इतिहास और वैकल्पिक मेमोरी सुरक्षित रखें")
             AboutBullet(if (isEnglishUi) "Get help with Visual Lens and the camera" else "Visual Lens और कैमरे से सहायता लें")
             AboutBullet(if (isEnglishUi) "Control phone features and apps with Accessibility permission" else "Accessibility अनुमति से फोन और ऐप नियंत्रित करें")
@@ -162,7 +162,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(12.dp))
         InfoCard(if (isEnglishUi) "Technology & app information" else "तकनीक और ऐप की जानकारी", Icons.Default.Code) {
             AboutDetail(if (isEnglishUi) "AI providers" else "AI प्रदाता", "Gemini • OpenAI • Groq • Claude • Perplexity")
-            AboutDetail(if (isEnglishUi) "Conversation languages" else "भाषाएँ", "Hindi • Hinglish • English")
+            AboutDetail(if (isEnglishUi) "Conversation languages" else "भाषाएँ", "Hindi • English")
             AboutDetail(if (isEnglishUi) "App ID" else "ऐप ID", details.third)
             AboutDetail(if (isEnglishUi) "Android support" else "Android समर्थन", "Android 8.0 (API 26) and later")
         }
@@ -170,7 +170,7 @@ fun AboutScreen(navController: NavController, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(14.dp))
         Text(if (isEnglishUi) "MADE WITH CARE IN INDIA" else "भारत में स्नेह से बनाया गया", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(5.dp))
-        Text("© 2026 Shrad Patel • Shraddha AI", color = colors.textSecondary, fontSize = 12.sp)
+        Text("© 2027 Shrad Patel • Shraddha AI", color = colors.textSecondary, fontSize = 12.sp)
     }
 }
 
