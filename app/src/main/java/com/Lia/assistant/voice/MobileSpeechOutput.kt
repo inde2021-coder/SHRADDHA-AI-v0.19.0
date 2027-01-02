@@ -244,10 +244,13 @@ object MobileSpeechOutput {
                     // MobileSpeechOutput before reaching this fallback. If neither the
                     // bundled engine nor an installed offline system voice is available,
                     // report the failure in-app and keep the chat text usable.
-                    val languageName = locale.getDisplayLanguage(Locale("hi", "IN"))
-                    finish(Result.failure(IllegalStateException(
+                    val message = if (locale.language.equals("en", true)) {
+                        "A verified offline ${locale.getDisplayLanguage(Locale.US)} voice is unavailable on this phone. Check Shraddha's bundled voice model; the text reply is still available."
+                    } else {
+                        val languageName = locale.getDisplayLanguage(Locale("hi", "IN"))
                         "इस फोन में $languageName की verified offline voice उपलब्ध नहीं है। Shraddha का bundled voice model जाँचें; text जवाब उपलब्ध रहेगा।"
-                    )))
+                    }
+                    finish(Result.failure(IllegalStateException(message)))
                     return@TextToSpeech
                 }
                 val accepted = synchronized(speechLock) {
