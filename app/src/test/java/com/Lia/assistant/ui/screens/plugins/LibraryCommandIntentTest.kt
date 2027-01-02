@@ -16,6 +16,9 @@ class LibraryCommandIntentTest {
         assertNull(LibraryCommandIntent.requestedName("Can you download OpenCV library for me?"))
         assertNull(LibraryCommandIntent.requestedName("Can you explain library download?"))
         assertNull(LibraryCommandIntent.requestedName("How do I download OpenCV library"))
+        assertNull(LibraryCommandIntent.requestedName("Download library kaise kare?"))
+        assertNull(LibraryCommandIntent.requestedName("Install OpenCV library kya hota hai"))
+        assertNull(LibraryCommandIntent.requestedName("Download OpenCV library, please explain"))
     }
 
     @Test fun explicitCommandsRequireName() {
