@@ -23,8 +23,9 @@ Preserve Shraddha AI's existing dark 3D identity and animated orb rather than co
 6. Keep Hindi and English labels, large tap targets and vertical scrolling; never introduce horizontal overflow.
 
 ## Existing source observations
-- `HomeScreen.kt` already has the dark assistant avatar, animated `LiaOrb3D`, live voice state, two-column feature rows and quick voice/chat actions.
-- `QuickActionsScreen.kt` already uses a two-column grid of action cards.
+- `HomeScreen.kt` currently uses the assistant portrait with animated orbital rings and live voice state; it does not render `LiaOrb3D` in the hero. Quick voice/chat actions remain beside the portrait.
+- `VoiceScreen.kt` renders `LiaOrb3D`; its current size is calculated as 70% of screen width, constrained by 38% of screen height (180–320 dp). The reference audit describes Lia's listening orb as visually small, so exact sizing should be checked against the storyboard before changing these bounds.
+- `QuickActionsScreen.kt` previously stacked every task card vertically. Commit `63949deb6f2bbc58e7c0883c6386e315b820f6fc` changes everyday and less-used actions to a two-column card grid with violet icon tiles; the single Libraries card remains full width.
 - This branch now simplifies HomeScreen around the assistant avatar, live animated orb/status, Talk to AI, Quick actions and Ask me anything composer; secondary features remain accessible from Quick actions.
 - This branch adds a dedicated light lavender reference palette and applies it to QuickActionsScreen and SettingsScreen while preserving the dark 3D assistant home.
 - Quick action cards retain a two-column responsive grid, white glass surfaces, purple icon tiles and short labels. Settings retains grouped categories and the existing dedicated language/speech-speed controls.
