@@ -94,7 +94,7 @@ fun SmartHomeScreen(navController: NavController) {
                 busy = true
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.saveConfig(baseUrl, token) }
-                    result.onSuccess { token = ""; status = "Encrypted Home Assistant connection saved."; refresh() }
+                    result.onSuccess { token = ""; status = if (isEnglishUi) "Encrypted Home Assistant connection saved." else "Home Assistant का एन्क्रिप्टेड कनेक्शन सेव हो गया।"; refresh() }
                         .onFailure { status = it.localizedMessage ?: "Connection settings were not saved." }
                     busy = false
                 }
@@ -107,10 +107,9 @@ fun SmartHomeScreen(navController: NavController) {
                     result.onSuccess {
                         matterEntities = it
                         matterDiscoveryAvailable = true
-                        status = if (it.isEmpty()) "No supported Matter entities are registered. Pair devices in Home Assistant first."
-                            else "Discovered ${it.size} commissioned Matter entities."
+                        status = if (isEnglishUi) { if (it.isEmpty()) "No supported Matter entities are registered. Pair devices in Home Assistant first." else "Discovered ${it.size} commissioned Matter entities." } else { if (it.isEmpty()) "कोई समर्थित Matter entity पंजीकृत नहीं है। पहले Home Assistant में डिवाइस पेयर करें।" else "${it.size} पेयर किए गए Matter डिवाइस मिले।" }
                     }.onFailure {
-                        status = it.localizedMessage ?: "Matter discovery failed. Check Home Assistant WebSocket access."
+                        status = it.localizedMessage ?: if (isEnglishUi) "Matter discovery failed. Check Home Assistant WebSocket access." else "Matter डिवाइस नहीं खोजे जा सके। Home Assistant WebSocket एक्सेस जाँचें।"
                     }
                     busy = false
                 }
@@ -122,8 +121,8 @@ fun SmartHomeScreen(navController: NavController) {
             NovaButton(text = if (isEnglishUi) "Remove connection" else "कनेक्शन हटाएँ", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
-                    result.onSuccess { entities = emptyList(); matterEntities = emptyList(); matterDiscoveryAvailable = false; selected = null; status = "Encrypted smart-home credentials cleared." }
-                        .onFailure { status = it.localizedMessage ?: "Could not clear credentials." }
+                    result.onSuccess { entities = emptyList(); matterEntities = emptyList(); matterDiscoveryAvailable = false; selected = null; status = if (isEnglishUi) "Encrypted smart-home credentials cleared." else "स्मार्ट-होम के एन्क्रिप्टेड क्रेडेंशियल मिटा दिए गए।" }
+                        .onFailure { status = it.localizedMessage ?: if (isEnglishUi) "Could not clear credentials." else "क्रेडेंशियल नहीं मिटाए जा सके।" }
                 }
             }, type = NovaButtonType.TEXT)
         }
