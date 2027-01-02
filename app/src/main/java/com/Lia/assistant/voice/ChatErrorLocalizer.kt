@@ -26,7 +26,7 @@ object ChatErrorLocalizer {
             return if (isEnglish) "The provider rejected the API key or access permission. Check the key and provider access in Settings → Connections." else "Provider ने API key या access permission स्वीकार नहीं की। Settings → Connections में key और provider की अनुमति जाँचें।"
         }
         if (value.contains("400") || value.contains("404") || value.contains("model not found") || value.contains("unsupported model")) {
-            return if (isEnglish) "The provider rejected this request or model. Check the selected provider and model configuration in Settings → Connections." else "Provider ने इस request या model को स्वीकार नहीं किया। Settings → Connections में चुने हुए provider और model की setting जाँचें।"
+            return if (isEnglish) "The provider rejected this request or model (provider diagnostic: $raw). Check the selected provider and model configuration in Settings → Connections." else "Provider ने इस request या model को स्वीकार नहीं किया। Settings → Connections में चुने हुए provider और model की setting जाँचें। तकनीकी जानकारी: $raw"
         }
         if (value.contains("500") || value.contains("502") || value.contains("503") || value.contains("504") || value.contains("temporarily busy") || value.contains("temporarily unavailable")) {
             return if (isEnglish) "The AI provider is temporarily unavailable. Please wait a little and try again." else "AI provider अभी अस्थायी रूप से उपलब्ध नहीं है। कृपया थोड़ी देर बाद दोबारा प्रयास करें।"
