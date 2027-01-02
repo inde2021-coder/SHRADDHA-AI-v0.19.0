@@ -23,10 +23,18 @@ class CommandRecoveryScreenInstrumentedTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Universal Task Recovery").assertIsDisplayed()
-        composeRule.onNodeWithText("Open Operator Recovery").assertIsDisplayed()
+        val isEnglishUi = composeRule.activity.resources.configuration.locales[0].language == "en"
         composeRule.onNodeWithText(
-            "यह स्क्रीन किसी action को दोबारा नहीं चलाती। पहले संबंधित app खोलकर खुद जाँचें। केवल तभी result दर्ज करें जब आपने target app में वास्तविक स्थिति देख ली हो।"
+            if (isEnglishUi) "Universal Task Recovery" else "यूनिवर्सल टास्क रिकवरी"
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            if (isEnglishUi) "Open Operator Recovery" else "Operator Recovery खोलें"
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            if (isEnglishUi)
+                "This screen never runs an action again. Open the relevant app and check it yourself first. Record a result only after you have verified the actual state in the target app."
+            else
+                "यह स्क्रीन किसी action को दोबारा नहीं चलाती। पहले संबंधित app खोलकर खुद जाँचें। केवल तभी result दर्ज करें जब आपने target app में वास्तविक स्थिति देख ली हो।"
         ).assertIsDisplayed()
     }
 }
