@@ -31,6 +31,31 @@ object EnglishOfflineAsrRuntime {
         .callTimeout(15, TimeUnit.MINUTES).followRedirects(true).build()
     private var recognizer: OfflineRecognizer? = null
 
+    // Auto language detection validates model availability for every utterance.
+    // Cache a successful full SHA-256 verification while the exact on-disk
+    // fingerprints remain unchanged; file replacement or metadata changes force
+    // a fresh digest before the model can be used again.
+    private data class VerifiedSnapshot(
+        val path: String,
+        val modelLength: Long,
+        val modelModified: Long,
+        val tokensLength: Long,
+        val tokensModified: Long,
+        val manifestLength: Long,
+        val manifestModified: Long
+    )
+    @Volatile private var verifiedSnapshot: VerifiedSnapshot? = null
+
+    private fun snapshot(model: File, tokens: File, manifest: File): VerifiedSnapshot? {
+        if (!model.isFile || !tokens.isFile || !manifest.isFile) return null
+        return VerifiedSnapshot(
+            model.canonicalPath,
+            model.length(), model.lastModified(),
+            tokens.length(), tokens.lastModified(),
+            manifest.length(), manifest.lastModified()
+        )
+    }
+
     internal fun safeEntryName(name: String): String? {
         if (name.startsWith("/") || name.contains('\\') || name.split('/').any { it == ".." }) return null
         val leaf = name.substringAfterLast('/')
@@ -52,24 +77,36 @@ object EnglishOfflineAsrRuntime {
         return manifest
     }
 
+    @Synchronized
     fun isInstalled(context: Context): Boolean {
         val dir = modelDirectory(context)
         val model = File(dir, "model.int8.onnx")
         val tokens = File(dir, "tokens.txt")
+        val manifestFile = File(dir, ".verified_sha256")
         if (!model.isFile || model.length() !in 1..MAX_MODEL_BYTES ||
             !tokens.isFile || tokens.length() !in 1..MAX_TOKENS_BYTES
-        ) return false
+        ) {
+            verifiedSnapshot = null
+            return false
+        }
+
+        val current = runCatching { snapshot(model, tokens, manifestFile) }.getOrNull()
+            ?: run { verifiedSnapshot = null; return false }
+        if (verifiedSnapshot == current) return true
 
         // The pinned archive is authenticated before extraction. Persist hashes of
-        // the extracted payloads so later startups detect truncated or modified
-        // model files instead of trusting file length alone.
+        // the extracted payloads so a fresh process detects truncated or modified
+        // files. Within this process, repeat checks are cheap unless any file's
+        // canonical path, length or modification time changes.
         val manifest = runCatching {
-            parseVerifiedManifest(File(dir, ".verified_sha256").readLines())
-        }.getOrNull() ?: return false
-        return runCatching {
+            parseVerifiedManifest(manifestFile.readLines())
+        }.getOrNull() ?: run { verifiedSnapshot = null; return false }
+        val valid = runCatching {
             sha256(model) == manifest["model.int8.onnx"] &&
                 sha256(tokens) == manifest["tokens.txt"]
         }.getOrDefault(false)
+        verifiedSnapshot = if (valid) current else null
+        return valid
     }
 
     /** Blocking download/extraction. Call on Dispatchers.IO. */
@@ -83,6 +120,7 @@ object EnglishOfflineAsrRuntime {
     }
 
     private fun install(context: Context, bundled: Boolean, progress: (String) -> Unit) {
+        verifiedSnapshot = null
         val dir = modelDirectory(context)
         check(dir.exists() || dir.mkdirs()) { "English ASR model folder could not be created." }
         val archive = File(dir.parentFile, "english-parakeet.tar.bz2.part")
