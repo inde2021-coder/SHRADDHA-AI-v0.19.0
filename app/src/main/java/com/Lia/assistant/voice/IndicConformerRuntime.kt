@@ -336,7 +336,6 @@ object IndicConformerRuntime {
         return true
     }
 
-    @Synchronized
     /** Blocking APK asset provisioning. Invoke on a worker thread, never from status/UI. */
     @Synchronized
     fun installBundled(context: Context, language: Language) {
