@@ -122,7 +122,7 @@ fun ChatScreen(
 
     fun sendMessage(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() || isTyping) return
 
         messages.add(ChatMessage(text = trimmed, isUser = true))
         inputText = ""
@@ -206,9 +206,9 @@ fun ChatScreen(
             .map { ChatTurn(isUser = it.isUser, text = it.text.take(8_000)) }
 
         // Snapshot the selected language/personality before leaving the Compose main thread.
-        val selectedLanguage = appState.language
         val selectedPersonality = appState.personality
         val selectedAssistantName = appState.assistantName
+        val selectedProvider = appState.aiProvider
 
         // Call the selected AI provider
         isTyping = true
@@ -307,7 +307,7 @@ fun ChatScreen(
                             systemInstruction + cloudMemoryInstruction + peopleInstruction + visualInstruction
                         ).take(8_000)
                         `in`.shraddha.ai.future.MainBrainProviderGateway.reply(
-                            context, appState.aiProvider, cloudBoundedInstruction, historySnapshot
+                            context, selectedProvider, cloudBoundedInstruction, historySnapshot
                         )
                     }
                 }
