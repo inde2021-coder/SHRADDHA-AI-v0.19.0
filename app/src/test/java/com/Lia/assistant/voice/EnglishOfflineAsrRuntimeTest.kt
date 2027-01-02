@@ -17,4 +17,26 @@ class EnglishOfflineAsrRuntimeTest {
         assertNull(EnglishOfflineAsrRuntime.safeEntryName("test_wavs/sample.wav"))
         assertNull(EnglishOfflineAsrRuntime.safeEntryName("model.onnx"))
     }
+    @Test fun acceptsOnlyCompleteSha256ManifestForBothPayloads() {
+        val modelHash = "a".repeat(64)
+        val tokensHash = "b".repeat(64)
+        assertEquals(
+            mapOf("model.int8.onnx" to modelHash, "tokens.txt" to tokensHash),
+            EnglishOfflineAsrRuntime.parseVerifiedManifest(
+                listOf("model.int8.onnx=$modelHash", "tokens.txt=$tokensHash")
+            )
+        )
+    }
+
+    @Test fun rejectsIncompleteDuplicateOrMalformedIntegrityManifest() {
+        val hash = "a".repeat(64)
+        assertNull(EnglishOfflineAsrRuntime.parseVerifiedManifest(listOf("model.int8.onnx=$hash")))
+        assertNull(EnglishOfflineAsrRuntime.parseVerifiedManifest(listOf(
+            "model.int8.onnx=$hash", "model.int8.onnx=$hash"
+        )))
+        assertNull(EnglishOfflineAsrRuntime.parseVerifiedManifest(listOf(
+            "model.int8.onnx=not-a-sha", "tokens.txt=$hash"
+        )))
+    }
+
 }
