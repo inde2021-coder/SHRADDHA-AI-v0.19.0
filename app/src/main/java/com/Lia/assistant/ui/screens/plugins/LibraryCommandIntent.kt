@@ -18,6 +18,10 @@ internal object LibraryCommandIntent {
     fun requestedName(text: String): String? {
         val raw = text.trim()
         if (!noun.containsMatchIn(raw)) return null
+        // A question must remain a chat turn even when it begins with the word
+        // "download" or "install" (for example, "download library kaise kare?").
+        if (question.containsMatchIn(raw) || raw.endsWith("?")) return null
+
         val startsWithAction = leadingCommand.containsMatchIn(raw)
         val isNounFirstImperative = action.containsMatchIn(raw) &&
             imperativeEnding.containsMatchIn(raw) &&
