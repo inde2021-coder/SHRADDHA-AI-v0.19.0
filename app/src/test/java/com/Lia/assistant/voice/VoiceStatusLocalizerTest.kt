@@ -15,6 +15,17 @@ class VoiceStatusLocalizerTest {
         assertEquals("दोबारा कनेक्ट हो रहा है (प्रयास 3)...", VoiceStatusLocalizer.localize("Reconnecting (attempt 3)...", false))
     }
 
+    @Test fun prefixesUnknownTechnicalErrorsWithHindiContext() {
+        assertEquals(
+            "वॉइस त्रुटि: HTTP 502: custom gateway diagnostic",
+            VoiceStatusLocalizer.localizeError("HTTP 502: custom gateway diagnostic", false)
+        )
+        assertEquals(
+            "HTTP 502: custom gateway diagnostic",
+            VoiceStatusLocalizer.localizeError("HTTP 502: custom gateway diagnostic", true)
+        )
+    }
+
     @Test fun preservesEnglishUiAndAlreadyLocalizedOrUnknownDiagnostics() {
         assertEquals("Listening...", VoiceStatusLocalizer.localize("Listening...", true))
         assertEquals("सुन रही हूँ...", VoiceStatusLocalizer.localize("सुन रही हूँ...", false))
