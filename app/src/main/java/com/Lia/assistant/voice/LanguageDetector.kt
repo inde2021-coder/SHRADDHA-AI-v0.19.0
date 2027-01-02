@@ -26,7 +26,7 @@ object LanguageDetector {
                 append(" Devanagari language is unresolved. Use Hindi only when the words and context support it; otherwise ask briefly.")
             }
             if (!isCodeSwitched && primaryLanguage == "UNKNOWN" && scripts.contains("LATIN")) {
-                append(" Latin-script language is unresolved between English and Romanized Hindi. Use the words and context; ask briefly if needed.")
+                append(" Do not assume English from script alone: Latin-script language is unresolved between English and Romanized Hindi. Use the words and context; ask briefly if needed.")
             }
             if (primaryLanguage == "UNKNOWN" && scripts.any { it != "LATIN" && it != "DEVANAGARI" }) {
                 append(" This turn contains a script outside the app's supported automatic language markers. Do not infer the whole language from a recognized fragment; ask briefly if needed.")
