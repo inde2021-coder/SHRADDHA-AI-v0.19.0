@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -146,7 +148,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
             Text(if (isEnglishUi) "Libraries" else "लाइब्रेरी", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             libraryActions.forEach { ActionCard(it) }
             Text(if (isEnglishUi) "Everyday tasks" else "रोज़ के काम", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            mainActions.forEach { ActionCard(it) }
+            ActionGrid(mainActions)
             Column(
                 Modifier.fillMaxWidth().animateContentSize()
                     .clip(RoundedCornerShape(20.dp))
@@ -159,7 +161,7 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
                 Text(if (isEnglishUi) "These tools are not needed for everyday use." else "ये रोज़ इस्तेमाल के लिए ज़रूरी नहीं हैं।", color = colors.textSecondary, fontSize = 12.sp)
                 AnimatedVisibility(showMore) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
-                        moreActions.forEach { ActionCard(it) }
+                        ActionGrid(moreActions)
                     }
                 }
             }
@@ -168,34 +170,61 @@ fun QuickActionsScreen(navController: NavController, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun ActionCard(item: ActionItem) {
+private fun ActionGrid(items: List<ActionItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                rowItems.forEach { item ->
+                    ActionCard(item, Modifier.weight(1f))
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionCard(item: ActionItem, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+    Column(
+        modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceRaised)
             .border(1.dp, colors.surfaceBorder, RoundedCornerShape(18.dp))
-            .clickable(onClick = item.action).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = item.action)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Icon(item.icon, contentDescription = null, tint = colors.accent)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                item.title,
-                color = colors.textPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-            Text(
-                item.explanation,
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(item.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(21.dp))
         }
-        Text("›", color = colors.accentSecondary, fontSize = 22.sp)
+        Text(
+            item.title,
+            color = colors.textPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Text(
+            item.explanation,
+            color = colors.textSecondary,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
     }
 }
