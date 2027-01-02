@@ -381,10 +381,18 @@ class OfflineIndicVoiceSession(
                     "Offline " + utteranceLanguage.label + " • Brain response spoken",
                     "Offline text response ready; install this language's offline voice library")
             } catch (error: Exception) {
-                // A decoder/LLM failure must not leave the microphone recording indefinitely.
-                // Stop first to invalidate queued segments and release AudioRecord, then surface it.
-                stop()
-                emitError(error.localizedMessage ?: "Offline speech processing failed.")
+                // A single utterance/model failure is recoverable: keep the active
+                // AudioRecord session alive so the user can pause and repeat instead
+                // of having to restart the microphone after every transient decode.
+                if (running.get() && !muted && sessionEpoch.get() == epoch) {
+                    val detail = error.localizedMessage?.take(180)?.takeIf { it.isNotBlank() }
+                    val message = if (isEnglishUi(context)) {
+                        "This offline utterance could not be processed" + (detail?.let { ": $it" } ?: "") + ". The microphone is still listening; please repeat."
+                    } else {
+                        "यह ऑफलाइन वाक्य समझा नहीं जा सका" + (detail?.let { ": $it" } ?: "") + "। Microphone चालू है; कृपया दोबारा बोलें।"
+                    }
+                    emitStatus(message)
+                }
             } finally {
                 pcm.fill(0f)
                 val next = synchronized(segmentLock) {
