@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -88,11 +89,12 @@ fun VoiceScreen(
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
     val screenHeight = configuration.screenHeightDp.dp
-    // Keep the voice orb legible on phones without letting it dominate tablets
-    // or short landscape windows.
-    val orbSize = (screenWidth * 0.70f).coerceIn(
-        180.dp,
-        (screenHeight * 0.38f).coerceIn(180.dp, 320.dp)
+    // The reference voice screen keeps the orb compact and visually secondary
+    // to the listening state. Scale it to the available phone window and cap it
+    // on larger devices so the controls and status remain in the first viewport.
+    val orbSize = (screenWidth * 0.58f).coerceIn(
+        164.dp,
+        (screenHeight * 0.32f).coerceIn(164.dp, 260.dp)
     )
 
     var hasRecordAudioPermission by remember {
@@ -217,6 +219,7 @@ fun VoiceScreen(
                         fontStyle = FontStyle.Italic,
                         fontSize = if (screenWidth < 360.dp) 18.sp else 20.sp,
                         color = colors.textPrimary,
+                        textAlign = TextAlign.Center,
                         maxLines = 3,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
@@ -224,7 +227,8 @@ fun VoiceScreen(
                         Text(
                             text = lastError.orEmpty(),
                             color = colors.textSecondary,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
 
