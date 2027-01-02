@@ -10,6 +10,10 @@ class LibraryCommandIntentTest {
         assertNull(LibraryCommandIntent.requestedName("Explain how to download a library"))
         assertNull(LibraryCommandIntent.requestedName("लाइब्रेरी क्या होती है?"))
         assertNull(LibraryCommandIntent.requestedName("मुझे बताओ लाइब्रेरी डाउनलोड कैसे करें"))
+        assertNull(LibraryCommandIntent.requestedName("mujhe batao library download kaise kare"))
+        assertNull(LibraryCommandIntent.requestedName("library download kaise karte hain"))
+        assertNull(LibraryCommandIntent.requestedName("OpenCV library download kya hota hai"))
+        assertNull(LibraryCommandIntent.requestedName("Can you download OpenCV library for me?"))
         assertNull(LibraryCommandIntent.requestedName("Can you explain library download?"))
         assertNull(LibraryCommandIntent.requestedName("How do I download OpenCV library"))
     }
