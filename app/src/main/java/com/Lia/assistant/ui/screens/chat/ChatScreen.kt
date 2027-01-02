@@ -441,7 +441,11 @@ fun ChatScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isTyping) { if (isEnglishUi) "Preparing reply" else "जवाब तैयार हो रहा है" } else "${appState.aiProvider}  •  ${if (isEnglishUi) "Ready" else "तैयार"}",
+                    text = when {
+                        isTyping -> if (isEnglishUi) "Preparing reply" else "जवाब तैयार हो रहा है"
+                        OnlineAiConsent.isAllowed(context) -> "${appState.aiProvider} • ${if (isEnglishUi) "Cloud AI enabled" else "Cloud AI चालू"}"
+                        else -> if (isEnglishUi) "Offline mode • Cloud AI off" else "ऑफलाइन मोड • Cloud AI बंद"
+                    },
                     fontSize = 12.sp,
                     color = colors.textTertiary,
                     maxLines = 1,
