@@ -2,8 +2,8 @@
 
 > यह दस्तावेज़ SHRADDHA AI के सभी बड़े कामों का स्थायी source-of-truth है। हर नई चैट/PR में पहले इसे और संबंधित code/tests को पढ़ें। पूरा फीचर दोबारा न बनाएं; मौजूदा implementation को audit करके केवल वास्तविक gap पर काम करें।
 
-**Baseline audited:** `main` @ `6945cfc681dcb453ebb164d8af3cad604984af5b`
-**Last tracker update:** 2026-12-06
+**Baseline audited:** `main` @ `515895b41493477d76d4297739f0eec48a345b28` (source audit; verification pending)
+**Last tracker update:** 2027-01-02
 **Product rule:** यूज़र command देता है; SHRADDHA AI उसी task को execute करता है। कोई अनचाहा task, download, recording, message या background action नहीं। Permission/confirmation task और platform की जरूरत के अनुसार ली जाएगी।
 
 ## 1. काम करने के अनिवार्य नियम
@@ -1188,3 +1188,13 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Audit found the final background-task report was capped at 12 lines and each saved specialist-stage output at 6 lines with ellipsis, without an in-screen “open full result” action. This hid part of the execution evidence from the user.
 - Removed those display truncation limits so the complete report and saved stage outputs are readable in the existing vertically scrollable screen. No execution or storage behavior changed.
 - Source commits: `972ab6f77af9c3810381d9e35615cdf364e2739e`, `5fd349cf32439fe973a023910931746855f7c42a`. Runtime/screenshot verification remains pending; no test pass is claimed. API 34/35 final matrix and APK/AAB size audit remain deferred until implementation completion. No module marked DONE-VERIFIED.
+
+
+## 4. Jan 2, 2027 — current Main source updates (verification pending)
+
+- Voice screen: responsive orb bounds reduced to 58% of window width and 32% of window height (164–260 dp); listening/error text centered; Close and microphone controls expose button semantics. This is a compact responsive interpretation, not pixel-perfect storyboard certification.
+- Hindi UI: added `VoiceStatusLocalizer` for common online/offline voice states and common voice errors; unknown diagnostics retain their technical detail with a Hindi error prefix. Added unit-test source for common, dynamic and diagnostic cases. These tests have not yet been run.
+- Chat availability: header now distinguishes cloud AI consent enabled from offline mode/cloud AI off; it no longer labels cloud chat simply “Ready” when online-AI consent is disabled.
+- Build blocker found from the signed-APK workflow logs: Kotlin DSL in `app/build.gradle.kts` resolved qualified `java.*` references against Gradle's `java` extension. The asset checksum/download task now uses explicit JDK imports (`File`, `URL`, `MessageDigest`, `Files`, `StandardCopyOption`) and a byte-safe SHA-256 formatter. The source fix is committed; successful build is not yet verified.
+- Main commits for this update include `636925809d67dcc6873e6b5f7140ebf0894c77c8`, `d310a43a4be28bdecd386e9ee1e643a02c4b1ea0`, `7a3edb5f47845a11ada0936cadc59f3033a1d388`, `d7b45b70be72440b840c2963466bf96aadbc14c9`, `6fbe82561ff144d741faf0c1431a00bb8d317534`, `9c9148b292ac94a68841cdb2e9f7139ea3633054`, `ae38da72dc11a0732ca9a3eaf8e5cc73f7f6ca40`, `17b0bad53c27411e29a6c89d7650646471af2eb5`, `f86aa35fc2c87d259f23df5b0918171482323b08`, and `515895b41493477d76d4297739f0eec48a345b28`.
+- Verification rule: do not mark these items DONE-VERIFIED until the consolidated Android unit/build cycle, signed APK validation and the requested visual/device checks have completed. CI jobs are automatic and currently pending/running; no separate manual test cycle was started in this implementation phase.
