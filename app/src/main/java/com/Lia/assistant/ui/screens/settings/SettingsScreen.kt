@@ -379,10 +379,10 @@ private fun SettingsScreenContent(
 
         SettingsGroupHeader(
             title = if (isEnglishUi) "Chat & memory" else "चैट और मेमोरी",
-            expanded = expandedSettingsGroup == "Chats & Memory",
-            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Chats & Memory") null else "Chats & Memory" }
+            expanded = expandedSettingsGroup == "Chat & memory",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Chat & memory") null else "Chat & memory" }
         )
-        if (expandedSettingsGroup == "Chats & Memory") {
+        if (expandedSettingsGroup == "Chat & memory") {
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
@@ -808,10 +808,10 @@ private fun SettingsScreenContent(
 
         SettingsGroupHeader(
             title = if (isEnglishUi) "Core AI • API cost controls" else "मुख्य AI • API खर्च नियंत्रण",
-            expanded = expandedSettingsGroup == "Main Brain • API Cost Control",
-            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Main Brain • API Cost Control") null else "Main Brain • API Cost Control" }
+            expanded = expandedSettingsGroup == "Core AI • API cost controls",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Core AI • API cost controls") null else "Core AI • API cost controls" }
         )
-        if (expandedSettingsGroup == "Main Brain • API Cost Control") {
+        if (expandedSettingsGroup == "Core AI • API cost controls") {
         NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Column {
                 NovaSettingsRow(
@@ -1391,7 +1391,7 @@ private fun SettingsGroupHeader(title: String, expanded: Boolean, onClick: () ->
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceRaised)
-            .clickable(onClick = onClick)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
