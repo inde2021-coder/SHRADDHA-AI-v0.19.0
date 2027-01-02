@@ -90,6 +90,7 @@ private data class IncomingTaskHandoff(
 fun DeviceCenterScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
+    val isEnglishUi = context.resources.configuration.locales[0].language == "en"
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val assistantName = NovaPreferences.getString(
         context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME
