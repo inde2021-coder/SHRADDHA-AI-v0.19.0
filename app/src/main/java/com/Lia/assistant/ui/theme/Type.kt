@@ -29,21 +29,20 @@ val SansFontFamily = FontFamily.SansSerif
 
 val NovaTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = SerifFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 32.sp,
-        lineHeight = 40.sp
+        fontFamily = SansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 38.sp
     ),
     displayMedium = TextStyle(
-        fontFamily = SerifFontFamily,
-        fontStyle = FontStyle.Italic,
-        fontWeight = FontWeight.Normal,
+        fontFamily = SansFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 32.sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = SerifFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontFamily = SansFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 28.sp
     ),
@@ -56,8 +55,8 @@ val NovaTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = SansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontSize = 16.sp,
+        lineHeight = 24.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = SansFontFamily,
