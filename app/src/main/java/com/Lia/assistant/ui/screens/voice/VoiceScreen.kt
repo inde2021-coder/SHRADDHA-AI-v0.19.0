@@ -61,6 +61,7 @@ import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.NovaOrbState
 import com.Lia.assistant.voice.VoiceForegroundService
 import com.Lia.assistant.voice.VoiceSessionManager
+import com.Lia.assistant.voice.VoiceStatusLocalizer
 import com.Lia.assistant.voice.IndicConformerRuntime
 import `in`.shraddha.ai.future.OnlineAiConsent
 
