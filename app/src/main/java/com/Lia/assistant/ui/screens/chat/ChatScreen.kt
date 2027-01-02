@@ -353,7 +353,7 @@ fun ChatScreen(
                                 speechResult.exceptionOrNull()?.let { error ->
                                     android.widget.Toast.makeText(
                                         context,
-                                        error.localizedMessage ?: if (isEnglishUi) "Offline voice is not ready yet. Install the phone voice data." else "ऑफलाइन आवाज़ अभी तैयार नहीं है। फोन का voice data install करें।",
+                                        error.localizedMessage ?: if (isEnglishUi) "Offline voice could not start. Please try speaking again; the bundled voice data will be checked automatically." else "ऑफलाइन आवाज़ शुरू नहीं हो सकी। दोबारा बोलकर देखें; bundled voice data अपने-आप जाँचा जाएगा।",
                                         android.widget.Toast.LENGTH_LONG
                                     ).show()
                                 }
