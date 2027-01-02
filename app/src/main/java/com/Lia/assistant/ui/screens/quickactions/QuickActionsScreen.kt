@@ -197,7 +197,7 @@ private fun ActionCard(item: ActionItem, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceRaised)
             .border(1.dp, colors.surfaceBorder, RoundedCornerShape(18.dp))
-            .clickable(onClick = item.action)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = item.action)
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
