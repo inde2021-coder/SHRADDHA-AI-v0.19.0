@@ -240,15 +240,14 @@ object MobileSpeechOutput {
                     ?.firstOrNull()
                 if (offlineVoice == null) {
                     tts.shutdown()
-                    val opened = runCatching {
-                        context.startActivity(
-                            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }.isSuccess
+                    // Never launch Android's separate voice-data installer. Shraddha's
+                    // Hindi/English voice is bundled with the APK and provisioned by
+                    // MobileSpeechOutput before reaching this fallback. If neither the
+                    // bundled engine nor an installed offline system voice is available,
+                    // report the failure in-app and keep the chat text usable.
+                    val languageName = locale.getDisplayLanguage(Locale("hi", "IN"))
                     finish(Result.failure(IllegalStateException(
-                        if (opened) "इस भाषा की offline voice library डाउनलोड करें। डाउनलोड पूरा होने के बाद Shraddha बोल सकेगी।"
-                        else "इस फोन में ${locale.displayLanguage} की offline voice library उपलब्ध नहीं है। Android Text-to-Speech settings में voice data install करें।"
+                        "इस फोन में $languageName की verified offline voice उपलब्ध नहीं है। Shraddha का bundled voice model जाँचें; text जवाब उपलब्ध रहेगा।"
                     )))
                     return@TextToSpeech
                 }
