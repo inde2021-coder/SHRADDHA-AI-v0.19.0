@@ -13,7 +13,7 @@ internal object LibraryCommandIntent {
     private val imperativeEnding = Regex(
         "(?i)(?:\\b(?:please|karo|kijiye|karein|karen|kar\\s+do)\\b|करो|कीजिए|करें|कर\\s*दो)[।.!?\\s]*$"
     )
-    private val question = Regex("(?i)\\b(?:how|what|why|explain|tell\\s+me)\\b|कैसे|क्या|क्यों|बताओ")
+    private val question = Regex("(?i)\\b(?:how|what|why|explain|tell\\s+me|kaise|kya|kyon|kyu|batao|samjhao|samjha[o]?|can\\s+you|could\\s+you)\\b|कैसे|क्या|क्यों|बताओ|समझाओ")
 
     fun requestedName(text: String): String? {
         val raw = text.trim()
