@@ -9,6 +9,14 @@ internal object VoiceStatusLocalizer {
         "Connecting..." to "कनेक्ट हो रहा है...",
         "Enable Online AI in Settings" to "सेटिंग्स में Online AI चालू करें",
         "Microphone permission required" to "माइक्रोफ़ोन की अनुमति आवश्यक है",
+        "Online AI is disabled. Enable Allow Online AI in Settings > Connections before starting cloud voice." to "Cloud voice शुरू करने के लिए Settings > Connections में Allow Online AI चालू करें।",
+        "Microphone permission is required before starting a voice session." to "वॉइस शुरू करने से पहले माइक्रोफ़ोन की अनुमति दें।",
+        "Microphone permission is required for offline voice." to "ऑफलाइन वॉइस के लिए माइक्रोफ़ोन की अनुमति दें।",
+        "Online AI consent is off. The cloud voice session was stopped." to "Online AI की अनुमति बंद है। Cloud voice session रोक दिया गया।",
+        "Online AI consent was revoked during connection. Cloud voice was stopped." to "कनेक्शन के दौरान Online AI की अनुमति वापस ली गई। Cloud voice रोक दी गई।",
+        "Online AI consent was revoked before voice connection." to "वॉइस कनेक्शन से पहले Online AI की अनुमति वापस ली गई।",
+        "Speaker session is unavailable." to "स्पीकर session उपलब्ध नहीं है।",
+        "Speaker playback failed." to "स्पीकर पर आवाज़ चल नहीं सकी।",
         "Microphone permission was revoked. Re-enable it to continue." to "माइक्रोफ़ोन की अनुमति हट गई है। जारी रखने के लिए इसे फिर से दें।",
         "Microphone interrupted; reconnecting..." to "माइक्रोफ़ोन में रुकावट आई है; फिर से कनेक्ट हो रहा है...",
         "Online AI disabled" to "Online AI बंद है",
@@ -21,7 +29,7 @@ internal object VoiceStatusLocalizer {
         "People Memory sharing preference could not be verified; saved people were not shared." to "People Memory साझा करने की अनुमति जाँची नहीं जा सकी; कोई सेव की गई जानकारी साझा नहीं हुई।",
         "Charvi unavailable; using the configured local voice..." to "Charvi उपलब्ध नहीं; सेट की गई स्थानीय आवाज़ इस्तेमाल हो रही है...",
         "Microphone muted" to "माइक्रोफ़ोन म्यूट है",
-        "Recconnecting..." to "दोबारा कनेक्ट हो रहा है..."
+        "Reconnecting..." to "दोबारा कनेक्ट हो रहा है..."
     )
 
     fun localize(value: String?, isEnglish: Boolean): String? {
