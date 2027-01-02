@@ -418,7 +418,7 @@ private fun SettingsScreenContent(
                 }
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Allow saved memory in cloud AI prompts" else "क्लाउड AI प्रॉम्प्ट में सेव की गई मेमोरी की अनुमति",
-                    subtitle = if (shareMemoryWithCloudAi) "चालू • संबंधित सेव सारांश ऑनलाइन AI अनुरोधों के साथ भेजा जा सकता है" else "बंद • सेव सारांश इसी डिवाइस पर रहेगा और क्लाउड प्रॉम्प्ट में नहीं जाएगा",
+                    subtitle = if (isEnglishUi) { if (shareMemoryWithCloudAi) "On • relevant saved summaries may be sent with online AI requests" else "Off • saved summaries stay on this device and are not added to cloud prompts" } else { if (shareMemoryWithCloudAi) "चालू • संबंधित सेव सारांश ऑनलाइन AI अनुरोधों के साथ भेजा जा सकता है" else "बंद • सेव सारांश इसी डिवाइस पर रहेगा और क्लाउड प्रॉम्प्ट में नहीं जाएगा" },
                     icon = Icons.Default.Security,
                     switch = shareMemoryWithCloudAi,
                     onCheckedChange = { enabled ->
@@ -860,7 +860,7 @@ private fun SettingsScreenContent(
                 )
                 NovaSettingsRow(
                     title = if (isEnglishUi) "Windows return reminder" else "Windows पर वापसी रिमाइंडर",
-                    subtitle = if (proactiveReturnEnabled) "चालू • जुड़ा Windows डिवाइस बातचीत फिर शुरू करने का सुझाव दे सकता है" else "डिफ़ॉल्ट रूप से बंद • पहले से कोई सूचना नहीं भेजी जाएगी",
+                    subtitle = if (isEnglishUi) { if (proactiveReturnEnabled) "On • a connected Windows device may suggest resuming a conversation" else "Off by default • no notifications are sent in advance" } else { if (proactiveReturnEnabled) "चालू • जुड़ा Windows डिवाइस बातचीत फिर शुरू करने का सुझाव दे सकता है" else "डिफ़ॉल्ट रूप से बंद • पहले से कोई सूचना नहीं भेजी जाएगी" },
                     icon = Icons.Default.Notifications,
                     switch = proactiveReturnEnabled,
                     onCheckedChange = { enabled ->
