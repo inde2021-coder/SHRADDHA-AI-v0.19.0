@@ -160,7 +160,7 @@ fun VoiceScreen(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(colors.surfaceGlass)
-                        .clickable { navController.popBackStack() },
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { navController.popBackStack() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -253,7 +253,7 @@ fun VoiceScreen(
                         .depthSurface(shape = micShape, elevation = 6.dp)
                         .clip(micShape)
                         .background(colors.surfaceGlass)
-                        .clickable {
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                             if (isActive) VoiceForegroundService.stop(context)
                             else if (hasRecordAudioPermission && hasKey && OnlineAiConsent.isAllowed(context)) VoiceForegroundService.start(context)
                             else if (hasRecordAudioPermission) {
