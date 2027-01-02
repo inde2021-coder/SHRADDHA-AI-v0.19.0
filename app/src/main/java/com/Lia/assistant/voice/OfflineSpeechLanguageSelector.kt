@@ -27,6 +27,7 @@ internal object OfflineSpeechLanguageSelector {
                 (englishLexical * 0.2).coerceAtMost(0.8)
 
         return when {
+            hindiLatin > 0 && romanHindiLexical >= 2 -> IndicConformerRuntime.Language.HINDI
             englishScore > hindiScore -> IndicConformerRuntime.Language.ENGLISH
             hindiScore > englishScore -> IndicConformerRuntime.Language.HINDI
             hindiScript > 0 -> IndicConformerRuntime.Language.HINDI
