@@ -73,7 +73,7 @@ enum class NovaButtonType {
 fun NovaGlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 20.dp,
-    elevation: Dp = 4.dp,
+    @Suppress("UNUSED_PARAMETER") elevation: Dp = 4.dp,
     content: @Composable () -> Unit
 ) {
     val colors = LocalNovaColors.current
@@ -374,9 +374,9 @@ fun NovaMessageBubble(
     ) {
         Box(
             modifier = Modifier
-                .depthSurface(shape = shape, elevation = if (isUser) 1.dp else 3.dp)
                 .clip(shape)
                 .background(bubbleBg)
+                .border(1.dp, colors.surfaceBorder.copy(alpha = 0.45f), shape)
                 .padding(14.dp)
         ) {
             Text(
