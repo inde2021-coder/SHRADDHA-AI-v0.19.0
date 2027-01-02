@@ -309,7 +309,7 @@ val bundledEnglishAsr = tasks.register("bundledEnglishAsr") {
     doLast {
         val target = out.get().asFile
         val expected = "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b"
-        fun digest(file: java.io.File): String {
+        fun digest(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
                 val buffer = ByteArray(131072)
