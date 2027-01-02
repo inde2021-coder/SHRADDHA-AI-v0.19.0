@@ -40,6 +40,18 @@ object EnglishOfflineAsrRuntime {
     fun modelDirectory(context: Context): File =
         File(context.filesDir, "offline-asr/english-parakeet-110m")
 
+    internal fun parseVerifiedManifest(lines: List<String>): Map<String, String>? {
+        val entries = lines.map { line ->
+            val parts = line.split("=", limit = 2)
+            if (parts.size != 2) return null
+            parts[0] to parts[1]
+        }
+        val manifest = entries.toMap()
+        if (entries.size != 2 || manifest.keys != setOf("model.int8.onnx", "tokens.txt")) return null
+        if (manifest.values.any { !it.matches(Regex("[a-f0-9]{64}")) }) return null
+        return manifest
+    }
+
     fun isInstalled(context: Context): Boolean {
         val dir = modelDirectory(context)
         val model = File(dir, "model.int8.onnx")
@@ -52,13 +64,8 @@ object EnglishOfflineAsrRuntime {
         // the extracted payloads so later startups detect truncated or modified
         // model files instead of trusting file length alone.
         val manifest = runCatching {
-            File(dir, ".verified_sha256").readLines()
-                .mapNotNull { line ->
-                    val parts = line.split("=", limit = 2)
-                    if (parts.size == 2) parts[0] to parts[1] else null
-                }.toMap()
+            parseVerifiedManifest(File(dir, ".verified_sha256").readLines())
         }.getOrNull() ?: return false
-        if (manifest.keys != setOf("model.int8.onnx", "tokens.txt")) return false
         return runCatching {
             sha256(model) == manifest["model.int8.onnx"] &&
                 sha256(tokens) == manifest["tokens.txt"]
