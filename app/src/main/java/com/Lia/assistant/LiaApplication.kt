@@ -36,10 +36,11 @@ class LiaApplication : Application() {
         // Provision bundled speech assets off the main thread.
         Thread({
             val app = applicationContext
-            val langs = com.Lia.assistant.voice.IndicConformerRuntime.Language
-            listOf(langs.HINDI, langs.ENGLISH).forEach { language ->
+            val hindi = com.Lia.assistant.voice.IndicConformerRuntime.Language.HINDI
+            val english = com.Lia.assistant.voice.IndicConformerRuntime.Language.ENGLISH
+            listOf(hindi, english).forEach { language ->
                 runCatching {
-                    if (language == langs.ENGLISH) com.Lia.assistant.voice.EnglishOfflineAsrRuntime.installBundled(app)
+                    if (language == english) com.Lia.assistant.voice.EnglishOfflineAsrRuntime.installBundled(app)
                     else com.Lia.assistant.voice.IndicConformerRuntime.installBundled(app, language)
                 }.onFailure { android.util.Log.e("ShraddhaVoiceSetup", "Bundled ASR failed for $language; retry next launch.", it) }
             }
