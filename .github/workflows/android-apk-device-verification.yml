@@ -69,11 +69,11 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx 'in.shraddha.ai'
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-name "$APK" | grep -Fx '0.19.2'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-name "$APK" | grep -Fx '0.19.3'
           unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/'
           unzip -Z1 "$APK" | grep -q '^lib/x86_64/'
           mkdir -p verified-apk
-          cp "$APK" verified-apk/shraddha-ai-0.19.2-release.apk
+          cp "$APK" verified-apk/shraddha-ai-0.19.3-release.apk
           sha256sum verified-apk/*.apk > verified-apk/SHA256SUMS.txt
           "$BT/apksigner" verify --print-certs verified-apk/*.apk > verified-apk/signature.txt
 
@@ -95,7 +95,7 @@ jobs:
     timeout-minutes: 75
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
-      APK: ${{ github.workspace }}/verified-apk/shraddha-ai-0.19.2-release.apk
+      APK: ${{ github.workspace }}/verified-apk/shraddha-ai-0.19.3-release.apk
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -147,5 +147,5 @@ jobs:
             adb shell pidof in.shraddha.ai
             if grep -Eq 'FATAL EXCEPTION|Process: in\\.shraddha\\.ai' "$RUNNER_TEMP/shraddha-launch-logcat.txt"; then echo "App launch produced a fatal crash."; exit 1; fi
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
-            adb shell dumpsys package in.shraddha.ai | grep -q "versionName=0.19.2"
+            adb shell dumpsys package in.shraddha.ai | grep -q "versionName=0.19.3"
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F 'in.shraddha.ai/'
