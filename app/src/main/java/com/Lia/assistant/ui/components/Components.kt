@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,7 +54,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.LocalNovaReducedMotion
-import com.Lia.assistant.ui.theme.depthSurface
 
 data class ChatMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -82,9 +82,9 @@ fun NovaGlassCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .depthSurface(shape = shape, elevation = elevation, rimColor = colors.rimLight)
             .clip(shape)
-            .background(colors.surfaceGlass)
+            .background(colors.surface)
+            .border(1.dp, colors.surfaceBorder, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.Start
@@ -103,20 +103,13 @@ fun NovaButton(
     enabled: Boolean = true
 ) {
     val colors = LocalNovaColors.current
-    val buttonShape = RoundedCornerShape(18.dp)
+    val buttonShape = RoundedCornerShape(14.dp)
     val bgModifier = when (type) {
         NovaButtonType.PRIMARY -> Modifier
-            .depthSurface(shape = buttonShape, elevation = if (enabled) 4.dp else 0.dp, rimColor = colors.rimLight)
-            .background(
-                brush = Brush.linearGradient(
-                    if (enabled) listOf(colors.accent, colors.accent.copy(alpha = 0.84f))
-                    else listOf(colors.surfaceBorder, colors.surfaceRaised)
-                ),
-                shape = buttonShape
-            )
+            .background(if (enabled) colors.accent else colors.surfaceRaised, buttonShape)
         NovaButtonType.SECONDARY -> Modifier
-            .depthSurface(shape = buttonShape, elevation = 3.dp, rimColor = colors.rimLight)
             .background(colors.surfaceRaised, buttonShape)
+            .border(1.dp, colors.surfaceBorder, buttonShape)
         NovaButtonType.TEXT -> Modifier
     }
 
@@ -128,7 +121,7 @@ fun NovaButton(
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 96.dp, minHeight = 50.dp)
+            .defaultMinSize(minWidth = 96.dp, minHeight = 48.dp)
             .clip(buttonShape)
             .then(bgModifier)
             .clickable(enabled = enabled, onClick = onClick)
@@ -179,9 +172,9 @@ fun NovaTextField(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .depthSurface(shape = shape, elevation = 2.dp)
             .clip(shape)
-            .background(colors.surfaceGlass)
+            .background(colors.surface)
+            .border(1.dp, colors.surfaceBorder, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
