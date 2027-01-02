@@ -81,6 +81,8 @@ fun VoiceScreen(
     val isActive by VoiceSessionManager.isActive.collectAsState()
     val statusText by VoiceSessionManager.statusText.collectAsState()
     val lastError by VoiceSessionManager.lastError.collectAsState()
+    val visibleStatusText = VoiceStatusLocalizer.localize(statusText, isEnglishUi).orEmpty()
+    val visibleErrorText = VoiceStatusLocalizer.localize(lastError, isEnglishUi)
     // The selected app language is only the initial offline session preference;
     // VoiceSessionManager still auto-detects Hindi vs English for every utterance.
     val offlineLanguage = if (isEnglishUi) IndicConformerRuntime.Language.ENGLISH else IndicConformerRuntime.Language.HINDI
@@ -213,7 +215,7 @@ fun VoiceScreen(
                     Spacer(modifier = Modifier.height(28.dp))
 
                     Text(
-                        text = statusText,
+                        text = visibleStatusText,
                         modifier = Modifier.fillMaxWidth(),
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
@@ -223,9 +225,9 @@ fun VoiceScreen(
                         maxLines = 3,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
-                    if (!lastError.isNullOrBlank()) {
+                    if (!visibleErrorText.isNullOrBlank()) {
                         Text(
-                            text = lastError.orEmpty(),
+                            text = visibleErrorText.orEmpty(),
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center
